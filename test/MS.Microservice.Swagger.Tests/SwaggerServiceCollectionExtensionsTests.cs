@@ -8,6 +8,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
+using System.Text.RegularExpressions;
 using MS.Microservice.Swagger;
 using Swashbuckle.AspNetCore.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -54,27 +55,40 @@ public sealed class SwaggerServiceCollectionExtensionsTests
         provider.GetRequiredService<IOptions<MvcOptions>>().Value.Conventions.Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task PublicMiddlewareServesTheNormalizedUiAndBothPlatformAndHostDocuments()
+    [Theory]
+    [InlineData("", "/docs/api/")]
+    [InlineData("/tenant", "/docs/api/")]
+    [InlineData("/tenant", "")]
+    public async Task PublicMiddlewareServesTheDocumentAdvertisedToTheBrowser(string mount, string routePrefix)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddSwaggerGen(options => options.SwaggerDoc("host", new OpenApiInfo { Title = "Host API", Version = "1" }));
-        builder.Services.AddPlatformSwagger(options => options.RoutePrefix = "/docs/api/");
+        builder.Services.AddPlatformSwagger(options => options.RoutePrefix = routePrefix);
         builder.Services.AddPlatformSwagger(options => options.DocumentName = "platform");
         await using var app = builder.Build();
-        var pipeline = new ApplicationBuilder(app.Services).UsePlatformSwagger().Build();
-
-        (await Get("/docs/api/index.html")).Should().Contain("Swagger UI");
-        (await Get("/docs/api/index.js")).Should().Contain("/docs/api/platform/swagger.json");
-        (await Get("/docs/api/host/swagger.json")).Should().Contain("Host API");
-        (await Get("/docs/api/platform/swagger.json")).Should().Contain(SwaggerDefaults.DefaultDocumentTitle);
+        var root = new ApplicationBuilder(app.Services);
+        if (mount.Length == 0)
+        {
+            root.UsePlatformSwagger();
+        }
+        else
+        {
+            root.Map(mount, branch => branch.UsePlatformSwagger());
+        }
+        var pipeline = root.Build();
+        var page = new Uri($"https://example.test{mount}{routePrefix.TrimEnd('/')}/index.html");
+        (await Get(page.AbsolutePath)).Should().Contain("Swagger UI");
+        var script = await Get(new Uri(page, "index.js").AbsolutePath);
+        var advertised = Regex.Match(script, @"""url""\s*:\s*""([^""]+)""");
+        Assert.True(advertised.Success);
+        (await Get(new Uri(page, advertised.Groups[1].Value).AbsolutePath)).Should().Contain(SwaggerDefaults.DefaultDocumentTitle);
+        (await Get(new Uri(page, "host/swagger.json").AbsolutePath)).Should().Contain("Host API");
 
         async Task<string> Get(string path)
         {
             using var scope = app.Services.CreateScope();
             var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
             context.Request.Method = HttpMethods.Get;
-            context.Request.PathBase = "/tenant";
             context.Request.Path = path;
             context.Response.Body = new MemoryStream();
             await pipeline(context);

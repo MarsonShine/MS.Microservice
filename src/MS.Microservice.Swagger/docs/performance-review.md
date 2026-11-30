@@ -39,23 +39,22 @@ if (!services.Contains(PlatformConfigurator))
 
 同一容器调用 16 次，耗时从 **44.965 降到 8.655 µs**，托管分配从 **36016 降到 9464 B**。单次调用是 2.960 → 2.851 µs。次数是基准显式控制的输入；只注册一次的服务应参考单次这一行。[测量条件与对照组](../../../docs/validation/SWAGGER-THREADING-PERF/summary.md)
 
-## 为什么只在 UI 回调里复用路由前缀
+## 浏览器如何在子路径下找到文档
 
-> 评审问题：`RoutePrefix = "/tools/private/api-docs/"` 时，UI 需要几个不同的裁剪结果？
+假设应用挂载在 `/tenant`，UI 前缀是 `docs/api`，文档名是 `platform`。页面 `/tenant/docs/api/index.html` 能打开，但原来生成的文档地址以斜杠开头。浏览器会从域名根路径发起请求，绕开应用的挂载点。
 
-旧版在生成器回调里为 JSON 路由模板裁剪一次，在 UI 回调里又分别为 `BuildJsonEndpoint` 和 `NormalizeUiRoutePrefix` 裁剪一次。后两处面对同一个配置值，可以共享同一段字符串。
+| UI 脚本给出的地址 | 浏览器实际请求 | 挂在 `/tenant` 的应用 |
+| --- | --- | --- |
+| `/docs/api/platform/swagger.json` | `/docs/api/platform/swagger.json` | 404 |
+| `./platform/swagger.json` | `/tenant/docs/api/platform/swagger.json` | 200，返回平台文档 |
 
-```csharp
-// UseSwaggerUI 回调内，省略 OAuth 和显示选项
-var prefix = SwaggerPathBuilder.NormalizeRoutePrefix(options.RoutePrefix);
-swaggerUiOptions.SwaggerEndpoint(
-    SwaggerPathBuilder.BuildJsonEndpoint(prefix, options.DocumentName),
-    options.Name ?? options.DocumentTitle);
-swaggerUiOptions.RoutePrefix = prefix;
+```diff
+-SwaggerPathBuilder.BuildJsonEndpoint(prefix, options.DocumentName)
++SwaggerPathBuilder.BuildJsonEndpoint(options.DocumentName)
 ```
 
-以文档名 `v1` 为例，UI 路由使用 `tools/private/api-docs`，脚本中使用 `/tools/private/api-docs/v1/swagger.json`。JSON 中间件在自己的回调里解析前缀，生成保留 `{documentName}` 占位符的模板。空字符串仍表示网站根路径；`null`、纯空白、仅含斜杠的配置仍回退到 `swagger`。[两个回调](../ApplicationBuilderExtensions.cs#L25) · [路径边界测试](../../../test/MS.Microservice.Swagger.Tests/SwaggerPathBuilderTests.cs)
+`BuildJsonEndpoint` 现在将文档名编码为一个 URL 路径段，并返回页面相对地址。服务端仍使用 `RoutePrefix` 安装 UI 和 `{documentName}/swagger.json` 路由。显式空前缀把 UI 放在应用根目录，`null`、纯空白或仅含斜杠的配置回退到 `swagger`。[路由构造](../SwaggerPathBuilder.cs) · [中间件配置](../ApplicationBuilderExtensions.cs)
 
-还比较过把 `prefix` 提到两个回调之外的写法。它可以只裁剪一次，但两个委托需要额外捕获这个局部值，默认前缀的管道配置每次多分配 8 B。最终选择在 UI 回调内部复用。带首尾斜杠时，分配从 **4656 降到 4584 B**，默认前缀持平；两组耗时都未测到改善。真正的 JSON 和 UI 请求在计时外验证，这些数字只说明配置管道时的成本。
+回归测试从真实中间件的 `index.js` 取出 URL，按页面地址解析，再请求解析出的 JSON。覆盖站点根部署、`/tenant` 部署及挂载点下的空前缀。之前路由注册的分配对比测量的是旧版配置流程，不能用于推算此次 URL 修复的性能收益。[浏览器路径回归](../../../test/MS.Microservice.Swagger.Tests/SwaggerServiceCollectionExtensionsTests.cs) · [原有测量条件](../../../docs/validation/SWAGGER-THREADING-PERF/summary.md)
 
 XML 注释加载和 Bearer 安全定义也检查过。前者属于生成器选项配置，后者包含对当前 OpenAPI 文档的引用。这里没有按请求重复加载 XML 的证据，也没有跨文档共享安全对象的需要。[生成器配置](../ConfigureSwaggerGenOptions.cs) · [Bearer 定义](../SwaggerGenOptionsExtensions.cs)

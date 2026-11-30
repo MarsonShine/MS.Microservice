@@ -57,6 +57,8 @@ See `appsettings.swagger.sample.json` in this package.
 
 ### Route Behavior
 
+The UI resolves the document URL relative to its own page. An app mounted at `/tenant` keeps that prefix when the browser loads the document. [Mounted route example and code changes (中文)](docs/performance-review.md#浏览器如何在子路径下找到文档)
+
 - `RoutePrefix = null` -> UI route is `/swagger`, JSON route is `/swagger/{documentName}/swagger.json`
 - `RoutePrefix = "docs"` -> UI route is `/docs`, JSON route is `/docs/{documentName}/swagger.json`
 - `RoutePrefix = ""` -> UI route is `/`, JSON route is `/{documentName}/swagger.json`

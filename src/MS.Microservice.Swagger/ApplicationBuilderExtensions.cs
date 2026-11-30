@@ -32,7 +32,7 @@ public static class ApplicationBuilderExtensions
                 swaggerUiOptions.OAuthClientId("msmicroservice-swagger-ui");
                 swaggerUiOptions.OAuthAppName("MS.Microservice Swagger UI");
                 swaggerUiOptions.SwaggerEndpoint(
-                    SwaggerPathBuilder.BuildJsonEndpoint(prefix, options.DocumentName),
+                    SwaggerPathBuilder.BuildJsonEndpoint(options.DocumentName),
                     options.Name ?? options.DocumentTitle);
                 swaggerUiOptions.RoutePrefix = prefix;
 

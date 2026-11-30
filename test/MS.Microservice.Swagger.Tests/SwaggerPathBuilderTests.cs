@@ -7,19 +7,22 @@ namespace MS.Microservice.Swagger.Tests;
 public sealed class SwaggerPathBuilderTests
 {
     [Theory]
-    [InlineData(null, "swagger", "swagger/{documentName}/swagger.json", "/swagger/v2/swagger.json")]
-    [InlineData("docs", "docs", "docs/{documentName}/swagger.json", "/docs/v2/swagger.json")]
-    [InlineData("/docs/api/", "docs/api", "docs/api/{documentName}/swagger.json", "/docs/api/v2/swagger.json")]
-    [InlineData("", "", "{documentName}/swagger.json", "/v2/swagger.json")]
-    [InlineData("///", "swagger", "swagger/{documentName}/swagger.json", "/swagger/v2/swagger.json")]
-    [InlineData("/  /", "swagger", "swagger/{documentName}/swagger.json", "/swagger/v2/swagger.json")]
-    public void OnePrefixDeterminesTheUiRouteTemplateAndJsonEndpoint(
-        string? configuredPrefix, string expectedUi, string expectedRoute, string expectedEndpoint)
+    [InlineData(null, "swagger", "swagger/{documentName}/swagger.json")]
+    [InlineData("docs", "docs", "docs/{documentName}/swagger.json")]
+    [InlineData("/docs/api/", "docs/api", "docs/api/{documentName}/swagger.json")]
+    [InlineData("", "", "{documentName}/swagger.json")]
+    [InlineData("///", "swagger", "swagger/{documentName}/swagger.json")]
+    [InlineData("/  /", "swagger", "swagger/{documentName}/swagger.json")]
+    public void OnePrefixDeterminesTheUiAndJsonRouteTemplate(
+        string? configuredPrefix, string expectedUi, string expectedRoute)
     {
         var prefix = SwaggerPathBuilder.NormalizeRoutePrefix(configuredPrefix);
 
         prefix.Should().Be(expectedUi);
         SwaggerPathBuilder.BuildRouteTemplate(prefix).Should().Be(expectedRoute);
-        SwaggerPathBuilder.BuildJsonEndpoint(prefix, "v2").Should().Be(expectedEndpoint);
     }
+
+    [Fact]
+    public void DocumentNameIsEncodedAsOneRelativeUrlSegment()
+        => Assert.Equal("./v2%20%23beta/swagger.json", SwaggerPathBuilder.BuildJsonEndpoint("v2 #beta"));
 }

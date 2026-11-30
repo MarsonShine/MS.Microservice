@@ -9,13 +9,11 @@ internal static class SwaggerPathBuilder
             : $"{normalizedPrefix}/{{documentName}}/swagger.json";
     }
 
-    public static string BuildJsonEndpoint(string normalizedPrefix, string documentName)
+    public static string BuildJsonEndpoint(string documentName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(documentName);
 
-        return normalizedPrefix.Length == 0
-            ? $"/{documentName}/swagger.json"
-            : $"/{normalizedPrefix}/{documentName}/swagger.json";
+        return $"./{Uri.EscapeDataString(documentName)}/swagger.json";
     }
 
     public static string NormalizeRoutePrefix(string? routePrefix)
