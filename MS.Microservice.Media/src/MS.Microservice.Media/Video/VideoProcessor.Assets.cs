@@ -78,8 +78,19 @@ public sealed partial class VideoProcessor
         return await PublishFileAsync(output, extension, async temporary =>
         {
             var arguments = new List<string> { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", input };
-            if (options.Start > TimeSpan.Zero) arguments.AddRange(["-ss", Seconds(options.Start)]);
-            if (options.Duration is { } time) arguments.AddRange(["-t", Seconds(time)]);
+            if (options.Start > TimeSpan.Zero || options.Duration.HasValue)
+            {
+                // Output -ss/-t must see time relative to the selected track's first decoded sample.
+                arguments.AddRange(["-af", "asetpts=PTS-STARTPTS"]);
+            }
+            if (options.Start > TimeSpan.Zero)
+            {
+                arguments.AddRange(["-ss", Seconds(options.Start)]);
+            }
+            if (options.Duration is { } time)
+            {
+                arguments.AddRange(["-t", Seconds(time)]);
+            }
             arguments.AddRange(["-map", $"0:a:{options.AudioTrackIndex.ToString(CultureInfo.InvariantCulture)}",
                 "-vn", "-sn", "-dn", "-map_metadata", "-1", "-c:a", codec,
                 "-ar", selected.SampleRate.ToString(CultureInfo.InvariantCulture),

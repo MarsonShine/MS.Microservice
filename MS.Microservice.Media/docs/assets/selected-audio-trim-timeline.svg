@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="222" viewBox="0 0 720 222" role="img" aria-labelledby="title desc">
+  <title id="title">同一次截取在容器和配音轨中的位置</title>
+  <desc id="desc">配音在容器第 1 秒开始，1.75 秒由 440 Hz 变为 880 Hz。旧命令取容器 1.1 至 1.4 秒。按配音轨起算，正确区间是容器 2.1 至 2.4 秒。</desc>
+  <rect x="1" y="1" width="718" height="220" rx="9" fill="#fff" stroke="#c1cbd2"/>
+  <g fill="#203245" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15">
+    <text x="18" y="35">容器时间（秒）</text>
+    <g stroke="#718395" stroke-width="1">
+      <path d="M169 48H678 M169 44v9 M329 44v9 M449 44v9 M649 44v9"/>
+    </g>
+    <text x="165" y="35">0</text><text x="325" y="35">1</text><text x="435" y="35">1.75</text><text x="645" y="35">3</text>
+    <text x="18" y="85">配音轨</text>
+    <rect x="329" y="61" width="120" height="37" rx="3" fill="#f1e6df" stroke="#a37051"/>
+    <rect x="449" y="61" width="200" height="37" rx="3" fill="#e1eee7" stroke="#678775"/>
+    <text x="363" y="85">440 Hz</text><text x="516" y="85">880 Hz</text>
+    <text x="18" y="129">旧：按容器截取</text>
+    <path d="M345 108v15h48v-15" stroke="#aa603f" fill="none" stroke-width="3"/>
+    <text x="404" y="129">1.1–1.4 秒</text>
+    <text x="18" y="174">新：按配音轨截取</text>
+    <path d="M505 152v15h48v-15" stroke="#32734e" fill="none" stroke-width="3"/>
+    <text x="564" y="174">2.1–2.4 秒</text>
+    <text x="18" y="204">轨内 1.1 秒 + 配音起始偏移 1 秒 = 容器 2.1 秒</text>
+  </g>
+</svg>

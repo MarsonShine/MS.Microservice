@@ -107,6 +107,37 @@ public sealed class VideoAssetsTests : IDisposable
         Assert.InRange(result.Duration!.Value.TotalSeconds, .299, .301);
     }
 
+    [FfmpegTheory]
+    [InlineData(0, 440)]
+    [InlineData(1.1, 880)]
+    public async Task ExtractTrimsRelativeToTheSelectedAudioTracksFirstSample(double startSeconds, int expectedFrequency)
+    {
+        Directory.CreateDirectory(_root);
+        var input = Path.Combine(_root, "delayed-dub.mov");
+        await Runner().RunAsync("ffmpeg", [
+            "-v", "error", "-nostdin",
+            "-f", "lavfi", "-i", "color=c=black:s=48x32:r=10:d=4",
+            "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=4",
+            "-itsoffset", "1", "-f", "lavfi", "-i", "aevalsrc='0.15*sin(2*PI*t*if(lt(t,0.75),440,880))':s=48000:d=2",
+            "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "mpeg4", "-c:a", "pcm_s16le", input
+        ], default);
+
+        var output = Path.Combine(_root, "clip.wav");
+        var result = await new VideoProcessor().ExtractAudioAsync(input, output, new()
+        {
+            AudioTrackIndex = 1,
+            Start = TimeSpan.FromSeconds(startSeconds),
+            Duration = TimeSpan.FromSeconds(.3)
+        });
+        var samples = await DecodeSamplesAsync(output);
+
+        Assert.Equal(14_400, samples.Length);
+        Assert.InRange(Frequency(samples), expectedFrequency - 5, expectedFrequency + 5);
+        Assert.Equal(48_000, result.SampleRate);
+        Assert.Equal(1, result.Channels);
+        AssertNoTemporaryFiles();
+    }
+
     [FfmpegFact]
     public async Task ExtractDurationPastEndClampsAndInvalidTrackOrStartDoesNotPublish()
     {

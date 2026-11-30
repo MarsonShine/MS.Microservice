@@ -126,7 +126,7 @@ await video.ExtractAudioAsync("joined.mp4", "audio.wav", cancellationToken: canc
 | 拼接 `Canvas` / `FrameRate` | 取首段 | 画布补为偶数；平均帧率未知时须指定，范围为 `(0, 240]` |
 | 拼接 `MaximumInputs` | 32 | 允许单段和重复段，要求已知正时长 |
 | 视频 `MaximumDimension` / `MaximumPixels` | 16,384 / 40M | 输入、画布及补齐外框预算；水印使用 `Placement.Limits` |
-| 提取 `AudioTrackIndex` | 0 | 音频轨自身的零基索引；WAV 为 PCM16，另支持 MP3／M4A／FLAC |
+| 提取 `AudioTrackIndex` | 0 | 音频轨自身的零基索引；截取起点从该轨首个样本起算，见[配音延迟示例](docs/video-assets.md#从延迟开始的音轨截取片段)；WAV 为 PCM16，另支持 MP3／M4A／FLAC |
 
 视频文件入口不覆盖已有目标，成功校验后才发布。YUV420 输出会在右侧／底部将奇数尺寸补齐一像素；重新编码有损，不保证原像素、HDR 色彩或绝对时间戳保留。编辑与水印不强制恒定帧率；拼接统一为恒定帧率，并将每段音视频各自首帧归零，**不保留源音画起始偏移**。任一片段有声音时，拼接输出一个 48 kHz 立体声音轨，仅取各段第一音轨；其他音轨和字幕不属于拼接保留范围。
 
