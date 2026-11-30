@@ -13,6 +13,44 @@ Core 提供请求上下文；AspNetCore 在请求进入和结束时维护它；
 NLog/Serilog 配置由宿主决定，Core 不默认选择后端。
 适配器负责字段映射和宿主接入，不负责业务事务。
 
+## NLog 最低级别与目标路由
+
+假设宿主使用默认的 `MinimumLevel = Information`，告警目标只接收 Error，普通目标保留 Info 及以上，另外希望丢弃框架类别的低级别日志。配置可以这样写。
+
+```xml
+<rules>
+  <logger name="Framework.*" maxlevel="Info" final="true" />
+  <logger name="*" levels="Error" writeTo="alerts" />
+  <logger name="*" minlevel="Trace" writeTo="ordinary" />
+</rules>
+```
+
+以前适配器遍历 XML 中的每条规则，把等级重新设为从 Info 到 Fatal。
+
+```csharp
+rule.SetLoggingLevels(nlogLevel, global::NLog.LogLevel.Fatal);
+```
+
+这会让 `alerts` 接收 Info，也会扩大第一条 `final` 规则，使 `Framework.*` 的 Error 提前结束路由。现在适配器只配置自己的规则。它匹配所有日志名称、没有目标，并设置 `Final = true`。最低级别为 Info 时，只有 Trace 和 Debug 会命中这条规则。其余事件交给 XML 的原始规则依次处理。
+
+```csharp
+MinimumLevelFilter.EnableLoggingForLevels(global::NLog.LogLevel.Trace,
+    global::NLog.LogLevel.FromOrdinal(floor.Ordinal - 1));
+configuration?.LoggingRules.Insert(0, MinimumLevelFilter);
+```
+
+| 事件 | 旧版的输出目标 | 当前的输出目标 |
+| --- | --- | --- |
+| App.Worker / Debug | 无 | 无 |
+| App.Worker / Info | alerts、ordinary | ordinary |
+| App.Worker / Error | alerts、ordinary | alerts、ordinary |
+| Framework.Storage / Info | 无 | 无 |
+| Framework.Storage / Error | 无 | alerts、ordinary |
+
+过滤作用于 NLog 默认的 `LogManager.LogFactory`，通过 `ILogger` 记录和直接使用该工厂的原生日志都经过同一套规则。宿主可以用 XML 的 `globalThreshold` 进一步收紧。重复调用注册方法会复用前置规则，NLog 激活重新加载的配置后也会将它放到新规则列表的首位。进程内共用这个工厂的宿主也共用这项设置。
+
+`LogLevel.None` 屏蔽全部六个事件等级。`MinimumLevel = null` 让已有配置决定等级。缺少文件且启用内置控制台配置时，未指定最低级别采用 Info，显式设置为 Debug 可输出 Debug。[适配器实现](../src/MS.Microservice.Logging.NLog/NLogConfigurationFactory.cs) · [配置与实测](../../docs/validation/T-B4-LOGGING/summary.md)
+
 ## 日志与可观测性组件的分工
 
 Logging 关注日志字段、输出与后端；根 src 下的 Observability 负责 Trace/Metrics 采集与导出。

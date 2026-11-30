@@ -50,6 +50,66 @@ public sealed class MsNLogProviderTests : IDisposable
         global::NLog.LogManager.Configuration!.AllTargets.Select(target => target.Name)
             .Should().Contain(["console", "file"]);
         global::NLog.LogManager.Configuration.LoggingRules.Count.Should().BeGreaterThanOrEqualTo(2);
+        var framework = global::NLog.LogManager.GetLogger("Microsoft.Example");
+        Assert.False(framework.IsInfoEnabled);
+        Assert.True(framework.IsWarnEnabled);
+    }
+
+    [Fact]
+    public void MinimumLevelPreservesXmlTargetLevelsAndFinalRules()
+    {
+        var configPath = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(configPath, """
+                <nlog xmlns="http://www.nlog-project.org/schemas/NLog.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+                  <targets>
+                    <target name="alerts" xsi:type="Memory" layout="${message}" />
+                    <target name="ordinary" xsi:type="Memory" layout="${message}" />
+                  </targets>
+                  <rules>
+                    <logger name="Framework.*" maxlevel="Info" final="true" />
+                    <logger name="*" levels="Error" writeTo="alerts" />
+                    <logger name="*" minlevel="Trace" writeTo="ordinary" />
+                  </rules>
+                </nlog>
+                """);
+            var builder = Host.CreateApplicationBuilder();
+            builder.ConfigureMsNLog(options => options.ConfigurationFilePath = configPath);
+            builder.ConfigureMsNLog(options =>
+            {
+                options.ConfigurationFilePath = "";
+                options.UseFallbackConfigurationWhenFileMissing = false;
+            });
+            using var host = builder.Build();
+            var loggers = host.Services.GetRequiredService<ILoggerFactory>();
+            VerifyRouting(["app error", "framework error"]);
+            File.WriteAllText(configPath, File.ReadAllText(configPath).Replace("levels=\"Error\"", "levels=\"Warn\"", StringComparison.Ordinal));
+            global::NLog.LogManager.Configuration = global::NLog.LogManager.Configuration!.Reload();
+            VerifyRouting(["app warning"]);
+
+            void VerifyRouting(string[] alerts)
+            {
+                var app = loggers.CreateLogger("App.Worker");
+                var framework = loggers.CreateLogger("Framework.Storage");
+                global::NLog.LogManager.GetLogger("App.Native").Debug("native debug");
+                app.LogInformation("app info");
+                app.LogWarning("app warning");
+                app.LogError("app error");
+                framework.LogInformation("framework info");
+                framework.LogError("framework error");
+                global::NLog.LogManager.Flush();
+
+                var config = global::NLog.LogManager.Configuration!;
+                Assert.Equal(4, config.LoggingRules.Count);
+                Assert.Equal(alerts, config.FindTargetByName<MemoryTarget>("alerts")!.Logs);
+                Assert.Equal(["app info", "app warning", "app error", "framework error"], config.FindTargetByName<MemoryTarget>("ordinary")!.Logs);
+            }
+        }
+        finally
+        {
+            File.Delete(configPath);
+        }
     }
 
     [Fact]
@@ -101,23 +161,24 @@ public sealed class MsNLogProviderTests : IDisposable
             "rid=|pid=|uflag=|dur=|msg=after scope");
     }
 
-    [Fact]
-    public void ConfigureMsNLog_ShouldDisableRules_WhenMinimumLevelIsNone()
+    [Theory]
+    [InlineData(Microsoft.Extensions.Logging.LogLevel.None, false, false)]
+    [InlineData(Microsoft.Extensions.Logging.LogLevel.Debug, true, true)]
+    [InlineData(null, false, true)]
+    public void FallbackHonorsTheNativeMinimumLevel(Microsoft.Extensions.Logging.LogLevel? minimum, bool debug, bool fatal)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.ConfigureMsNLog(options =>
         {
             options.ConfigurationFilePath = "missing.nlog.config";
             options.UseFallbackConfigurationWhenFileMissing = true;
-            options.MinimumLevel = Microsoft.Extensions.Logging.LogLevel.None;
+            options.MinimumLevel = minimum;
         });
 
         using var host = builder.Build();
-        var rule = global::NLog.LogManager.Configuration!.LoggingRules.Should().ContainSingle().Subject;
-
-        rule.IsLoggingEnabledForLevel(global::NLog.LogLevel.Info).Should().BeFalse();
-        rule.IsLoggingEnabledForLevel(global::NLog.LogLevel.Error).Should().BeFalse();
-        rule.IsLoggingEnabledForLevel(global::NLog.LogLevel.Fatal).Should().BeFalse();
+        var native = global::NLog.LogManager.GetLogger("App.Native");
+        Assert.Equal(debug, native.IsDebugEnabled);
+        Assert.Equal(fatal, native.IsFatalEnabled);
     }
 
     [Fact]

@@ -8,6 +8,25 @@ namespace MS.Microservice.Logging.NLog;
 
 internal static class NLogConfigurationFactory
 {
+    // A targetless final rule discards only the levels it matches, before ordinary routing.
+    private static readonly LoggingRule MinimumLevelFilter = new() { LoggerNamePattern = "*", Final = true };
+
+    static NLogConfigurationFactory()
+    {
+        global::NLog.LogManager.LogFactory.ConfigurationChanged += (_, change) =>
+        {
+            if (change.ActivatedConfiguration is not { } next)
+            {
+                MinimumLevelFilter.DisableLoggingForLevels(global::NLog.LogLevel.Trace, global::NLog.LogLevel.Fatal);
+            }
+            else if (MinimumLevelFilter.Levels.Count > 0 && !next.LoggingRules.Contains(MinimumLevelFilter))
+            {
+                next.LoggingRules.Insert(0, MinimumLevelFilter);
+                global::NLog.LogManager.ReconfigExistingLoggers();
+            }
+        };
+    }
+
     public static void Configure(MsNLogOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -16,17 +35,17 @@ internal static class NLogConfigurationFactory
 
         RegisterLayoutRenderers();
 
-        var resolvedConfigPath = ResolveConfigPath(options.ConfigurationFilePath);
-        if (resolvedConfigPath is not null)
+        var configuration = LoadConfiguration(options);
+        var active = configuration ?? global::NLog.LogManager.Configuration;
+        ApplyMinimumLevel(active, options.MinimumLevel);
+        if (configuration is not null)
         {
-            global::NLog.LogManager.Configuration = new XmlLoggingConfiguration(resolvedConfigPath);
+            global::NLog.LogManager.Configuration = configuration;
         }
-        else if (options.UseFallbackConfigurationWhenFileMissing)
+        else if (active is not null)
         {
-            global::NLog.LogManager.Configuration = BuildFallbackConfiguration();
+            global::NLog.LogManager.ReconfigExistingLoggers();
         }
-
-        ApplyMinimumLevel(options.MinimumLevel);
     }
 
     private static void RegisterLayoutRenderers()
@@ -44,21 +63,21 @@ internal static class NLogConfigurationFactory
         });
     }
 
-    private static string? ResolveConfigPath(string configurationFilePath)
+    private static LoggingConfiguration? LoadConfiguration(MsNLogOptions options)
     {
-        if (string.IsNullOrWhiteSpace(configurationFilePath))
+        if (!string.IsNullOrWhiteSpace(options.ConfigurationFilePath))
         {
-            return null;
+            var path = Path.IsPathRooted(options.ConfigurationFilePath)
+                ? options.ConfigurationFilePath : Path.Combine(AppContext.BaseDirectory, options.ConfigurationFilePath);
+            if (File.Exists(path))
+            {
+                return new XmlLoggingConfiguration(path);
+            }
         }
-
-        var path = Path.IsPathRooted(configurationFilePath)
-            ? configurationFilePath
-            : Path.Combine(AppContext.BaseDirectory, configurationFilePath);
-
-        return File.Exists(path) ? path : null;
+        return options.UseFallbackConfigurationWhenFileMissing ? BuildFallbackConfiguration(options.MinimumLevel) : null;
     }
 
-    private static LoggingConfiguration BuildFallbackConfiguration()
+    private static LoggingConfiguration BuildFallbackConfiguration(Microsoft.Extensions.Logging.LogLevel? minimumLevel)
     {
         var configuration = new LoggingConfiguration();
         var consoleTarget = new ConsoleTarget("console")
@@ -68,41 +87,22 @@ internal static class NLogConfigurationFactory
         };
 
         configuration.AddTarget(consoleTarget);
-        configuration.AddRule(global::NLog.LogLevel.Info, global::NLog.LogLevel.Fatal, consoleTarget);
+        var fallbackLevel = minimumLevel.HasValue ? global::NLog.LogLevel.Trace : global::NLog.LogLevel.Info;
+        configuration.AddRule(fallbackLevel, global::NLog.LogLevel.Fatal, consoleTarget);
         return configuration;
     }
 
-    private static void ApplyMinimumLevel(Microsoft.Extensions.Logging.LogLevel? minimumLevel)
+    private static void ApplyMinimumLevel(LoggingConfiguration? configuration, Microsoft.Extensions.Logging.LogLevel? minimumLevel)
     {
-        if (!minimumLevel.HasValue)
+        configuration?.LoggingRules.Remove(MinimumLevelFilter);
+        MinimumLevelFilter.DisableLoggingForLevels(global::NLog.LogLevel.Trace, global::NLog.LogLevel.Fatal);
+        var floor = minimumLevel.HasValue ? ToNLogLevel(minimumLevel.Value) : global::NLog.LogLevel.Trace;
+        if (floor > global::NLog.LogLevel.Trace)
         {
-            return;
+            MinimumLevelFilter.EnableLoggingForLevels(global::NLog.LogLevel.Trace,
+                global::NLog.LogLevel.FromOrdinal(floor.Ordinal - 1));
+            configuration?.LoggingRules.Insert(0, MinimumLevelFilter);
         }
-
-        var nlogLevel = ToNLogLevel(minimumLevel.Value);
-        var configuration = global::NLog.LogManager.Configuration;
-        if (configuration is null)
-        {
-            return;
-        }
-
-        if (nlogLevel == global::NLog.LogLevel.Off)
-        {
-            foreach (var rule in configuration.LoggingRules)
-            {
-                rule.DisableLoggingForLevels(global::NLog.LogLevel.Trace, global::NLog.LogLevel.Fatal);
-            }
-
-            global::NLog.LogManager.ReconfigExistingLoggers();
-            return;
-        }
-
-        foreach (var rule in configuration.LoggingRules)
-        {
-            rule.SetLoggingLevels(nlogLevel, global::NLog.LogLevel.Fatal);
-        }
-
-        global::NLog.LogManager.ReconfigExistingLoggers();
     }
 
     private static global::NLog.LogLevel ToNLogLevel(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel switch

@@ -94,6 +94,8 @@ app.Run();
 
 3. Place `nlog.config` in your project root (set `CopyToOutputDirectory`). See the sample config in `src/MS.Microservice.Logging.NLog/nlog.sample.config`.
 
+   `MinimumLevel` filters events before NLog evaluates its target-specific rules. A rule that sends only errors to an alert target still receives only errors when the host minimum is Information. [Routing example and configuration reload](docs/design.md#nlog-最低级别与目标路由)
+
 4. Send a request with headers:
 
 ```bash
