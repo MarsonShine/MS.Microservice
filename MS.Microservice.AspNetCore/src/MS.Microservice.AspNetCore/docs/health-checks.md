@@ -15,7 +15,7 @@ Reference 原先直接在 `/health/ready` 端点里依次检查数据库、迁�
 | 路径 | 执行内容 | HTTP 状态 |
 | --- | --- | --- |
 | `/health/live` | 不访问依赖，返回 `{"status":"healthy"}`。 | `200` |
-| `/health/ready` | 先检查 `ApplicationStopping`；若已停止接流量则立即返回 `{"status":"unhealthy","reason":"stopping"}`，否则只执行带 `ready` 标签的探针。 | 健康或降级为 `200`；不健康或停止中为 `503`。 |
+| `/health/ready` | 只执行带 `ready` 标签的探针。在启动探针前和收到报告后检查 `ApplicationStopping`。停机会让端点返回 `{"status":"unhealthy","reason":"stopping"}`。 | 健康或降级为 `200`，不健康或停止中为 `503`。 |
 
 通用映射默认只写 `status` 字段；宿主可以提供静态响应写入方法。Reference 用它保留原来的 JSON 字段：健康和降级返回 `status`、`messaging`；不健康返回 `status`、`reason`。数据库有待执行迁移时 `reason` 为 `pending_migrations`，其他探针失败时为 `storage_unavailable`。停机状态新增 `stopping` 原因。Reference 注册两个就绪探针：持久存储探针依次检查数据库、迁移和消息存储；Broker 探针检查连接。每个探针有 5 秒期限。Broker 返回不可用时记为 `Degraded`，维持 `200`，因为业务写入仍可持久化；探针抛出异常则按不健康处理。
 
@@ -23,6 +23,31 @@ Reference 原先直接在 `/health/ready` 端点里依次检查数据库、迁�
 
 Reference 的限流和请求超时策略只附在业务 API 路由组，两个健康端点不占用 API 配额，也不使用 API 请求期限。
 通用映射还显式豁免全局限流器和全局默认请求超时；宿主即使选择全局策略，探针也不会消耗业务额度或因业务期限返回 `429`、`504`。依赖探针自身的超时仍由各自的 `HealthCheckRegistration` 控制。
+
+## 探针执行期间收到停机信号
+
+滚动部署时，负载均衡器可能在实例正常运行时发起就绪请求，待数据库检查完成时，宿主已经开始停机。早先只在进入端点时检查一次 `ApplicationStopping`。探针返回后，下面的代码直接按依赖状态选择 HTTP 状态码。如果依赖正常，就会把此时正在摘流的实例报告为就绪。
+
+```csharp
+// 原先取得 report 后直接选择响应
+context.Response.StatusCode = report.Status == HealthStatus.Unhealthy
+    ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
+```
+
+现在先用 `ApplicationStopping` 判断是否需要启动检查，已收到停机信号时跳过探针，`report` 保持为 null。对已经发起的检查，同一个 token 在 `CheckHealthAsync` 返回后再读一次。这段判断位于普通状态映射及宿主自定义 `writeReadyResponse` 之前。
+
+```csharp
+if (report is null || stopping.IsCancellationRequested)
+{
+    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    await WriteStatusAsync(context, "unhealthy", "stopping");
+    return;
+}
+```
+
+![就绪请求开始检查依赖，ApplicationStopping 随后触发。即使探针返回 Healthy，端点仍在写响应前选择 503 和 stopping。](assets/readiness-stopping.svg)
+
+例如 TestServer 中按这个顺序等待并释放探针，Healthy 和 Degraded 从原来的 200 变为 503。Unhealthy 本来就是 503，但现在同样返回 `reason:"stopping"`，不再调用宿主写入器报告依赖故障。这个判断的边界是端点开始生成响应，已经交给写入器或已经发送到网络的响应仍遵循 HTTP 的常规生命周期。底层探针继续使用原有超时和客户端取消令牌。[实现](../PlatformHealthChecks.cs) · [三种报告的回归验收](../../../../docs/validation/T-B4-ASPNETCORE/summary.md)
 
 ## AOT 与验证
 

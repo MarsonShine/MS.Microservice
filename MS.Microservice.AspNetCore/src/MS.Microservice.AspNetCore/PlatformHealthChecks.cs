@@ -17,39 +17,50 @@ public static class PlatformHealthChecks
     public static IHealthChecksBuilder AddPlatformHealthChecks(this IServiceCollection services)
         => services.AddHealthChecks();
 
-    public static IEndpointRouteBuilder MapPlatformHealthChecks(this IEndpointRouteBuilder endpoints,
-        Func<HttpContext, HealthReport, Task>? writeReadyResponse = null)
+    extension(IEndpointRouteBuilder endpoints)
     {
-        ArgumentNullException.ThrowIfNull(endpoints);
-
-        endpoints.MapGet("/health/live", (RequestDelegate)(context => WriteStatusAsync(context, "healthy")))
-            .AllowAnonymous().DisableRateLimiting().DisableRequestTimeout();
-        endpoints.MapGet("/health/ready", (RequestDelegate)(async context =>
+        public IEndpointRouteBuilder MapPlatformHealthChecks(Func<HttpContext, HealthReport, Task>? writeReadyResponse = null)
         {
-            var lifetime = context.RequestServices.GetRequiredService<IHostApplicationLifetime>();
-            if (lifetime.ApplicationStopping.IsCancellationRequested)
+            ArgumentNullException.ThrowIfNull(endpoints);
+
+            endpoints.MapGet("/health/live", (RequestDelegate)(context => WriteStatusAsync(context, "healthy")))
+                .AllowAnonymous().DisableRateLimiting().DisableRequestTimeout();
+            endpoints.MapGet("/health/ready", (RequestDelegate)(async context =>
             {
-                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                await WriteStatusAsync(context, "unhealthy", "stopping");
-                return;
-            }
-
-            var checks = context.RequestServices.GetRequiredService<HealthCheckService>();
-            var report = await checks.CheckHealthAsync(static registration => registration.Tags.Contains(ReadyTag),
-                context.RequestAborted);
-            context.Response.StatusCode = report.Status == HealthStatus.Unhealthy
-                ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
-            if (writeReadyResponse is null)
-                await WriteStatusAsync(context, report.Status switch
+                var stopping = context.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+                HealthReport? report = null;
+                if (!stopping.IsCancellationRequested)
                 {
-                    HealthStatus.Healthy => "healthy",
-                    HealthStatus.Degraded => "degraded",
-                    _ => "unhealthy"
-                });
-            else await writeReadyResponse(context, report);
-        })).AllowAnonymous().DisableRateLimiting().DisableRequestTimeout();
+                    var checks = context.RequestServices.GetRequiredService<HealthCheckService>();
+                    report = await checks.CheckHealthAsync(static registration => registration.Tags.Contains(ReadyTag),
+                        context.RequestAborted);
+                }
+                if (report is null || stopping.IsCancellationRequested)
+                {
+                    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    await WriteStatusAsync(context, "unhealthy", "stopping");
+                    return;
+                }
 
-        return endpoints;
+                context.Response.StatusCode = report.Status == HealthStatus.Unhealthy
+                    ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
+                if (writeReadyResponse is null)
+                {
+                    await WriteStatusAsync(context, report.Status switch
+                    {
+                        HealthStatus.Healthy => "healthy",
+                        HealthStatus.Degraded => "degraded",
+                        _ => "unhealthy"
+                    });
+                }
+                else
+                {
+                    await writeReadyResponse(context, report);
+                }
+            })).AllowAnonymous().DisableRateLimiting().DisableRequestTimeout();
+
+            return endpoints;
+        }
     }
 
     private static async Task WriteStatusAsync(HttpContext context, string status, string? reason = null)

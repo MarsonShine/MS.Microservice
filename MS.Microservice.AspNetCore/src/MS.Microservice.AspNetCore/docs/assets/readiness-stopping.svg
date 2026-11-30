@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="110" viewBox="0 0 820 110" role="img" aria-labelledby="title desc">
+  <title id="title">探针运行期间停止接流量时的就绪响应</title>
+  <desc id="desc">开始 CheckHealthAsync，宿主随后触发 ApplicationStopping，探针返回 Healthy。在写响应前观察到停机，返回 HTTP 503 和 stopping。</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#526678"/></marker></defs>
+  <rect width="820" height="110" rx="8" fill="#f7f9fb"/>
+  <g fill="#fff" stroke="#899aaa">
+    <rect x="12" y="15" width="176" height="80" rx="6"/><rect x="216" y="15" width="179" height="80" rx="6"/>
+    <rect x="423" y="15" width="139" height="80" rx="6"/><rect x="590" y="15" width="218" height="80" rx="6" fill="#edf7f2" stroke="#51846a"/>
+  </g>
+  <g stroke="#526678" stroke-width="2" marker-end="url(#arrow)"><path d="M190 55h20"/><path d="M397 55h20"/><path d="M564 55h20"/></g>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16" text-anchor="middle" fill="#23384a">
+    <text x="100" y="48">/health/ready</text><text x="100" y="73">开始依赖检查</text>
+    <text x="305" y="48">ApplicationStopping</text><text x="305" y="73">宿主开始停机</text>
+    <text x="492" y="48">探针返回</text><text x="492" y="73">Healthy</text>
+    <text x="699" y="48">写响应前复核停机信号</text><text x="699" y="73">503 · stopping</text>
+  </g>
+</svg>

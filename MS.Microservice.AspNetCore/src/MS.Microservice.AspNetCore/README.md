@@ -38,7 +38,7 @@ app.Run();
 | `Cors:Origins` | Origin allowlist; an empty list does not grant cross-origin access |
 | Optional policies | Hosts supply rate-limit and timeout policies, then enable their middleware |
 
-Unhandled 500 responses hide internal details. Default exception logs contain metadata rather than request bodies or exception messages. Readiness probes use the `ready` tag; explicitly allow anonymous access only to endpoints intended to be public.
+Unhandled 500 responses hide internal details. Default exception logs contain metadata rather than request bodies or exception messages. Readiness probes use the `ready` tag; explicitly allow anonymous access only to endpoints intended to be public. If shutdown begins during a probe, the endpoint returns 503 before the custom readiness writer runs. [Shutdown during readiness checks](docs/health-checks.md#探针执行期间收到停机信号)
 
 ## External JWT validation
 

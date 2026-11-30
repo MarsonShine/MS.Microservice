@@ -98,6 +98,46 @@ public sealed class PlatformHealthChecksTests
         Assert.Equal(0, Volatile.Read(ref calls));
     }
 
+    [Theory]
+    [InlineData(HealthStatus.Healthy, false)]
+    [InlineData(HealthStatus.Degraded, true)]
+    [InlineData(HealthStatus.Unhealthy, true)]
+    public async Task StoppingDuringAProbeTakesPriorityOverTheReport(HealthStatus status, bool useCustomWriter)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writerCalls = 0;
+        var builder = ServiceHost.CreateBuilder([]);
+        builder.WebHost.UseTestServer();
+        builder.Services.AddPlatformHttp(builder.Configuration);
+        builder.Services.AddPlatformHealthChecks().Add(Registration("dependency", [PlatformHealthChecks.ReadyTag],
+            async token =>
+            {
+                started.SetResult();
+                await release.Task.WaitAsync(token);
+                return new HealthCheckResult(status);
+            }));
+        await using var app = builder.Build();
+        app.UsePlatformHttp();
+        app.MapPlatformHealthChecks(useCustomWriter ? (context, report) =>
+        {
+            Interlocked.Increment(ref writerCalls);
+            return context.Response.WriteAsync(report.Status.ToString());
+        } : null);
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        var pending = client.GetAsync("/health/ready");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        app.Lifetime.StopApplication();
+        release.SetResult();
+
+        using var response = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("{\"status\":\"unhealthy\",\"reason\":\"stopping\"}", await response.Content.ReadAsStringAsync());
+        Assert.Equal(0, Volatile.Read(ref writerCalls));
+    }
+
     [Fact]
     public async Task CallerCancellationReachesDependencyCheck()
     {
