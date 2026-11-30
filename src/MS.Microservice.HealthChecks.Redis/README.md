@@ -15,6 +15,37 @@ builder.Services.AddPlatformHealthChecks()
 
 注册后，探针带 `ready` 标签，默认名称为 `redis`，五秒内用现有连接执行一次 `PING`。成功返回 `Healthy`；缺少客户端、连接构造失败或 `PING` 失败返回 `Unhealthy`。它不参与 `/health/live`。结果描述固定为 `Redis PING failed.`，不会把异常中的连接串写进健康结果。只有实际使用 Redis，且故障会使实例无法服务时，才把它注册为就绪依赖。
 
-`StackExchange.Redis` 的 `PingAsync` 没有取消参数。探针用请求取消令牌停止等待，并把取消向上传递；已发出的 PING 不会因此被撤回。五秒检查期限限制健康请求等待的时间，Redis 客户端自身的命令超时仍应按部署环境配置。
+## 首次连接也计入五秒期限
 
-此适配通过显式 DI 解析和 `IConnectionMultiplexer` 接口调用，不扫描类型或动态生成代码。测试覆盖正常 PING、失败 PING、缺少注册、客户端构造失败和调用取消。它们使用模拟连接；真实 Redis、TLS、认证以及故障切换仍需在接入它的应用中验证。这是功能修正，没有性能基准数据。
+上例采用延迟初始化。第一次解析 `IConnectionMultiplexer` 时，`ConnectionMultiplexer.Connect` 可能等待网络。旧版将取消令牌交给下面这行代码末尾的 `WaitAsync`。C# 会先执行同步的 `_getConnection()`，等连接工厂返回后才有可等待的 PING 任务。
+
+```csharp
+await _getConnection().GetDatabase().PingAsync().WaitAsync(cancellationToken);
+```
+
+现在 `AddRedisHealthCheck()` 给同一宿主的 Redis 健康检查共享一次在途探测。下列关键代码在锁内决定是否启动 `ProbeAsync`，锁外的每个请求使用自己的取消令牌等待。
+
+```csharp
+if (_inFlight is null || _inFlight.IsCompleted)
+{
+    _inFlight = Task.Run(ProbeAsync);
+}
+probe = _inFlight;
+// 退出锁后
+var result = await probe.WaitAsync(cancellationToken).ConfigureAwait(false);
+cancellationToken.ThrowIfCancellationRequested();
+```
+
+例如，一个宿主的首次连接耗时六秒，随后 PING 立即成功。此时旧版与当前版本会给出不同的第一次就绪结果。
+
+| 时间 | 旧版请求 | 当前请求和后台探测 |
+| --- | --- | --- |
+| 第 0 秒 | 在请求里同步解析连接 | 后台解析连接，请求等待在途探测 |
+| 第 5 秒 | 连接工厂尚未返回，请求仍在等待 | 健康服务报告 `Unhealthy`，后台继续等待连接 |
+| 第 6 秒 | 已完成的 PING 可能使这次请求返回 `Healthy` | 后台完成 PING 并释放自己的作用域。下一次请求会重新探测 |
+
+并发到达的请求共用同一个在途结果。一个请求取消等待后，其他请求仍可等到同一次结果。探测工作在自己的 DI 作用域内解析并使用连接，直到 PING 完成再释放作用域；宿主注册的单例连接仍由宿主管理。如果连接工厂抛错或 PING 失败，这次返回脱敏的失败结果，下一次请求会重新尝试。
+
+同步连接工厂和 Redis 的 `PingAsync` 没有可供探针传入的取消令牌。五秒约束健康请求的等待时间。若底层操作一直不结束，后续请求会各自在截止时间返回，后台仍只有一次探测。请按部署环境配置 Redis 的连接和命令超时。[探针实现](RedisHealthChecks.cs)
+
+模块测试使用可控的连接工厂和 PING 任务，覆盖正常及失败 PING、缺少注册、首次连接超时、调用取消、作用域释放和失败后恢复。真实 Redis、TLS、认证及故障切换仍需在接入的应用中验证。[回归验收记录](../../docs/validation/T-20261130-REDIS/summary.md)

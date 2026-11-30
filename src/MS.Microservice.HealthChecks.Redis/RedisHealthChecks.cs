@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using StackExchange.Redis;
 
@@ -9,32 +10,64 @@ public static class RedisHealthChecks
     public const string DefaultName = "redis";
     public const string ReadinessTag = "ready";
 
-    public static IHealthChecksBuilder AddRedisHealthCheck(this IHealthChecksBuilder builder,
-        string name = DefaultName)
+    extension(IHealthChecksBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        public IHealthChecksBuilder AddRedisHealthCheck(string name = DefaultName)
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        return builder.Add(new HealthCheckRegistration(name,
-            static services => new RedisHealthCheck(services),
-            HealthStatus.Unhealthy, [ReadinessTag], TimeSpan.FromSeconds(5)));
+            builder.Services.TryAddSingleton<RegisteredRedisHealthCheck>();
+            return builder.AddCheck<RegisteredRedisHealthCheck>(name, HealthStatus.Unhealthy,
+                [ReadinessTag], TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private sealed class RegisteredRedisHealthCheck(IServiceScopeFactory scopes) : IHealthCheck
+    {
+        private readonly Lock _gate = new();
+        private Task<HealthCheckResult>? _inFlight;
+
+        public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Task<HealthCheckResult> probe;
+            lock (_gate)
+            {
+                if (_inFlight is null || _inFlight.IsCompleted)
+                {
+                    // A synchronous DI factory can block before PingAsync returns a task.
+                    _inFlight = Task.Run(ProbeAsync);
+                }
+                probe = _inFlight;
+            }
+            var result = await probe.WaitAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return result;
+        }
+
+        private async Task<HealthCheckResult> ProbeAsync()
+        {
+            try
+            {
+                // A canceled health request may dispose its scope before the factory returns.
+                await using var scope = scopes.CreateAsyncScope();
+                var connection = scope.ServiceProvider.GetRequiredService<IConnectionMultiplexer>();
+                await connection.GetDatabase().PingAsync().ConfigureAwait(false);
+                return HealthCheckResult.Healthy();
+            }
+            catch (Exception)
+            {
+                return RedisHealthCheck.PingFailed();
+            }
+        }
     }
 }
 
-public sealed class RedisHealthCheck : IHealthCheck
+public sealed class RedisHealthCheck(IConnectionMultiplexer connection) : IHealthCheck
 {
-    private readonly Func<IConnectionMultiplexer> _getConnection;
-
-    public RedisHealthCheck(IConnectionMultiplexer connection)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-        _getConnection = () => connection;
-    }
-
-    internal RedisHealthCheck(IServiceProvider services)
-    {
-        _getConnection = () => services.GetRequiredService<IConnectionMultiplexer>();
-    }
+    private readonly IConnectionMultiplexer _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context,
         CancellationToken cancellationToken = default)
@@ -42,7 +75,8 @@ public sealed class RedisHealthCheck : IHealthCheck
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            await _getConnection().GetDatabase().PingAsync().WaitAsync(cancellationToken);
+            await _connection.GetDatabase().PingAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             return HealthCheckResult.Healthy();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -51,7 +85,9 @@ public sealed class RedisHealthCheck : IHealthCheck
         }
         catch (Exception)
         {
-            return HealthCheckResult.Unhealthy("Redis PING failed.");
+            return PingFailed();
         }
     }
+
+    internal static HealthCheckResult PingFailed() => HealthCheckResult.Unhealthy("Redis PING failed.");
 }
