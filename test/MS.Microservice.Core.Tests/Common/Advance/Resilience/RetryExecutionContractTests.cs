@@ -11,6 +11,32 @@ namespace MS.Microservice.Core.Tests.Common.Advance.Resilience;
 
 public class RetryExecutionContractTests
 {
+    [Fact]
+    public async Task NullResultRetriesWhileAnOperationExceptionBypassesTheResultPredicate()
+    {
+        var observed = new List<string?>();
+        var executor = RetryBuilder.Create().WithFixedCount(1).OnResult<string?>(value =>
+        {
+            observed.Add(value);
+            return value is null;
+        }).Build();
+
+        var attempts = 0;
+        var value = await executor.ExecuteAsync(() => Task.FromResult<string?>(++attempts == 1 ? null : "ready"));
+        Assert.Equal("ready", value);
+        Assert.Equal(new string?[] { null, "ready" }, observed);
+
+        var error = new InvalidOperationException();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            executor.ExecuteAsync<string?>(() => Task.FromException<string?>(error)));
+        Assert.Same(error, failure);
+        Assert.Equal(2, observed.Count);
+
+        // A null from an unrelated result type does not satisfy the string policy.
+        Assert.Null(await executor.ExecuteAsync(() => Task.FromResult<int?>(null)));
+        Assert.Equal(2, observed.Count);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

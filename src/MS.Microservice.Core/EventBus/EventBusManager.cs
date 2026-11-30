@@ -1,28 +1,19 @@
-using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Threading.Tasks;
+using System.Collections.Immutable;
 
 namespace MS.Microservice.Core.EventBus
 {
     public class EventBusManager : IEventBus
     {
-        private readonly ConcurrentDictionary<Type, List<object>> _eventHandlers;
-        public EventBusManager()
-        {
-            _eventHandlers = new ConcurrentDictionary<Type, List<object>>();
-        }
+        private readonly Lock _gate = new();
+        private readonly Dictionary<Type, ImmutableList<object>> _eventHandlers = [];
+
         public async Task PublishAsync<TEvent>(TEvent evt)
             where TEvent : IEvent
         {
-            var eventType = typeof(TEvent);
-            if (_eventHandlers.TryGetValue(eventType, out var handlers))
+            foreach (var handler in GetEventHandlers<TEvent>())
             {
-                foreach (var handler in handlers)
-                {
-                    var eventHandler = handler as IEventHandler<TEvent> ?? throw new ArgumentException($"Handler {handler.GetType().Name} is not a valid event handler");
-                    await eventHandler.Handle(evt);
-                }
+                var eventHandler = (IEventHandler<TEvent>)handler;
+                await eventHandler.Handle(evt);
             }
         }
 
@@ -30,13 +21,13 @@ namespace MS.Microservice.Core.EventBus
             where TEvent : IEvent
             where TEventHandler : IEventHandler<TEvent>
         {
-            // TODO：兼容多个相同类型的事件订阅
-            var eventType = typeof(TEvent); // 这里只能同一个类型的事件只能订阅一次
-            if (!_eventHandlers.ContainsKey(eventType))
+            ArgumentNullException.ThrowIfNull(handler);
+            var eventType = typeof(TEvent);
+            lock (_gate)
             {
-                _eventHandlers[eventType] = new List<object>();
+                var handlers = _eventHandlers.GetValueOrDefault(eventType) ?? ImmutableList<object>.Empty;
+                _eventHandlers[eventType] = handlers.Add(handler);
             }
-            _eventHandlers[eventType].Add(handler);
         }
 
         public void UnSubscribe<TEvent, THandler>(IEventHandler<TEvent> handler)
@@ -44,20 +35,21 @@ namespace MS.Microservice.Core.EventBus
             where TEvent : IEvent
         {
             var eventType = typeof(TEvent);
-            if (_eventHandlers.TryGetValue(eventType, out var handlers))
+            lock (_gate)
             {
-                handlers.Remove(handler);
+                if (_eventHandlers.TryGetValue(eventType, out var handlers))
+                {
+                    _eventHandlers[eventType] = handlers.Remove(handler);
+                }
             }
         }
 
         public IReadOnlyCollection<object> GetEventHandlers<TEvent>() where TEvent : IEvent
         {
-            var eventType = typeof(TEvent);
-            if (_eventHandlers.TryGetValue(eventType, out var handlers))
+            lock (_gate)
             {
-                return handlers.AsReadOnly();
+                return _eventHandlers.GetValueOrDefault(typeof(TEvent)) ?? ImmutableList<object>.Empty;
             }
-            return new List<object>();
         }
     }
 }

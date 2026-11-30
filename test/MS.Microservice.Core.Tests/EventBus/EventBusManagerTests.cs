@@ -54,6 +54,47 @@ namespace MS.Microservice.Core.Tests.EventBus
             Assert.DoesNotContain(eventHandler, eventBus.GetEventHandlers<TestEvent>());
         }
 
+        [Fact]
+        public async Task InFlightPublicationAndExistingSnapshotKeepSubscriptionsInOrder()
+        {
+            var bus = new EventBusManager();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = new List<string>();
+            var first = new CallbackHandler(async () =>
+            {
+                calls.Add("first");
+                entered.TrySetResult();
+                await resume.Task;
+            });
+            var second = new CallbackHandler(() =>
+            {
+                calls.Add("second");
+                return Task.CompletedTask;
+            });
+            bus.Subscribe<TestEvent, CallbackHandler>(first);
+            bus.Subscribe<TestEvent, CallbackHandler>(second);
+            bus.Subscribe<TestEvent, CallbackHandler>(second);
+            var snapshot = bus.GetEventHandlers<TestEvent>();
+            var publishing = bus.PublishAsync(new TestEvent());
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            bus.UnSubscribe<TestEvent, CallbackHandler>(second);
+            bus.UnSubscribe<TestEvent, CallbackHandler>(first);
+            bus.Subscribe<TestEvent, CallbackHandler>(first);
+            resume.SetResult();
+            await publishing.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(new object[] { first, second, second }, snapshot);
+            Assert.Equal(new[] { "first", "second", "second" }, calls);
+            calls.Clear();
+            await bus.PublishAsync(new TestEvent());
+            Assert.Equal(new[] { "second", "first" }, calls);
+        }
+
+        private sealed class CallbackHandler(Func<Task> callback) : IEventHandler<TestEvent>
+        {
+            public Task Handle(TestEvent evt) => callback();
+        }
+
         private class TestEvent : IEvent { }
 
         private class TestEventHandler : IEventHandler<TestEvent>

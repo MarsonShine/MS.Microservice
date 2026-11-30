@@ -16,6 +16,8 @@
 | 敏感字段输出 | `SensitiveValues`、`SensitiveJson`、`LogSensitive` | [注册、扫描与执行链](docs/sensitive-data-design.md) |
 | 审计操作上下文 | `AuditOperationContext`、`AuditOperationAttribute` | [EF 自动采集接入](../../MS.Microservice.Persistence/src/MS.Microservice.Persistence.EFCore/README.md#automatic-business-auditing)；Core 仅定义操作身份，不访问数据库 |
 
+[时间偏移、事件订阅和空结果重试](docs/time-events-and-null-results.md)对照三个兼容入口的代码和输入输出，说明日期如何往返、发布如何读取订阅快照，以及哪种空结果会再次执行。
+
 ## 敏感字段
 
 在 DTO 属性上声明 `[Sensitive(SensitiveKind.Phone)]`、`Email` 或 `Secret`，再接入需要保护的输出入口。手机号／邮箱输出掩码，Secret 从受保护输出中排除；业务实体或缓存对象中的原值保持不变。

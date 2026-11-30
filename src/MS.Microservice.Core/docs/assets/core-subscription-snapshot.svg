@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="192" viewBox="0 0 760 192" role="img" aria-labelledby="title description">
+  <title id="title">订阅变更与两次发布</title>
+  <desc id="description">第一次发布获得 A、B、B。退订一次 B 和一次 A，再订阅 A 后，当前列表变为 B、A。第一次发布保持原顺序。</desc>
+  <rect x="1" y="1" width="758" height="190" rx="10" fill="#fff" stroke="#c6d0db"/>
+  <g font-family="Segoe UI,Microsoft YaHei,sans-serif" fill="#17283b">
+    <text x="22" y="50" font-size="17">当前订阅</text>
+    <text x="22" y="135" font-size="17">发布快照</text>
+    <g font-size="18">
+      <rect x="136" y="21" width="136" height="45" rx="6" fill="#e8f1fb" stroke="#517494"/>
+      <text x="170" y="50">[A, B, B]</text>
+      <rect x="563" y="21" width="151" height="45" rx="6" fill="#f0f5e6" stroke="#6e8259"/>
+      <text x="616" y="50">[B, A]</text>
+      <rect x="136" y="104" width="136" height="45" rx="6" fill="#e8f1fb" stroke="#517494"/>
+      <text x="170" y="133">[A, B, B]</text>
+      <rect x="563" y="104" width="151" height="45" rx="6" fill="#f0f5e6" stroke="#6e8259"/>
+      <text x="616" y="133">[B, A]</text>
+      <text x="333" y="33" font-size="15">退订 B、A，再订阅 A</text>
+      <text x="166" y="174" font-size="15">第一次发布</text>
+      <text x="601" y="174" font-size="15">下一次发布</text>
+    </g>
+  </g>
+  <g fill="none" stroke="#42536a" stroke-width="2">
+    <path d="M285 44 H550"/><path d="M204 70 V98"/><path d="M638 70 V98"/>
+  </g>
+  <g fill="#42536a"><path d="M550 39l9 5-9 5z"/><path d="M199 95l5 8 5-8z"/><path d="M633 95l5 8 5-8z"/></g>
+</svg>

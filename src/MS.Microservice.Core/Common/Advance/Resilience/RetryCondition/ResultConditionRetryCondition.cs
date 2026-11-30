@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace MS.Microservice.Core.Common.Advance.Resilience.RetryCondition
 {
@@ -11,9 +11,17 @@ namespace MS.Microservice.Core.Common.Advance.Resilience.RetryCondition
 
         public bool ShouldRetry<T>(T result, Exception? exception)
         {
+            if (exception is not null)
+            {
+                return false;
+            }
             if (result is TResult typedResult)
+            {
                 return _condition(typedResult);
-            return false;
+            }
+
+            return result is null && default(TResult) is null && typeof(TResult).IsAssignableFrom(typeof(T))
+                && _condition(default!);
         }
     }
 }

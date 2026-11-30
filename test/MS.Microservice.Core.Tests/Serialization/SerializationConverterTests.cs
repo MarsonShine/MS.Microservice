@@ -76,6 +76,33 @@ public sealed class SerializationConverterTests
         action.Should().Throw<JsonException>();
     }
 
+    [Theory]
+    [InlineData("2024-01-02T03:04:05.1234567Z", 0, "2024-01-02 11:04:05.1234567")]
+    [InlineData("2024-01-02T03:04:05-05:00", -5, "2024-01-02 16:04:05")]
+    [InlineData("2024-01-02 03:04:05", 8, "2024-01-02 03:04:05")]
+    public void OffsetsAndHistoricalWallTimesHaveStableWireValues(string input, int offsetHours, string expectedWire)
+    {
+        var options = new JsonSerializerOptions { Converters = { new DateTimeOffsetConverter() } };
+        var instant = JsonSerializer.Deserialize<DateTimeOffset>(JsonSerializer.Serialize(input), options);
+        Assert.Equal(TimeSpan.FromHours(offsetHours), instant.Offset);
+        var wire = JsonSerializer.Serialize(instant, options);
+        Assert.Equal(expectedWire, JsonSerializer.Deserialize<string>(wire));
+        Assert.Equal(instant, JsonSerializer.Deserialize<DateTimeOffset>(wire, options));
+
+        var strings = new JsonSerializerOptions { Converters = { new StringDateTimeOffsetConverter() } };
+        var iso = JsonSerializer.Serialize(input, strings);
+        Assert.True(instant.EqualsExact(JsonSerializer.Deserialize<DateTimeOffset>(iso)));
+        Assert.Equal(input, JsonSerializer.Deserialize<string>(JsonSerializer.Serialize(input), strings));
+    }
+
+    [Fact]
+    public void MaximumUtcInstantRemainsRepresentableOnTheWire()
+    {
+        var options = new JsonSerializerOptions { Converters = { new DateTimeOffsetConverter() } };
+        var wire = JsonSerializer.Serialize(DateTimeOffset.MaxValue, options);
+        Assert.Equal(DateTimeOffset.MaxValue, JsonSerializer.Deserialize<DateTimeOffset>(wire, options));
+    }
+
     private sealed class DateTimeOffsetHolder
     {
         [JsonConverter(typeof(DateTimeOffsetConverter))]
