@@ -69,17 +69,26 @@ HybridCache 提供本地／共享读取、序列化和同实例并发加载合�
 
 ### 共享缓存对空字符串和空字节数组的解释
 
-HybridCache 11 的内建 `string` 和 `byte[]` 序列化器把 `null` 和对应的空值都编码为零字节的值载荷。同一底层缓存、同一物理键、两个具有独立 L1 的服务实例可以观察到以下差异。这里的零字节指值载荷，L2 条目还包含 HybridCache 元数据。
+旧实现将业务值直接交给 HybridCache 11。其默认序列化器把 `null` 和空值都写为零字节，第二个实例无法还原缺失状态。对 `byte[]`，同实例再次读取也可能得到空数组。
 
-| 第一实例写入 | 同实例后续读取（L1） | 第二实例读取（L2 命中，回源 0 次） |
-| --- | --- | --- |
-| `(string?)null` | `null` | `""` |
-| `(byte[]?)null` | 长度为 0 的数组 | 长度为 0 的数组 |
-| `(int?)null` 或使用默认 JSON 的 DTO 空值 | `null` | `null` |
+现在 `SetAsync` 和回源工厂都先调用 `CachePayload<T>.Encode`，命中或完成回源后统一解码。旁路调用仍直接返回业务值。下表按默认序列化器显示值载荷的十六进制字节，不含 HybridCache 元数据。
 
-读取端无法从历史零字节载荷推断源值。新业务若需要区分缺失和空内容，可使用带显式状态的业务 DTO 和独立版本的 region，使旧、新契约各自读写自己的键，并按两边的 TTL 完成过渡。直接对 `string` 或 `byte[]` 使用 `AddGovernedJson` 能区分新写入的两种值，但该注册作用于整套共享 HybridCache，也影响直接调用 HybridCache 的同类型键。现存原生字节不能就地改用 JSON 解释，混跑节点也不能在相同键下各用一种编码。
+| 业务值 | 原载荷 | 新载荷 | 新实例读回 |
+| --- | --- | --- | --- |
+| `(string?)null` 或 `(byte[]?)null` | 空 | `00` | `null` |
+| 空串或空数组 | 空 | 空 | 空串或空数组 |
+| 一个 NUL 字符或字节数组 `[0]` | `00` | `00 00` | 原始 NUL 或 `[0]` |
+| `[0, 1]` | `00 01` | `00 00 01` | `[0, 1]` |
+| `"A"` | `41` | `41` | `"A"` |
 
-若在治理组件统一改动该协议，迁移需同时验证既有非空物理键读取和失效、旧新实例并存、直接构造的后端与共享 HybridCache 消费者。对含义不明的历史条目应采用隔离命名空间、明确的权威数据回源和有界过期。[原有物理键回归](../../../test/MS.Microservice.Caching.Tests/GovernedCacheTests.cs)
+单个零是缺失标记。业务内容以零开头时，在前面多写一个零，读取时去掉它。其余非空内容可以直接交给后端，不必为普通文本或二进制正文复制一份。这个规则只应用于按 `string` 或 `byte[]` 创建的治理键，不改变宿主共享的序列化器注册。自定义序列化器接收的是标记或转义后的值，须能精确往返这些值。[编码与解码](../CachePayload.cs) · [统一读写入口](../GovernedCache.cs)
+
+~~~diff
+-_backend.SetAsync(key.Value, value, key.Policy.Options, ...)
++_backend.SetAsync(key.Value, CachePayload<T>.Encode(value), key.Policy.Options, ...)
+~~~
+
+这两类键直接使用 `应用名/v2/区域/摘要`。部署新版后首次读取从数据源加载；旧键按原 TTL 到期，没有双读、回填或双删。其他类型沿用原键。显式删除调用与写入使用同一个新版物理键。原始 HybridCache 客户端如需共享业务值，应通过治理接口访问这两类条目。[两个独立 L1 的回归测试](../../../test/MS.Microservice.Caching.Tests/SharedCacheTests.cs) · [Redis 实库测试](../../../test/MS.Microservice.Caching.Redis.Tests/RedisIntegrationTests.cs)
 
 ## 监测为什么改用 Meter
 

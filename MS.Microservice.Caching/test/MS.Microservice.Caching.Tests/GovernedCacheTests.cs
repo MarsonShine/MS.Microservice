@@ -9,7 +9,7 @@ using Xunit;
 public sealed class GovernedCacheTests
 {
     [Fact]
-    public async Task GeneratedKeyReadsAndInvalidatesAnEntryWrittenUnderTheOriginalPhysicalKey()
+    public async Task StringKeyLoadsFreshAndInvalidatesItsNewPhysicalKey()
     {
         using var services = Services();
         var cache = services.GetRequiredService<IGovernedCache>();
@@ -18,11 +18,10 @@ public sealed class GovernedCacheTests
         await backend.SetAsync(original, "existing");
 
         var key = cache.CreateKey<string>("test.v1", "owner", "sample");
-        Assert.Equal(original, key.Value);
-        Assert.Equal("existing", await cache.GetOrCreateAsync(key, static _ =>
-            throw new InvalidOperationException("The existing key should be a hit.")));
+        Assert.NotEqual(original, key.Value);
+        Assert.Equal("current", await cache.GetOrCreateAsync(key, static _ => ValueTask.FromResult("current")));
         await cache.RemoveAsync(key);
-        Assert.Equal("updated", await backend.GetOrCreateAsync<string>(original, static _ => ValueTask.FromResult("updated")));
+        Assert.Equal("updated", await cache.GetOrCreateAsync(key, static _ => ValueTask.FromResult("updated")));
     }
 
     [Fact]

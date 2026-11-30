@@ -10,7 +10,7 @@
 | 缓存读取与并发合并 | `GetOrCreateAsync`，同实例同键复用 HybridCache 的加载合并 |
 | 写入与失效 | `SetAsync`、`RemoveAsync`，读取与失效使用相同键定义 |
 | 固定 TTL 与实时读取 | `CachePolicy`；`CachePolicy.Bypass` 直接访问源，不回填 |
-| 空值与缺失结果 | 可用短 TTL 缓存缺失结果；内建 `string`／`byte[]` 的空值存在序列化歧义，见[跨实例对照](docs/design.md#共享缓存对空字符串和空字节数组的解释) |
+| 空值与缺失结果 | 治理层区分 `null`、空串与空数组，支持本地及跨实例命中；这两种类型使用 v2 键，见[编码对照](docs/design.md#共享缓存对空字符串和空字节数组的解释) |
 | 回源保护 | 不同未命中键共用源加载预算，耗尽快速抛 `CacheLoadLimitException` |
 | 显式 JSON 元数据 | `AddGovernedJson` 接收 `JsonTypeInfo<T>`，可使用源生成上下文 |
 | 监测 | `MS.Microservice.Caching` Meter 输出区域级请求、加载、拒绝与加载时长 |

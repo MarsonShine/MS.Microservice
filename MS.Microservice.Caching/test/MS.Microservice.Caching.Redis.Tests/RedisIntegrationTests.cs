@@ -34,6 +34,10 @@ public sealed class RedisIntegrationTests(ITestOutputHelper output)
         var primaryFailure = false;
         try
         {
+            await CheckStoredValue<string?>("missing-text", null);
+            await CheckStoredValue("empty-text", "");
+            await CheckStoredValue<byte[]?>("missing-bytes", null);
+            await CheckStoredValue<byte[]>("empty-bytes", []);
             attemptedKeys.Add(key.Value);
             await cache.SetAsync(key, value, token);
             await WaitForWrite(backend, key.Value, token);
@@ -90,6 +94,15 @@ public sealed class RedisIntegrationTests(ITestOutputHelper output)
                 output.WriteLine("Redis cleanup also failed ({0}); attempted keys expire after 30 seconds.",
                     exception.GetType().Name);
             }
+        }
+        async Task CheckStoredValue<T>(string id, T expected)
+        {
+            var entry = cache.CreateKey<T>("redis.v1", "tenant", id, policy);
+            attemptedKeys.Add(entry.Value);
+            await cache.SetAsync(entry, expected, token);
+            await WaitForWrite(backend, entry.Value, token);
+            Assert.Equal(expected, await other.GetOrCreateAsync(entry, _ =>
+                throw new InvalidOperationException("Expected a Redis hit"), token));
         }
     }
 

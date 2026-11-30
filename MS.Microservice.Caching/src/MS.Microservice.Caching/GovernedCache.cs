@@ -71,7 +71,8 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
         Span<char> suffix = stackalloc char[1 + SHA256.HashSizeInBytes * 2];
         suffix[0] = '/';
         Convert.TryToHexStringLower(digest, suffix[1..], out _);
-        return new(_application, string.Concat(_application, "/", region, suffix), region, policy ?? _defaultPolicy);
+        var separator = CachePayload<T>.UsesNullMarker ? "/v2/" : "/";
+        return new(_application, string.Concat(_application, separator, region, suffix), region, policy ?? _defaultPolicy);
     }
 
     private static void HashIdentity(string type, string scope, string resourceId, Span<byte> digest)
@@ -110,14 +111,15 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
         if (_backend is null || key.Policy.IsBypassed) return factory(state, cancellationToken);
         Requests.Add(1, new KeyValuePair<string, object?>("region", key.Region));
         var load = new LoadState<T, TState>(this, key.Region, state, factory);
-        return _backend.GetOrCreateAsync(key.Value, load, static (value, token) => Load(value, token), key.Policy.Options,
+        var stored = _backend.GetOrCreateAsync(key.Value, load, static (value, token) => Load(value, token), key.Policy.Options,
             cancellationToken: cancellationToken);
+        return CachePayload<T>.UsesNullMarker ? CachePayload<T>.DecodeAsync(stored) : stored;
     }
     public ValueTask SetAsync<T>(CacheKey<T> key, T value, CancellationToken cancellationToken = default)
     {
         CheckKey(key); cancellationToken.ThrowIfCancellationRequested();
         return _backend is null || key.Policy.IsBypassed ? ValueTask.CompletedTask
-            : _backend.SetAsync(key.Value, value, key.Policy.Options, cancellationToken: cancellationToken);
+            : _backend.SetAsync(key.Value, CachePayload<T>.Encode(value), key.Policy.Options, cancellationToken: cancellationToken);
     }
     public ValueTask RemoveAsync<T>(CacheKey<T> key, CancellationToken cancellationToken = default)
     {
@@ -137,7 +139,8 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
         {
             Loads.Add(1, new KeyValuePair<string, object?>("region", load.Region));
             started = Stopwatch.GetTimestamp();
-            return await load.Factory(load.State, token).ConfigureAwait(false);
+            var value = await load.Factory(load.State, token).ConfigureAwait(false);
+            return CachePayload<T>.Encode(value);
         }
         finally
         {

@@ -7,6 +7,47 @@ using Xunit;
 
 public sealed class SharedCacheTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StringsPreserveNullEmptyAndLeadingNulAcrossInstances(bool useFactory)
+    {
+        await CheckRoundTrips<string?>([null, "", "\0", "\0abc", "\0\0", "普通值"], useFactory);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BytesPreserveNullEmptyAndLeadingZeroAcrossInstances(bool useFactory)
+    {
+        await CheckRoundTrips<byte[]?>([null, [], [0], [0, 1], [0, 0], [1, 0]], useFactory);
+    }
+
+    private static async Task CheckRoundTrips<T>(T[] values, bool useFactory)
+    {
+        var shared = new SharedBackend();
+        using var writer = Services(shared);
+        using var reader = Services(shared);
+        var first = writer.GetRequiredService<IGovernedCache>();
+        var second = reader.GetRequiredService<IGovernedCache>();
+        foreach (var value in values)
+        {
+            var key = first.CreateKey<T>("roundtrip", "tenant", Guid.NewGuid().ToString("N"));
+            if (useFactory)
+            {
+                Assert.Equal(value, await first.GetOrCreateAsync(key, _ => ValueTask.FromResult(value)));
+            }
+            else
+            {
+                await first.SetAsync(key, value);
+            }
+            Assert.Equal(value, await first.GetOrCreateAsync(key, _ => throw new InvalidOperationException("Expected L1 hit")));
+            Assert.Equal(value, await second.GetOrCreateAsync(key, _ => throw new InvalidOperationException("Expected L2 hit")));
+            await second.RemoveAsync(key);
+            Assert.Null(shared.Get(key.Value));
+        }
+    }
+
     [Fact]
     public async Task SeparateInstancesUseExplicitJsonMetadataAndLocalEntriesExpire()
     {
