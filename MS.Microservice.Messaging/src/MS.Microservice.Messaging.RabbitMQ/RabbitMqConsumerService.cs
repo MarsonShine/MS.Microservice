@@ -41,6 +41,12 @@ internal sealed class RabbitMqConsumerService(RabbitMqOptions options, MessageTo
                 await channel.QueueDeclarePassiveAsync(queue, session.Token);
                 await channel.QueueDeclarePassiveAsync(queue + ".dead", session.Token);
                 var consumer = new AsyncEventingBasicConsumer(channel);
+                // The broker can cancel a consumer while its channel and connection stay open.
+                consumer.UnregisteredAsync += (_, _) =>
+                {
+                    disconnected.TrySetResult();
+                    return Task.CompletedTask;
+                };
                 consumer.ReceivedAsync += (_, delivery) => deliveries.HandleAsync(channel, delivery.DeliveryTag,
                     delivery.BasicProperties, delivery.Body, subscription.Consumer,
                     () => disconnected.TrySetResult(), session.Token);

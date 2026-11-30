@@ -6,4 +6,6 @@ The JSON body is the event payload. `ms-contract-name`, `ms-contract-version`, a
 
 The host supplies `RabbitMqOptions.ConnectionString`; the library contains no broker credentials. Declare the expected durable topology using the explicit provisioning entry point before starting an application. Publishing checks that the exchange exists and requires a route, but mandatory publication alone cannot prove every intended subscription binding exists.
 
+If the broker cancels a consumer while its connection stays open, the self-managed consumer service closes that session. After `ReconnectDelay` it opens a new session, checks the provisioned topology, and subscribes again. [Consumer cancellation and recovery](../../docs/rabbitmq-consumer-recovery.md)
+
 Source copies require this project, Messaging.Abstractions, RabbitMQ.Client, and the host's Microsoft.Extensions dependencies. Unit tests use interface substitutes; actual broker recovery belongs to the separate integration test suite.

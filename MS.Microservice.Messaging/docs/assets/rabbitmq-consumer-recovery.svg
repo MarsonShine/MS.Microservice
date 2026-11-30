@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="122" viewBox="0 0 832 122" role="img" aria-labelledby="title desc">
+  <title id="title">收到 basic.cancel 后的消费会话</title>
+  <desc id="desc">Broker 取消 audit，UnregisteredAsync 唤醒会话，释放旧通道，外层循环在重连延迟后重新检查队列并调用 BasicConsumeAsync。</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#526678"/></marker></defs>
+  <rect width="832" height="122" rx="8" fill="#f7f9fb"/>
+  <g fill="#fff" stroke="#8397a7">
+    <rect x="12" y="20" width="150" height="82" rx="7"/><rect x="189" y="20" width="197" height="82" rx="7"/>
+    <rect x="413" y="20" width="180" height="82" rx="7"/><rect x="620" y="20" width="200" height="82" rx="7" fill="#edf7f2" stroke="#55866e"/>
+  </g>
+  <g stroke="#526678" stroke-width="2" marker-end="url(#arrow)"><path d="M164 61h20"/><path d="M388 61h20"/><path d="M595 61h20"/></g>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle" font-size="16" fill="#233848">
+    <text x="87" y="54">basic.cancel</text><text x="87" y="81">取消 audit</text>
+    <text x="288" y="54">UnregisteredAsync</text><text x="288" y="81">唤醒 disconnected</text>
+    <text x="503" y="54">取消本轮处理</text><text x="503" y="81">释放通道和连接</text>
+    <text x="720" y="54">等待 ReconnectDelay</text><text x="720" y="81">检查队列并重新订阅</text>
+  </g>
+</svg>
