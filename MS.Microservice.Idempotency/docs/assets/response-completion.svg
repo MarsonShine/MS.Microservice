@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="810" height="214" viewBox="0 0 810 214" role="img" aria-labelledby="title">
+  <title id="title">根据业务回调后的 EF 跟踪状态选择响应实体</title>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="#526477"/></marker></defs>
+  <rect width="810" height="214" rx="8" fill="#fff"/>
+  <g fill="#f1f5fa" stroke="#68819a" stroke-width="1.5">
+    <rect x="12" y="17" width="225" height="40" rx="6"/><rect x="12" y="85" width="225" height="40" rx="6"/><rect x="12" y="153" width="225" height="40" rx="6"/>
+    <rect x="280" y="17" width="192" height="40" rx="6"/><rect x="280" y="85" width="192" height="40" rx="6"/><rect x="280" y="153" width="192" height="40" rx="6"/>
+    <rect x="536" y="70" width="255" height="70" rx="7" fill="#edf7ee" stroke="#54825e"/>
+  </g>
+  <g fill="none" stroke="#526477" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M239 37H276"/><path d="M239 105H276"/><path d="M239 173H276"/>
+    <path d="M474 37H506V86H532"/><path d="M474 105H532"/><path d="M474 173H506V124H532"/>
+  </g>
+  <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="15" fill="#192b42" text-anchor="middle">
+    <text x="124" y="42">原占位实体仍被跟踪</text><text x="124" y="110">清空后，已重新加载同一键</text><text x="124" y="178">清空后，没有同键实体</text>
+    <text x="376" y="42">继续使用原实例</text><text x="376" y="110">使用本地跟踪实例</text><text x="376" y="178">Attach 原占位实体</text>
+    <text x="664" y="98">设置响应并调用 DetectChanges</text><text x="664" y="124">SaveChangesAsync 写入事务</text>
+  </g>
+</svg>

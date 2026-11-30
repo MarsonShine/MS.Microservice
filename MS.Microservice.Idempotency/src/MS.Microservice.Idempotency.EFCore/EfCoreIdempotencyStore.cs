@@ -109,11 +109,20 @@ public sealed class EfCoreIdempotencyStore<TContext>(TContext context, TimeProvi
 
         var response = await operation(cancellationToken)
             ?? throw new InvalidOperationException("The operation returned no response.");
+        var entry = context.Entry(record);
+        if (entry.State == EntityState.Detached)
+        {
+            // A batch may clear the tracker and later load a different instance of this claim.
+            entry = context.Set<IdempotencyRecord>().Local.FindEntryUntyped([request.ScopeHash, request.KeyHash])
+                ?? context.Attach(record);
+            record = entry.Entity;
+        }
         record.StatusCode = response.StatusCode;
         record.ContentType = response.ContentType;
         record.Location = response.Location;
         record.Body = response.CopyBody();
         record.CompletedAtUtcTicks = clock.GetUtcNow().UtcDateTime.Ticks;
+        entry.DetectChanges();
         await context.SaveChangesAsync(cancellationToken);
         return response;
     }

@@ -298,6 +298,71 @@ public sealed class EfCoreIdempotencyStoreTests
     }
 
     [Fact]
+    public async Task CompletionWithAutoDetectionDisabledOnlyDetectsTheResponse()
+    {
+        await using var database = await Database.OpenAsync();
+        var request = Request("first");
+        await using (var context = database.CreateContext())
+        {
+            context.ChangeTracker.AutoDetectChangesEnabled = false;
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            var store = new EfCoreIdempotencyStore<TestContext>(context, new ManualClock());
+            await store.ClaimAndExecuteAsync(request, TimeSpan.FromHours(1), async token =>
+            {
+                var business = new BusinessRow { Note = "saved" };
+                context.Add(business);
+                await context.SaveChangesAsync(token);
+                business.Note = "unmarked";
+                return Response();
+            });
+            Assert.False(context.ChangeTracker.AutoDetectChangesEnabled);
+            await transaction.CommitAsync();
+        }
+
+        await using var reader = database.CreateContext();
+        Assert.Equal("saved", (await reader.BusinessRows.SingleAsync()).Note);
+        var replay = await new EfCoreIdempotencyStore<TestContext>(reader, new ManualClock()).FindAsync(request);
+        Assert.Equal(IdempotencyLookupKind.Replay, replay.Kind);
+        Assert.Equal(Response().Body.ToArray(), replay.Response!.Body.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompletionSurvivesClearingTheBusinessTracker(bool reloadClaim)
+    {
+        await using var database = await Database.OpenAsync();
+        var request = Request("first");
+        var originalResponse = Response();
+        await using (var context = database.CreateContext())
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            var store = new EfCoreIdempotencyStore<TestContext>(context, new ManualClock());
+            await store.ClaimAndExecuteAsync(request, TimeSpan.FromHours(1), async token =>
+            {
+                context.BusinessRows.Add(new BusinessRow());
+                await context.SaveChangesAsync(token);
+                context.ChangeTracker.Clear();
+                if (reloadClaim)
+                {
+                    await context.Set<IdempotencyRecord>().LoadAsync(token);
+                }
+                return originalResponse;
+            });
+            await transaction.CommitAsync();
+        }
+
+        await using var reader = database.CreateContext();
+        Assert.Single(await reader.BusinessRows.ToListAsync());
+        var result = await new EfCoreIdempotencyStore<TestContext>(reader, new ManualClock()).FindResultAsync(request);
+        var replay = Assert.IsType<IdempotencyResponse>(result.Value);
+        Assert.Equal(originalResponse.StatusCode, replay.StatusCode);
+        Assert.Equal(originalResponse.ContentType, replay.ContentType);
+        Assert.Equal(originalResponse.Location, replay.Location);
+        Assert.Equal(originalResponse.Body.ToArray(), replay.Body.ToArray());
+    }
+
+    [Fact]
     public async Task RollbackAfterCompleteLeavesNeitherClaimNorBusinessWrite()
     {
         await using var database = await Database.OpenAsync();
@@ -411,7 +476,11 @@ public sealed class EfCoreIdempotencyStoreTests
         await transaction.CommitAsync();
     }
 
-    private sealed class BusinessRow { public int Id { get; set; } }
+    private sealed class BusinessRow
+    {
+        public int Id { get; set; }
+        public string? Note { get; set; }
+    }
 
     private sealed class TestContext(DbContextOptions<TestContext> options, bool hideRecords = false) : DbContext(options)
     {
