@@ -10,6 +10,8 @@ internal static class NLogConfigurationFactory
 {
     // A targetless final rule discards only the levels it matches, before ordinary routing.
     private static readonly LoggingRule MinimumLevelFilter = new() { LoggerNamePattern = "*", Final = true };
+    private static global::NLog.LogLevel _minimumLevel = global::NLog.LogLevel.Trace;
+    private static global::NLog.LogLevel? _previousThreshold;
 
     static NLogConfigurationFactory()
     {
@@ -18,11 +20,17 @@ internal static class NLogConfigurationFactory
             if (change.ActivatedConfiguration is not { } next)
             {
                 MinimumLevelFilter.DisableLoggingForLevels(global::NLog.LogLevel.Trace, global::NLog.LogLevel.Fatal);
+                ReleaseXmlThreshold();
+                _minimumLevel = global::NLog.LogLevel.Trace;
             }
-            else if (MinimumLevelFilter.Levels.Count > 0 && !next.LoggingRules.Contains(MinimumLevelFilter))
+            else if (_minimumLevel > global::NLog.LogLevel.Trace)
             {
-                next.LoggingRules.Insert(0, MinimumLevelFilter);
-                global::NLog.LogManager.ReconfigExistingLoggers();
+                ApplyXmlThreshold(next);
+                if (!next.LoggingRules.Contains(MinimumLevelFilter))
+                {
+                    next.LoggingRules.Insert(0, MinimumLevelFilter);
+                    global::NLog.LogManager.ReconfigExistingLoggers();
+                }
             }
         };
     }
@@ -35,7 +43,18 @@ internal static class NLogConfigurationFactory
 
         RegisterLayoutRenderers();
 
-        var configuration = LoadConfiguration(options);
+        ReleaseXmlThreshold();
+        LoggingConfiguration? configuration;
+        try
+        {
+            configuration = LoadConfiguration(options);
+        }
+        catch
+        {
+            // Parsing did not replace the active configuration. Keep its established floor.
+            ApplyXmlThreshold(global::NLog.LogManager.Configuration);
+            throw;
+        }
         var active = configuration ?? global::NLog.LogManager.Configuration;
         ApplyMinimumLevel(active, options.MinimumLevel);
         if (configuration is not null)
@@ -96,13 +115,33 @@ internal static class NLogConfigurationFactory
     {
         configuration?.LoggingRules.Remove(MinimumLevelFilter);
         MinimumLevelFilter.DisableLoggingForLevels(global::NLog.LogLevel.Trace, global::NLog.LogLevel.Fatal);
-        var floor = minimumLevel.HasValue ? ToNLogLevel(minimumLevel.Value) : global::NLog.LogLevel.Trace;
-        if (floor > global::NLog.LogLevel.Trace)
+        _minimumLevel = minimumLevel.HasValue ? ToNLogLevel(minimumLevel.Value) : global::NLog.LogLevel.Trace;
+        if (_minimumLevel > global::NLog.LogLevel.Trace)
         {
             MinimumLevelFilter.EnableLoggingForLevels(global::NLog.LogLevel.Trace,
-                global::NLog.LogLevel.FromOrdinal(floor.Ordinal - 1));
+                global::NLog.LogLevel.FromOrdinal(_minimumLevel.Ordinal - 1));
             configuration?.LoggingRules.Insert(0, MinimumLevelFilter);
+            ApplyXmlThreshold(configuration);
         }
+    }
+
+    private static void ApplyXmlThreshold(LoggingConfiguration? configuration)
+    {
+        // The XML loader activates a fresh rule list before it raises ConfigurationChanged.
+        if (configuration is XmlLoggingConfiguration && global::NLog.LogManager.GlobalThreshold < _minimumLevel)
+        {
+            _previousThreshold = global::NLog.LogManager.GlobalThreshold;
+            global::NLog.LogManager.GlobalThreshold = _minimumLevel;
+        }
+    }
+
+    private static void ReleaseXmlThreshold()
+    {
+        if (_previousThreshold is not null && global::NLog.LogManager.GlobalThreshold == _minimumLevel)
+        {
+            global::NLog.LogManager.GlobalThreshold = _previousThreshold;
+        }
+        _previousThreshold = null;
     }
 
     private static global::NLog.LogLevel ToNLogLevel(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel switch

@@ -56,6 +56,115 @@ public sealed class MsNLogProviderTests : IDisposable
     }
 
     [Fact]
+    public void XmlReloadFiltersDuringActivationAndKeepsRuntimeVariablesAcrossGenerations()
+    {
+        var path = Path.GetTempFileName();
+        var targets = path + ".targets";
+        var previousThreshold = global::NLog.LogManager.GlobalThreshold;
+        var previousKeepVariables = global::NLog.LogManager.KeepVariablesOnReload;
+        var factory = global::NLog.LogManager.LogFactory;
+        try
+        {
+            File.WriteAllText(targets, """
+                <nlog xmlns="http://www.nlog-project.org/schemas/NLog.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+                  <targets><target name="events" xsi:type="Memory" layout="${label}:${message}" /></targets>
+                </nlog>
+                """);
+            factory.ConfigurationChanged += LogDuringActivation;
+            WriteXml(null, 1);
+            var builder = Host.CreateApplicationBuilder();
+            builder.ConfigureMsNLog(options => options.ConfigurationFilePath = path);
+            using var host = builder.Build();
+            var config = global::NLog.LogManager.Configuration!;
+            config.Variables["label"] = "runtime";
+            foreach (var (level, version) in new (string? Level, int Version)[] { (null, 2), ("Warn", 3) })
+            {
+                WriteXml(level, version);
+                config = config.Reload();
+                // This is the same read-then-activate boundary used by the XML watcher.
+                var prepared = factory.GlobalThreshold >= global::NLog.LogLevel.Info;
+                global::NLog.LogManager.Configuration = config;
+                var messages = config.FindTargetByName<MemoryTarget>("events")!.Logs;
+                string[] expected = level is null ? ["runtime:info", "runtime:error"] : ["runtime:error"];
+                Assert.Equal(expected, messages);
+                Assert.True(prepared);
+                if (version == 3)
+                {
+                    var monitored = Assert.IsType<XmlLoggingConfiguration>(config).AutoReloadFileNames;
+                    Assert.Contains(Path.GetFullPath(targets), monitored, StringComparer.OrdinalIgnoreCase);
+                    Assert.Contains(Path.GetFullPath(path), monitored, StringComparer.OrdinalIgnoreCase);
+                }
+            }
+        }
+        finally
+        {
+            factory.ConfigurationChanged -= LogDuringActivation;
+            factory.Configuration = null;
+            global::NLog.LogManager.GlobalThreshold = previousThreshold;
+            global::NLog.LogManager.KeepVariablesOnReload = previousKeepVariables;
+            File.Delete(path);
+            File.Delete(targets);
+        }
+
+        void LogDuringActivation(object? sender, LoggingConfigurationChangedEventArgs change)
+        {
+            if (change.ActivatedConfiguration is not null)
+            {
+                var logger = factory.GetLogger("Activation.Observer");
+                logger.Debug("debug");
+                logger.Info("info");
+                logger.Error("error");
+            }
+        }
+
+        void WriteXml(string? threshold, int version)
+        {
+            var xmlThreshold = threshold is null ? "" : $"globalThreshold=\"{threshold}\"";
+            File.WriteAllText(path, $$"""
+                <nlog xmlns="http://www.nlog-project.org/schemas/NLog.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                      {{xmlThreshold}} keepVariablesOnReload="true" autoReload="{{(version == 3 ? "true" : "false")}}">
+                  <variable name="label" value="xml-{{version}}" />
+                  <include file="{{Path.GetFileName(targets)}}" />
+                  <rules><logger name="*" minlevel="Trace" writeTo="events" /></rules>
+                </nlog>
+                """);
+        }
+    }
+
+    [Fact]
+    public void ClearingTheHostMinimumRestoresOnlyTheThresholdRaisedByTheAdapter()
+    {
+        var factory = global::NLog.LogManager.LogFactory;
+        var previous = factory.GlobalThreshold;
+        try
+        {
+            factory.GlobalThreshold = global::NLog.LogLevel.Trace;
+            factory.Configuration = XmlLoggingConfiguration.CreateFromXmlString("<nlog/>");
+            var builder = Host.CreateApplicationBuilder();
+            Configure(Microsoft.Extensions.Logging.LogLevel.Warning);
+            Assert.Equal(global::NLog.LogLevel.Warn, factory.GlobalThreshold);
+            Configure(null);
+            Assert.Equal(global::NLog.LogLevel.Trace, factory.GlobalThreshold);
+            Configure(Microsoft.Extensions.Logging.LogLevel.Warning);
+            factory.GlobalThreshold = global::NLog.LogLevel.Error;
+            Configure(null);
+            Assert.Equal(global::NLog.LogLevel.Error, factory.GlobalThreshold);
+
+            void Configure(Microsoft.Extensions.Logging.LogLevel? level) => builder.ConfigureMsNLog(options =>
+            {
+                options.ConfigurationFilePath = "";
+                options.UseFallbackConfigurationWhenFileMissing = false;
+                options.MinimumLevel = level;
+            });
+        }
+        finally
+        {
+            factory.Configuration = null;
+            factory.GlobalThreshold = previous;
+        }
+    }
+
+    [Fact]
     public void MinimumLevelPreservesXmlTargetLevelsAndFinalRules()
     {
         var configPath = Path.GetTempFileName();
