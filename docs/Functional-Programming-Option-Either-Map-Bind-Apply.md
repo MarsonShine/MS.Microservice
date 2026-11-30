@@ -1144,4 +1144,4 @@ Match  ：处理全部状态  ，在边界收口
 - [`FuncExtensions.cs`](../src/MS.Microservice.Core/Functional/FuncExtensions.cs)：普通函数的 `Apply`、`Curry` 等函数变换。
 - [`FAsync.cs`](../src/MS.Microservice.Core/Functional/FAsync.cs)：`Task` 上的 `Map`、`Bind` 和 `Apply`。
 - [`Validation.cs`](../src/MS.Microservice.Core/Functional/Validation.cs) 与 [`CountryCode.cs`](../src/MS.Microservice.Core/Functional/CountryCode.cs)：`Apply` 累积独立验证错误的实现与示例。
-- [`UserDomainService.cs`](../src/MS.Microservice.Domain/Services/UserDomainService.cs)：`Option` 与 `Either` 在真实业务管道中的组合。
+- [`UserDomainService.cs`](../samples/Lab/MS.Microservice.Lab.Domain/Services/UserDomainService.cs)：`Option` 与 `Either` 在真实业务管道中的组合。

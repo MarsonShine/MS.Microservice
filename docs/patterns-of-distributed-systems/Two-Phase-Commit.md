@@ -52,7 +52,7 @@ class TransactionClient...
 	}
 ```
 
-事务协调器跟踪事务的状态。它在[预写日志(Write-Ahead Log)](WAL.md)中记录每一个更改，以确保在崩溃的情况下提供详细信息。
+事务协调器跟踪事务的状态。它在[预写日志(Write-Ahead Log)](Write-Ahead-Log.md)中记录每一个更改，以确保在崩溃的情况下提供详细信息。
 
 ```java
 class TransactionCoordinator… 
@@ -454,7 +454,7 @@ class TransactionCoordinator...
 集群接收准备请求会做两件事：
 
 - 尝试获取所有键的写锁。
-- 一旦成功获取，它将会把所有的变更写到[预写日志](WAL.md)中。
+- 一旦成功获取，它将会把所有的变更写到[预写日志](Write-Ahead-Log.md)中。
 
 如果成功做完上面两件事，就能保证事务不会冲突，甚至是当集群节点崩溃的情况下也能恢复所有必要的状态最终完成事务。
 

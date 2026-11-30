@@ -497,4 +497,4 @@ class MembershipService {
 
 ## 例子
 
-在[JGroups](http://www.jgroups.org/)中，最老的成员是协调者并决定成员资格的变化。在[Akka](https://akka.io/)中，集群中最老的成员运行 Actor 单例，如分片协器，它决定[固定分区](Fixed-Partition.md)在集群节点之间的放置。 [Hazelcast](https://hazelcast.com/)和[Ignite](https://ignite.apache.org/docs/latest/) 等内存数据网格拥有最老的成员作为集群协调器。
+在[JGroups](http://www.jgroups.org/)中，最老的成员是协调者并决定成员资格的变化。在[Akka](https://akka.io/)中，集群中最老的成员运行 Actor 单例，如分片协器，它决定[固定分区](Fixed-Partitions.md)在集群节点之间的放置。 [Hazelcast](https://hazelcast.com/)和[Ignite](https://ignite.apache.org/docs/latest/) 等内存数据网格拥有最老的成员作为集群协调器。

@@ -2,12 +2,14 @@
 
 本文从 ASP.NET Core MVC 的 Controller 发现机制开始，解释独立 Lab Host 如何通过 `LabOnlyControllerFeatureProvider : IApplicationFeatureProvider<ControllerFeature>` 装载实验端点，以及它与环境变量、认证授权、路由和 Swagger 的区别。
 
+本文记录 Lab 与正式入口拆分时的 MVC 筛选方案。如今实验宿主位于 [Lab](../samples/Lab/MS.Microservice.Lab/README.md)，[Reference 宿主](../samples/Reference/README.md) 已独立组装。下文保留当时的目录和设计背景。
+
 对应实现：
 
-- [`LabOnlyControllerFeatureProvider`](../src/MS.Microservice.Web/Infrastructure/Labs/LabOnlyControllerFeatureProvider.cs)
-- [`PlatformWebHost` 共享启动流水线](../src/MS.Microservice.Web/Hosting/PlatformWebHost.cs)
-- [`Lab Program` 实验启动入口](../samples/MS.Microservice.Lab/Program.cs)
-- [`LabOnlyControllerFeatureProviderTests`](../test/MS.Microservice.Core.Tests/Web/Infrastructure/LabOnlyControllerFeatureProviderTests.cs)
+- [`LabOnlyControllerFeatureProvider`](../samples/Lab/MS.Microservice.Lab/Infrastructure/Labs/LabOnlyControllerFeatureProvider.cs)
+- [`PlatformWebHost` 共享启动流水线](../samples/Lab/MS.Microservice.Lab/Hosting/PlatformWebHost.cs)
+- [`Lab Program` 实验启动入口](../samples/Lab/MS.Microservice.Lab/Program.cs)
+- [`LabOnlyControllerFeatureProviderTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/LabOnlyControllerFeatureProviderTests.cs)
 
 ## 一、我们真正要解决的问题
 
@@ -259,7 +261,7 @@ Swagger 的 Controller 描述依赖 MVC ApiExplorer，而 ApiExplorer 建立在 
 实验能力现在由可执行入口决定，不由 `ASPNETCORE_ENVIRONMENT` 决定：
 
 ```powershell
-dotnet run --project samples/MS.Microservice.Lab/MS.Microservice.Lab.csproj
+dotnet run --project samples/Lab/MS.Microservice.Lab/MS.Microservice.Lab.csproj
 ```
 
 Lab 项目的 launch profile 会把环境设为 `Lab`，用于读取 `appsettings.Lab.json` 和开启开发诊断；真正开启 Controller 的是 Lab Program 传入的 `enableLabEndpoints: true`。
@@ -293,7 +295,7 @@ FeatureProvider 只影响 MVC Controller discovery：
 正式 Host 开关断言所有 `[LabOnly]` 类型被移除且 `AccountController` 保留；Lab Host 开关断言全部保留；另逐个检查四个目标 Controller 是否带有 Attribute。架构测试还约束 Web 程序集不能反向依赖 Lab Host。
 
 ```bash
-dotnet test test/MS.Microservice.Core.Tests/MS.Microservice.Core.Tests.csproj \
+dotnet test test/MS.Microservice.Lab.Tests/MS.Microservice.Lab.Tests.csproj \
   --filter FullyQualifiedName~LabOnlyControllerFeatureProviderTests
 ```
 

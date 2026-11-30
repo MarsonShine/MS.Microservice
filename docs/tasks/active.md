@@ -3,6 +3,10 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
+文档站由 Pages 工作流构建，两个首页共用全仓分类目录。线上版本可通过站点根目录的 `publication.json` 与部署提交比对。[部署说明](../documentation-site.md)
+
+本地结果为 382 篇文档全部从两个首页可达并被搜索收录，385 个 HTML 文件检查通过。桌面与移动端均验证了分类、中文搜索和离线 Mermaid 渲染。
+
 Caching、AI、Persistence、Documents 的模块提交和全解结果见[第三批验收](../validation/T-B3-MODULE-REVIEW/summary.md)。
 
 Idempotency、Tasks、Messaging.RabbitMQ 和 Caching 的回归、技术文档与全解验收已归档。[第二批模块检查](../validation/T-20261130-MODULE-REVIEW-2/summary.md)

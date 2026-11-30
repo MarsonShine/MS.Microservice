@@ -43,7 +43,7 @@ RabbitMQ 节点使用域名处理每个节点，或者是短域名或完全限�
 
 在更严格的环境里，存放 DNS 记录和 hosts 的地方，要修改是受限制的。[Erlang 虚拟机能配置使用其它主机名解析方法](http://erlang.org/doc/apps/erts/inet_cfg.html)，例如使用其它的 DNS 服务器，本地文件以及非标准的 hosts 文件，或是这些方法的混合。这些方法可以与标准的 OS 主机名解析方法协同工作。
 
-为了使用 FQDNs，在配置文件一节的 `RABBITMQ_USE_LONGNAME`。以及[节点命名](#节点命名（标识符）)
+为了使用 FQDNs，在配置文件一节的 `RABBITMQ_USE_LONGNAME`。以及[节点命名](#节点命名标识符)
 
 ### 端口访问
 

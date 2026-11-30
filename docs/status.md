@@ -3,7 +3,9 @@
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: a4f8c8a
+Baseline: 69393a4
+
+文档站的分类目录同时覆盖项目首页与文档中心，构建会检查正文入口、全文索引、站内锚点和图片。[文档发现与发布方式](documentation-site.md)
 
 Caching 的字符串和字节数组使用 v2 键区分缺失与空内容，AI、Persistence 和 Documents 的生成错误、字段级审计原值和互斥文本分支也已修复。带真实 Redis 的全解 Release 测试 3,814 通过、0 失败、157 跳过。[第三批技术文档与验收](validation/T-B3-MODULE-REVIEW/summary.md)
 

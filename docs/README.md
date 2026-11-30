@@ -2,6 +2,8 @@
 
 > 这里是关于微服务架构、领域驱动设计（DDD）、分布式系统理论、消息队列、云原生、数据库、可观测性和工程实践的知识库。本页是 `docs/` 目录的总导航：知识图谱 + 学习路径 + 分类索引。
 
+查找组件包、示例和工程验收记录，请打开[全仓分类目录与全文搜索](https://marsonshine.github.io/MS.Microservice/docs/)。
+
 ## 当前代码的实践入口
 
 先读[总体架构与阅读指南](Architecture-Overview.md)：它解释 Reference 的用途、模块分组、依赖边界和关键设计取舍。
@@ -55,7 +57,7 @@
 ## 二、知识图谱
 
 ```mermaid
-flowchart TD
+flowchart LR
     DOCS["📚 MS.Microservice Docs"] --> DDD["🧩 领域建模 / DDD"]
     DOCS --> ARCH["🏗️ 架构模式"]
     DOCS --> DIST["🌐 分布式系统"]

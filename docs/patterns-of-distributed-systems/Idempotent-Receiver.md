@@ -23,7 +23,7 @@ private void registerWithLeader() {
 }
 ```
 
-当服务端接受到来自客户端的注册请求时，它会分配一个唯一 id 给客户端。如果服务端是[一致性核心](Consisten-Core.md)的，它可以将[预写日志](Write-Ahead-Log.md)索引做为客户端标识分配给客户端。
+当服务端接受到来自客户端的注册请求时，它会分配一个唯一 id 给客户端。如果服务端是[一致性核心](Consistent-Core.md)的，它可以将[预写日志](Write-Ahead-Log.md)索引做为客户端标识分配给客户端。
 
 ```java
 // class ReplicatedKVStore…
@@ -199,7 +199,7 @@ private void removeExpiredSession() {
 
 ## 例子
 
--  [Raft]([Raft](https://raft.github.io/) has reference implementation to have idempotency for providing linearizable actions.) 有参考实现具有等幂，以提供可线性化的操作。
+- [Raft](https://raft.github.io/) 的参考实现通过幂等处理提供可线性化的操作。
 - [Kafka](https://kafka.apache.org/) 允许幂等生产者允许客户端重试请求和忽略重复的请求。
 - [Zookeeper](https://zookeeper.apache.org/) 有会话以及 zxid 的概念，它能让客户端进行恢复。Hbase 有一个 [[Hbase -recoverable-zookeeper]](https://docs.cloudera.com/HDPDocuments/HDP2/HDP-2.4.0/bk_hbase_java_api/org/apache/hadoop/hbase/zookeeper/RecoverableZooKeeper.html) 包装器，它遵循[[zookeeper-error-handling]](https://cwiki.apache.org/confluence/display/ZOOKEEPER/ErrorHandling) 的指导方针实现幂等动作。
 

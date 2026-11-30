@@ -4,12 +4,12 @@
 
 对应实现：
 
-- [`UserPasswordService`](../src/MS.Microservice.Web/Application/Identity/UserPasswordService.cs)
-- [`AccountController`](../src/MS.Microservice.Web/Controller/AccountController.cs)
-- [`User`](../src/MS.Microservice.Domain/Aggregates/IdentityModel/User.cs)
-- [`UserDomainService`](../src/MS.Microservice.Domain/Services/UserDomainService.cs)
-- [`IdentityApplicationModule`](../src/MS.Microservice.Web/Infrastructure/AutofacModules/IdentityApplicationModule.cs)
-- [`UserPasswordServiceTests`](../test/MS.Microservice.Core.Tests/Web/Infrastructure/UserPasswordServiceTests.cs)
+- [`UserPasswordService`](../samples/Lab/MS.Microservice.Lab/Application/Identity/UserPasswordService.cs)
+- [`AccountController`](../samples/Lab/MS.Microservice.Lab/Controller/AccountController.cs)
+- [`User`](../samples/Lab/MS.Microservice.Lab.Domain/Aggregates/IdentityModel/User.cs)
+- [`UserDomainService`](../samples/Lab/MS.Microservice.Lab.Domain/Services/UserDomainService.cs)
+- [`IdentityApplicationModule`](../samples/Lab/MS.Microservice.Lab/Infrastructure/AutofacModules/IdentityApplicationModule.cs)
+- [`UserPasswordServiceTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/UserPasswordServiceTests.cs)
 
 ## 一、先理解密码存储的目标
 
@@ -503,18 +503,18 @@ services.Configure<PasswordHasherOptions>(options =>
 
 核心测试位于：
 
-- [`UserPasswordServiceTests`](../test/MS.Microservice.Core.Tests/Web/Infrastructure/UserPasswordServiceTests.cs)：现代验证、旧 HMAC 升级、错误密码、重新哈希、持久化失败和 Autofac 解析。
-- [`UserDomainServiceTests`](../test/MS.Microservice.Infrastructure.Tests/UserDomainServiceTests.cs)：新哈希写入实体并通过 UnitOfWork 持久化。
-- [`UserTests`](../test/MS.Microservice.Core.Tests/Domain/IdentityModel/UserTests.cs)：密码格式标记写入。
-- [`RbacAuthorizationHandlerTests`](../test/MS.Microservice.Core.Tests/Web/Infrastructure/RbacAuthorizationHandlerTests.cs)：权限缓存不暴露密码和盐。
+- [`UserPasswordServiceTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/UserPasswordServiceTests.cs)：现代验证、旧 HMAC 升级、错误密码、重新哈希、持久化失败和 Autofac 解析。
+- [`UserDomainServiceTests`](../test/MS.Microservice.Lab.Tests/Infrastructure/UserDomainServiceTests.cs)：新哈希写入实体并通过 UnitOfWork 持久化。
+- [`UserTests`](../test/MS.Microservice.Lab.Tests/Core/Domain/IdentityModel/UserTests.cs)：密码格式标记写入。
+- [`RbacAuthorizationHandlerTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/RbacAuthorizationHandlerTests.cs)：权限缓存不暴露密码和盐。
 
 运行密码相关测试：
 
 ```bash
-dotnet test test/MS.Microservice.Core.Tests/MS.Microservice.Core.Tests.csproj \
+dotnet test test/MS.Microservice.Lab.Tests/MS.Microservice.Lab.Tests.csproj \
   --filter FullyQualifiedName~UserPasswordServiceTests
 
-dotnet test test/MS.Microservice.Infrastructure.Tests/MS.Microservice.Infrastructure.Tests.csproj \
+dotnet test test/MS.Microservice.Lab.Tests/MS.Microservice.Lab.Tests.csproj \
   --filter FullyQualifiedName~UserDomainServiceTests
 ```
 

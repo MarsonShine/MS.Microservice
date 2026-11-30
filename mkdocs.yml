@@ -1,0 +1,51 @@
+site_name: MS.Microservice 文档
+site_description: .NET 微服务的架构指南、组件文档、实验与工程验收
+site_url: https://marsonshine.github.io/MS.Microservice/
+repo_url: https://github.com/MarsonShine/MS.Microservice
+repo_name: MarsonShine/MS.Microservice
+docs_dir: build/docs_site/content
+site_dir: artifacts/docs-site
+use_directory_urls: false
+
+hooks:
+  - build/docs_site/publish.py
+theme:
+  name: material
+  language: zh
+  font: false
+  features:
+    - navigation.top
+    - navigation.prune
+    - search.suggest
+    - search.highlight
+  palette:
+    primary: indigo
+    accent: blue
+plugins:
+  - search:
+      lang: zh
+markdown_extensions:
+  - toc:
+      permalink: true
+      slugify: !!python/name:pymdownx.slugs.uslugify
+  - tables
+  - footnotes
+  - attr_list
+  - md_in_html
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+extra_javascript:
+  - assets/legacy-bookmarks.js
+extra_css:
+  - assets/site.css
+validation:
+  nav:
+    omitted_files: ignore
+  links:
+    # Repository paths and raw HTML links are resolved after Markdown rendering;
+    # check_site.py validates the resulting HTML, images and target fragments.
+    not_found: ignore
+    anchors: ignore

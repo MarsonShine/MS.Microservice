@@ -142,11 +142,11 @@ private RequestOrResponse sendConnectRequest(SingleSocketChannel socketChannel) 
 
 ### 处理重复请求
 
-在失败的情况下，客户端可能要尝试连接新的 leader，重新发送请求。但是如果那些请求是已经在之前那个 leader 处理期间失败了，可能会导致重复的结果。因此在服务器上能有一个机制来忽略重复的请求是很重要的。[幂等接收者（Idempotent Receiver）](idempotent-receiver.dm)模式就是可以用来保护重复请求。
+在失败的情况下，客户端可能要尝试连接新的 leader，重新发送请求。但是如果那些请求是已经在之前那个 leader 处理期间失败了，可能会导致重复的结果。因此在服务器上能有一个机制来忽略重复的请求是很重要的。[幂等接收者（Idempotent Receiver）](Idempotent-Receiver.md)模式就是可以用来保护重复请求。
 
-在一组服务器之间协作这些任务，是通过使用 [Lease](time-bound-lease.md) 工作的。这同样能用在实现成员信息组和失败保护机制。
+在一组服务器之间协作这些任务，是通过使用 [Lease](Lease.md) 工作的。这同样能用在实现成员信息组和失败保护机制。
 
-[状态监控](state-watch.md) 是用来获取通知，改变元数据或者时间边界租赁（time bound leases）
+[状态监控](State-Watch.md) 是用来获取通知，改变元数据或者时间边界租赁（time bound leases）
 
 ## 例子
 
