@@ -68,6 +68,8 @@ Use a relational provider, transactional saving and the normal `SaveChanges` ove
 
 Use scoped `AddDbContext`, not `AddDbContextPool` or a pooled factory: the context retains its injected operation identity. Tracking-event registration initializes EF during context construction; model/provider configuration must not depend on values assigned later in the derived constructor body.
 
+For an entity attached by key, a successful partial update establishes the original values of the columns actually written. On the next save, a single audit record may contain both known and unknown originals. [Partial updates and field-level audit history](../../docs/automatic-auditing.md#局部更新之后哪些字段有可信原值)
+
 Run normalization and timestamp updates **before** calling the audited save; later save callbacks must not mutate tracked business entities. Raw SQL, `ExecuteUpdate`/`ExecuteDelete`, other contexts and other ORMs are outside this collector. After rolling back an outer transaction, clear or dispose its context before reuse. Scope filtering is a query helper: the host must authorize the scope, actor and audit-reading endpoint. Select only values permitted in retained audit data; request bodies, results and navigation graphs are never collected.
 
 See [capture and transaction design](../../docs/automatic-auditing.md) for implementation details and [Lab's multi-table example](../../../samples/Lab/MS.Microservice.Lab/README.md#自动业务审计示例) for the API workflow.

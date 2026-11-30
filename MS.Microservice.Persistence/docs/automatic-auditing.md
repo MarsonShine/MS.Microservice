@@ -22,13 +22,33 @@ EF 模型用 `AuditChanges` 声明资源名称和选定字段。表达式只在�
 
 ## 原值可信度
 
-EF 的 OriginalValue 是跟踪快照，不必然是数据库旧值。查询得到的跟踪实体以及本上下文成功保存后的实体有可信快照；直接 Attach / Update 的实体没有这个保证。采集器用弱引用旁表记录这种来源，不为审计回查数据库。重新跟踪时先移除旧标记，因而 `ChangeTracker.Clear()` 后重用同一对象也不会错误地声称知道旧值。
+原值的依据是本上下文对业务字段的读取和成功写入。跟踪查询和成功新增可以建立全部选定字段的原值。直接 `Attach` 的实体从未知开始，局部更新成功后只建立已写入字段的原值。采集器用以实体为弱键的旁表记录这些字段，重新跟踪时清除旧标记，因此 `ChangeTracker.Clear()` 后重用同一对象也从新一轮跟踪开始。
 
 ```json
 [{"field":"Status","beforeKnown":true,"before":"Pending","after":"Approved"}]
 ```
 
 未知原值时为 `beforeKnown:false`，并省略 `before`；这与已知原值为 null 不同。新增省略 before，删除省略 after。已知旧值与新值相同的 Modified 字段不记录。宿主主动关闭自动检测时，仍须像普通 EF 一样标记修改状态，采集器不会替宿主重新启用检测。
+
+### 局部更新之后哪些字段有可信原值
+
+假设订单在库中已有手机号。请求只知道订单主键，将 `Status = "Approved"`、`Phone = null` 的对象附加到上下文，仅标记 `Status` 为已修改。这次 SQL 更新状态，原手机号仍在数据库中。若下一次请求在同一上下文中显式将手机号清空，EF 可以发出将 `Phone` 设为 NULL 的更新，即使该对象的快照和当前值都是 null。
+
+旧代码每次成功保存改变过的实体，就给整行加一个 `KnownOriginal` 标记。上例第二次更新时，两个 null 会使 `Phone` 被当作“相等”而跳过；若第二次操作是删除，审计则会误写 `beforeKnown:true, before:null`。
+
+```csharp
+// 旧版 SaveBatch.Accept，粒度为实体
+foreach (var entity in Entities) owner._knownOriginals.AddOrUpdate(entity, KnownOriginal);
+
+// 当前 Prepare，粒度为字段。known 包含该实体具备可信原值的字段元数据。
+return value.IsModified && (!rule.HasOriginal(known, property) || !Equals(value.OriginalValue, value.CurrentValue));
+```
+
+![仅更新 Status 成功后，Status 有可信原值 Approved，未写入的 Phone 仍然未知。下一次清空 Phone 会生成 beforeKnown 为 false 的记录。](assets/audit-partial-update.svg)
+
+更新之前先从 EF 读取各列的 `IsModified`。成功后，写入列的当前值成为可信原值；未写的列只有在原值本已可信且快照与当前值一致时，才能继续沿用。这个判断也覆盖关闭自动检测的场景。例如仅写入非审计列 `Code` 时，业务对象上未标记的 `Status` 可能已从 `Pending` 改为 `Approved`。数据库仍保留 `Pending`，但 EF 成功保存后会将 `Approved` 接受为本地快照。采集器在这次保存后撤销 `Status` 的可信标记，待下一次真正写入时记录 `beforeKnown:false` 和实际新值。
+
+字段集合在底层保存成功后生效。若手动保存时还关闭了审计，采集器没有该次更新的字段列表，会在实体从 Modified 转为 Unchanged 时清除其可信标记，重新启用审计后从未知开始。旁表仅保存 EF 字段元数据，沿用既有的敏感值保护和审计 JSON 格式。它反映此上下文已观测的状态，其他连接的更新仍受数据库隔离级别及业务并发控制约束。[实现](../src/MS.Microservice.Persistence.EFCore/Auditing/AuditedDbContext.cs) · [SQLite 更新、删除和手动检测验收](../../docs/validation/T-B3-PERSISTENCE/summary.md)
 
 ## 为什么封装 DbContext 保存
 

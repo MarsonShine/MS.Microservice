@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="170" viewBox="0 0 820 170" role="img" aria-labelledby="title desc">
+  <title id="title">仅保存 Status 后，Phone 仍然没有可信原值</title>
+  <desc id="desc">业务存根中 Status 为 Approved，Phone 为 null。只有 Status 被写入数据库，下一次清空 Phone 时记录未知原值和新值 null。</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#526678"/></marker></defs>
+  <rect width="820" height="170" rx="9" fill="#f7f9fb"/>
+  <g fill="#fff" stroke="#8c9ca8">
+    <rect x="15" y="30" width="226" height="110" rx="7"/><rect x="275" y="30" width="240" height="110" rx="7"/>
+    <rect x="549" y="30" width="255" height="110" rx="7" fill="#edf7f2" stroke="#4e8b70"/>
+  </g>
+  <g stroke="#526678" stroke-width="2" marker-end="url(#arrow)"><path d="M243 85h26"/><path d="M517 85h26"/></g>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle" font-size="16" fill="#22384a">
+    <text x="128" y="60" font-weight="600">Attach 存根</text><text x="128" y="91">Status = Approved</text><text x="128" y="118">Phone = null（未读取）</text>
+    <text x="395" y="60" font-weight="600">首次只更新 Status</text><text x="395" y="91">Status 原值已知</text><text x="395" y="118">库中仍有手机号</text>
+    <text x="677" y="60" font-weight="600">再次保存，清空 Phone</text><text x="677" y="91">beforeKnown: false</text><text x="677" y="118">after: null</text>
+  </g>
+</svg>

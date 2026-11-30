@@ -19,8 +19,7 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
     private readonly AuditOperationContext _operation;
     private readonly AuditCollectionOptions _limits;
     private readonly TimeProvider _clock;
-    private readonly ConditionalWeakTable<object, object> _knownOriginals = new();
-    private static readonly object KnownOriginal = new();
+    private readonly ConditionalWeakTable<object, IProperty[]> _knownOriginals = new();
     private bool _saving;
     public bool AuditingEnabled { get; set; } = true;
 
@@ -35,12 +34,20 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         ChangeTracker.Tracked += (_, args) =>
         {
             _knownOriginals.Remove(args.Entry.Entity);
-            if (AuditingEnabled && args.FromQuery && Plan.ContainsKey(args.Entry.Metadata))
-                _knownOriginals.Add(args.Entry.Entity, KnownOriginal);
+            if (AuditingEnabled && args.FromQuery && Plan.TryGetValue(args.Entry.Metadata, out var rule))
+            {
+                _knownOriginals.Add(args.Entry.Entity, rule.Fields);
+            }
         };
         ChangeTracker.StateChanged += (_, args) =>
         {
-            if (args.NewState == EntityState.Detached) _knownOriginals.Remove(args.Entry.Entity);
+            // A manual, unaudited save accepts a snapshot without checking which columns were written.
+            var acceptedWithoutDetection = !AuditingEnabled && !ChangeTracker.AutoDetectChangesEnabled
+                && args.OldState == EntityState.Modified && args.NewState == EntityState.Unchanged;
+            if (args.NewState == EntityState.Detached || acceptedWithoutDetection)
+            {
+                _knownOriginals.Remove(args.Entry.Entity);
+            }
         };
     }
     private Dictionary<IEntityType, Rule> Plan => Rules.GetValue(Model, BuildRules);
@@ -83,10 +90,20 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
                 token.ThrowIfCancellationRequested();
                 if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)
                     || !plan.TryGetValue(entry.Metadata, out var rule)) continue;
-                var oldKnown = _knownOriginals.TryGetValue(entry.Entity, out _);
-                var fields = rule.Fields.Where(property => entry.State != EntityState.Modified
-                    || entry.Property(property.Name).IsModified
-                    && (!oldKnown || !Equals(entry.Property(property.Name).OriginalValue, entry.Property(property.Name).CurrentValue))).ToArray();
+                var known = _knownOriginals.TryGetValue(entry.Entity, out var originals) ? originals : [];
+                if (acceptChanges)
+                {
+                    batch.TrackAcceptedFields(entry, rule.Fields, known);
+                }
+                var fields = rule.Fields.Where(property =>
+                {
+                    if (entry.State != EntityState.Modified)
+                    {
+                        return true;
+                    }
+                    var value = entry.Property(property.Name);
+                    return value.IsModified && (!rule.HasOriginal(known, property) || !Equals(value.OriginalValue, value.CurrentValue));
+                }).ToArray();
                 if (fields.Length == 0) continue;
                 if (!acceptChanges) throw new InvalidOperationException("Audited writes require acceptAllChangesOnSuccess=true.");
                 if (!Database.IsRelational() || Database.AutoTransactionBehavior == AutoTransactionBehavior.Never)
@@ -97,7 +114,7 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
                 var resourceId = ResourceId(entry, rule.Keys);
                 buffer ??= new ArrayBufferWriter<byte>();
                 writer ??= new Utf8JsonWriter(buffer);
-                WriteChanges(writer, entry, fields, oldKnown, rule.Protection);
+                WriteChanges(writer, entry, fields, known, rule);
                 bytes += buffer.WrittenCount;
                 if (batch.Records.Count == _limits.MaximumRecordsPerSave || bytes > _limits.MaximumBatchBytes)
                 {
@@ -109,7 +126,6 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
                 var kind = entry.State switch { EntityState.Added => AuditChangeKind.Created,
                     EntityState.Deleted => AuditChangeKind.Deleted, _ => AuditChangeKind.Updated };
                 batch.Records.Add(new(operation, scopeHash!, sequence, rule.Resource, resourceId, kind, occurred, json));
-                batch.Entities.Add(entry.Entity);
             }
             if (batch.Records.Count > 0) Set<AuditRecord>().AddRange(batch.Records);
             return batch;
@@ -126,21 +142,24 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         }
     }
 
-    private void WriteChanges(Utf8JsonWriter writer, EntityEntry entry, IProperty[] fields, bool oldKnown,
-        Dictionary<IProperty, SensitiveKind>? protection)
+    private void WriteChanges(Utf8JsonWriter writer, EntityEntry entry, IProperty[] fields, IProperty[] known, Rule rule)
     {
         writer.WriteStartArray();
         foreach (var property in fields)
         {
             var value = entry.Property(property.Name);
+            var oldKnown = entry.State != EntityState.Added && rule.HasOriginal(known, property);
             writer.WriteStartObject(); writer.WriteString("field", property.Name);
-            writer.WriteBoolean("beforeKnown", oldKnown && entry.State != EntityState.Added);
-            SensitiveKind? kind = protection is not null && protection.TryGetValue(property, out var classified) ? classified : null;
+            writer.WriteBoolean("beforeKnown", oldKnown);
+            SensitiveKind? kind = rule.Protection is not null && rule.Protection.TryGetValue(property, out var classified) ? classified : null;
             if (kind is not null) writer.WriteString("protection", kind == SensitiveKind.Secret ? "ChangedOnly" : "Masked");
             if (kind != SensitiveKind.Secret)
             {
-                if (oldKnown && entry.State != EntityState.Added)
-                { writer.WritePropertyName("before"); AuditScalarJson.Write(writer, kind is { } beforeKind ? SensitiveValues.Protect((string?)value.OriginalValue, beforeKind) : value.OriginalValue, _limits.MaximumRecordBytes); }
+                if (oldKnown)
+                {
+                    writer.WritePropertyName("before");
+                    AuditScalarJson.Write(writer, kind is { } beforeKind ? SensitiveValues.Protect((string?)value.OriginalValue, beforeKind) : value.OriginalValue, _limits.MaximumRecordBytes);
+                }
                 if (entry.State != EntityState.Deleted)
                 { writer.WritePropertyName("after"); AuditScalarJson.Write(writer, kind is { } afterKind ? SensitiveValues.Protect((string?)value.CurrentValue, afterKind) : value.CurrentValue, _limits.MaximumRecordBytes); }
             }
@@ -205,17 +224,48 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         }
         return result;
     }
-    private sealed record Rule(string Resource, IProperty[] Fields, IProperty[] Keys, Dictionary<IProperty, SensitiveKind>? Protection);
+    private sealed record Rule(string Resource, IProperty[] Fields, IProperty[] Keys, Dictionary<IProperty, SensitiveKind>? Protection)
+    {
+        internal bool HasOriginal(IProperty[] known, IProperty field) => ReferenceEquals(known, Fields) || known.Contains(field);
+    }
     private sealed class SaveBatch(AuditedDbContext owner, bool detectChanges) : IDisposable
     {
         internal bool DetectChanges { get; } = detectChanges;
         internal List<AuditRecord> Records { get; } = [];
-        internal List<object> Entities { get; } = [];
+        private readonly List<(object Entity, IProperty[] Fields)> _acceptedFields = [];
+
+        internal void TrackAcceptedFields(EntityEntry entry, IProperty[] fields, IProperty[] known)
+        {
+            if (entry.State == EntityState.Added)
+            {
+                _acceptedFields.Add((entry.Entity, fields));
+                return;
+            }
+            if (entry.State != EntityState.Modified || (DetectChanges && ReferenceEquals(known, fields)))
+            {
+                return;
+            }
+
+            // EF accepts all current values as originals, even if only some columns were written.
+            var next = fields.Where(field =>
+            {
+                var value = entry.Property(field.Name);
+                return value.IsModified || (known.Contains(field) && Equals(value.OriginalValue, value.CurrentValue));
+            }).ToArray();
+            if (!next.SequenceEqual(known))
+            {
+                _acceptedFields.Add((entry.Entity, next.Length == fields.Length ? fields : next));
+            }
+        }
+
         internal void Accept()
         {
             if (Records.Any(record => owner.Entry(record).State == EntityState.Added))
                 throw new InvalidOperationException("Save suppression is incompatible with collected audit records.");
-            foreach (var entity in Entities) owner._knownOriginals.AddOrUpdate(entity, KnownOriginal);
+            foreach (var (entity, fields) in _acceptedFields)
+            {
+                owner._knownOriginals.AddOrUpdate(entity, fields);
+            }
         }
         internal void RemovePending()
         {

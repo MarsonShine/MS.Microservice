@@ -173,6 +173,72 @@ public sealed class AutomaticAuditingTests
         Assert.False(json.RootElement[0].TryGetProperty("before", out _));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialAttachedSaveEstablishesOriginalsOnlyForWrittenFields(bool delete)
+    {
+        await using var fixture = await Fixture.Create();
+        await using var context = fixture.Context();
+        using var operation = fixture.Operation.Begin("scope", "actor", "edit");
+        var order = new AuditOrder { Id = fixture.OrderId, Status = "Approved", Phone = null };
+        context.Attach(order);
+        context.Entry(order).Property(row => row.Status).IsModified = true;
+        await context.SaveChangesAsync();
+        Assert.Equal("13800138000", await context.Orders.Select(row => row.Phone).SingleAsync());
+
+        if (delete)
+        {
+            context.Remove(order);
+        }
+        else
+        {
+            order.Status = "Shipped";
+            context.Entry(order).Property(row => row.Phone).IsModified = true;
+        }
+        await context.SaveChangesAsync();
+
+        var record = await context.ForAuditScope("scope").SingleAsync(row => row.SaveSequence == 2);
+        using var changes = JsonDocument.Parse(record.ChangesJson);
+        var fields = changes.RootElement.EnumerateArray().ToDictionary(field => field.GetProperty("field").GetString()!);
+        Assert.Equal("Approved", fields["Status"].GetProperty("before").GetString());
+        Assert.False(fields["Phone"].GetProperty("beforeKnown").GetBoolean());
+        Assert.False(fields["Phone"].TryGetProperty("before", out _));
+        if (!delete)
+        {
+            Assert.Null(await context.Orders.Select(row => row.Phone).SingleAsync());
+            Assert.Equal(JsonValueKind.Null, fields["Phone"].GetProperty("after").ValueKind);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnmarkedChangeAcceptedDuringAnotherUpdateCannotBecomeADatabaseOriginal(bool auditFirstSave)
+    {
+        await using var fixture = await Fixture.Create();
+        await using var context = fixture.Context();
+        using var operation = fixture.Operation.Begin("scope", "actor", "edit");
+        var order = await context.Orders.SingleAsync();
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        order.Status = "Approved";
+        order.Code = "another-code";
+        context.Entry(order).Property(row => row.Code).IsModified = true;
+        context.AuditingEnabled = auditFirstSave;
+        await context.SaveChangesAsync();
+        Assert.Equal("Pending", await context.Orders.Select(row => row.Status).SingleAsync());
+
+        context.AuditingEnabled = true;
+        context.Entry(order).Property(row => row.Status).IsModified = true;
+        await context.SaveChangesAsync();
+        Assert.Equal("Approved", await context.Orders.Select(row => row.Status).SingleAsync());
+        var record = await context.ForAuditScope("scope").SingleAsync();
+        using var json = JsonDocument.Parse(record.ChangesJson);
+        var change = Assert.Single(json.RootElement.EnumerateArray());
+        Assert.False(change.GetProperty("beforeKnown").GetBoolean());
+        Assert.Equal("Approved", change.GetProperty("after").GetString());
+    }
+
     [Fact]
     public async Task BudgetMissingIdentityAndCancellationFailBeforePublishingAndRestoreState()
     {
