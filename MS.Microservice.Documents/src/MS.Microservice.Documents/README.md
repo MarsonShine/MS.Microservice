@@ -75,7 +75,7 @@ var text = await new WordTextExtractor().ExtractAsync(input,
 
 组件保持输入流打开，不修改包，不启动 Office，不读取外部链接。签名或编辑保护不阻止只读提取；密码加密文件、旧版 `.doc`、宏文档和模板不支持。图片不执行 OCR，脚注、尾注、批注及嵌入文档不提取；域只读取已保存的文字结果，删除修订不纳入文本。结果不含页码，不保证分栏、文本框等复杂版面的视觉阅读顺序。
 
-读取策略与预算见 [Word 文本提取设计](docs/word-template-design.md#只读文本提取)。
+同一段文字带有多个兼容表示时，正文和页眉／页脚各自只读取选中的分支。参见[兼容分支选择示例](docs/word-template-design.md#同一段文字的多个兼容版本)和[读取策略与预算](docs/word-template-design.md#只读文本提取)。
 
 ## 填充 Word 模板
 

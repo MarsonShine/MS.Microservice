@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="180" viewBox="0 0 720 180" role="img" aria-labelledby="title description">
+  <title id="title">Word 文本提取器选择兼容表示</title>
+  <desc id="description">要求 wps 的 Choice 不在文本能力清单内。Fallback 的报价进入结果一次，随后接上后续正文。</desc>
+  <rect x="1" y="1" width="718" height="178" rx="8" fill="#fff" stroke="#bcc9d5"/>
+  <g font-family="Segoe UI,Microsoft YaHei,sans-serif" font-size="16" fill="#213247">
+    <rect x="18" y="69" width="178" height="43" rx="6" fill="#eaf2fa" stroke="#55738c"/>
+    <text x="29" y="96">mc:AlternateContent</text>
+    <rect x="235" y="19" width="198" height="48" rx="6" fill="#f3f4f5" stroke="#939ca5"/>
+    <text x="247" y="49">Choice Requires="wps"</text>
+    <text x="457" y="49">跳过形状扩展</text>
+    <rect x="235" y="102" width="198" height="47" rx="6" fill="#eaf4ed" stroke="#608571"/>
+    <text x="248" y="132">Fallback：报价 100 元</text>
+    <rect x="486" y="102" width="209" height="47" rx="6" fill="#eaf4ed" stroke="#608571"/>
+    <text x="501" y="132">输出一次，继续读正文</text>
+  </g>
+  <g fill="none" stroke="#526879" stroke-width="2">
+    <path d="M196 90 H214 V43 H226"/><path d="M214 90 V125 H226"/><path d="M434 125 H476"/>
+  </g>
+  <g fill="#526879"><path d="M226 38l8 5-8 5z"/><path d="M226 120l8 5-8 5z"/><path d="M476 120l8 5-8 5z"/></g>
+</svg>

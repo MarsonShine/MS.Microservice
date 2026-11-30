@@ -14,6 +14,46 @@ DOCX 是 OPC ZIP 包：主文档、页眉和页脚由包关系连接，不一定
 
 参数不合法抛出 `ArgumentException`，字节／条目／文字超限及缺失关系、部件、结构错误抛出 `InvalidDataException`；XML 语法、DTD 和字符预算错误保留 `XmlException`。非 DOCX 主内容类型抛出 `NotSupportedException`；输入 I/O 与取消直接传播。失败不返回部分成功文本。
 
+### 同一段文字的多个兼容版本
+
+Word 可以把同一对象的不同表示存放在一个 `mc:AlternateContent` 中。比如一份报价单可以同时存放新式形状中的文字和供其他阅读器使用的普通段落。若两段文字都进入全文索引，搜索摘要会显示重复的报价，甚至同时显示互不一致的数值。
+
+```xml
+<mc:AlternateContent>
+  <mc:Choice Requires="wps">…新式形状中的段落…</mc:Choice>
+  <mc:Fallback><w:p><w:r><w:t>报价 100 元</w:t></w:r></w:p></mc:Fallback>
+</mc:AlternateContent>
+```
+
+图中 `wps` 指向 Word 的绘图形状扩展。纯文本提取器选择普通段落，输出一次“报价 100 元”。[ECMA-376 第 3 部分，第 9.3、9.4 节](https://ecma-international.org/publications-and-standards/standards/ecma-376/)
+
+![同一 AlternateContent 内跳过要求 wps 的 Choice，选择 Fallback，随后继续正文。](assets/alternate-content-text.svg)
+
+旧代码遇到非 Word 命名空间的起止标签时直接进入下一次读取。这样虽然忽略了 `mc:Choice` 自身，却仍遍历它内部的 `w:t`，也会收集其中的页眉／页脚引用。现在每个有内容的 `AlternateContent` 单独记录是否已选分支，命中后同级的其余候选全部跳过。[分支选择与正文处理](../Word/WordTextExtractor.cs)
+
+```diff
+- if (!isWord) { /* 处理文本节点 */ continue; }
++ if (namespaceUri == MarkupCompatibilityNamespace)
++ {
++     if (SkipAlternative(xml, ref alternatives) && !xml.IsEmptyElement)
++     {
++         excludedDepth = xml.Depth;
++     }
++     continue;
++ }
+```
+
+| 读取位置 | 选择规则 |
+| --- | --- |
+| `Choice Requires="a b"` | 按该元素作用域解析 `a`、`b`。两个命名空间均受支持时才能选中。 |
+| 多个 `Choice` 均可处理 | 按文档顺序选第一个。空的已选分支也占用这次选择。 |
+| 没有可处理的 `Choice` | 有 `Fallback` 就读取它；省略 `Fallback` 时直接继续后续正文。 |
+| 已选分支内又有 `AlternateContent` | 内层独立选择，离开内层后保留外层已经选中的状态。 |
+
+这里的能力清单仅包含 Transitional 和 Strict WordprocessingML 主命名空间。绘图、Office 版本扩展及未知命名空间不参与选择，前缀的拼写可以由文档作者指定。这个读取入口仅解释上述互斥分支，完整的 MCE 校验和视觉排版由相应应用负责。
+
+未选分支的节点继续经过同一个 XML 阅读器，因此仍计算 XML 字节和字符预算，并逐节点检查取消。它们不会进入返回文本的字符预算，也不会触发打开其引用的其他部件。相同规则应用于正文、引用到的页眉和页脚。[含嵌套分支、页眉引用和预算的回归](../../../test/MS.Microservice.Documents.Tests/Word/WordTextExtractorTests.cs)
+
 ## 处理顺序与所有权
 
 1. 校验参数，按当前位置读取源流；每次最多读取剩余编码预算加一个探测字节，超限立即停止。

@@ -196,6 +196,92 @@ public sealed class WordTextExtractorTests
         await Assert.ThrowsAsync<InvalidDataException>(() => _extractor.ExtractAsync(stream));
     }
 
+    [Theory]
+    [InlineData(WordNs)]
+    [InlineData("http://purl.oclc.org/ooxml/wordprocessingml/main")]
+    public async Task Extract_AlternateContentSelectsFirstUnderstoodChoiceAndHandlesNestedFallback(string wordNamespace)
+    {
+        var body = $"""
+            <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                                 xmlns:base="{wordNamespace}" xmlns:next="urn:test:next">
+              <mc:Choice Requires="base next"><w:p><w:r><w:t>Not supported</w:t></w:r></w:p></mc:Choice>
+              <mc:Choice Requires="base">
+                <w:p><w:r><w:t>Price</w:t></w:r></w:p>
+                <mc:AlternateContent xmlns:base="urn:test:new-binding">
+                  <mc:Choice Requires="base"><w:p><w:r><w:t>New layout</w:t></w:r></w:p></mc:Choice>
+                  <mc:Fallback><w:p><w:r><w:t>100</w:t></w:r></w:p></mc:Fallback>
+                </mc:AlternateContent>
+              </mc:Choice>
+              <mc:Choice Requires="w"><w:p><w:r><w:t>Second matching choice</w:t></w:r></w:p></mc:Choice>
+              <mc:Fallback><w:p><w:r><w:t>Old price</w:t></w:r></w:p></mc:Fallback>
+            </mc:AlternateContent>
+            <w:p><w:r><w:t>End</w:t></w:r></w:p>
+            """;
+        using var input = new MemoryStream(Package(body, wordNamespace: wordNamespace));
+        Assert.Equal("Price\n100\nEnd", await _extractor.ExtractAsync(input));
+        input.Position = 0;
+        Assert.Equal("Price\n100\nEnd", await _extractor.ExtractAsync(input,
+            new() { MaximumTextCharacters = "Price\n100\nEnd\n".Length }));
+    }
+
+    [Fact]
+    public async Task Extract_AlternateContentSelectsOnlyVisibleStoryReferencesAndIgnoresMissingFallback()
+    {
+        const string declarations = "xmlns:mc='http://schemas.openxmlformats.org/markup-compatibility/2006' xmlns:next='urn:test:next'";
+        var body = $"""
+            <w:p><w:r><w:t>Body</w:t></w:r></w:p>
+            <mc:AlternateContent {declarations}>
+              <mc:Choice Requires="next"><w:p><w:r><w:t>Hidden</w:t></w:r></w:p></mc:Choice>
+            </mc:AlternateContent>
+            <mc:AlternateContent {declarations}>
+              <mc:Choice Requires="w"/>
+              <mc:Fallback><w:p><w:r><w:t>Unused fallback</w:t></w:r></w:p></mc:Fallback>
+            </mc:AlternateContent>
+            <w:sectPr><mc:AlternateContent {declarations}>
+              <mc:Choice Requires="next"><w:headerReference w:type="default" r:id="New"/></mc:Choice>
+              <mc:Fallback><w:headerReference w:type="default" r:id="Old"/></mc:Fallback>
+            </mc:AlternateContent></w:sectPr>
+            """;
+        var header = $"""
+            <w:hdr xmlns:w="{WordNs}"><mc:AlternateContent {declarations}>
+              <mc:Choice Requires="next"><w:p><w:r><w:t>New layout</w:t></w:r></w:p></mc:Choice>
+              <mc:Fallback><w:p><w:r><w:t>Header</w:t></w:r></w:p></mc:Fallback>
+            </mc:AlternateContent></w:hdr>
+            """;
+        using var input = new MemoryStream();
+        using (var document = WordprocessingDocument.Create(input, WordprocessingDocumentType.Document))
+        {
+            var main = document.AddMainDocumentPart();
+            WritePart(main, $"<w:document xmlns:w='{WordNs}' xmlns:r='{RelNs}'><w:body>{body}</w:body></w:document>");
+            WritePart(main.AddNewPart<HeaderPart>("Old"), header);
+            WritePart(main.AddNewPart<HeaderPart>("New"), Story("hdr", "Unused header"));
+        }
+        input.Position = 0;
+        Assert.Equal("Body\nHeader", await _extractor.ExtractAsync(input));
+
+        static void WritePart(OpenXmlPart part, string xml)
+        {
+            using var writer = new StreamWriter(part.GetStream(FileMode.Create, FileAccess.Write), new UTF8Encoding(false));
+            writer.Write(xml);
+        }
+    }
+
+    [Fact]
+    public async Task Extract_AlternateContentChargesSkippedMarkupToXmlLimitOnly()
+    {
+        string body = $"""
+            <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                                 xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">
+              <mc:Choice Requires="wps"><w:p><w:r><w:t>{new string('a', 2048)}</w:t></w:r></w:p></mc:Choice>
+              <mc:Fallback><w:p><w:r><w:t>Text</w:t></w:r></w:p></mc:Fallback>
+            </mc:AlternateContent>
+            """;
+        using var input = new MemoryStream(Package(body));
+        Assert.Equal("Text", await _extractor.ExtractAsync(input, new() { MaximumTextCharacters = 5 }));
+        input.Position = 0;
+        await Assert.ThrowsAsync<XmlException>(() => _extractor.ExtractAsync(input, new() { MaximumXmlCharactersPerPart = 1500 }));
+    }
+
     private static byte[] Package(string body, Dictionary<string, string>? extra = null,
         string mainPath = "word/document.xml", string wordNamespace = WordNs)
     {

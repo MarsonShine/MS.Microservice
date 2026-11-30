@@ -13,6 +13,7 @@ public sealed class WordTextExtractor
     private const string StrictWordNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main";
     private const string RelationshipNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string StrictRelationshipNamespace = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+    private const string MarkupCompatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     private const string DocxContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
 
     /// <summary>Reads from the current position and keeps the caller's stream open; text order follows XML structure rather than page layout.</summary>
@@ -183,15 +184,33 @@ public sealed class WordTextExtractor
             var validRoot = false;
             var bodyDepth = root == "document" ? -1 : 0;
             var textDepth = -1;
-            var deletedDepth = -1;
+            var excludedDepth = -1;
+            Stack<(int Depth, bool Selected)>? alternatives = null;
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var isWord = xml.NamespaceURI is WordNamespace or StrictWordNamespace;
+                var namespaceUri = xml.NamespaceURI;
+                var isWord = namespaceUri is WordNamespace or StrictWordNamespace;
                 if (xml.Depth == 0 && xml.NodeType == XmlNodeType.Element)
                 {
                     if (!isWord || xml.LocalName != root) throw new InvalidDataException($"Invalid DOCX {root} root.");
                     validRoot = true;
+                }
+                if (excludedDepth >= 0)
+                {
+                    if (xml.NodeType == XmlNodeType.EndElement && xml.Depth == excludedDepth)
+                    {
+                        excludedDepth = -1;
+                    }
+                    continue;
+                }
+                if (namespaceUri == MarkupCompatibilityNamespace)
+                {
+                    if (SkipAlternative(xml, ref alternatives) && !xml.IsEmptyElement)
+                    {
+                        excludedDepth = xml.Depth;
+                    }
+                    continue;
                 }
                 if (!isWord)
                 {
@@ -202,8 +221,6 @@ public sealed class WordTextExtractor
                 if (xml.NodeType == XmlNodeType.EndElement)
                 {
                     if (xml.Depth == textDepth) textDepth = -1;
-                    if (xml.Depth == deletedDepth) { deletedDepth = -1; continue; }
-                    if (deletedDepth >= 0) continue;
                     if (bodyDepth >= 0)
                     {
                         switch (xml.LocalName)
@@ -217,8 +234,14 @@ public sealed class WordTextExtractor
                     continue;
                 }
                 if (xml.NodeType != XmlNodeType.Element) continue;
-                if (deletedDepth >= 0) continue;
-                if (xml.LocalName is "del" or "moveFrom") { if (!xml.IsEmptyElement) deletedDepth = xml.Depth; continue; }
+                if (xml.LocalName is "del" or "moveFrom")
+                {
+                    if (!xml.IsEmptyElement)
+                    {
+                        excludedDepth = xml.Depth;
+                    }
+                    continue;
+                }
                 if (root == "document" && xml.LocalName == "body") bodyDepth = xml.Depth;
                 if (bodyDepth < 0) continue;
                 switch (xml.LocalName)
@@ -238,6 +261,55 @@ public sealed class WordTextExtractor
                 }
             }
             return validRoot;
+        }
+
+        private static bool SkipAlternative(XmlReader xml, ref Stack<(int Depth, bool Selected)>? alternatives)
+        {
+            if (xml.LocalName == "AlternateContent")
+            {
+                if (xml.NodeType == XmlNodeType.Element && !xml.IsEmptyElement)
+                {
+                    (alternatives ??= new()).Push((xml.Depth, false));
+                }
+                else if (xml.NodeType == XmlNodeType.EndElement)
+                {
+                    alternatives!.Pop();
+                }
+                return false;
+            }
+
+            if (xml.NodeType != XmlNodeType.Element || xml.LocalName is not ("Choice" or "Fallback")
+                || alternatives is null || !alternatives.TryPeek(out var current) || xml.Depth != current.Depth + 1)
+            {
+                return false;
+            }
+            if (current.Selected || xml.LocalName == "Choice" && !UnderstandsRequirements(xml))
+            {
+                return true;
+            }
+            alternatives.Pop();
+            alternatives.Push((current.Depth, true));
+            return false;
+        }
+
+        private static bool UnderstandsRequirements(XmlReader xml)
+        {
+            var requires = xml.GetAttribute("Requires").AsSpan();
+            var hasPrefix = false;
+            foreach (var range in requires.SplitAny(" \t\r\n"))
+            {
+                var prefix = requires[range];
+                if (prefix.IsEmpty)
+                {
+                    continue;
+                }
+                if (xml.LookupNamespace(prefix.ToString()) is not (WordNamespace or StrictWordNamespace))
+                {
+                    return false;
+                }
+                hasPrefix = true;
+            }
+            return hasPrefix;
         }
 
         private void Append(StringBuilder text, string value)
