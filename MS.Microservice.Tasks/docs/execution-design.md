@@ -10,6 +10,42 @@ Queue 的 SemaphoreSlim 限制当前仍占用资源的执行数。Tick 先预留
 
 每次执行的业务 CancellationToken 关联宿主停止和超时。独立观察任务按间隔查询当前 Attempt Token 的状态；数据库中取消、执行已结束或身份失效都会通知处理器停止。观察数据库失败也会取消工作，无法继续确认取消状态时不让处理器无限运行。
 
+### 超时通知遇到抛异常的取消回调
+
+例如，处理器用 `work.Token.Register(...)` 注册了一个关闭连接的回调。超时到达时，关闭操作可能抛出异常。旧实现让运行时把超时令牌直接链接到业务令牌。
+
+```csharp
+using var timeout = new CancellationTokenSource(handler.Timeout, _clock);
+using var work = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token, timeout.Token);
+```
+
+这样，关闭连接的回调是在触发超时的定时器调用栈里运行的。处理器的 `ExecuteAsync` 可能还在等待网络响应，它周围的 `catch` 接不到这个异常。现在执行器保留停机令牌的链接，并在超时通知边界观察 `work.Cancel()` 汇总的回调异常。
+
+```csharp
+using var work = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+using var timeoutRegistration = timeout.Token.Register(() =>
+{
+    try
+    {
+        work.Cancel();
+    }
+    catch (AggregateException error)
+    {
+        _logger.LogWarning(error, "A task cancellation callback failed during execution timeout.");
+    }
+});
+```
+
+超时时间可以早于资源释放时间。以下例子中队列容量为 1，宿主持续运行，任务没有收到用户取消请求。
+
+| 时刻 | 第一个任务 | 同队列的下一个任务 |
+| --- | --- | --- |
+| 超时触发，关闭连接的回调抛错 | 业务令牌已取消，执行器记录警告 | 继续排队 |
+| 处理器已返回，DI 作用域仍在异步释放 | 持久状态仍是 `Running` | 继续排队 |
+| 资源释放并完成终态写入 | 本次尝试记为 `Failed / execution_timeout` | 后续 Tick 可以领取 |
+
+这项处理只隔离取消回调的异常。回调若一直阻塞，或处理器忽略取消，任务仍可能长期占用队列容量。[执行器实现](../src/MS.Microservice.Tasks/JobExecutor.cs) · [回归验收](../../docs/validation/T-20261130-B2-TASKS/summary.md)
+
 ## 如何发布结束状态
 
 处理器及其依赖全部结束后，执行器才发布终态。普通异常记 handler_failed，反序列化异常记 payload_invalid，超时记 execution_timeout；它们不会自动重试。非法结果引用也明确失败，不能把校验异常当成数据库暂时不可用而留下 Running。

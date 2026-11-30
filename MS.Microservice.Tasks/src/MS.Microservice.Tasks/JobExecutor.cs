@@ -131,8 +131,20 @@ public sealed class JobExecutor
             bool timedOut;
             bool workCanceled;
             using (var timeout = new CancellationTokenSource(handler.Timeout, _clock))
-            using (var work = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token, timeout.Token))
+            using (var work = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token))
             {
+                // Handler callbacks run during cancellation; their failures must not escape the deadline timer.
+                using var timeoutRegistration = timeout.Token.Register(() =>
+                {
+                    try
+                    {
+                        work.Cancel();
+                    }
+                    catch (AggregateException error)
+                    {
+                        _logger.LogWarning(error, "A task cancellation callback failed during execution timeout.");
+                    }
+                });
                 using var observerStop = new CancellationTokenSource();
                 var observer = ObserveCancellationAsync(execution, work, observerStop.Token, () => observationFailed = true);
                 try

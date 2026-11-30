@@ -42,6 +42,63 @@ public sealed class JobExecutorTests
     }
 
     [Fact]
+    public async Task TimeoutContainsThrowingCancellationCallbacksAndKeepsQueueCapacityUntilCleanup()
+    {
+        var timeout = TimeSpan.FromMinutes(11);
+        var clock = new ControlledDeadlineClock(timeout);
+        var probe = new HandlerProbe();
+        await using var fixture = await CreateAsync(probe, timeout: timeout, clock: clock);
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<IJobStore>();
+        var executor = fixture.Services.GetRequiredService<JobExecutor>();
+        var first = await SubmitAsync(store, new("throwing-callback", Wait: true, IgnoreCancellation: true,
+            HoldCleanup: true, ThrowOnCancellation: true));
+        var signal = probe.For("throwing-callback");
+        await executor.StartAsync();
+        await executor.TickAsync();
+        try
+        {
+            await signal.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var fire = await clock.Fire.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Null(Record.Exception(fire));
+            await signal.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var next = await SubmitAsync(store, new("next"));
+            signal.Release.TrySetResult();
+            await signal.CleanupEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await executor.TickAsync();
+            Assert.Equal(JobState.Queued, (await store.GetAsync("owner", next.JobId))!.State);
+
+            signal.CleanupRelease.TrySetResult();
+            await WaitForStateAsync(store, first.JobId, JobState.Failed);
+            var attempt = Assert.Single(await store.GetAttemptsAsync("owner", first.JobId));
+            Assert.Equal("execution_timeout", attempt.ErrorCode);
+            await WaitForStateAsync(store, next.JobId, JobState.Succeeded, executor);
+        }
+        finally
+        {
+            signal.Release.TrySetResult();
+            signal.CleanupRelease.TrySetResult();
+            await executor.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private sealed class ControlledDeadlineClock(TimeSpan deadline) : TimeProvider
+    {
+        public TaskCompletionSource<Action> Fire { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime == deadline)
+            {
+                // Invoke the runtime's real deadline callback on the test thread to observe any exception it leaks.
+                Fire.TrySetResult(() => callback(state));
+                dueTime = Timeout.InfiniteTimeSpan;
+            }
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    [Fact]
     public async Task Timeout_FailureAndUnknownContracts_DoNotAutomaticallyRetry_AndQueuesRunIndependently()
     {
         var probe = new HandlerProbe();
@@ -182,10 +239,15 @@ public sealed class JobExecutorTests
         await executor.StopAsync();
     }
 
-    private static Task<JobDatabase> CreateAsync(HandlerProbe probe, TimeSpan? timeout = null, bool safe = false)
+    private static Task<JobDatabase> CreateAsync(HandlerProbe probe, TimeSpan? timeout = null, bool safe = false,
+        TimeProvider? clock = null)
         => JobDatabase.CreateAsync(services =>
         {
             services.AddSingleton(probe);
+            if (clock is not null)
+            {
+                services.AddSingleton(clock);
+            }
             services.AddTaskExecution(options =>
             {
                 options.CancellationPollInterval = TimeSpan.FromMilliseconds(25);
@@ -218,7 +280,7 @@ public sealed class JobExecutorTests
 }
 
 internal sealed record ControlledPayload(string Name, bool Wait = false, bool IgnoreCancellation = false,
-    bool HoldCleanup = false, bool Fail = false, bool BlockCancellationCallback = false);
+    bool HoldCleanup = false, bool Fail = false, bool BlockCancellationCallback = false, bool ThrowOnCancellation = false);
 
 internal sealed class HandlerProbe
 {
@@ -253,6 +315,10 @@ internal sealed class ControlledHandler(HandlerProbe probe) : IJobHandler<Contro
         using var cancellation = cancellationToken.Register(() =>
         {
             _signal.CancellationObserved.TrySetResult();
+            if (payload.ThrowOnCancellation)
+            {
+                throw new InvalidOperationException("Controlled cancellation callback failure.");
+            }
             if (payload.BlockCancellationCallback) _signal.CancellationRelease.Task.GetAwaiter().GetResult();
         });
         _signal.Entered.TrySetResult();
