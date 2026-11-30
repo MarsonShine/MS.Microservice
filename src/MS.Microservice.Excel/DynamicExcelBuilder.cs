@@ -109,7 +109,7 @@ namespace MS.Microservice.Infrastructure.Utils.Excel
                     object? value = binding.Getter(obj!);
                     if (value != null)
                     {
-                        SetCellValue(cell, value);
+                        ExcelHelper.SetCellValue(cell, value);
                     }
                 }
             }
@@ -159,43 +159,6 @@ namespace MS.Microservice.Infrastructure.Utils.Excel
         public IWorkbook Workbook { get { return _workbook; } }
 
         public IReadOnlyList<T> Items { get { return _items; } }
-
-        private static void SetCellValue(ICell cell, object value)
-        {
-            switch (value)
-            {
-                case string stringValue:
-                    cell.SetCellValue(stringValue);
-                    break;
-                case DateTime dateTimeValue:
-                    cell.SetCellValue(dateTimeValue);
-                    break;
-                case bool boolValue:
-                    cell.SetCellValue(boolValue);
-                    break;
-                case short shortValue:
-                    cell.SetCellValue(shortValue);
-                    break;
-                case int intValue:
-                    cell.SetCellValue(intValue);
-                    break;
-                case long longValue:
-                    cell.SetCellValue(longValue);
-                    break;
-                case float floatValue:
-                    cell.SetCellValue(floatValue);
-                    break;
-                case double doubleValue:
-                    cell.SetCellValue(doubleValue);
-                    break;
-                case decimal decimalValue:
-                    cell.SetCellValue((double)decimalValue);
-                    break;
-                default:
-                    cell.SetCellValue(value.ToString());
-                    break;
-            }
-        }
 
         private readonly record struct ColumnBinding(Func<object, object?> Getter, int ColumnIndex);
     }

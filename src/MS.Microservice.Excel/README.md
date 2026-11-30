@@ -15,6 +15,8 @@
 
 ## 导入与错误报告
 
+模型导出、`DataTable` 导出和模板填充共用数值写入规则。能按 Excel 的 15 位有效数字精确读回的 `long` 和 `decimal` 写入数值单元格，可直接用于公式。其余值以不带千位分隔符的十进制文本保存，便于精确导入。例如，编号 `9007199254740993` 和金额 `123456789012345.67` 写为文本，金额 `12.34` 写为数值。[单元格类型选择与往返示例](docs/numeric-round-trip.md)
+
 ```csharp
 using MS.Microservice.Infrastructure.Utils;
 using MS.Microservice.Infrastructure.Utils.Excel;

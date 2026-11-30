@@ -17,6 +17,7 @@ namespace MS.Microservice.Infrastructure.Utils;
 
 public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport, IAsyncExcelExport
 {
+    private const string ExcelNumericPrecision = "G15";
     private static readonly ConcurrentDictionary<Type, ExcelTypeMeta> TypeMetaCache = new();
     [ThreadStatic]
     private static DataFormatter? threadDataFormatter;
@@ -934,7 +935,7 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
                 return true;
             case TypeCode.Decimal:
                 // Preserve the 15-digit decimal interpretation used before .NET 11.
-                value = decimal.Parse(numericValue.ToString("G15", CultureInfo.InvariantCulture),
+                value = decimal.Parse(numericValue.ToString(ExcelNumericPrecision, CultureInfo.InvariantCulture),
                     NumberStyles.Float, CultureInfo.InvariantCulture);
                 return true;
             case TypeCode.Int32:
@@ -1080,7 +1081,7 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
         return style;
     }
 
-    private static void SetCellValue(ICell cell, object value, ICellStyle? dateStyle = null)
+    internal static void SetCellValue(ICell cell, object value, ICellStyle? dateStyle = null)
     {
         switch (value)
         {
@@ -1103,8 +1104,20 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
             case int intValue:
                 cell.SetCellValue(intValue);
                 break;
-            case long longValue:
+            case long longValue when longValue is >= -999_999_999_999_999 and <= 999_999_999_999_999:
                 cell.SetCellValue(longValue);
+                break;
+            case long longValue:
+                double number = longValue;
+                // The integer importer reads the binary double directly, including at the Int64 limits.
+                if ((Int128)number != longValue)
+                {
+                    cell.SetCellValue(longValue.ToString(CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    SetExactNumber(cell, longValue, number);
+                }
                 break;
             case float floatValue:
                 cell.SetCellValue(floatValue);
@@ -1113,11 +1126,27 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
                 cell.SetCellValue(doubleValue);
                 break;
             case decimal decimalValue:
-                cell.SetCellValue((double)decimalValue);
+                SetExactNumber(cell, decimalValue, (double)decimalValue);
                 break;
             default:
                 cell.SetCellValue(value.ToString());
                 break;
+        }
+    }
+
+    private static void SetExactNumber(ICell cell, decimal value, double number)
+    {
+        // Keep a numeric cell only when Excel's 15 significant digits preserve the supplied value.
+        Span<char> digits = stackalloc char[32];
+        if (number.TryFormat(digits, out var length, ExcelNumericPrecision, CultureInfo.InvariantCulture)
+            && decimal.TryParse(digits[..length], NumberStyles.Float, CultureInfo.InvariantCulture, out var roundTrip)
+            && roundTrip == value)
+        {
+            cell.SetCellValue(number);
+        }
+        else
+        {
+            cell.SetCellValue(value.ToString(CultureInfo.InvariantCulture));
         }
     }
 
