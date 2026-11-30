@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="810" height="174" viewBox="0 0 810 174" role="img" aria-labelledby="title description">
+  <title id="title">第二批输入失败后，下一次 Publish 的结果</title>
+  <desc id="description">旧版将 valid 写入之后，invalid 才规范化失败。新版先对整批 Prepare，失败时只保留之前成功的 pending。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#576575"/></marker>
+  </defs>
+  <rect width="810" height="174" rx="8" fill="#f7f9fb"/>
+  <g fill="#fff" stroke="#8695a5">
+    <rect x="69" y="14" width="179" height="60" rx="6"/><rect x="277" y="14" width="236" height="60" rx="6"/><rect x="542" y="14" width="255" height="60" rx="6"/>
+    <rect x="69" y="99" width="179" height="60" rx="6"/><rect x="277" y="99" width="236" height="60" rx="6"/>
+    <rect x="542" y="99" width="255" height="60" rx="6" fill="#ebf6f2" stroke="#44846e"/>
+  </g>
+  <g stroke="#576575" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M249 44H272"/><path d="M514 44H537"/><path d="M249 129H272"/><path d="M514 129H537"/>
+  </g>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16" fill="#223649" text-anchor="middle">
+    <text x="34" y="50">旧版</text><text x="34" y="135">新版</text>
+    <text x="159" y="39">UpdateDocument</text><text x="159" y="61">已写入 valid</text>
+    <text x="395" y="39">BuildDocument(invalid)</text><text x="395" y="61">Normalize 抛错</text>
+    <text x="669" y="39">Publish</text><text x="669" y="61">pending 和 valid 可见</text>
+    <text x="159" y="124">Prepare(valid)</text><text x="159" y="146">已准备索引字段</text>
+    <text x="395" y="124">Prepare(invalid)</text><text x="395" y="146">Normalize 抛错</text>
+    <text x="669" y="124">Publish</text><text x="669" y="146">只有 pending 可见</text>
+  </g>
+</svg>

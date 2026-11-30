@@ -35,7 +35,7 @@ hash.AppendData(bytes);
 
 每个字段先写四字节大端长度，再写该字段严格 UTF-8 编码的全部字节。例如 `汉😀` 占 3 个 UTF-16 码元，编码后为 7 字节，长度前缀就是 `00 00 00 07`。新版先算出这 7，再将正文编码到固定工作区，多次调用 `AppendData`。每次从编码器实际消耗的位置继续，因此跨块的表情仍然生成和原来相同的四个 UTF-8 字节。哈希只取决于这些字节的顺序，分几次提交不会改变指纹。[分段编码与哈希](../DocumentSearchIndex.cs)
 
-下面这段循环复用 4096 字节的栈缓冲区。`charsRead` 表示从原字符串消耗了多少个码元，`bytesWritten` 表示实际向 SHA-256 提交多少字节，中文和表情让这两个数可能不同。[新版 Hash](../DocumentSearchIndex.cs#L263)
+下面这段循环复用 4096 字节的栈缓冲区。`charsRead` 表示从原字符串消耗了多少个码元，`bytesWritten` 表示实际向 SHA-256 提交多少字节，中文和表情让这两个数可能不同。[新版 Hash](../DocumentSearchIndex.cs#L267)
 
 ```csharp
 while (!remaining.IsEmpty)
@@ -46,7 +46,7 @@ while (!remaining.IsEmpty)
 }
 ```
 
-写入文件名也有一处重复工作。过去 `name_g1`、`name_g2`、`name_g3` 各自执行一次 `Normalize(source.FileName)`。三个字段需要的是相同的 NFC 小写字符串，区别在于各自的分析器把它切成多长的词。现在在循环外算一次 `name`，供三个字段使用。[建立名称索引](../DocumentSearchIndex.cs#L224)
+写入文件名也有一处重复工作。过去 `name_g1`、`name_g2`、`name_g3` 各自执行一次 `Normalize(source.FileName)`。三个字段需要的是相同的 NFC 小写字符串，区别在于各自的分析器把它切成多长的词。现在 `Prepare` 算出一次 `IndexedName`，三个字段共用这个值。[建立名称索引](../DocumentSearchIndex.cs#L229) · [批次规范化](search-design.md#整批规范化与首次写入)
 
 ## 哪些查询需要计算游标签名
 

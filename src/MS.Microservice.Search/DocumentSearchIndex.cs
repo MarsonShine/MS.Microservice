@@ -196,14 +196,19 @@ public sealed partial class DocumentSearchIndex : IDisposable
         var fingerprint = Hash(change.Kind.ToString(), document?.FileName ?? "", document?.Path ?? "", document?.Content ?? "",
             document?.LengthBytes.ToString(CultureInfo.InvariantCulture) ?? "",
             document?.ModifiedAtUtc?.UtcTicks.ToString(CultureInfo.InvariantCulture) ?? "");
-        return new(change, key, fingerprint);
+        if (document is null)
+        {
+            return new(change, key, fingerprint, "", "", "", "");
+        }
+        return new(change, key, fingerprint,
+            Normalize(document.FileName), NormalizePath(document.Path),
+            Normalize(System.IO.Path.GetExtension(document.FileName).TrimStart('.')), Normalize(document.Content));
     }
 
     private static Document BuildDocument(Prepared prepared)
     {
         var change = prepared.Change;
         var source = change.Document;
-        var path = source is null ? "" : NormalizePath(source.Path);
         var document = new Document
         {
             new StringField("key", prepared.Key, Field.Store.NO),
@@ -212,22 +217,21 @@ public sealed partial class DocumentSearchIndex : IDisposable
             new StoredField("id", change.DocumentId),
             new StoredField("version", change.Version),
             new StoredField("fingerprint", prepared.Fingerprint),
-            new SortedDocValuesField("path_sort", new BytesRef(path)),
+            new SortedDocValuesField("path_sort", new BytesRef(prepared.IndexedPath)),
             new SortedDocValuesField("id_sort", new BytesRef(change.DocumentId))
         };
         if (source is null) return document;
         document.Add(new StoredField("name", source.FileName));
         document.Add(new StoredField("path", source.Path));
         document.Add(new StoredField("length", source.LengthBytes));
-        document.Add(new StringField("extension", Normalize(System.IO.Path.GetExtension(source.FileName).TrimStart('.')), Field.Store.NO));
+        document.Add(new StringField("extension", prepared.IndexedExtension, Field.Store.NO));
         if (source.ModifiedAtUtc is { } modified) document.Add(new Int64Field("modified", modified.UtcTicks, Field.Store.YES));
-        var name = Normalize(source.FileName);
         for (var gram = 1; gram <= 3; gram++)
         {
-            document.Add(new TextField($"name_g{gram}", name, Field.Store.NO));
-            document.Add(new TextField($"path_g{gram}", path, Field.Store.NO));
+            document.Add(new TextField($"name_g{gram}", prepared.IndexedName, Field.Store.NO));
+            document.Add(new TextField($"path_g{gram}", prepared.IndexedPath, Field.Store.NO));
         }
-        document.Add(new TextField("body", Normalize(source.Content), Field.Store.NO));
+        document.Add(new TextField("body", prepared.IndexedContent, Field.Store.NO));
         document.Add(new StoredField("body_text", Excerpt(source.Content, MaximumSnippetLength)));
         return document;
     }
@@ -325,7 +329,8 @@ public sealed partial class DocumentSearchIndex : IDisposable
     {
         public void Dispose() => Owner.Leave();
     }
-    private sealed record Prepared(SearchChange Change, string Key, string Fingerprint);
+    private sealed record Prepared(SearchChange Change, string Key, string Fingerprint,
+        string IndexedName, string IndexedPath, string IndexedExtension, string IndexedContent);
     private sealed record Revision(long Version, string Fingerprint);
     private sealed class FixedGramAnalyzer(int gram) : Analyzer
     {

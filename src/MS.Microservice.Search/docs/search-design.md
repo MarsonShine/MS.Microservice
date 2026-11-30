@@ -24,6 +24,35 @@ Scope 和 DocumentId 保留原始大小写及 Unicode。将每个字符串的严
 
 批量写入不是数据库事务。取消或底层异常可能发生在若干 UpdateDocument 已完成之后，成功写入项已经更新待发布缓存；宿主应幂等重放或放弃整个未发布 writer。不同调用者的缓冲变化由下一次 Publish 一并提交，业务需要整体隔离时应在编排层统一批次所有权。
 
+## 整批规范化与首次写入
+
+假设一次成功的 `ApplyBatch` 已缓冲文档 `pending`。第二批包含正常文档 `valid`，以及正文含有 `U+FFFE` 的文档 `invalid`。这个码点可以编码为 UTF-8，本机 .NET 11 的 NFC 规范化会抛出 `ArgumentException`。两次调用共用一个 writer，因此调用者收到异常后，下一次 `Publish` 能看到什么，取决于异常是在第一次 `UpdateDocument` 之前还是之后发生。
+
+![旧版先写入 valid 再遇到 invalid，新版在整批 Prepare 阶段拒绝 invalid。后续 Publish 只发布已有的 pending。](assets/batch-normalization.svg)
+
+旧版在逐项写入时，由 `BuildDocument` 才规范化待索引的文本。处理第二条时，第一条已经进入 writer，下一次发布会带上 `valid`。
+
+```csharp
+// 旧版，针对每个待写项
+_writer.UpdateDocument(new Term("key", item.Key), BuildDocument(item));
+// BuildDocument 内
+document.Add(new TextField("body", Normalize(source.Content), Field.Store.NO));
+```
+
+现在 `Prepare` 在第一条写入前就为整批准备好索引字段。文件名和正文使用 NFC 和不变量小写，路径还将反斜杠转为斜杠。扩展名沿用从原文件名提取后再规范化的顺序。任何一项在这里失败，writer 和待发布版本表都保留调用前的状态。
+
+```csharp
+// Prepare 先用原始字段计算 fingerprint，再准备写入所需的值
+return new(change, key, fingerprint,
+    Normalize(document.FileName), NormalizePath(document.Path),
+    Normalize(System.IO.Path.GetExtension(document.FileName).TrimStart('.')), Normalize(document.Content));
+
+// BuildDocument 直接消费准备好的正文
+document.Add(new TextField("body", prepared.IndexedContent, Field.Store.NO));
+```
+
+版本指纹继续以完整原文为输入，结果列表和摘要也继续使用原始的名称、路径与正文。准备阶段会让本批已规范化的字符串同时存活到写入阶段，大批导入可通过 `MaximumBatchSize` 和 `MaximumBatchContentCharacters` 控制规模。写入已开始后的取消或 I/O 故障仍可能留下部分结果。[实现](../DocumentSearchIndex.cs) · [三种字段的失败样例与完整测试结果](../../../docs/validation/T-20261130-SEARCH/summary.md)
+
 ## 包含、前缀和正文语义
 
 文件名和路径先做 NFC、不变量小写以及路径分隔符归一化。每个字段有固定 1、2、3 Unicode 码点的 NGramTokenizer 索引，保留位置。短查询选同长度字段，较长查询选三元字段并构造零间距 PhraseQuery；顺序和相邻位置必须一致，避免仅交集命中但实际不存在该子串的假阳性。

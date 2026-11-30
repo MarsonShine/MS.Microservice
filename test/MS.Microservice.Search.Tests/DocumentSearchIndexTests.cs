@@ -199,6 +199,26 @@ public sealed class DocumentSearchIndexTests
         Assert.Throws<ObjectDisposedException>(() => index.Search(new("s", "report")));
     }
 
+    [Theory]
+    [InlineData("report\uFFFE.txt", "/report.txt", "body")]
+    [InlineData("report.txt", "/report\uFFFE.txt", "body")]
+    [InlineData("report.txt", "/report.txt", "body\uFFFE")]
+    public void NormalizationFailureInLaterEntryPreservesOnlyEarlierSuccessfulBatches(string name, string path, string content)
+    {
+        using var fixture = new IndexFixture();
+        using var index = fixture.Open();
+        var pending = new SearchDocument("s", "pending", 1, "report.txt", "/report.txt");
+        index.ApplyBatch([SearchChange.Upsert(pending)]);
+
+        var valid = pending with { DocumentId = "valid" };
+        var invalid = pending with { DocumentId = "invalid", FileName = name, Path = path, Content = content };
+        Assert.Throws<ArgumentException>(() => index.ApplyBatch([SearchChange.Upsert(valid), SearchChange.Upsert(invalid)]));
+
+        index.Publish();
+        Assert.Equal("pending", Assert.Single(index.Search(new("s", "report")).Items).DocumentId);
+        Assert.Equal(1, index.ApplyBatch([SearchChange.Upsert(valid)]).Applied);
+    }
+
     private sealed class IndexFixture : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ms-search-tests-" + Guid.NewGuid().ToString("N"));
