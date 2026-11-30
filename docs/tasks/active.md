@@ -3,6 +3,8 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
+Idempotency、Tasks、Messaging.RabbitMQ 和 Caching 的回归、技术文档与全解验收已归档。[第二批模块检查](../validation/T-20261130-MODULE-REVIEW-2/summary.md)
+
 七个公共模块的逐项提交和验证见[代码差异与验收索引](../validation/T-20261130-MODULE-REVIEW/summary.md)。
 
 Caching 建键的耗时、分配及兼容性检查已完成，见[验收记录](../validation/CACHING-KEY-PERF/summary.md)。

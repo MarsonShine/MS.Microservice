@@ -3,7 +3,9 @@
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: 8db6445
+Baseline: ae2b308
+
+Idempotency 响应完成、Tasks 超时回调、RabbitMQ 取消订阅恢复和 Caching 回源名额释放已修复。全解 Release 3,794 通过、0 失败、158 跳过。缓存空值编码的兼容边界已记录。[第二批代码对照与验收](validation/T-20261130-MODULE-REVIEW-2/summary.md)
 
 Excel、Audio、Core、Search、Swagger、HTTP 重试与 Redis 就绪探针的行为修复已按模块提交。全解 Release 串行测试 3788 通过、0 失败、158 跳过，本轮七个包的公开 API 对比通过。[代码前后对照与验收索引](validation/T-20261130-MODULE-REVIEW/summary.md)
 
