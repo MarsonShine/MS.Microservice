@@ -291,6 +291,55 @@ public sealed class OpenAIChatProviderTests
     }
 
     [Theory]
+    [InlineData("""{"error":{"message":"private upstream details"},"choices":[{"message":{"content":"partial"}}]}""")]
+    [InlineData("""{"choices":[{"error":{"code":502},"message":{"content":"partial"}}]}""")]
+    [InlineData("""{"choices":[{"finish_reason":"error","message":{"content":"partial"}}]}""")]
+    public async Task GenerationFailureInSuccessfulHttpBodyDoesNotReturnPartialAnswer(string body)
+    {
+        var handler = new SequenceHttpMessageHandler(_ => CreateJsonResponse(HttpStatusCode.OK, body));
+        var provider = CreateProvider(handler);
+        var failure = await Assert.ThrowsAsync<AIProviderException>(async () =>
+            await provider.GetResponseAsync(CreateResolvedModel(), CreateRequest()));
+
+        Assert.Equal(AIErrorCodes.ProviderUnavailable, failure.ErrorCode);
+        Assert.Equal(200, failure.StatusCode);
+        Assert.False(failure.IsTransient);
+        Assert.Equal("openai-request-id", failure.ProviderRequestId);
+        Assert.Equal("req-openai-1", failure.RequestId);
+        Assert.DoesNotContain("private upstream details", failure.ToString());
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("""{"error":{"message":"private upstream details"}}""")]
+    [InlineData("""{"choices":[{"delta":{"content":"invalid fragment"},"error":{"code":502}}]}""")]
+    [InlineData("""{"choices":[{"delta":{},"finish_reason":"error"}]}""")]
+    public async Task GenerationFailureInStreamStopsAfterPreviouslyDeliveredText(string errorFrame)
+    {
+        var body = "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n" +
+            $"data: {errorFrame}\n\ndata: [DONE]\n\n";
+        var handler = new SequenceHttpMessageHandler(_ => CreateSseResponse(body));
+        var provider = CreateProvider(handler);
+        var chunks = new List<AIChatStreamChunk>();
+        var failure = await Assert.ThrowsAsync<AIProviderException>(async () =>
+        {
+            await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+            {
+                chunks.Add(chunk);
+            }
+        });
+
+        var delivered = Assert.Single(chunks);
+        Assert.Equal("hello", delivered.DeltaText);
+        Assert.False(delivered.IsFinal);
+        Assert.Equal(AIErrorCodes.ProviderUnavailable, failure.ErrorCode);
+        Assert.Equal(200, failure.StatusCode);
+        Assert.Equal("openai-stream-id", failure.ProviderRequestId);
+        Assert.DoesNotContain("private upstream details", failure.ToString());
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData(": keep-alive\n\n")]
     [InlineData("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")]
@@ -309,6 +358,7 @@ public sealed class OpenAIChatProviderTests
 
     [Theory]
     [InlineData("data: [DONE]\n\n")]
+    [InlineData("data: {\"error\":null,\"choices\":[{\"error\":null,\"finish_reason\":\"length\"}]}\n\n")]
     [InlineData("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n")]
     public async Task ExplicitCompletionSignalsAreAccepted(string body)
     {

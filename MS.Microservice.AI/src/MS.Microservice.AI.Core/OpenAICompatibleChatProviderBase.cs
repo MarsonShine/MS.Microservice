@@ -250,7 +250,8 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         }
 
         var envelope = await httpResponse.Content.ReadFromJsonAsync<OpenAICompatibleChatCompletionEnvelope>(SerializerOptions, cancellationToken).ConfigureAwait(false);
-        if (envelope is null || envelope.Choices.Count == 0)
+        var providerRequestId = GetProviderRequestId(httpResponse) ?? envelope?.Id;
+        if (envelope is null || ReadChoice(envelope, model, request, httpResponse.StatusCode, providerRequestId) is not { } choice)
         {
             throw new AIProviderException(
                 $"AI provider '{Name}' returned an empty chat response.",
@@ -259,10 +260,9 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                 model: model.Model,
                 scenario: model.Scenario,
                 requestId: request.RequestId,
-                providerRequestId: GetProviderRequestId(httpResponse));
+                providerRequestId: providerRequestId);
         }
 
-        var choice = envelope.Choices[0];
         return new AIChatResponse
         {
             Provider = Name,
@@ -270,7 +270,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             Text = choice.Message?.Content ?? string.Empty,
             FinishReason = choice.FinishReason,
             Usage = MapUsage(envelope.Usage),
-            ProviderRequestId = GetProviderRequestId(httpResponse) ?? envelope.Id,
+            ProviderRequestId = providerRequestId,
         };
     }
 
@@ -349,12 +349,12 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             resolvedModelName = envelope.Model ?? resolvedModelName;
             usage = envelope.Usage is null ? usage : MapUsage(envelope.Usage);
 
-            if (envelope.Choices.Count == 0)
+            var choice = ReadChoice(envelope, model, request, httpResponse.StatusCode, providerRequestId);
+            if (choice is null)
             {
                 continue;
             }
 
-            var choice = envelope.Choices[0];
             finishReason ??= choice.FinishReason;
 
             var deltaText = choice.Delta?.Content ?? string.Empty;
@@ -386,6 +386,28 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             Model = resolvedModelName,
             ProviderRequestId = providerRequestId,
         };
+    }
+
+    private OpenAICompatibleChoice? ReadChoice(OpenAICompatibleChatCompletionEnvelope envelope, AIResolvedModel model,
+        AIChatRequest request, HttpStatusCode statusCode, string? providerRequestId)
+    {
+        var choices = envelope.Choices;
+        var choice = choices is { Count: > 0 } ? choices[0] : null;
+        if (envelope.Error.ValueKind == JsonValueKind.Object || choice?.Error.ValueKind == JsonValueKind.Object
+            || choice?.FinishReason == "error")
+        {
+            // A compatible provider can report a generation failure after it has committed successful HTTP headers.
+            throw new AIProviderException($"AI provider '{Name}' reported a chat generation failure.",
+                AIErrorCodes.ProviderUnavailable, provider: Name, model: model.Model, scenario: model.Scenario,
+                requestId: request.RequestId, providerRequestId: providerRequestId, statusCode: (int)statusCode);
+        }
+        if (choices is null || (choices.Count != 0 && choice is null))
+        {
+            throw new AIProviderException($"AI provider '{Name}' returned an invalid chat choice.",
+                AIErrorCodes.ResponseInvalid, provider: Name, model: model.Model, scenario: model.Scenario,
+                requestId: request.RequestId, providerRequestId: providerRequestId, statusCode: (int)statusCode);
+        }
+        return choice;
     }
 
     private Task<AIProviderException> CreateProviderExceptionAsync(HttpResponseMessage response, AIResolvedModel model,
@@ -484,6 +506,9 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
 
     private sealed class OpenAICompatibleChatCompletionEnvelope
     {
+        [JsonPropertyName("error")]
+        public JsonElement Error { get; init; }
+
         [JsonPropertyName("id")]
         public string? Id { get; init; }
 
@@ -491,7 +516,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         public string? Model { get; init; }
 
         [JsonPropertyName("choices")]
-        public List<OpenAICompatibleChoice> Choices { get; init; } = [];
+        public List<OpenAICompatibleChoice?>? Choices { get; init; } = [];
 
         [JsonPropertyName("usage")]
         public OpenAICompatibleUsage? Usage { get; init; }
@@ -499,6 +524,9 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
 
     private sealed class OpenAICompatibleChoice
     {
+        [JsonPropertyName("error")]
+        public JsonElement Error { get; init; }
+
         [JsonPropertyName("message")]
         public OpenAICompatibleResponseMessage? Message { get; init; }
 

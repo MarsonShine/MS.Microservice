@@ -33,6 +33,32 @@ Chat 与 Media 遇到超时、限流、网络故障时需要一致的重试规�
 [AIProductionPipeline](../src/MS.Microservice.AI.Core/AIProductionPipeline.cs)将观测失败与模型调用结果分开。
 报告器是尽力而为的观测扩展，不是事务性计费账本。
 
+## 收到 HTTP 200 后，生成仍可能失败
+
+Chat Completions 的兼容端点可能在确认请求后立即发送响应头。若模型随后断开，服务只能在响应正文里说明原因。例如，流式接口可以先交付文字，再发送带 `error` 的数据帧。普通 JSON 也可能把错误放在 `choices[0].error`，与部分文本一起返回。[兼容端点的错误格式](https://openrouter.ai/docs/api_reference/errors-and-debugging#mid-stream-errors)
+
+旧版只从普通响应的第一个 `choice` 取文本，从流式事件取 `delta.content` 和结束原因。事件里的错误对象被跳过，任何非空的结束原因都可以通过流结束检查。下面是一段简化的输入，调用方只应保留第一段文字。
+
+| 到达顺序 | SSE 的 `data` | 旧版 | 当前版本 |
+| --- | --- | --- | --- |
+| 1 | `{"choices":[{"delta":{"content":"订单"}}]}` | 交付「订单」 | 交付「订单」 |
+| 2 | `{"error":{"code":502},"choices":[{"finish_reason":"error"}]}` | 暂存结束原因 | 抛出 `AIProviderException` |
+| 3 | `[DONE]` | 交付 `IsFinal = true` | 枚举已经结束，调用方没有收到成功终块 |
+
+以前，普通请求直接使用 `envelope.Choices[0]`，流式请求还会在 `Choices.Count == 0` 时跳到下一帧。现在两个入口共用 `ReadChoice`，先检查生成结果，再读取文本或跳过纯用量帧。下面是判定失败的条件。
+
+```csharp
+if (envelope.Error.ValueKind == JsonValueKind.Object || choice?.Error.ValueKind == JsonValueKind.Object
+    || choice?.FinishReason == "error")
+{
+    throw new AIProviderException($"AI provider '{Name}' reported a chat generation failure.",
+        AIErrorCodes.ProviderUnavailable, provider: Name, model: model.Model, scenario: model.Scenario,
+        requestId: request.RequestId, providerRequestId: providerRequestId, statusCode: (int)statusCode);
+}
+```
+
+写入正文的生成失败映射为 `ProviderUnavailable`。异常保留实际 HTTP 状态、模型和请求标识，错误消息采用固定描述。解析器不会按供应商私有的正文错误码猜测是否适合重发，已收到的文本也不会通过重试重复交付。正常的 `stop`、`length`、纯用量帧和 `[DONE]` 继续按原协议处理。Azure Responses 有自己的事件模型和解析器。[共享解析实现](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) · [验收记录](../../docs/validation/T-B3-AI/summary.md)
+
 ## 响应读取的资源边界
 
 [AIResponseReader](../src/MS.Microservice.AI.Core/AIResponseReader.cs) 在公共 Chat/Media 传输层读取正文。请求使用 `ResponseHeadersRead`，收到状态后分别应用成功正文或错误正文预算，再交给原有解析器。正文仍使用 .NET `HttpContent.LoadIntoBufferAsync` 的有界缓冲和取消能力；由于它会跳过已缓冲内容的新限额，随后将已有缓冲写入只计数字节的 sink，核对实际长度而不再分配一份正文。`Content-Length` 不作为实际长度的证明。
