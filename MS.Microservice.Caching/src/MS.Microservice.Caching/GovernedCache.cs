@@ -132,15 +132,23 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
             Rejected.Add(1, new KeyValuePair<string, object?>("region", load.Region));
             throw new CacheLoadLimitException();
         }
-        var started = Stopwatch.GetTimestamp();
-        Loads.Add(1, new KeyValuePair<string, object?>("region", load.Region));
-        try { return await load.Factory(load.State, token).ConfigureAwait(false); }
+        long? started = null;
+        try
+        {
+            Loads.Add(1, new KeyValuePair<string, object?>("region", load.Region));
+            started = Stopwatch.GetTimestamp();
+            return await load.Factory(load.State, token).ConfigureAwait(false);
+        }
         finally
         {
             owner._loadBudget.Release();
-            LoadDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, new KeyValuePair<string, object?>("region", load.Region));
+            if (started is { } timestamp)
+            {
+                LoadDuration.Record(Stopwatch.GetElapsedTime(timestamp).TotalMilliseconds, new KeyValuePair<string, object?>("region", load.Region));
+            }
         }
     }
+
     private void CheckKey<T>(CacheKey<T> key)
     {
         ArgumentNullException.ThrowIfNull(key);

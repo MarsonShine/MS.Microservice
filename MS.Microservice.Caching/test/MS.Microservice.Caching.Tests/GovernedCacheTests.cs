@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -116,6 +117,58 @@ public sealed class GovernedCacheTests
         using var other = Services(options => options.ApplicationName = "other");
         Assert.Throws<ArgumentException>(() => other.GetRequiredService<IGovernedCache>().GetOrCreateAsync(key, _ => ValueTask.FromResult(0)));
     }
+    [Fact]
+    public async Task FailingLoadCounterListenerDoesNotConsumeFutureSourceCapacity()
+    {
+        const string region = "listener-failure.v1";
+        using var services = Services(options => options.MaximumConcurrentLoads = 1);
+        var cache = services.GetRequiredService<IGovernedCache>();
+        var failingKey = cache.CreateKey<int>(region, "scope", "first");
+        var nextKey = cache.CreateKey<int>(region, "scope", "second");
+        var observerError = new InvalidOperationException("The measurement listener failed.");
+        var factoryCalls = 0;
+        var durations = 0;
+
+        using (var listener = new MeterListener())
+        {
+            listener.InstrumentPublished = (instrument, owner) =>
+            {
+                if (instrument.Meter.Name == GovernedCache.MeterName
+                    && instrument.Name is "cache.source.loads" or "cache.source.duration")
+                {
+                    owner.EnableMeasurementEvents(instrument);
+                }
+            };
+            listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+            {
+                if (tags.Length == 1 && Equals(tags[0].Value, region))
+                {
+                    throw observerError;
+                }
+            });
+            listener.SetMeasurementEventCallback<double>((_, _, tags, _) =>
+            {
+                if (tags.Length == 1 && Equals(tags[0].Value, region))
+                {
+                    Interlocked.Increment(ref durations);
+                }
+            });
+            listener.Start();
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                cache.GetOrCreateAsync(failingKey, Load).AsTask());
+            Assert.Same(observerError, error);
+            Assert.Equal(0, factoryCalls);
+            Assert.Equal(0, durations);
+        }
+
+        Assert.Equal(1, await cache.GetOrCreateAsync(nextKey, Load));
+        Assert.Equal(2, await cache.GetOrCreateAsync(failingKey, Load));
+        Assert.Equal(2, factoryCalls);
+
+        ValueTask<int> Load(CancellationToken token) => ValueTask.FromResult(++factoryCalls);
+    }
+
     private static ServiceProvider Services(Action<CachingOptions>? configure = null)
     { var services = new ServiceCollection(); services.AddGovernedCaching(configure); return services.BuildServiceProvider(); }
 }

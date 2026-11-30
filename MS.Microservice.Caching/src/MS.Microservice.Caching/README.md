@@ -10,7 +10,7 @@
 | 缓存读取与并发合并 | `GetOrCreateAsync`，同实例同键复用 HybridCache 的加载合并 |
 | 写入与失效 | `SetAsync`、`RemoveAsync`，读取与失效使用相同键定义 |
 | 固定 TTL 与实时读取 | `CachePolicy`；`CachePolicy.Bypass` 直接访问源，不回填 |
-| 空值与缺失结果 | 空字符串、空集合、0、false、null 都可缓存；需要短期负缓存时选短 TTL |
+| 空值与缺失结果 | 可用短 TTL 缓存缺失结果；内建 `string`／`byte[]` 的空值存在序列化歧义，见[跨实例对照](docs/design.md#共享缓存对空字符串和空字节数组的解释) |
 | 回源保护 | 不同未命中键共用源加载预算，耗尽快速抛 `CacheLoadLimitException` |
 | 显式 JSON 元数据 | `AddGovernedJson` 接收 `JsonTypeInfo<T>`，可使用源生成上下文 |
 | 监测 | `MS.Microservice.Caching` Meter 输出区域级请求、加载、拒绝与加载时长 |
@@ -147,6 +147,8 @@ Meter 名称为 `GovernedCache.MeterName`，即 `MS.Microservice.Caching`：
 | `cache.source.loads` | Counter / 次 | 取得回源预算后实际开始的工厂执行，包含后来失败或取消的执行 |
 | `cache.source.rejected` | Counter / 次 | 因源加载预算耗尽被拒绝的工厂，不计入 loads |
 | `cache.source.duration` | Histogram / ms | 已开始工厂的耗时，包含失败与取消，不包含缓存命中、预算拒绝或完整请求时间 |
+
+加载计数监听器若在工厂开始前抛错，本次调用会传播该异常并归还名额；下一个冷键仍可回源。见[回源名额的释放顺序](docs/design.md#监听器抛错时谁归还回源名额)。
 
 所有指标仅使用固定 `region` 标签。`loads / requests` 表示回源比例；并发合并也会减少 loads，不能据此推导真实 L1／L2 命中率或错误率。关闭／绕过路径不产生这些指标。
 
