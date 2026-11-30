@@ -3,7 +3,9 @@
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: 69393a4
+Baseline: 481ce26
+
+Media 音轨裁剪、NLog 等级路由与 ASP.NET Core 停机就绪响应已修复。全解 Release 测试 3,897 通过、0 失败、108 跳过。[第四批技术说明和验收](validation/T-B4-MODULE-REVIEW/summary.md)
 
 文档站的分类目录同时覆盖项目首页与文档中心，构建会检查正文入口、全文索引、站内锚点和图片。[文档发现与发布方式](documentation-site.md)
 
