@@ -3,7 +3,9 @@
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: ae2b308
+Baseline: a4f8c8a
+
+Caching 的字符串和字节数组使用 v2 键区分缺失与空内容，AI、Persistence 和 Documents 的生成错误、字段级审计原值和互斥文本分支也已修复。带真实 Redis 的全解 Release 测试 3,814 通过、0 失败、157 跳过。[第三批技术文档与验收](validation/T-B3-MODULE-REVIEW/summary.md)
 
 Idempotency 响应完成、Tasks 超时回调、RabbitMQ 取消订阅恢复和 Caching 回源名额释放已修复。全解 Release 3,794 通过、0 失败、158 跳过。缓存空值编码的兼容边界已记录。[第二批代码对照与验收](validation/T-20261130-MODULE-REVIEW-2/summary.md)
 
