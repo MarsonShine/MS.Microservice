@@ -9,15 +9,20 @@ namespace MS.Microservice.Http.Resilience.Tests;
 
 public sealed class HttpClientResilienceTests
 {
-    [Fact]
-    public async Task Get_RetriesOneTransientFailure()
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("HEAD")]
+    [InlineData("OPTIONS")]
+    [InlineData("TRACE")]
+    public async Task SafeMethod_RetriesOneTransientFailure(string method)
     {
         var calls = 0;
         using var provider = CreateProvider(new StubHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(++calls == 1 ? System.Net.HttpStatusCode.ServiceUnavailable : System.Net.HttpStatusCode.OK))));
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("probe");
 
-        using var response = await client.GetAsync("https://example.test/item");
+        using var request = new HttpRequestMessage(new HttpMethod(method), "https://example.test/item");
+        using var response = await client.SendAsync(request);
 
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(2, calls);
@@ -28,6 +33,8 @@ public sealed class HttpClientResilienceTests
     [InlineData("PUT")]
     [InlineData("PATCH")]
     [InlineData("DELETE")]
+    [InlineData("MOVE")]
+    [InlineData("LOCK")]
     public async Task UnsafeMethod_DoesNotRetry(string method)
     {
         var calls = 0;
@@ -43,6 +50,25 @@ public sealed class HttpClientResilienceTests
 
         Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal(1, calls);
+    }
+
+    [Theory]
+    [InlineData("GET", false, 1)]
+    [InlineData("GET", true, 2)]
+    [InlineData("MOVE", true, 1)]
+    public async Task CustomExceptionPredicateIsOnlyUsedForSafeMethods(string method, bool retry, int expectedCalls)
+    {
+        var calls = 0;
+        using var provider = CreateProvider(new StubHandler((_, _) =>
+        {
+            calls++;
+            throw new HttpRequestException("simulated transport failure");
+        }), options => options.Retry.ShouldHandle = _ => ValueTask.FromResult(retry));
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("probe");
+        using var request = new HttpRequestMessage(new HttpMethod(method), "https://example.test/item");
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.SendAsync(request));
+        Assert.Equal(expectedCalls, calls);
     }
 
     [Fact]

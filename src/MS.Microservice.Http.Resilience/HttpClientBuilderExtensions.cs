@@ -1,24 +1,27 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
+using Polly;
 
 namespace MS.Microservice.Http.Resilience;
 
 public static class HttpClientBuilderExtensions
 {
-    /// <summary>
-    /// Adds the .NET standard HTTP resilience pipeline to one named or typed client.
-    /// Unsafe HTTP methods are never retried by this registration.
-    /// </summary>
-    public static IHttpClientBuilder AddMsHttpResilience(
-        this IHttpClientBuilder builder,
-        Action<HttpStandardResilienceOptions>? configure = null)
+    extension(IHttpClientBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.AddStandardResilienceHandler(options =>
+        /// <summary>Adds the standard resilience pipeline with retries limited to GET, HEAD, OPTIONS and TRACE.</summary>
+        public IHttpClientBuilder AddMsHttpResilience(Action<HttpStandardResilienceOptions>? configure = null)
         {
-            configure?.Invoke(options);
-            options.Retry.DisableForUnsafeHttpMethods();
-        });
-        return builder;
+            ArgumentNullException.ThrowIfNull(builder);
+            builder.AddStandardResilienceHandler(options =>
+            {
+                configure?.Invoke(options);
+                var shouldHandle = options.Retry.ShouldHandle;
+                options.Retry.ShouldHandle = args =>
+                    args.Context.GetRequestMessage()?.Method.Method is "GET" or "HEAD" or "OPTIONS" or "TRACE"
+                        ? shouldHandle(args)
+                        : ValueTask.FromResult(false);
+            });
+            return builder;
+        }
     }
 }
