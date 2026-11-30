@@ -23,10 +23,16 @@ namespace MS.Microservice.Infrastructure.Utils.Excel
             ReadTitle(titleRow);
 
             if (_items.Count == 0)
+            {
                 return this;
+            }
 
             int itemCount = _items.Count;
-            _sheet.ShiftRows(startRowIndex, _sheet.LastRowNum + itemCount + 1, itemCount);
+            int lastRow = _sheet.LastRowNum;
+            if (startRowIndex <= lastRow)
+            {
+                _sheet.ShiftRows(startRowIndex, lastRow, itemCount);
+            }
 
             // Styles belong to this workbook. Resolve each header style once for this insertion.
             var templateStyles = titleRow.Cells.Select(cell => (cell.ColumnIndex, cell.CellStyle)).ToArray();

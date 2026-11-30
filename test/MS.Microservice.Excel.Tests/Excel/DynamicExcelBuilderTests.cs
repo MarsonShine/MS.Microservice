@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Pipelines;
 using System.Threading.Tasks;
 using FluentAssertions;
+using NPOI.HSSF.UserModel;
 using NPOI.SS.UserModel;
 using NPOI.XSSF.UserModel;
 using MS.Microservice.Infrastructure.Utils.Excel;
@@ -115,6 +116,24 @@ public sealed class DynamicExcelBuilderTests
         row.GetCell(2).BooleanCellValue.Should().BeFalse();
         row.GetCell(3).NumericCellValue.Should().BeApproximately(88.5, 0.0001);
         row.GetCell(5).StringCellValue.Should().Be("None");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InsertingBeforeAFooterMovesOnlyExistingTemplateRows(bool legacyFormat)
+    {
+        using IWorkbook workbook = legacyFormat ? new HSSFWorkbook() : new XSSFWorkbook();
+        var sheet = workbook.CreateSheet("Data");
+        sheet.CreateRow(0).CreateCell(0).SetCellValue("编号");
+        sheet.CreateRow(2).CreateCell(0).SetCellValue("合计");
+        new DynamicExcelBuilder<TemplateRow>(workbook, sheet, [new() { Id = 7 }, new() { Id = 8 }])
+            .InitInsertRow(0, 1).InsertCellValue(1);
+
+        Assert.Equal(7, sheet.GetRow(1).GetCell(0).NumericCellValue);
+        Assert.Equal(8, sheet.GetRow(2).GetCell(0).NumericCellValue);
+        Assert.Equal("合计", sheet.GetRow(4).GetCell(0).StringCellValue);
+        Assert.Equal(4, sheet.LastRowNum);
     }
 
     private static void CreateHeaderCell(IRow row, int index, string text, ICellStyle style)

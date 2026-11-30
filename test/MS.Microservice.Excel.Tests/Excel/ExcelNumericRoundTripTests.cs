@@ -59,8 +59,7 @@ public sealed class ExcelNumericRoundTripTests
         {
             var report = helper.ImportWithReport<NumberRow>(source == "template.xls" ? "rows.xls" : "rows.xlsx", output);
             Assert.Empty(report.Errors);
-            var writtenRows = report.Rows.Where(row => row.RowNumber >= 2 && row.RowNumber < 2 + rows.Length);
-            Assert.Equal(rows.Select(row => (row.Id, row.Amount)), writtenRows.Select(row => (row.Value.Id, row.Value.Amount)));
+            Assert.Equal(rows.Select(row => (row.Id, row.Amount)), report.Rows.Select(row => (row.Value.Id, row.Value.Amount)));
             var sheet = helper.Workbook!.GetSheet("Data");
             Assert.All(sheet.GetRow(1).Cells, cell => Assert.Equal(CellType.Numeric, cell.CellType));
             Assert.All(sheet.GetRow(2).Cells, cell => Assert.Equal(CellType.String, cell.CellType));

@@ -25,6 +25,23 @@
 
 ## 模板插入 128 行，标题样式需要读取几遍？
 
+### 先确定需要下移的原有行
+
+`ShiftRows(startRow, endRow, n)` 的前两个参数描述原工作表上的闭区间，第三个参数指定下移量。旧实现把待插入的行数加进了区间终点。在 XLS 模板中，HSSF 会把越界的空行也计入工作表尾部，随后导入会读到多余的零值记录。
+
+```diff
+-_sheet.ShiftRows(startRowIndex, _sheet.LastRowNum + itemCount + 1, itemCount);
++int lastRow = _sheet.LastRowNum;
++if (startRowIndex <= lastRow)
++{
++    _sheet.ShiftRows(startRowIndex, lastRow, itemCount);
++}
+```
+
+以下均为从 0 开始的行号。若模板只有第 0 行标题，从第 1 行插入 2 行，只需新建第 1、2 行。若原来的第 2 行已有“合计”，则需将原区间 `[1, 2]` 下移 2 行，新的末行恰好是第 4 行。XLS 与 XLSX 使用同一套边界，回归用例检查页脚内容、末行位置和重新导入后的完整记录数。[模板插行测试](../../../test/MS.Microservice.Excel.Tests/Excel/DynamicExcelBuilderTests.cs) · [文件往返测试](../../../test/MS.Microservice.Excel.Tests/Excel/ExcelNumericRoundTripTests.cs)
+
+### 再复用标题样式
+
 `DynamicExcelBuilder<T>.InitInsertRow` 先映射标题并移动模板的后续行，再为每个待插入行创建单元格。原来的内层循环反复从同一份标题单元格取样式。
 
 ```diff
