@@ -1,9 +1,11 @@
 # 当前状态
-更新：2026-11-26
+更新：2026-11-30
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: 469a76a
+Baseline: 8db6445
+
+Excel、Audio、Core、Search、Swagger、HTTP 重试与 Redis 就绪探针的行为修复已按模块提交。全解 Release 串行测试 3788 通过、0 失败、158 跳过，本轮七个包的公开 API 对比通过。[代码前后对照与验收索引](validation/T-20261130-MODULE-REVIEW/summary.md)
 
 Caching 建键直接写入带长度前缀的 UTF-8 临时缓冲，短输入即时建键并命中的分配从 616 降至 232 B/次。[键格式与基准](../MS.Microservice.Caching/src/MS.Microservice.Caching/docs/key-performance.md) · [实库和宿主验收](validation/CACHING-KEY-PERF/summary.md)
 
