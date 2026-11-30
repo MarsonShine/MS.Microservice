@@ -17,6 +17,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
     public class AudioProcessor : IAudioProcessor
     {
         private const int CopyBufferSize = 4096;
+        internal const string CombineStagingExtension = ".audio-combine-tmp";
+        internal static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
         // Writers only read these private buffers; audio readers never use them.
         private static readonly byte[] SilenceBuffer = new byte[4096];
@@ -31,29 +34,24 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             var files = inputFiles.ToArray();
 
             if (files.Length == 0)
+            {
                 throw new ArgumentException("输入文件列表不能为空", nameof(inputFiles));
+            }
 
             ValidateInputFiles(files);
+            var outputPath = Path.GetFullPath(outputFile);
+            if (files.Any(file => PathComparer.Equals(Path.GetFullPath(file), outputPath)))
+            {
+                throw new ArgumentException("输出文件不能同时作为合并输入。", nameof(outputFile));
+            }
 
             // 将文件路径转换为流源
             var streamSources = files.Select(file => new FileStreamSource(file)).ToArray();
-
-            try
+            if (options.SortByFileName)
             {
-                if (options.SortByFileName)
-                {
-                    streamSources = streamSources.OrderBy(s => new FileInfo(s.SourcePath).Name).ToArray();
-                }
-
-                await CombineAudioSourcesAsync(streamSources, outputFile, options);
+                streamSources = streamSources.OrderBy(s => new FileInfo(s.SourcePath).Name).ToArray();
             }
-            finally
-            {
-                foreach (var source in streamSources)
-                {
-                    source.Dispose();
-                }
-            }
+            await CombineAudioSourcesAsync(streamSources, outputPath, options);
         }
 
         /// <summary>
@@ -70,17 +68,7 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             // 将流转换为流源
             var streamSources = streams.Select(stream => new StreamSource(stream)).ToArray();
 
-            try
-            {
-                await CombineAudioSourcesAsync(streamSources, outputFile, options);
-            }
-            finally
-            {
-                foreach (var source in streamSources)
-                {
-                    source.Dispose();
-                }
-            }
+            await CombineAudioSourcesAsync(streamSources, outputFile, options);
         }
 
         /// <summary>
@@ -133,17 +121,7 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             // 将字节数组转换为流源
             var streamSources = audioDataArray.Select(data => new StreamSource(new MemoryStream(data))).ToArray();
 
-            try
-            {
-                await CombineAudioSourcesAsync(streamSources, outputFile, options);
-            }
-            finally
-            {
-                foreach (var source in streamSources)
-                {
-                    source.Dispose();
-                }
-            }
+            await CombineAudioSourcesAsync(streamSources, outputFile, options);
         }
 
         /// <summary>
@@ -306,14 +284,59 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// </summary>
         private async ValueTask CombineAudioSourcesAsync(IAudioSource[] sources, string outputFile, AudioCombineOptions options)
         {
-            EnsureOutputDirectory(outputFile);
-
             await Task.Run(() =>
             {
-                var outputFormat = GetOutputFormat(outputFile);
-                var targetFormat = options.TargetFormat ?? new WaveFormat(44100, 16, 2);
-
-                CombineAudioSources(sources, outputFile, outputFormat, targetFormat, options);
+                string? ownedTemporaryPath = null;
+                try
+                {
+                    try
+                    {
+                        outputFile = Path.GetFullPath(outputFile);
+                        var outputFormat = GetOutputFormat(outputFile);
+                        var targetFormat = options.TargetFormat ?? new WaveFormat(44100, 16, 2);
+                        EnsureOutputDirectory(outputFile);
+                        var temporaryPath = Path.Combine(Path.GetDirectoryName(outputFile)!, Guid.NewGuid().ToString("N") + CombineStagingExtension);
+                        var fileOptions = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+                        if (!OperatingSystem.IsWindows() && File.Exists(outputFile))
+                        {
+                            fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                        }
+                        using var output = new FileStream(temporaryPath, fileOptions);
+                        ownedTemporaryPath = temporaryPath;
+                        CombineAudioSources(sources, output, outputFormat, targetFormat, options);
+                    }
+                    finally
+                    {
+                        foreach (var source in sources)
+                        {
+                            source.Dispose();
+                        }
+                    }
+                    if (File.Exists(outputFile))
+                    {
+                        if (!OperatingSystem.IsWindows())
+                        {
+                            File.SetUnixFileMode(ownedTemporaryPath, File.GetUnixFileMode(outputFile));
+                        }
+                        File.Replace(ownedTemporaryPath, outputFile, destinationBackupFileName: null);
+                    }
+                    else
+                    {
+                        File.Move(ownedTemporaryPath, outputFile);
+                    }
+                }
+                catch (Exception failure) when (ownedTemporaryPath is not null)
+                {
+                    try
+                    {
+                        File.Delete(ownedTemporaryPath);
+                    }
+                    catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                    {
+                        throw new AggregateException("Audio combination and temporary file cleanup both failed.", failure, cleanup);
+                    }
+                    throw;
+                }
             });
         }
 
@@ -332,7 +355,7 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// <summary>
         /// 核心合并逻辑 - 所有合并方法的基础实现
         /// </summary>
-        private static void CombineAudioSources(IAudioSource[] sources, object output, AudioFormat outputFormat, WaveFormat targetFormat, AudioCombineOptions options)
+        private static void CombineAudioSources(IAudioSource[] sources, Stream output, AudioFormat outputFormat, WaveFormat targetFormat, AudioCombineOptions options)
         {
             switch (outputFormat)
             {
@@ -350,9 +373,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// <summary>
         /// 将音频源合并为MP3格式
         /// </summary>
-        private static void CombineAudioSourcesAsMp3(IAudioSource[] sources, object output, WaveFormat targetFormat, AudioCombineOptions options)
+        private static void CombineAudioSourcesAsMp3(IAudioSource[] sources, Stream output, WaveFormat targetFormat, AudioCombineOptions options)
         {
-            using var mp3Writer = CreateMp3Writer(output, targetFormat);
+            using var mp3Writer = new LameMP3FileWriter(output, targetFormat, LAMEPreset.STANDARD);
             // 每段同步写完才处理下一段，整次合并可以反复填充同一个数组。
             var buffer = new byte[CopyBufferSize];
 
@@ -383,11 +406,11 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// <summary>
         /// 将音频源合并为WAV格式
         /// </summary>
-        private static void CombineAudioSourcesAsWav(IAudioSource[] sources, object output, WaveFormat targetFormat, AudioCombineOptions options)
+        private static void CombineAudioSourcesAsWav(IAudioSource[] sources, Stream output, WaveFormat targetFormat, AudioCombineOptions options)
         {
-            var waveWriter = CreateWaveWriter(output, targetFormat);
+            var waveWriter = new WaveFileWriter(new NonClosingStreamWrapper(output), targetFormat);
             // Coalesce short segments before WaveFileWriter queries the file length on each write.
-            using Stream destination = output is string && sources.Length > 1
+            using Stream destination = output is FileStream && sources.Length > 1
                 ? new BufferedStream(waveWriter, CopyBufferSize)
                 : waveWriter;
             var buffer = new byte[CopyBufferSize];
@@ -420,35 +443,6 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                     (reader as IDisposable)?.Dispose();
                 }
             }
-        }
-
-        #endregion
-
-        #region Factory Methods
-
-        /// <summary>
-        /// 创建MP3写入器
-        /// </summary>
-        private static LameMP3FileWriter CreateMp3Writer(object output, WaveFormat targetFormat)
-        {
-            return output switch
-            {
-                string filePath => new LameMP3FileWriter(filePath, targetFormat, LAMEPreset.STANDARD),
-                Stream stream => new LameMP3FileWriter(stream, targetFormat, LAMEPreset.STANDARD),
-                _ => throw new ArgumentException("不支持的输出类型", nameof(output))
-            };
-        }
-        /// <summary>
-        /// 创建WAV写入器
-        /// </summary>
-        private static WaveFileWriter CreateWaveWriter(object output, WaveFormat targetFormat)
-        {
-            return output switch
-            {
-                string filePath => new WaveFileWriter(filePath, targetFormat),
-                Stream stream => new WaveFileWriter(new NonClosingStreamWrapper(stream), targetFormat),
-                _ => throw new ArgumentException("不支持的输出类型", nameof(output))
-            };
         }
 
         #endregion

@@ -48,7 +48,9 @@ await processor.CombineAudioFilesAsync(
     new AudioCombineOptions { SilenceDuration = 0.5f });
 ```
 
-合并默认按文件名排序；需要按传入顺序拼接时设置 `SortByFileName = false`。每个输入之后都会添加配置的静音，包括最后一个输入。`AudioProcessor` 的流合并入口会接管并释放输入流，返回的结果流由调用方释放；文件入口可能覆盖已有目标，需自行选择新路径。`AudioEditor` 的不覆盖保证不适用于这些旧入口。
+合并默认按文件名排序，需要按传入顺序拼接时设置 `SortByFileName = false`。每个输入之后都会添加配置的静音，包括最后一个输入。`AudioProcessor` 的流合并入口会接管并释放输入流，返回的结果流由调用方释放。
+
+`CombineDirectoryAudioFilesAsync` 会从输入中排除目标路径，允许在同一目录重复生成成品。显式调用 `CombineAudioFilesAsync` 时，输入路径与输出路径相同会抛出 `ArgumentException`。合并到文件时会先在目标目录生成临时文件，编码完成并关闭后再替换目标。解码或编码失败时，已有成品保持完整。[重跑示例与文件替换时序](docs/combine-publication.md)
 
 转换、混音及文件转流入口会在成功或失败后释放已打开的输入文件，包括后续输入打开失败的情况。
 

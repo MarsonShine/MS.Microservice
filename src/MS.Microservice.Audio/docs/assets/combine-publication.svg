@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="210" viewBox="0 0 760 210" role="img" aria-labelledby="title">
+  <title id="title">音频文件合并的成功和失败路径</title>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#405169"/></marker></defs>
+  <rect width="760" height="210" rx="10" fill="#fff"/>
+  <g fill="none" stroke="#405169" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M149 89H211"/><path d="M411 89H459V45H544"/><path d="M459 89V150H544"/>
+  </g>
+  <g fill="#eef5fb" stroke="#50749a" stroke-width="1.5">
+    <rect x="18" y="63" width="132" height="52" rx="7"/><rect x="214" y="63" width="198" height="52" rx="7"/>
+    <rect x="548" y="19" width="192" height="52" rx="7" fill="#e9f5ef" stroke="#35684f" stroke-dasharray="5 3"/>
+    <rect x="548" y="124" width="192" height="52" rx="7" fill="#fbf0e9" stroke="#966444"/>
+  </g>
+  <g fill="#192b42" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="middle" font-size="16">
+    <text x="84" y="95">输入 WAV / MP3</text><text x="313" y="95">编码到 temporaryPath</text>
+    <text x="644" y="51">替换 combined.wav</text><text x="644" y="156">删除本次暂存文件</text>
+    <text x="495" y="36" font-size="14">关闭成功</text><text x="499" y="139" font-size="14">编码失败</text>
+    <text x="644" y="198" font-size="14">已有成品保留</text>
+  </g>
+</svg>

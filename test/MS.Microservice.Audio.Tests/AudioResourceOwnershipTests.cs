@@ -118,6 +118,68 @@ public sealed class AudioResourceOwnershipTests : IDisposable
         AssertExclusiveAccess(first);
     }
 
+    [Fact]
+    public async Task DirectoryCombineCanReplaceItsOwnOutputOnRerun()
+    {
+        CreateWav("first.wav");
+        CreateWav("second.wav");
+        var output = Path.Combine(_directory, ".", "combined.wav");
+        var options = new AudioCombineOptions { TargetFormat = Format, SilenceDuration = 0 };
+
+        await _processor.CombineDirectoryAudioFilesAsync(_directory, output, "*.wav", options);
+        var firstResult = File.ReadAllBytes(output);
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(output, mode);
+        }
+        // A broad pattern can see the temporary file of another in-progress combination.
+        var stagingPath = Path.Combine(_directory, Guid.NewGuid().ToString("N") + AudioProcessor.CombineStagingExtension);
+        using var staging = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await _processor.CombineDirectoryAudioFilesAsync(_directory, output, "*", options);
+
+        Assert.Equal(firstResult, File.ReadAllBytes(output));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(mode, File.GetUnixFileMode(output));
+        }
+        using var result = new WaveFileReader(output);
+        Assert.Equal(32, result.Length);
+    }
+
+    [Fact]
+    public async Task FileCombineRejectsItsOwnInputBeforeOpeningOutput()
+    {
+        var source = CreateWav("input.wav");
+        var original = File.ReadAllBytes(source);
+        var alias = Path.Combine(_directory, ".", "input.wav");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _processor.CombineAudioFilesAsync([source], alias).AsTask());
+
+        Assert.Equal(original, File.ReadAllBytes(source));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedDirectoryCombineDoesNotPublishOrLeaveTemporaryFiles(bool hasPreviousResult)
+    {
+        CreateWav("a.wav");
+        File.WriteAllBytes(Path.Combine(_directory, "b.wav"), "invalid audio"u8.ToArray());
+        var output = Path.Combine(_directory, "result.wav");
+        byte[]? previous = hasPreviousResult ? File.ReadAllBytes(CreateWav("result.wav")) : null;
+        var before = Directory.GetFileSystemEntries(_directory).Order().ToArray();
+
+        await Assert.ThrowsAsync<FormatException>(() =>
+            _processor.CombineDirectoryAudioFilesAsync(_directory, output, "*.wav"));
+
+        Assert.Equal(before, Directory.GetFileSystemEntries(_directory).Order());
+        if (previous is not null)
+        {
+            Assert.Equal(previous, File.ReadAllBytes(output));
+        }
+    }
+
     private string CreateWav(string name)
     {
         var path = Path.Combine(_directory, name);

@@ -22,11 +22,20 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                 AudioCombineOptions? options = null)
             {
                 if (!Directory.Exists(inputDirectory))
+                {
                     throw new DirectoryNotFoundException($"输入目录不存在: {inputDirectory}");
+                }
 
-                var files = Directory.GetFiles(inputDirectory, searchPattern);
+                var outputPath = Path.GetFullPath(outputFile);
+                var files = Directory.EnumerateFiles(inputDirectory, searchPattern)
+                    .Where(file => !AudioProcessor.PathComparer.Equals(Path.GetFullPath(file), outputPath))
+                    .Where(file => Path.GetExtension(file) != AudioProcessor.CombineStagingExtension
+                        || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out _))
+                    .ToArray();
                 if (files.Length == 0)
+                {
                     throw new InvalidOperationException($"在目录 {inputDirectory} 中未找到匹配的音频文件");
+                }
 
                 await processor.CombineAudioFilesAsync(files, outputFile, options);
             }
