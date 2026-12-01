@@ -169,8 +169,10 @@ public sealed class S3FileStorageTests : IDisposable
             .Returns(Task.FromException<GetObjectMetadataResponse>(bucketError));
         var storage = new S3FileStorage(client, Options());
         Assert.Same(bucketError, await Assert.ThrowsAsync<AmazonS3Exception>(() => storage.GetMetadataAsync(key)));
+        var missingDate = new GetObjectMetadataResponse();
+        missingDate.Headers.ContentLength = 3;
         client.GetObjectMetadataAsync(Arg.Any<GetObjectMetadataRequest>(), Arg.Any<CancellationToken>())
-            .Returns(new GetObjectMetadataResponse { ContentLength = 3 });
+            .Returns(missingDate);
         await Assert.ThrowsAsync<InvalidDataException>(() => storage.GetMetadataAsync(key));
         client.DidNotReceive().Dispose();
     }
@@ -191,6 +193,73 @@ public sealed class S3FileStorageTests : IDisposable
         Assert.Contains(error.InnerExceptions, primary => primary is OperationCanceledException);
         Assert.Contains(cleanup, error.InnerExceptions);
         client.DidNotReceive().Dispose();
+    }
+
+    [Fact]
+    public async Task MetadataRejectsAnUnknownSizeButKeepsExplicitZeroLengthObjects()
+    {
+        await using var server = await S3WireServer.StartAsync();
+        using var client = server.CreateClient();
+        var storage = new S3FileStorage(client, Options());
+        var key = StoredFileKey.Create(".bin");
+        var path = "/test-bucket/tools/files/" + key;
+        server.Objects[path] = [4, 5, 6];
+
+        server.OmitHeadLength = true;
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.GetMetadataAsync(key));
+        server.OmitHeadLength = false;
+        Assert.Equal(3, (await storage.GetMetadataAsync(key))!.Length);
+        server.Objects[path] = [];
+        Assert.Equal(0, (await storage.GetMetadataAsync(key))!.Length);
+    }
+
+    [Fact]
+    public async Task PresignedReadUsesTheSameCustomEndpointAsDirectGet()
+    {
+        await using var server = await S3WireServer.StartAsync();
+        using var client = server.CreateClient("/gateway", useHttp: false);
+        var storage = new S3FileStorage(client, Options());
+        var key = StoredFileKey.Create(".bin");
+        var path = "/gateway/test-bucket/tools/files/" + key;
+        byte[] expected = [4, 5, 6];
+        server.Objects[path] = expected;
+
+        await using var direct = await storage.OpenReadAsync(key);
+        using var copy = new MemoryStream();
+        await direct.CopyToAsync(copy);
+        Assert.Equal(expected, copy.ToArray());
+        var url = new Uri(await storage.CreateReadUrlAsync(key, TimeSpan.FromMinutes(5)));
+        Assert.Equal(new Uri(server.Url + path).GetLeftPart(UriPartial.Path), url.GetLeftPart(UriPartial.Path));
+        using var http = new HttpClient();
+        Assert.Equal(expected, await http.GetByteArrayAsync(url));
+        Assert.Equal(2, server.Requests.Count);
+        Assert.All(server.Requests, request => Assert.True(request.SignatureValid));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("https://127.0.0.1:4443/gateway", true)]
+    public async Task PresigningKeepsHttpsForDefaultAndSecureCustomEndpoints(string? serviceUrl, bool useHttp)
+    {
+        var config = new AmazonS3Config
+        {
+            RegionEndpoint = Amazon.RegionEndpoint.USEast1,
+            ForcePathStyle = true,
+            UseHttp = useHttp
+        };
+        if (serviceUrl is not null)
+        {
+            config.ServiceURL = serviceUrl;
+        }
+        using var client = new AmazonS3Client(S3WireServer.AccessKey, "unused-test-secret", config);
+        var storage = new S3FileStorage(client, Options());
+        var url = new Uri(await storage.CreateReadUrlAsync(StoredFileKey.Create(".bin"), TimeSpan.FromMinutes(2)));
+        Assert.Equal(Uri.UriSchemeHttps, url.Scheme);
+        if (serviceUrl is not null)
+        {
+            Assert.Equal(new Uri(serviceUrl).Authority, url.Authority);
+            Assert.StartsWith("/gateway/", url.AbsolutePath);
+        }
     }
 
     [Fact]

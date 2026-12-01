@@ -24,6 +24,58 @@ GET 返回的包装流拥有整个 `GetObjectResponse`，而非仅暴露正文�
 
 GET 预签名沿用宿主凭据和 SDK 端点配置，限制 1 秒至 7 天。它不验证对象存在，也不替代授权。SDK 签名方法没有取消令牌，适配器只在调用前后检查取消；凭据有效期仍约束 URL。
 
+### HEAD 没有长度时怎样判断
+
+假设端点保存了三个字节 `04 05 06`。HTTP 允许 HEAD 省略 `Content-Length`，但一旦提供，该字段表示同一请求以 GET 读取时的表示长度。在 AWSSDK.S3 4.0.104.2 中，未提供长度和明确提供零都使 `GetObjectMetadataResponse.ContentLength` 返回 0。直接使用这个数值会让上层把未知大小的文件当成空文件。[RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+
+| HEAD 成功响应，且有 Last-Modified | 旧代码返回的长度 | 当前结果 |
+| --- | ---: | --- |
+| 对象有 3 字节，响应省略 Content-Length | 0 | `InvalidDataException`，无法确定大小 |
+| 空对象，Content-Length 为 0 | 0 | 0 字节 |
+| 对象有 3 字节，Content-Length 为 3 | 3 | 3 字节 |
+
+```diff
+- if (response.ContentLength < 0 || response.LastModified is not { } modified)
++ if (!long.TryParse(response.Headers["Content-Length"], NumberStyles.None,
++         CultureInfo.InvariantCulture, out long length)
++     || response.LastModified is not { } modified)
+```
+
+成功时用解析出的 `length` 构造 `StoredFileMetadata`。缺少最后修改时间仍报元数据不完整；服务端明确返回对象缺失时仍返回 `null`。[元数据读取](../S3FileStorage.cs) · [回环 HEAD 测试](../../../test/MS.Microservice.Storage.S3.Tests/S3FileStorageTests.cs)
+
+### 直接读取和持链接读取如何到达同一端点
+
+宿主若把本地 S3 兼容端点设为 `http://127.0.0.1:9000/gateway`，SDK 的普通 GET 会保留这个协议、端口和路径前缀。但 `GetPreSignedUrlRequest.Protocol` 自身默认选择 HTTPS。旧实现生成的链接以 `https://127.0.0.1:9000/gateway` 开头，下载方会向只接受 HTTP 的端口发起 TLS 握手。[AWS SDK 的预签名请求参数](https://docs.aws.amazon.com/sdkfornet/v4/apidocs/items/S3/TGetPreSignedUrlRequest.html)
+
+```mermaid
+sequenceDiagram
+    participant Caller as 调用方
+    participant Storage as S3FileStorage
+    participant SDK as AWS SDK
+    participant S3 as S3 端点
+    Caller->>Storage: CreateReadUrlAsync(key, lifetime)
+    Storage->>SDK: DetermineServiceOperationEndpoint(request)
+    SDK-->>Storage: 本次 GET 的端点
+    Storage->>SDK: 按端点协议签发 GET URL
+    SDK-->>Storage: 含签名的限时 URL
+    Storage-->>Caller: 返回 URL
+    Caller->>S3: 使用返回的 URL 请求对象
+    S3-->>Caller: 返回对象字节
+```
+
+图中最后一次 GET 才访问对象。适配器先让 SDK 按本次桶、键和客户端配置解析端点，再给预签名请求选择协议，域名、路径、端口和签名仍由 SDK 生成。[签发代码](../S3FileStorage.cs)
+
+```diff
++ var endpoint = _client.Config.DetermineServiceOperationEndpoint(new(request));
++ if (new Uri(endpoint.URL).Scheme == Uri.UriSchemeHttp)
++ {
++     request.Protocol = Protocol.HTTP;
++ }
+  var url = await _client.GetPreSignedURLAsync(request);
+```
+
+默认 AWS 区域端点与显式 HTTPS 自定义端点继续签发 HTTPS。端点配置中明确给出 HTTP URL 时，即使 `UseHttp` 仍取默认值，也应与 SDK 实际向该端点发出的 GET 一致。回归测试通过 SDK 和预签名链接各读一次同一对象，两个请求均由回环接收器独立校验 SigV4，再比较下载字节。[请求与签名校验](../../../test/MS.Microservice.Storage.S3.Tests/S3WireServer.cs)
+
 ## 验证边界
 
 [S3FileStorageTests](../../../test/MS.Microservice.Storage.S3.Tests/S3FileStorageTests.cs) 使用真实 `AmazonS3Client` 与静态假凭据。[localhost 接收器](../../../test/MS.Microservice.Storage.S3.Tests/S3WireServer.cs) 独立重建 SigV4 canonical request／HMAC，校验实际请求签名和条件头，执行仅供测试的对象状态机。

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -105,9 +106,13 @@ public sealed class S3FileStorage : IFileStorage
         {
             var response = await _client.GetObjectMetadataAsync(new GetObjectMetadataRequest
                 { BucketName = _options.BucketName, Key = objectKey }, cancellationToken).ConfigureAwait(false);
-            if (response.ContentLength < 0 || response.LastModified is not { } modified)
+            // The SDK's ContentLength property also returns zero when HEAD omits the header.
+            if (!long.TryParse(response.Headers["Content-Length"], NumberStyles.None, CultureInfo.InvariantCulture, out long length)
+                || response.LastModified is not { } modified)
+            {
                 throw new InvalidDataException("S3 returned incomplete object metadata.");
-            return new(key, response.ContentLength, new DateTimeOffset(modified.ToUniversalTime()));
+            }
+            return new(key, length, new DateTimeOffset(modified.ToUniversalTime()));
         }
         catch (AmazonS3Exception error) when (IsMissingObject(error)) { return null; }
     }
@@ -131,10 +136,17 @@ public sealed class S3FileStorage : IFileStorage
         if (lifetime < TimeSpan.FromSeconds(1) || lifetime > TimeSpan.FromDays(7))
             throw new ArgumentOutOfRangeException(nameof(lifetime), "Presigned GET URLs last from one second to seven days.");
         cancellationToken.ThrowIfCancellationRequested();
-        var url = await _client.GetPreSignedURLAsync(new GetPreSignedUrlRequest
+        var request = new GetPreSignedUrlRequest
         {
             BucketName = _options.BucketName, Key = objectKey, Verb = HttpVerb.GET, Expires = DateTime.UtcNow.Add(lifetime)
-        }).ConfigureAwait(false);
+        };
+        // The presigner defaults to HTTPS independently of this operation's resolved client endpoint.
+        var endpoint = _client.Config.DetermineServiceOperationEndpoint(new(request));
+        if (new Uri(endpoint.URL).Scheme == Uri.UriSchemeHttp)
+        {
+            request.Protocol = Protocol.HTTP;
+        }
+        var url = await _client.GetPreSignedURLAsync(request).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return url;
     }

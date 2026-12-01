@@ -26,6 +26,7 @@ internal sealed class S3WireServer(WebApplication application) : IAsyncDisposabl
     internal ConcurrentQueue<WireRequest> Requests { get; } = new();
     internal HttpStatusCode? ForceErrorStatus { get; set; }
     internal string ForceErrorCode { get; set; } = "AccessDenied";
+    internal bool OmitHeadLength { get; set; }
     internal bool HoldPutResponse { get; set; }
     internal bool HoldDownload { get; set; }
     internal TaskCompletionSource PutCommitted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -44,9 +45,9 @@ internal sealed class S3WireServer(WebApplication application) : IAsyncDisposabl
         return server;
     }
 
-    internal AmazonS3Client CreateClient() => new(new BasicAWSCredentials(AccessKey, Secret), new AmazonS3Config
+    internal AmazonS3Client CreateClient(string basePath = "", bool useHttp = true) => new(new BasicAWSCredentials(AccessKey, Secret), new AmazonS3Config
     {
-        ServiceURL = Url, AuthenticationRegion = "us-east-1", ForcePathStyle = true, UseHttp = true,
+        ServiceURL = Url + basePath, AuthenticationRegion = "us-east-1", ForcePathStyle = true, UseHttp = useHttp,
         MaxErrorRetry = 0, RequestChecksumCalculation = RequestChecksumCalculation.WHEN_SUPPORTED
     });
 
@@ -80,7 +81,14 @@ internal sealed class S3WireServer(WebApplication application) : IAsyncDisposabl
                     context.Response.Headers.LastModified = new DateTime(2026, 10, 8, 12, 0, 0, DateTimeKind.Utc).ToString("R", CultureInfo.InvariantCulture);
                     context.Response.Headers.ETag = "\"" + Hex(MD5.HashData(content)) + "\"";
                     context.Response.ContentType = "application/octet-stream";
-                    context.Response.ContentLength = HoldDownload && context.Request.Method == "GET" ? 1_000_000 : content.Length;
+                    if (context.Request.Method == "HEAD" && OmitHeadLength)
+                    {
+                        await context.Response.StartAsync(context.RequestAborted);
+                    }
+                    else
+                    {
+                        context.Response.ContentLength = HoldDownload && context.Request.Method == "GET" ? 1_000_000 : content.Length;
+                    }
                     if (context.Request.Method == "GET")
                     {
                         if (HoldDownload)
@@ -116,27 +124,49 @@ internal sealed class S3WireServer(WebApplication application) : IAsyncDisposabl
     {
         const string algorithm = "AWS4-HMAC-SHA256";
         var authorization = context.Request.Headers.Authorization.ToString();
-        if (!authorization.StartsWith(algorithm + " ", StringComparison.Ordinal)) return false;
-        var fields = authorization[(algorithm.Length + 1)..].Split(',').Select(value => value.Trim().Split('=', 2))
-            .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
-        var credentials = fields["Credential"].Split('/');
-        if (credentials[0] != AccessKey || credentials[2] != "us-east-1" || credentials[3] != "s3") return false;
-        var signedHeaders = fields["SignedHeaders"];
+        var presigned = context.Request.Method == "GET" && context.Request.Query["X-Amz-Algorithm"] == algorithm;
+        string credential, signedHeaders, date, signature;
+        if (presigned)
+        {
+            credential = context.Request.Query["X-Amz-Credential"].ToString();
+            signedHeaders = context.Request.Query["X-Amz-SignedHeaders"].ToString();
+            date = context.Request.Query["X-Amz-Date"].ToString();
+            signature = context.Request.Query["X-Amz-Signature"].ToString();
+        }
+        else
+        {
+            if (!authorization.StartsWith(algorithm + " ", StringComparison.Ordinal))
+            {
+                return false;
+            }
+            var fields = authorization[(algorithm.Length + 1)..].Split(',').Select(value => value.Trim().Split('=', 2))
+                .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
+            credential = fields["Credential"];
+            signedHeaders = fields["SignedHeaders"];
+            date = context.Request.Headers["x-amz-date"].ToString();
+            signature = fields["Signature"];
+        }
+        var credentials = credential.Split('/');
+        if (credentials.Length != 5 || credentials[0] != AccessKey || credentials[2] != "us-east-1" || credentials[3] != "s3")
+        {
+            return false;
+        }
         var headers = string.Concat(signedHeaders.Split(';').Select(name => name + ":" +
             string.Join(' ', context.Request.Headers[name].ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) + "\n"));
         var query = string.Join('&', (context.Request.QueryString.Value ?? "").TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(part => part.Split('=', 2)).Select(pair => (Name: Uri.EscapeDataString(Uri.UnescapeDataString(pair[0])),
                 Value: Uri.EscapeDataString(Uri.UnescapeDataString(pair.Length == 2 ? pair[1] : ""))))
+            .Where(pair => !presigned || pair.Name != "X-Amz-Signature")
             .OrderBy(pair => pair.Name, StringComparer.Ordinal).ThenBy(pair => pair.Value, StringComparer.Ordinal)
             .Select(pair => pair.Name + "=" + pair.Value));
-        var payloadHash = context.Request.Headers["x-amz-content-sha256"].ToString();
+        var payloadHash = presigned ? "UNSIGNED-PAYLOAD" : context.Request.Headers["x-amz-content-sha256"].ToString();
         if (payloadHash.Length == 64 && payloadHash != Hex(SHA256.HashData(body))) return false;
         var canonical = $"{context.Request.Method}\n{context.Request.Path}\n{query}\n{headers}\n{signedHeaders}\n{payloadHash}";
         var scope = string.Join('/', credentials.Skip(1));
-        var toSign = $"{algorithm}\n{context.Request.Headers["x-amz-date"]}\n{scope}\n{Hex(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))}";
+        var toSign = $"{algorithm}\n{date}\n{scope}\n{Hex(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))}";
         var signingKey = Encoding.UTF8.GetBytes("AWS4" + Secret);
         foreach (var part in credentials.Skip(1)) signingKey = HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(part));
-        return fields["Signature"] == Hex(HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(toSign)));
+        return signature == Hex(HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(toSign)));
     }
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();

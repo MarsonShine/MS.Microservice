@@ -25,7 +25,7 @@ await using var download = await storage.OpenReadAsync(key, cancellationToken);
 await download.CopyToAsync(output, cancellationToken);
 ```
 
-宿主完成 key 的访问授权后，可调用 `s3.CreateReadUrlAsync(key, TimeSpan.FromMinutes(10), cancellationToken)`。URL 是 bearer 凭据，不应向未授权用户分发；临时凭据到期会缩短实际有效期。
+宿主完成 key 的访问授权后，可调用 `s3.CreateReadUrlAsync(key, TimeSpan.FromMinutes(10), cancellationToken)`。URL 是 bearer 凭据，不应向未授权用户分发；临时凭据到期会缩短实际有效期。链接沿用 SDK 为该对象解析出的端点协议，包括宿主配置的 HTTP 兼容端点。[签发与读取流程](docs/s3-file-storage-design.md#直接读取和持链接读取如何到达同一端点)
 
 ## 参数与行为
 
@@ -42,7 +42,7 @@ await download.CopyToAsync(output, cancellationToken);
 | 元数据／删除 | 对象缺失返回 null／幂等成功；删除仅针对当前 key |
 | GET URL 有效期 | 1 秒至 7 天；签名过程仅在调用前后检查取消 |
 
-写入不覆盖已有对象。上传需要暂存磁盘空间，不实现 multipart；原始输入类型及大小之外的业务检查仍由宿主承担。403 和可识别错误桶不会当作缺失对象；HEAD 通用 404 无法可靠区分两者，部署时应确认桶和权限。
+写入不覆盖已有对象。上传需要暂存磁盘空间，不实现 multipart；原始输入类型及大小之外的业务检查仍由宿主承担。403 和可识别错误桶不会当作缺失对象；HEAD 通用 404 无法可靠区分两者，部署时应确认桶和权限。成功响应必须声明长度并提供最后修改时间；缺少字段会报错，明确的零长度对象仍返回 0 字节。[HEAD 返回值对照](docs/s3-file-storage-design.md#head-没有长度时怎样判断)
 
 **写入异常不能证明远端没有完成。** 先持有 key，发生网络／取消／清理错误后再查询协调；组件不自动回滚远程对象。暂存清理再次失败会保留原错误，可能留下本次文件。版本桶的历史与保留策略由宿主管理。
 
