@@ -7,7 +7,45 @@ OTLP 地址和凭据使用标准 OTEL_EXPORTER_OTLP_* 环境变量注入。
 
 ## 重复注册与追踪源的寿命
 
-假设宿主入口和组件初始化都对同一个 `IServiceCollection` 调用了 `AddMsOpenTelemetry`。旧版的两次调用分别为追踪和指标追加 OTLP 导出器。业务只结束一个 span、提交一个计数，测试接收端却为每个信号收到了两次发送。现在第一次有效注册决定本模块的资源身份、采集源和导出选项。后续调用仍校验传入配置，然后复用已经注册的管线。宿主仍可通过 OpenTelemetry SDK 添加自己的处理器或导出器。
+### 为什么只解析一个服务，遥测数据却可能发两次？
+
+假设配置里已启用 OTLP，宿主入口和某个组件的初始化代码各注册了一次遥测。两处拿到的是同一份服务集合，合起来相当于这样写：
+
+```csharp
+services.AddMsOpenTelemetry(configuration);
+services.AddMsOpenTelemetry(configuration);
+```
+
+先看平常说的“最后一次注册生效”。.NET 默认 DI 把每次 `AddSingleton` 的注册描述追加到 `IServiceCollection`。例如，先给 `INotifier` 注册邮件通知器，再注册短信通知器，构造函数只请求一个 `INotifier` 时，容器会选最后注册的短信通知器。两条描述都还在：如果构造函数请求 `IEnumerable<INotifier>`，它会按注册顺序得到邮件和短信两个通知器。
+
+回到上面的两次调用。旧版每调用一次，就给追踪管线追加一次 `AddOtlpExporter()`，也给指标管线追加一次。即使业务只取出一个 `TracerProvider`，它的管线里也已经装了两个导出器。一个 span 结束并刷新管线时，两个导出器各发送一份。回归测试实际统计了 HTTP 请求：同一个具名 span 收到两次，同一个具名指标也收到两次。[导出次数回归测试](../../test/MS.Microservice.Observability.Tests/TelemetryResourceConfigurationTests.cs)
+
+### 空的 Registration 怎么阻止第二次配置？
+
+适配器给自己的注册取了一个私有类型名：
+
+```csharp
+private sealed class Registration;
+```
+
+它可以写成 `private sealed class Registration { }`。这里需要记住的信息只有一位：**这份服务集合里有没有一条类型为 `Registration` 的描述？** 查询和写入标记分别位于 `AddMsOpenTelemetry` 的开头和末尾：
+
+```csharp
+// Validate(resourceOptions) 之后
+if (services.Any(descriptor => descriptor.ServiceType == typeof(Registration)))
+{
+    return services;
+}
+
+// 在这里配置追踪、指标和导出器，并注册 PlatformMetrics、PlatformTracing。
+services.AddSingleton(new Registration());
+```
+
+第一次调用查不到标记，于是配置管线，最后留下标记。第二次调用仍会校验参数，但查到标记就直接返回，执行不到追加导出器的代码。同样的测试现在各收到一次。标记对象不需要字段，也不需要业务代码去解析它；另一个宿主使用自己的服务集合时，可以照常完成首次注册。
+
+因此本模块采用首次有效注册的资源身份、采集源和导出选项。宿主仍可通过 OpenTelemetry SDK 显式添加自己的处理器或导出器。[完整注册方法](OpenTelemetryExtensions.cs)
+
+### 追踪源由谁创建和释放？
 
 追踪源还有一层生命周期要处理。旧版先创建实例，再让依赖注入容器判断是否接纳注册。
 
