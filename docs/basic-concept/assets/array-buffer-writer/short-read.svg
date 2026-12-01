@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 704 396" width="704" height="396"
+           lang="zh-CN" role="img" aria-labelledby="short-read-title short-read-desc" id="short-read-root">
+        <title id="short-read-title">一次短读，提交前 4 个字节</title>
+        <desc id="short-read-desc">在 8 字节的目标切片中，猫占下标 0 至 2（E7 8C AB），A 占下标 3（41），ReadAsync 返回 4，Advance(read) 将这四个位置计入 WrittenSpan，下标 4 至 7 本次未写入也未提交。</desc>
+        <defs>
+      <style>#short-read-root { --color-paper: #f5f5f5;
+      --color-ink: #2d3142;
+      --color-muted: #4f5d75;
+      --color-accent: #bf4520;
+      --font-sans: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --font-serif: "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
+      --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace; }
+      #short-read-root { color: var(--color-ink); font-family: var(--font-sans); }
+      #short-read-root .diagram-container { width: 100%; overflow-x: auto; }
+      #short-read-root text { fill: var(--color-ink); font-family: var(--font-sans); }
+      #short-read-root .heading { font-family: var(--font-serif); font-size: 28px; font-weight: 600; }
+      #short-read-root .note { font-size: 16px; }
+      #short-read-root .label { font-size: 16px; font-weight: 600; }
+      #short-read-root .muted { fill: var(--color-muted); }
+      #short-read-root .code, #short-read-root .index, #short-read-root .hex { font-family: var(--font-mono); }
+      #short-read-root .code, #short-read-root .index { font-size: 16px; }
+      #short-read-root .hex { font-size: 28px; font-weight: 600; }
+      #short-read-root .character { font-size: 18px; font-weight: 600; }
+      #short-read-root .commit { fill: var(--color-accent); font-weight: 600; }
+      @media print {
+#short-read-root .diagram-container { overflow-x: visible; }
+}</style>
+          <pattern id="short-read-unwritten" width="8" height="8" patternUnits="userSpaceOnUse">
+            <path d="M-2 2L2 -2 M0 8L8 0 M6 10L10 6" fill="none" stroke="#4f5d75" stroke-opacity=".18"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <text class="heading" x="40" y="55">一次短读，提交前 4 个字节</text>
+        <text class="note muted" x="40" y="88">源字符串「猫A」占 2 个 UTF-16 码元，编码为 UTF-8 后占 4 字节。</text>
+
+        <!-- The outer scope is the sliced destination. Each cell is one byte wide. -->
+        <rect x="40" y="128" width="624" height="156" rx="8" fill="none" stroke="#8c929e"/>
+        <rect x="52" y="116" width="196" height="24" fill="#f5f5f5"/>
+        <text class="label" x="60" y="133">目标切片 <tspan class="code">destination</tspan></text>
+        <rect x="504" y="116" width="148" height="24" fill="#f5f5f5"/>
+        <text class="code" x="644" y="133" text-anchor="end">requested = 8</text>
+
+        <text class="label muted" x="56" y="169">字节下标</text>
+        <g class="offsets" text-anchor="middle">
+          <text class="index" x="168" y="169">0</text>
+          <text class="index" x="232" y="169">1</text>
+          <text class="index" x="296" y="169">2</text>
+          <text class="index" x="360" y="169">3</text>
+          <text class="index" x="424" y="169">4</text>
+          <text class="index" x="488" y="169">5</text>
+          <text class="index" x="552" y="169">6</text>
+          <text class="index" x="616" y="169">7</text>
+        </g>
+
+        <text class="label muted" x="56" y="213">十六进制</text>
+        <rect x="136" y="180" width="512" height="52" fill="#fff" stroke="#4f5d75"/>
+        <rect x="392" y="180" width="256" height="52" fill="url(#short-read-unwritten)"/>
+        <path d="M200 180v52 M264 180v52 M328 180v52 M392 180v52 M456 180v52 M520 180v52 M584 180v52"
+              fill="none" stroke="#4f5d75"/>
+        <g text-anchor="middle">
+          <text class="hex" x="168" y="216">E7</text>
+          <text class="hex" x="232" y="216">8C</text>
+          <text class="hex" x="296" y="216">AB</text>
+          <text class="hex" x="360" y="216">41</text>
+        </g>
+
+        <!-- Group the same byte cells by decoded character. -->
+        <path d="M137 236v6h190v-6 M329 236v6h62v-6" fill="none" stroke="#4f5d75"/>
+        <g text-anchor="middle">
+          <text class="character" x="232" y="267">猫</text>
+          <text class="character" x="360" y="267">A</text>
+          <text class="note muted" x="520" y="267">本次未写入</text>
+        </g>
+
+        <!-- The publication bracket has the same endpoints as byte range [0, 4). -->
+        <path d="M136 292v12h256v-12" fill="none" stroke="#bf4520" stroke-width="3"/>
+        <text class="label" x="56" y="331">提交范围</text>
+        <text class="code commit" x="264" y="331" text-anchor="middle">Advance(read)</text>
+        <text class="note muted" x="520" y="331" text-anchor="middle">下标 4–7 未提交</text>
+
+        <path d="M40 350h624" fill="none" stroke="#c7c9cf"/>
+        <text class="note" x="40" y="378">本次 <tspan class="code">read = 4</tspan>，提交后 <tspan class="code">WrittenCount = 4</tspan>。</text>
+      </svg>
