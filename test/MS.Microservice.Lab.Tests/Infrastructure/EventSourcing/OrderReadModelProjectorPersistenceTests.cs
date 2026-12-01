@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Transactions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using MS.Microservice.Domain.Aggregates.OrderAggregate;
 using MS.Microservice.Domain.EventSourcing;
@@ -17,6 +18,100 @@ namespace MS.Microservice.Infrastructure.Tests.EventSourcing;
 
 public sealed class OrderReadModelProjectorPersistenceTests
 {
+    [Fact]
+    public async Task FailedAppendCannotBePublishedByALaterAppendOnAnotherStream()
+    {
+        await using var database = await ProjectionDatabase.CreateAsync();
+        await database.SeedAsync(new OrderCreated(Guid.NewGuid(), "existing", "CNY"));
+        var existing = await database.Context.EventStore.SingleAsync();
+        var store = database.Events;
+        await database.Context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER stop_second_event BEFORE INSERT ON event_store WHEN NEW.Version = 2
+            BEGIN SELECT RAISE(ABORT, 'second insert failed'); END
+            """);
+        var order = Guid.NewGuid();
+        await Assert.ThrowsAsync<DbUpdateException>(() => store.AppendToStreamAsync<OrderEvent>("failed", "order", 0,
+            [new OrderCreated(order, "first", "CNY"), new OrderConfirmed(order)]));
+        await using (var observer = database.OpenContext())
+        {
+            Assert.False(await observer.EventStore.AnyAsync(row => row.StreamId == "failed"));
+        }
+
+        await database.Context.Database.ExecuteSqlRawAsync("DROP TRIGGER stop_second_event");
+        await store.AppendToStreamAsync<OrderEvent>("next", "order", 0, [new OrderCreated(Guid.NewGuid(), "next", "CNY")]);
+        await using var check = database.OpenContext();
+        Assert.Empty(await check.EventStore.Where(row => row.StreamId == "failed").ToListAsync());
+        Assert.Equal(1, await check.EventStore.Where(row => row.StreamId == "next").Select(row => row.Version).SingleAsync());
+        Assert.Same(existing, database.Context.EventStore.Local.Single(row => row.EventId == existing.EventId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AppendTrackingFailureOrCancellationKeepsOtherPendingEvents(bool cancel)
+    {
+        await using var database = await ProjectionDatabase.CreateAsync();
+        var callerEvent = new EventStoreRecord { StreamId = "caller", EventId = Guid.NewGuid(), Version = 1 };
+        database.Context.EventStore.Add(callerEvent);
+        var failure = new InvalidOperationException("Tracking the second event failed.");
+        using var cancellation = new CancellationTokenSource();
+        void OnTracked(object? sender, EntityTrackedEventArgs args)
+        {
+            if (args.Entry.Entity is EventStoreRecord { StreamId: "batch", Version: 2 })
+            {
+                if (cancel)
+                {
+                    cancellation.Cancel();
+                    return;
+                }
+                throw failure;
+            }
+        }
+
+        var order = Guid.NewGuid();
+        database.Context.ChangeTracker.Tracked += OnTracked;
+        try
+        {
+            var append = database.Events.AppendToStreamAsync<OrderEvent>("batch", "order", 0,
+                [new OrderCreated(order, "first", "CNY"), new OrderConfirmed(order)], cancellationToken: cancellation.Token);
+            if (cancel)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => append);
+            }
+            else
+            {
+                Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => append));
+            }
+        }
+        finally
+        {
+            database.Context.ChangeTracker.Tracked -= OnTracked;
+        }
+        Assert.Same(callerEvent, Assert.Single(database.Context.EventStore.Local));
+        Assert.Equal(EntityState.Added, database.Context.Entry(callerEvent).State);
+        await using var check = database.OpenContext();
+        Assert.Empty(await check.EventStore.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AppendFailureAroundCommitReleasesBatchWithoutChangingTheDatabaseOutcome(bool committed)
+    {
+        var failure = new CommitFailure(committed);
+        await using var database = await ProjectionDatabase.CreateAsync(failure);
+        var store = database.Events;
+        failure.Arm();
+        var order = Guid.NewGuid();
+        Assert.Same(failure.Failure, await Assert.ThrowsAsync<IOException>(() =>
+            store.AppendToStreamAsync<OrderEvent>("first", "order", 0, [new OrderCreated(order, "first", "CNY")])));
+        Assert.DoesNotContain(database.Context.ChangeTracker.Entries<EventStoreRecord>(), entry => entry.Entity.StreamId == "first");
+        await store.AppendToStreamAsync<OrderEvent>("second", "order", 0, [new OrderCreated(Guid.NewGuid(), "second", "CNY")]);
+        await using var check = database.OpenContext();
+        Assert.Equal(committed ? 1 : 0, await check.EventStore.CountAsync(row => row.StreamId == "first"));
+        Assert.Equal(1, await check.EventStore.CountAsync(row => row.StreamId == "second"));
+    }
+
     [Fact]
     public async Task SameNewOrderEventsPersistOneCombinedReadModel()
     {
@@ -220,7 +315,7 @@ public sealed class OrderReadModelProjectorPersistenceTests
     [Fact]
     public async Task LostCommitReplyDoesNotLetRestoredTrackedValuesCorruptTheNextPage()
     {
-        var failure = new LostCommitReply();
+        var failure = new CommitFailure(afterCommit: true);
         await using var database = await ProjectionDatabase.CreateAsync(failure);
         var order = Guid.NewGuid();
         await database.SeedAsync(new OrderCreated(order, "customer", "CNY"));
@@ -315,15 +410,29 @@ public sealed class OrderReadModelProjectorPersistenceTests
         }
     }
 
-    private sealed class LostCommitReply : DbTransactionInterceptor
+    private sealed class CommitFailure(bool afterCommit) : DbTransactionInterceptor
     {
         private int _armed;
-        public IOException Failure { get; } = new("Commit completed but its reply was lost.");
+        public IOException Failure { get; } = new(afterCommit ? "Commit completed but its reply was lost." : "Commit failed before sending.");
         public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
+            InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!afterCommit && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                throw Failure;
+            }
+            return ValueTask.FromResult(result);
+        }
+
         public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default)
         {
-            if (Interlocked.Exchange(ref _armed, 0) == 1) throw Failure;
+            if (afterCommit && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                throw Failure;
+            }
             return Task.CompletedTask;
         }
     }

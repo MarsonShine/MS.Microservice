@@ -6,6 +6,8 @@ This assembly composes laboratory adapters and experiments. Reusable components 
 
 `PostgresEventStore` implements `IEventStore` and the optional `IEventBatchReader`; both DI interfaces resolve to the same scoped adapter. `ReadAllAsync` still returns all matching events. `ReadBatchAsync` applies its 1–1000 event limit in the database query and reads without tracking event records.
 
+If an append throws after tracking its records, the adapter detaches the records created by that call. A later save on the same context can then append a different stream without carrying over the failed batch. [Failure timing and commit outcomes](../../../docs/Event-Sourcing-Order-Controller-Example.md#追加失败后复用同一上下文)
+
 `OrderReadModelProjector` requires the supplied store to implement `IEventBatchReader`; it does not fall back to a full-history read. It processes pages of 100 events, loads each page's distinct orders in one query, and reuses one model per order within that page. Read-model changes and the checkpoint commit in the same transaction with the registered checkpoint store, which uses the same `EventStoreDbContext`.
 
 Projection requires a context without pending changes or an existing transaction, including an ambient transaction. Each batch releases only the projection models and checkpoint newly tracked by that batch. Originally tracked unchanged entities retain their references; if a batch rolls back, their captured values and state are restored so the same context can retry without applying deltas twice. Each new batch reads persisted model values before applying events, rather than treating restored memory values as database facts after an uncertain commit. Other tracked event or snapshot entities are not cleared.

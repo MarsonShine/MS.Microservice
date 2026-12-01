@@ -109,17 +109,24 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Repository
                 };
             }).ToList();
 
-            _dbContext.EventStore.AddRange(eventRecords);
-
             try
             {
+                _dbContext.EventStore.AddRange(eventRecords);
                 await _dbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
-            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            catch (Exception exception)
             {
-                await transaction.RollbackAsync(cancellationToken);
-                throw new EventStoreConcurrencyException(streamId, expectedVersion, currentVersion, exception);
+                // A database rollback does not undo EF tracking. Even an accepted record may belong to a failed commit.
+                foreach (var record in eventRecords)
+                {
+                    _dbContext.Entry(record).State = EntityState.Detached;
+                }
+                if (exception is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } })
+                {
+                    throw new EventStoreConcurrencyException(streamId, expectedVersion, currentVersion, exception);
+                }
+                throw;
             }
         }
 

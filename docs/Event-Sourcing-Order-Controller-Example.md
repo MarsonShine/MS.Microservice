@@ -197,6 +197,53 @@ newEvents = Decide(state, command)
 
 这里体现的就是 optimistic concurrency。
 
+#### 追加失败后复用同一上下文
+
+假设向流 A 追加 A1、A2，第二条 INSERT 失败。事务回滚后，用另一个上下文查数据库，流 A 为空。但原 EF 上下文还持有这两个 `EventStoreRecord`。旧代码在下一次向流 B 追加 B1 时，又把仍处于 `Added` 状态的 A1、A2 交给 `SaveChangesAsync`。如果导致失败的条件已解除，A 的事件就会搭这次事务一起入库。如果 A 仍与已提交的版本冲突，B 的正常追加也会报错。
+
+旧版先 `AddRange`，之后只处理数据库的特定唯一键异常。数据库回滚只处理事务中的行；EF 跟踪器还需要清理本次调用拥有的对象。
+
+```csharp
+// 旧版的跟踪与保存顺序
+_dbContext.EventStore.AddRange(eventRecords);
+try
+{
+    await _dbContext.SaveChangesAsync(cancellationToken);
+    await transaction.CommitAsync(cancellationToken);
+}
+catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+{
+    await transaction.RollbackAsync(cancellationToken);
+    throw new EventStoreConcurrencyException(streamId, expectedVersion, currentVersion, exception);
+}
+```
+
+现在 `AddRange`、保存和提交都处于同一异常处理范围。只要其中一步抛错，就逐一分离本次追加已经创建的对象。这个范围也覆盖只跟踪了部分记录，以及保存已接受更改、提交结果尚未确定的情况。
+
+```csharp
+// 当前异常处理中的清理，eventRecords 只包含本次调用创建的记录
+foreach (var record in eventRecords)
+{
+    _dbContext.Entry(record).State = EntityState.Detached;
+}
+```
+
+图中跟踪、保存和提交三个阶段的失败分支都汇入同一处，只解除本批对象的跟踪。因此调用方原先跟踪的其他事件、快照和检查点仍由调用方管理。
+
+```mermaid
+flowchart TD
+    A["本次 eventRecords"] --> B["AddRange 跟踪事件"]
+    B -->|跟踪成功| C["SaveChangesAsync"]
+    B -->|部分跟踪时抛错| F["仅将本批对象设为 Detached"]
+    C -->|失败或取消| F
+    C -->|EF 已接受更改| D["CommitAsync"]
+    D -->|成功| E["返回追加成功"]
+    D -->|抛错| F
+    F --> G["传播异常并退出本次事务"]
+```
+
+`Detached` 解除 EF 跟踪，不会发出 DELETE。若提交前失败，事务释放时尚未提交的行会回滚。若数据库已提交而确认丢失，流中可能已经有这批事件；应重新读取流版本及业务标识再决定是否重试。正常追加仍保留原有的 EF 保存语义，同一上下文中由调用方预置的其他改动也会参与 `SaveChangesAsync`，其事务边界应由调用方安排。[追加实现](../samples/Lab/MS.Microservice.Lab.Infrastructure/EventSourcing/Repository/PostgresEventStore.cs) · [SQLite、真实 PostgreSQL 与 Lab 验收](validation/T-B7-EVENTSTORE/summary.md)
+
 ### 5.3 SnapshotStore
 
 `PostgresSnapshotStore` 负责：
