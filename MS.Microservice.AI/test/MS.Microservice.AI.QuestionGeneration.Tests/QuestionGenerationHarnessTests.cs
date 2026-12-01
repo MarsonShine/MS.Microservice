@@ -207,6 +207,46 @@ public sealed class QuestionGenerationHarnessTests
         await action.Should().ThrowAsync<OperationCanceledException>();
     }
 
+    [Theory]
+    [InlineData(QuestionIssueSeverity.Critical)]
+    [InlineData(QuestionIssueSeverity.Error)]
+    [InlineData(QuestionIssueSeverity.Warning)]
+    public async Task ReviewerAcceptCannotOverrideABlockingIssue(QuestionIssueSeverity severity)
+    {
+        var issue = new QuestionValidationIssue("answer_mismatch", severity, "answer", "Check the supplied answer.", Repairable: false);
+        var review = TestData.AcceptEvaluation() with { Issues = [issue] };
+        var model = new ScriptedModelClient(
+            drafts: [QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate())],
+            reviews: [QuestionModelResult<QuestionEvaluation>.Success(review)]);
+        var harness = CreateHarness(model);
+
+        var result = await harness.GenerateAsync(TestData.Context(), TestData.Blueprint());
+
+        Assert.Equal(!issue.IsBlocking, result.Accepted);
+        Assert.Equal(issue.IsBlocking ? QuestionGenerationStopReason.ValidationFailed : QuestionGenerationStopReason.Accepted, result.StopReason);
+        Assert.Equal(!issue.IsBlocking, harness.CommitAccepted(result));
+        Assert.Equal(2, result.ModelCalls);
+    }
+
+    [Fact]
+    public async Task ReviewerAcceptWithRepairableIssueRequiresARepairedCandidateAndFreshReview()
+    {
+        var draft = TestData.Candidate("2 + 2?", "four");
+        var corrected = TestData.Candidate("What is two plus two?", "four");
+        var issue = new QuestionValidationIssue("unclear_stem", QuestionIssueSeverity.Error, "stem", "Write out the question.", Repairable: true);
+        var model = new ScriptedModelClient(
+            drafts: [QuestionModelResult<QuestionCandidate>.Success(draft)],
+            reviews: [QuestionModelResult<QuestionEvaluation>.Success(TestData.AcceptEvaluation() with { Issues = [issue] }),
+                      QuestionModelResult<QuestionEvaluation>.Success(TestData.AcceptEvaluation())],
+            repairs: [QuestionModelResult<QuestionCandidate>.Success(corrected)]);
+
+        var result = await CreateHarness(model).GenerateAsync(TestData.Context(), TestData.Blueprint());
+
+        Assert.True(result.Accepted);
+        Assert.Equal(corrected, result.Candidate);
+        Assert.Equal(4, result.ModelCalls);
+    }
+
     private static QuestionGenerationHarness CreateHarness(IQuestionModelClient model) =>
         new(
             model,

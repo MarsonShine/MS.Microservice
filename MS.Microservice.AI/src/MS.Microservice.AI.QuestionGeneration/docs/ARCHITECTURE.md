@@ -123,8 +123,9 @@ stateDiagram-v2
     Validate --> ValidationFailed: non-repairable issues
     Validate --> Review: valid
     Review --> ReviewRejected: reject
-    Review --> Repair: repair
-    Review --> DuplicateGate: accept + thresholds pass
+    Review --> Repair: repairable issue
+    Review --> ValidationFailed: only non-repairable issues
+    Review --> DuplicateGate: accept, scores pass, no blockers
     Repair --> Validate: repaired candidate
     Repair --> NoProgress: same candidate + issue signature
     Repair --> RepairExhausted: limit reached
@@ -168,6 +169,45 @@ stateDiagram-v2
 输入 Candidate、结构化问题、Review 和 `allowedFields`。Repair 只能定向修改允许字段。
 
 Repair 后必须重新进入完整 Validation 和 Review，不能因为“模型说修好了”而直接接受。
+
+### 短答题从请求到准入
+
+假设宿主的 `ShortAnswerCandidate` 从 `QuestionCandidate` 派生，新增 `Stem` 和 `Answer` 两个属性。题干是“二加二等于几？”，答案是“四”。评审者需要看到这两个值才能核对答案；Repair 即使只允许改 `stem`，也要看到当前 `answer` 才能原样保留它。
+
+`AIChatQuestionModelClient` 把蓝图、上下文与候选题放进同一条用户 JSON 消息。旧写法让匿名对象的 `candidate` 属性保留基类声明类型。默认序列化器据此只写了基类的两个身份字段。现在 Review 和 Repair 均把这个嵌套值声明为 `object`，由同一份 JSON 契约按实际候选类型写出；JSON 中的 `candidate` 始终是对象。[请求构造](../AIChat/AIChatQuestionModelClient.cs) · [两种模型请求的回归](../../../test/MS.Microservice.AI.QuestionGeneration.Tests/AIChatQuestionModelClientTests.cs)
+
+```diff
+- candidate = request.Candidate,
++ candidate = (object)request.Candidate,
+```
+
+只取用户消息的 `candidate` 节点，按解码后的字符和字段对照：
+
+```diff
+  {
+    "blueprintId": "blueprint-1",
+-   "questionType": "short-answer"
++   "questionType": "short-answer",
++   "stem": "二加二等于几？",
++   "answer": "四"
+  }
+```
+
+评审还可能给出互相矛盾的反馈。假设量表的两个维度分别给了 95 和 90，分数已过线，`Decision` 为 `Accept`，但问题清单仍指出“答案与依据不符”。以前只检查决定和量表，候选题会进入去重。现在还检查 `QuestionValidationIssue.IsBlocking`。[接收判断](../Pipeline/QuestionGenerationHarness.cs)
+
+```diff
+- if (evaluation.Decision == QuestionEvaluationDecision.Accept && evaluationIssues.Count == 0)
++ if (evaluation.Decision == QuestionEvaluationDecision.Accept && evaluationIssues.Count == 0
++     && !reviewerIssues.Any(issue => issue.IsBlocking))
+```
+
+| 高分 Accept 同时带有的反馈 | 在默认预算下的下一步 |
+| --- | --- |
+| 只有 `Warning` | 进入去重。若无重复，返回 `Accepted`。 |
+| 唯一问题是不可修复的 `Error` 或 `Critical` | 返回 `ValidationFailed`，`CommitAccepted` 不会登记这道题。 |
+| 可修复的 `Error` 要求澄清题干 | 只允许修复 `stem`，然后重新校验、独立复审；再次通过才能进入去重。 |
+
+最后一种情况的一次成功生成共有四次逻辑模型调用：Draft、Review、Repair、Review。达到预算时按原有预算规则停止。[接收、阻断和复审用例](../../../test/MS.Microservice.AI.QuestionGeneration.Tests/QuestionGenerationHarnessTests.cs)
 
 ## 6. Repair 安全边界
 

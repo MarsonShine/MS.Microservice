@@ -19,7 +19,7 @@ flowchart TD
     gate -->|重复| duplicate["DuplicateDetected"]
 ```
 
-修复后的候选题会重新进入确定性校验。只有通过独立评审的候选题才进入重复检测。
+修复后的候选题会重新进入确定性校验。Review 和 Repair 都会收到宿主题型的完整候选字段。模型给出 Accept 后，评分必须达标且没有 Error 或 Critical 反馈，才进入重复检测。[短答题的请求 JSON 与准入示例](docs/ARCHITECTURE.md#短答题从请求到准入)
 
 深入理解状态机和故障语义，请阅读 [架构深入解析](docs/ARCHITECTURE.md)。
 

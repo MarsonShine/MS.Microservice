@@ -43,7 +43,8 @@ public sealed class AIChatQuestionModelClient(
             {
                 blueprint = request.Blueprint,
                 context = request.Context,
-                candidate = request.Candidate,
+                // Use the host candidate contract for this nested JSON value.
+                candidate = (object)request.Candidate,
                 validation = request.Validation,
                 rubric = request.Rubric,
             },
@@ -59,7 +60,7 @@ public sealed class AIChatQuestionModelClient(
             {
                 blueprint = request.Blueprint,
                 context = request.Context,
-                candidate = request.Candidate,
+                candidate = (object)request.Candidate,
                 issues = request.Issues,
                 review = request.Evaluation,
                 repairAttempt = request.RepairAttempt,

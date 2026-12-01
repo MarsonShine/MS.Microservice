@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -62,6 +63,45 @@ public sealed class AIChatQuestionModelClientTests
         var result = await client.DraftAsync(CreateDraftRequest(), CancellationToken.None);
 
         result.Failure!.Kind.Should().Be(QuestionModelFailureKind.InvalidStructuredOutput);
+    }
+
+    [Theory]
+    [InlineData(QuestionPromptStage.Review)]
+    [InlineData(QuestionPromptStage.Repair)]
+    public async Task ModelReceivesTheCompleteHostCandidateInItsUserMessage(QuestionPromptStage stage)
+    {
+        var candidate = TestData.Candidate("二加二等于几？", "四");
+        var contract = new SystemTextJsonQuestionContract();
+        var response = stage == QuestionPromptStage.Review
+            ? contract.Serialize(TestData.AcceptEvaluation()) : contract.Serialize(candidate);
+        var chat = new FakeChatClient(_ => Success(response));
+        var client = CreateClient(chat, contract);
+        var prompt = new DefaultQuestionPromptProvider().Get(ShortAnswerDefinition.TypeId, stage);
+        if (stage == QuestionPromptStage.Review)
+        {
+            await client.ReviewAsync(new QuestionReviewRequest
+            {
+                Blueprint = TestData.Blueprint(), Context = TestData.Context(), Prompt = prompt,
+                ResponseType = typeof(QuestionEvaluation), Candidate = candidate,
+                Validation = QuestionValidationResult.Success, Rubric = new ShortAnswerDefinition().Rubric
+            }, CancellationToken.None);
+        }
+        else
+        {
+            await client.RepairAsync(new QuestionRepairRequest
+            {
+                Blueprint = TestData.Blueprint(), Context = TestData.Context(), Prompt = prompt,
+                ResponseType = typeof(ShortAnswerCandidate), Candidate = candidate,
+                Issues = [], AllowedFields = ["stem"], RepairAttempt = 1
+            }, CancellationToken.None);
+        }
+
+        var user = Assert.Single(Assert.Single(chat.Requests).Messages, message => message.Role == "user");
+        using var envelope = JsonDocument.Parse(user.Content);
+        using var expected = JsonDocument.Parse(contract.Serialize(candidate));
+        var actual = envelope.RootElement.GetProperty("candidate");
+        Assert.Equal(JsonValueKind.Object, actual.ValueKind);
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, actual), actual.GetRawText());
     }
 
     private static AIChatQuestionModelClient CreateClient(

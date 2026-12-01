@@ -122,7 +122,8 @@ public sealed class QuestionGenerationHarness(
                 evaluation = review.Value!;
                 var reviewerIssues = evaluation.Issues ?? [];
                 var evaluationIssues = ValidateEvaluation(evaluation, definition.Rubric);
-                if (evaluation.Decision == QuestionEvaluationDecision.Accept && evaluationIssues.Count == 0)
+                if (evaluation.Decision == QuestionEvaluationDecision.Accept && evaluationIssues.Count == 0
+                    && !reviewerIssues.Any(issue => issue.IsBlocking))
                 {
                     QuestionDuplicateMatch? duplicate;
                     lock (batchGate)
