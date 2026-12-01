@@ -3,7 +3,9 @@
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: 481ce26
+Baseline: f5619da
+
+Notifications 游标续页、SelfManaged Outbox 重放和 Observability 注册已按模块完成。全解 Release 3,910 通过、0 失败、108 跳过。[第五批设计说明和验收](validation/T-B5-MODULE-REVIEW/summary.md)
 
 仓库维护的文档使用 Mermaid 展示调用分支、消息时序和状态迁移。示例见 [Outbox 重试与重放](Messaging-Inbox-Outbox-With-Wolverine.md#状态)、[缓存读取与回源](../MS.Microservice.Caching/src/MS.Microservice.Caching/docs/design.md#依赖与读取流程)和 [Paxos 协议流程](patterns-of-distributed-systems/Paxos.md#协议流程)。
 

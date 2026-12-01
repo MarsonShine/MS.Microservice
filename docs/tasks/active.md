@@ -3,6 +3,8 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
+Notifications 游标续页、SelfManaged Outbox 重放和 Observability 注册已按模块完成。全解 Release 3,910 通过、0 失败、108 跳过。[第五批设计说明和验收](../validation/T-B5-MODULE-REVIEW/summary.md)
+
 文档配图验收覆盖 421 份受 Git 跟踪的 Markdown。在教育图像示例之外，15 篇文档新增 25 张 Mermaid 图。`python -m mkdocs build --strict` 与 `python build/docs_site/check_site.py artifacts/docs-site` 验证了 386 篇已收录文档和 389 个 HTML 文件，0 个错误。
 
 Media、Logging 与 ASP.NET Core 的模块提交、集成测试和文档验收均已归档。[第四批验收](../validation/T-B4-MODULE-REVIEW/summary.md)
