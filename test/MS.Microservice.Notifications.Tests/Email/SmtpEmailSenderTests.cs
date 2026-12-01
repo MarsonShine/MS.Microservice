@@ -39,6 +39,37 @@ public sealed class SmtpEmailSenderTests
     }
 
     [Theory]
+    [InlineData("bücher.example", "xn--bcher-kva.example")]
+    [InlineData("xn--bcher-kva.example", "xn--bcher-kva.example")]
+    [InlineData("xn--bcher-kva.例子.example", "xn--bcher-kva.xn--fsqu00a.example")]
+    public async Task Send_InternationalDomainLabelsPreserveEnvelopeAndVisibleHeaders(string domain, string asciiDomain)
+    {
+        await using var server = new LocalSmtpServer();
+        var email = Message() with
+        {
+            From = new($"Sender@{domain}", "发件人"),
+            To = [new($"To@{domain}")],
+            Cc = [new($"Copy@{domain}")],
+            Bcc = [new($"Hidden@{domain}")]
+        };
+
+        await Sender(server.Port).SendAsync(email);
+
+        Assert.Contains(server.Commands, line => line.StartsWith($"MAIL FROM:<Sender@{asciiDomain}>", StringComparison.Ordinal));
+        foreach (var local in new[] { "To", "Copy", "Hidden" })
+        {
+            Assert.Contains(server.Commands, line => line.StartsWith($"RCPT TO:<{local}@{asciiDomain}>", StringComparison.Ordinal));
+        }
+        using var message = MimeMessage.Load(new MemoryStream(Encoding.UTF8.GetBytes(server.Data!)));
+        var from = Assert.Single(message.From.Mailboxes);
+        Assert.Equal("发件人", from.Name);
+        Assert.Equal($"Sender@{asciiDomain}", from.GetAddress(idnEncode: true));
+        Assert.Equal($"To@{asciiDomain}", Assert.Single(message.To.Mailboxes).GetAddress(idnEncode: true));
+        Assert.Equal($"Copy@{asciiDomain}", Assert.Single(message.Cc.Mailboxes).GetAddress(idnEncode: true));
+        Assert.Empty(message.Bcc);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Send_OnlyBccRecipientAndSingleBodyKindAreSupported(bool html)
@@ -225,6 +256,8 @@ public sealed class SmtpEmailSenderTests
             Message() with { Subject = "subject\r\nBcc: injected@example.test" },
             Message() with { From = new("one@example.test, two@example.test") },
             Message() with { From = new("Name <sender@example.test>") },
+            Message() with { To = [new("<To@xn--bcher-kva.example>")] },
+            Message() with { Cc = [new("Team <Copy@xn--bcher-kva.example>")] },
             Message() with { To = [new("bad\r\nRCPT TO: injected@example.test")] },
             Message() with { To = [], Cc = [], Bcc = [] },
             Message() with { TextBody = null, HtmlBody = null }

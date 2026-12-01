@@ -92,9 +92,12 @@ public sealed class SmtpEmailSender
         ArgumentNullException.ThrowIfNull(address);
         ValidateHeader(address.Address, nameof(address.Address));
         if (address.DisplayName is not null) ValidateHeader(address.DisplayName, nameof(address.DisplayName));
+        // TryParse decodes internationalized domain labels; compare both addr-specs in the same form.
         if (!MailboxAddress.TryParse(address.Address, out var parsed) || !string.IsNullOrEmpty(parsed.Name)
-            || !string.Equals(parsed.Address, address.Address, StringComparison.Ordinal))
+            || !string.Equals(parsed.Address, MailboxAddress.DecodeAddrspec(address.Address), StringComparison.Ordinal))
+        {
             throw new ArgumentException("Use one mailbox address; put its display name in DisplayName.", nameof(address));
+        }
         return new MailboxAddress(address.DisplayName ?? string.Empty, parsed.Address);
     }
 

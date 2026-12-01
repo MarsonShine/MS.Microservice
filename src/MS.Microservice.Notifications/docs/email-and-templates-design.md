@@ -19,6 +19,19 @@
 
 等待最终接受响应时断线或取消，远端可能已经接受；本地异常不能证明发送未发生。服务器接受也不能证明邮箱送达、用户读取或后续转发成功。因此组件不自动重试，也不把清理结果当作投递反馈。
 
+## 为什么同一邮箱的两种写法都能发送
+
+`Sender@bücher.example` 和 `Sender@xn--bcher-kva.example` 的本地部分都是 `Sender`。域名中的 `xn--bcher-kva` 是 `bücher` 的 ASCII 编码。旧版允许第一种地址，但第二种在连接 SMTP 前就报“请使用单一邮箱地址”。原因是 MimeKit 解析时已经把域名还原为 Unicode，接着代码拿解析结果和原始输入逐字符比较，两边的域名写法不同。
+
+```diff
+-string.Equals(parsed.Address, address.Address, StringComparison.Ordinal)
++string.Equals(parsed.Address, MailboxAddress.DecodeAddrspec(address.Address), StringComparison.Ordinal)
+```
+
+现在校验先把输入的域名也转为 MimeKit 使用的表示，再比较整个地址。本地部分仍按原字符比较，显示名仍要单独放在 `DisplayName`。同一个 `Mailbox` 方法处理发件人、收件人、抄送和密送，所以四处都能使用两种域名写法。
+
+回归测试的服务器没有声明 SMTPUTF8。两种写法都产生 `MAIL FROM:<Sender@xn--bcher-kva.example>`；密送地址出现在 `RCPT TO`，邮件正文的 MIME 头里没有 Bcc。测试还覆盖了同一域名混用 ASCII 编码标签和 Unicode 标签的情况。这项验证使用 ASCII 本地部分；含非 ASCII 本地部分的地址仍受服务器能力限制。[地址校验](../Email/SmtpEmailSender.cs) · [回环 SMTP 用例](../../../test/MS.Microservice.Notifications.Tests/Email/SmtpEmailSenderTests.cs)
+
 ## 模板扫描与编码
 
 扫描器按顺序查找双花括号，一次替换每个 token。名称采用点分 ASCII 标识符，各段为 `[A-Za-z_][A-Za-z0-9_]*`。缺失值抛出 `KeyNotFoundException`；非法、未闭合或游离闭合 token 抛出 `FormatException`。名称比较沿用调用方字典的比较器，null 值写为空字符串。
