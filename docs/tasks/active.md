@@ -3,6 +3,8 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
+SqlSugar 嵌套事务、Wolverine 死信列表与重放、S3 签名与元数据已修复。三个改动包定向复跑 81 项全部通过；全解剩余 14 项渲染与证书测试失败。[第六批代码对照和验收](../validation/T-B6-MODULE-REVIEW/summary.md)
+
 安全页 91 个 Dependabot 告警已按清单收敛为 Pillow、mkdocs-material、pymdown-extensions 和 defuddle 四个版本升级，`bun.lock` 同步改写。[验收记录](../validation/DEPENDENCY-SECURITY-REFRESH/summary.md)
 
 Notifications 游标续页、SelfManaged Outbox 重放和 Observability 注册已按模块完成。全解 Release 3,910 通过、0 失败、108 跳过。[第五批设计说明和验收](../validation/T-B5-MODULE-REVIEW/summary.md)

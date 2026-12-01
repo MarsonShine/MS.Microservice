@@ -3,7 +3,9 @@
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: f5619da
+Baseline: b23605a
+
+SqlSugar 嵌套事务、Wolverine 死信列表与重放、S3 签名与元数据已修复。三个改动包定向复跑 81 项全部通过；全解剩余 14 项渲染与证书测试失败。[第六批代码对照和验收](validation/T-B6-MODULE-REVIEW/summary.md)
 
 安全页 91 个 Dependabot 告警已收敛为 4 份清单的版本升级：Pillow 13.0.0、mkdocs-material 9.7.7、pymdown-extensions 11.0.1 与 defuddle 0.19.13。Media 的 233 项 Release 测试和文档站构建均已通过。[清单刷新与验证](validation/DEPENDENCY-SECURITY-REFRESH/summary.md)
 
