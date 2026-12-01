@@ -95,6 +95,8 @@ read/source: text=猫A, utf16Length=2, hex=E78CAB41
 read/short: requested=8, read=4, count=4, text=猫A, bytesEqual=True
 ```
 
+[![申请的 8 个字节中，猫占前三个字节 E7 8C AB，A 占第四个字节 41；Advance(read) 只提交位置 0 到 3。](assets/array-buffer-writer/short-read.svg)](assets/array-buffer-writer/short-read.svg)
+
 `猫` 用三个 UTF-8 字节 `E7 8C AB`，`A` 用一个字节 `41`。这里应提交 `read` 的 4；提交 `original.Length` 的 2 会截断第一个字符，提交 `requested` 的 8 则会把四个未填写的位置交给下游。对普通流，一次短读之后还可能有更多数据；需要整个输入就继续读取，每轮重新取空间，读到 0 再结束。实际读写必须设定数据量上限，`sizeHint` 本身不限制最终能累积多少数据。
 
 ### 对照仓库里的收件箱
