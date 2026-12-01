@@ -5,6 +5,9 @@ public sealed record InboxNotification(string Id, DateTimeOffset CreatedAtUtc, s
 
 public sealed record InboxPage(IReadOnlyList<InboxNotification> Items, int TotalCount, int UnreadCount);
 
+/// <summary>A page with current whole-inbox counts and an exclusive continuation for older notifications.</summary>
+public sealed record InboxCursorPage(IReadOnlyList<InboxNotification> Items, int TotalCount, int UnreadCount, string? NextCursor);
+
 public sealed record LocalNotificationInboxOptions
 {
     public int MaximumNotificationBytes { get; init; } = 64 * 1024;

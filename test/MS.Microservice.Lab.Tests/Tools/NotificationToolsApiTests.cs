@@ -10,6 +10,50 @@ namespace MS.Microservice.Lab.Tests.Tools;
 public sealed class NotificationToolsApiTests
 {
     [Fact]
+    public async Task InboxCursorContinuesAfterNewPublicationsAndIsBoundToTheSignedInOwner()
+    {
+        using var host = new ToolDemoTestHost();
+        const string endpoint = "/api/lab/tools/notifications/inbox";
+        async Task<InboxNotification> Publish(string subject)
+        {
+            using var response = await host.Client.PostAsJsonAsync(endpoint, new { subject, body = "message" });
+            return await Json<InboxNotification>(response, HttpStatusCode.Created);
+        }
+
+        var publications = new List<InboxNotification> { await Publish("A"), await Publish("B"), await Publish("C") };
+        IEnumerable<string> OrderedIds() => publications.OrderByDescending(item => item.CreatedAtUtc)
+            .ThenByDescending(item => item.Id, StringComparer.Ordinal).Select(item => item.Id);
+        using var initial = await host.Client.GetAsync(endpoint + "/page?take=2");
+        var first = await Json<InboxCursorPage>(initial);
+        Assert.Equal(OrderedIds().Take(2), first.Items.Select(item => item.Id));
+        Assert.NotNull(first.NextCursor);
+
+        publications.Add(await Publish("D"));
+        using var read = await host.Client.PostAsync(endpoint + "/" + first.Items[0].Id + "/read", null);
+        await Status(read, HttpStatusCode.OK);
+        var continuation = endpoint + "/page?take=2&cursor=" + Uri.EscapeDataString(first.NextCursor);
+        using var next = await host.Client.GetAsync(continuation);
+        var last = await Json<InboxCursorPage>(next);
+        var afterTail = OrderedIds().SkipWhile(id => id != first.Items[^1].Id).Skip(1);
+        Assert.Equal(afterTail, last.Items.Select(item => item.Id));
+        Assert.Equal((4, 3), (last.TotalCount, last.UnreadCount));
+        Assert.Null(last.NextCursor);
+
+        host.Client.DefaultRequestHeaders.Remove("X-Test-User");
+        host.Client.DefaultRequestHeaders.Add("X-Test-User", "bob");
+        using var foreign = await host.Client.GetAsync(continuation);
+        await Status(foreign, HttpStatusCode.BadRequest);
+        using var invalid = await host.Client.GetAsync(endpoint + "/page?cursor=broken");
+        await Status(invalid, HttpStatusCode.BadRequest);
+        using var emptyCursor = await host.Client.GetAsync(endpoint + "/page?cursor=");
+        await Status(emptyCursor, HttpStatusCode.BadRequest);
+
+        host.Client.DefaultRequestHeaders.Remove("X-Test-User");
+        using var anonymous = await host.Client.GetAsync(continuation);
+        await Status(anonymous, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task TemplateRenderingAndInboxPublishListReadUseActualComponents()
     {
         using var host = new ToolDemoTestHost();

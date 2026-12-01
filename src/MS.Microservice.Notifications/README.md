@@ -104,6 +104,20 @@ await inbox.MarkReadAsync(userId, message.Id, cancellationToken);
 
 通知和已读时间保存在指定目录，重启后可继续读取。目录需由应用可信管理，内容不加密；宿主负责历史保留期。查询超出扫描预算会报错，持续大量通知应使用数据库后端。并发插入时 offset 翻页可能重复或跳项，可按 Id 去重或重新加载。
 
+### 有新消息到达时继续向下翻页
+
+需要连续阅读较早通知时，第一次调用 `ListByCursorAsync` 省略游标。返回的 `NextCursor` 非空时，原样传给下一次调用，页面末项的创建时间和 Id 确定续读位置。
+
+```csharp
+var first = await inbox.ListByCursorAsync(userId, take: 20, cancellationToken: cancellationToken);
+if (first.NextCursor is { } cursor)
+{
+    var next = await inbox.ListByCursorAsync(userId, cursor, take: 20, cancellationToken: cancellationToken);
+}
+```
+
+Lab HTTP 入口为 `GET /api/lab/tools/notifications/inbox/page?take=20`，后续请求加上 `cursor={nextCursor}`；返回 `items`、`totalCount`、`unreadCount`、`nextCursor`。总数与未读数在每次请求时重新统计。查看新到的通知时从首页刷新，按页码跳转仍使用原先的 `ListAsync` 或 `GET /api/lab/tools/notifications/inbox?skip=…&take=…`。[排序、用户绑定与并发示例](docs/local-inbox-design.md#按通知位置续页)
+
 ## 实现说明
 
 - [SMTP、模板与异常处理](docs/email-and-templates-design.md)

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -13,11 +14,14 @@ public sealed class LocalNotificationInbox
     private readonly LocalNotificationInboxOptions _options;
     private readonly TimeProvider _time;
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
-    private static readonly IComparer<InboxNotification> OldestFirst = Comparer<InboxNotification>.Create((left, right) =>
+    private static readonly IComparer<InboxNotification> OldestFirst = Comparer<InboxNotification>.Create(
+        (left, right) => ComparePosition(left, right.CreatedAtUtc, right.Id));
+
+    private static int ComparePosition(InboxNotification item, DateTimeOffset time, string id)
     {
-        int byTime = left.CreatedAtUtc.CompareTo(right.CreatedAtUtc);
-        return byTime != 0 ? byTime : string.CompareOrdinal(left.Id, right.Id);
-    });
+        int byTime = item.CreatedAtUtc.CompareTo(time);
+        return byTime != 0 ? byTime : string.CompareOrdinal(item.Id, id);
+    }
 
     public LocalNotificationInbox(string directory, LocalNotificationInboxOptions? options = null, TimeProvider? timeProvider = null)
     {
@@ -46,11 +50,35 @@ public sealed class LocalNotificationInbox
 
     public async Task<InboxPage> ListAsync(string owner, int skip = 0, int take = 50, CancellationToken cancellationToken = default)
     {
+        var result = await ScanPageAsync(OwnerDirectory(owner), skip, take, null, cancellationToken).ConfigureAwait(false);
+        return result.Page;
+    }
+
+    /// <summary>Lists notifications strictly older than the previous page's tail. Omit the cursor for the first page.</summary>
+    public async Task<InboxCursorPage> ListByCursorAsync(string owner, string? cursor = null, int take = 50,
+        CancellationToken cancellationToken = default)
+    {
         var directory = OwnerDirectory(owner);
+        var ownerHash = Path.GetFileName(directory);
+        CursorPosition? before = cursor is null ? null : ParseCursor(cursor, ownerHash);
+        var (page, hasMore) = await ScanPageAsync(directory, 0, take, before, cancellationToken).ConfigureAwait(false);
+        var nextCursor = hasMore ? CreateCursor(ownerHash, page.Items[^1]) : null;
+        return new(page.Items, page.TotalCount, page.UnreadCount, nextCursor);
+    }
+
+    private async Task<(InboxPage Page, bool HasMore)> ScanPageAsync(string directory, int skip, int take,
+        CursorPosition? before, CancellationToken cancellationToken)
+    {
         if (skip < 0 || skip > _options.MaximumScanEntries || take < 1 || take > _options.MaximumPageSize)
+        {
             throw new ArgumentOutOfRangeException(nameof(take), "Choose a bounded nonnegative offset and positive page size.");
+        }
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Directory.Exists(directory)) return new(Array.Empty<InboxNotification>(), 0, 0);
+        if (!Directory.Exists(directory))
+        {
+            return (new(Array.Empty<InboxNotification>(), 0, 0), false);
+        }
+        bool hasMore = false;
         var buffer = new ArrayBufferWriter<byte>();
         var newest = new PriorityQueue<InboxNotification, InboxNotification>(OldestFirst);
         long pageEnd = (long)skip + take;
@@ -88,12 +116,17 @@ public sealed class LocalNotificationInbox
             {
                 unread++;
             }
+            if (before is { } boundary && ComparePosition(notification, boundary.CreatedAtUtc, boundary.Id) >= 0)
+            {
+                continue;
+            }
             if (newest.Count < pageEnd)
             {
                 newest.Enqueue(notification, notification);
             }
             else
             {
+                hasMore = true;
                 newest.EnqueueDequeue(notification, notification);
             }
         }
@@ -103,7 +136,7 @@ public sealed class LocalNotificationInbox
         {
             items[index] = newest.Dequeue();
         }
-        return new(Array.AsReadOnly(items), total, unread);
+        return (new(Array.AsReadOnly(items), total, unread), hasMore);
     }
 
     public async Task<DateTimeOffset> MarkReadAsync(string owner, string id, CancellationToken cancellationToken = default)
@@ -200,6 +233,29 @@ public sealed class LocalNotificationInbox
     {
         StoredFileKey.Validate(id);
         if (!id.EndsWith(".json", StringComparison.Ordinal)) throw new ArgumentException("Use a notification JSON key.", nameof(id));
+    }
+
+    private readonly record struct CursorPosition(DateTimeOffset CreatedAtUtc, string Id);
+
+    private static string CreateCursor(string ownerHash, InboxNotification last)
+        => $"1-{ownerHash}-{last.CreatedAtUtc.UtcTicks:x16}-{last.Id}";
+
+    private static CursorPosition ParseCursor(string cursor, string ownerHash)
+    {
+        // A version 1 cursor is ASCII and shorter than 128 characters, regardless of the owner name.
+        if (cursor.Length > 128)
+        {
+            throw new ArgumentException("Invalid inbox cursor.", nameof(cursor));
+        }
+        var fields = cursor.Split('-', 4);
+        if (fields.Length != 4 || fields[0] != "1" || fields[1] != ownerHash || fields[2].Length != 16
+            || !long.TryParse(fields[2], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long ticks)
+            || ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks)
+        {
+            throw new ArgumentException("Invalid inbox cursor for this owner.", nameof(cursor));
+        }
+        ValidateNotificationKey(fields[3]);
+        return new(new DateTimeOffset(ticks, TimeSpan.Zero), fields[3]);
     }
 
     private static string ReceiptKey(string id) => id[..32] + ".read";

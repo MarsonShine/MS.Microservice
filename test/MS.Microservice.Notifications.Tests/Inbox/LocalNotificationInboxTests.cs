@@ -228,6 +228,63 @@ public sealed class LocalNotificationInboxTests : IDisposable
         Assert.False(Directory.Exists(_root));
     }
 
+    [Fact]
+    public async Task CursorPagesUseOrdinalIdForTiesAndRefreshWholeInboxCounts()
+    {
+        var inbox = Inbox();
+        var messages = new List<InboxNotification>();
+        for (var index = 0; index < 4; index++)
+        {
+            messages.Add(await inbox.PublishAsync("owner", index.ToString(), "body"));
+        }
+        var ids = messages.Select(item => item.Id).OrderDescending(StringComparer.Ordinal).ToArray();
+        var first = await inbox.ListByCursorAsync("owner", take: 2);
+        Assert.Equal(ids[..2], first.Items.Select(item => item.Id));
+        Assert.Equal((4, 4), (first.TotalCount, first.UnreadCount));
+        Assert.NotNull(first.NextCursor);
+
+        await Inbox(now: Now.AddSeconds(1)).PublishAsync("owner", "newer", "body");
+        await inbox.MarkReadAsync("owner", ids[0]);
+        File.Delete(Path.Combine(OwnerDirectory(), ids[1]));
+        var next = await Inbox().ListByCursorAsync("owner", first.NextCursor, take: 1);
+        Assert.Equal(ids[2], Assert.Single(next.Items).Id);
+        Assert.Equal((4, 3), (next.TotalCount, next.UnreadCount));
+        Assert.NotNull(next.NextCursor);
+        var backfill = await Inbox(now: Now.AddSeconds(-1)).PublishAsync("owner", "backfill", "body");
+        var third = await inbox.ListByCursorAsync("owner", next.NextCursor, take: 1);
+        Assert.Equal(ids[3], Assert.Single(third.Items).Id);
+        Assert.NotNull(third.NextCursor);
+        var last = await inbox.ListByCursorAsync("owner", third.NextCursor, take: 1);
+        Assert.Equal(backfill.Id, Assert.Single(last.Items).Id);
+        Assert.Null(last.NextCursor);
+    }
+
+    [Fact]
+    public async Task CursorPagesRejectForeignOrInvalidPositionsAndKeepFullScanBudgets()
+    {
+        var empty = await Inbox().ListByCursorAsync("owner", take: 1);
+        Assert.Empty(empty.Items);
+        Assert.Null(empty.NextCursor);
+        Assert.False(Directory.Exists(_root));
+        await Inbox().PublishAsync("owner", "older", "body");
+        await Inbox(now: Now.AddMinutes(1)).PublishAsync("owner", "newer", "body");
+        var first = await Inbox().ListByCursorAsync("owner", take: 1);
+        Assert.NotNull(first.NextCursor);
+        await Assert.ThrowsAsync<ArgumentException>(() => Inbox().ListByCursorAsync("other", first.NextCursor));
+        foreach (var invalid in new[] { string.Empty, "not-a-cursor", new string('x', 129), "9" + first.NextCursor[1..], first.NextCursor[..^1] })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => Inbox().ListByCursorAsync("owner", invalid));
+        }
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Inbox().ListByCursorAsync("owner", first.NextCursor, take: 0));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new() { MaximumScanEntries = 1 })
+            .ListByCursorAsync("owner", first.NextCursor));
+        long totalBytes = Directory.EnumerateFiles(OwnerDirectory()).Sum(file => new FileInfo(file).Length);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new() { MaximumScanBytes = totalBytes - 1 })
+            .ListByCursorAsync("owner", first.NextCursor));
+        await File.WriteAllTextAsync(Path.Combine(OwnerDirectory(), first.Items[0].Id), "corrupt");
+        await Assert.ThrowsAsync<JsonException>(() => Inbox().ListByCursorAsync("owner", first.NextCursor));
+    }
+
     private string OwnerDirectory() => Assert.Single(Directory.GetDirectories(_root));
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
     private sealed class UnexpectedClock : TimeProvider

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="216" viewBox="0 0 680 216" role="img" aria-labelledby="title desc">
+  <title id="title">新通知到达时两种续页方式的差别</title>
+  <desc id="desc">第一页是 C、B。D 到达后顺序变成 D、C、B、A。跳过两条会再次显示 B，游标严格位于 B 之后，只返回 A。</desc>
+  <rect x="1" y="1" width="678" height="214" rx="8" fill="#fff" stroke="#b6c5ce"/>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" fill="#20334a" font-size="16">
+    <text x="17" y="40">第一次读取</text>
+    <text x="17" y="87">D 到达后</text>
+    <text x="17" y="139">按偏移量</text>
+    <text x="17" y="186">按游标</text>
+    <g fill="#e8f1f8" stroke="#7290ae">
+      <rect x="182" y="16" width="59" height="36" rx="5"/><rect x="248" y="16" width="59" height="36" rx="5"/>
+    </g>
+    <g fill="#f7f8fa" stroke="#a7b1bd">
+      <rect x="314" y="16" width="59" height="36" rx="5"/>
+      <rect x="182" y="63" width="59" height="36" rx="5"/><rect x="248" y="63" width="59" height="36" rx="5"/>
+      <rect x="314" y="63" width="59" height="36" rx="5"/><rect x="380" y="63" width="59" height="36" rx="5"/>
+    </g>
+    <g font-size="18">
+      <text x="205" y="40">C</text><text x="271" y="40">B</text><text x="336" y="40">A</text>
+      <text x="205" y="87">D</text><text x="271" y="87">C</text><text x="336" y="87">B</text><text x="403" y="87">A</text>
+    </g>
+    <text x="465" y="40">第一页返回 C、B</text>
+    <path d="M314 111v16h125v-16" fill="none" stroke="#b16e3d" stroke-width="3"/>
+    <text x="465" y="139">skip = 2，返回 B、A</text>
+    <path d="M380 158v16h59v-16" fill="none" stroke="#337955" stroke-width="3"/>
+    <text x="465" y="186">从 B 之后读取，返回 A</text>
+  </g>
+</svg>

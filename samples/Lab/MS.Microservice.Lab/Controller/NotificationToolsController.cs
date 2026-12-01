@@ -169,6 +169,22 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
     public async Task<IActionResult> GetInbox([FromQuery, Range(0, 10_000)] int skip = 0, [FromQuery, Range(1, 100)] int take = 20)
         => Ok(await Inbox().ListAsync(Owner, skip, take, Token));
 
+    /// <summary>按游标连续读取本人的通知，较新的插入不会把上一页的通知推入下一页。</summary>
+    /// <param name="cursor">首次省略，后续原样传入上一页的 nextCursor。它仅适用于当前用户。</param>
+    /// <param name="take">页大小，默认 20，范围 1–100。</param>
+    /// <remarks>nextCursor 为空即到末页。总数和未读数按每次请求重新扫描；格式错误或属于其他用户的游标返回 400，超过扫描预算返回 422。</remarks>
+    [HttpGet("inbox/page"), Produces("application/json")]
+    [ProducesResponseType<InboxCursorPage>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetInboxPage([FromQuery] string? cursor = null, [FromQuery, Range(1, 100)] int take = 20)
+    {
+        var owner = Owner;
+        if (cursor is null && Request.Query.ContainsKey(nameof(cursor)))
+        {
+            throw new ArgumentException("Omit the cursor or provide the previous page's nextCursor.", nameof(cursor));
+        }
+        return Ok(await Inbox().ListByCursorAsync(owner, cursor, take, Token));
+    }
+
     /// <summary>将本人的一条站内通知标记已读，返回首次成功记录的时间。</summary>
     /// <remarks>id 使用发布或列表返回的通知 Id；重复调用保留首次已读时间。其他用户的通知和不存在的 Id 均返回 404。</remarks>
     [HttpPost("inbox/{id}/read"), Produces("application/json")]
