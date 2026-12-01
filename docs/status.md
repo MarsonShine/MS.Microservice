@@ -5,6 +5,8 @@ Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 Baseline: f5619da
 
+安全页 91 个 Dependabot 告警已收敛为 4 份清单的版本升级：Pillow 13.0.0、mkdocs-material 9.7.7、pymdown-extensions 11.0.1 与 defuddle 0.19.13。Media 的 233 项 Release 测试和文档站构建均已通过。[清单刷新与验证](validation/DEPENDENCY-SECURITY-REFRESH/summary.md)
+
 Notifications 游标续页、SelfManaged Outbox 重放和 Observability 注册已按模块完成。全解 Release 3,910 通过、0 失败、108 跳过。[第五批设计说明和验收](validation/T-B5-MODULE-REVIEW/summary.md)
 
 仓库维护的文档使用 Mermaid 展示调用分支、消息时序和状态迁移。示例见 [Outbox 重试与重放](Messaging-Inbox-Outbox-With-Wolverine.md#状态)、[缓存读取与回源](../MS.Microservice.Caching/src/MS.Microservice.Caching/docs/design.md#依赖与读取流程)和 [Paxos 协议流程](patterns-of-distributed-systems/Paxos.md#协议流程)。

@@ -55,7 +55,7 @@ MI-GAN 输入为 `uint8[1,3,H,W]` 图片和 `uint8[1,1,H,W]` 已知区蒙版，�
 
 处理中还保留原始输入快照和一份无音轨中间视频，因此临时空间可能高于最终输出包预算。三帧环限制保存的帧状态，光流张量和模型仍需要额外内存；像素限制不是原生解码器或整个进程的内存硬配额。限额按调用计算，宿主仍需限制排队请求数和实例数，并按部署环境隔离不可信媒体的解码资源。
 
-视频 worker 使用 `video-modelmanifest.json` 固定的 MI-GAN 字节与 SHA，模型版本与图片修复一致。Python 依赖独立锁定 PyAV 15.1.0、ONNX Runtime 1.20.1、OpenCV wheel 4.13.0.92，验证环境为 Python 3.12、NumPy 2.0.2、Pillow 12.3.0；这里的 Python ONNX 版本与图片 .NET CPU 后端 1.31.0 分开部署。
+视频 worker 使用 `video-modelmanifest.json` 固定的 MI-GAN 字节与 SHA，模型版本与图片修复一致。Python 依赖独立锁定 PyAV 15.1.0、ONNX Runtime 1.20.1、OpenCV wheel 4.13.0.92，验证环境为 Python 3.12、NumPy 2.0.2、Pillow 13.0.0；这里的 Python ONNX 版本与图片 .NET CPU 后端 1.31.0 分开部署。
 
 MI-GAN [代码及权重许可](https://github.com/Picsart-AI-Research/MI-GAN/blob/2b793c5ece43f4253e32d4afc257120a5deed6f5/LICENSE-WEIGHTS)为 MIT；[PyAV 自身](https://github.com/PyAV-Org/PyAV/blob/v15.1.0/LICENSE.txt)为 BSD-3-Clause。其链接的 FFmpeg 库以及宿主 FFmpeg 命令行需按各自构建核对 [LGPL/GPL 条件](https://ffmpeg.org/legal.html)，不能将 PyAV 的 BSD 许可扩展到所有原生组件。NuGet 不携带这些 Python 包、权重或 FFmpeg 可执行文件，接口运行期间不下载或安装。
 

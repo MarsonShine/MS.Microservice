@@ -265,7 +265,7 @@ python -m venv .tools/media-inference-env
 .tools/media-inference-env/Scripts/python.exe -m pip install -r path/to/media-inference/requirements.txt
 ```
 
-Linux/macOS 使用相应 venv 的 `bin/python`。锁定依赖为 `segmentation-models-pytorch==0.5.0`、`timm==1.0.22`；NumPy、Pillow、Torch、torchvision 须可用。已有兼容 CPU Torch 环境可建 `--system-site-packages` venv，再安装这两个包。已验证环境是 Python 3.12、Torch 2.13.0+cpu、torchvision 0.28.0+cpu、Pillow 12.3.0，其他组合需在目标环境运行集成测试。
+Linux/macOS 使用相应 venv 的 `bin/python`。锁定依赖为 `segmentation-models-pytorch==0.5.0`、`timm==1.0.22`；NumPy、Pillow、Torch、torchvision 须可用。已有兼容 CPU Torch 环境可建 `--system-site-packages` venv，再安装这两个包。已验证环境是 Python 3.12、Torch 2.13.0+cpu、torchvision 0.28.0+cpu、Pillow 13.0.0，其他组合需在目标环境运行集成测试。
 
 部署时显式下载并校验固定模型，运行接口不会代为下载：
 
