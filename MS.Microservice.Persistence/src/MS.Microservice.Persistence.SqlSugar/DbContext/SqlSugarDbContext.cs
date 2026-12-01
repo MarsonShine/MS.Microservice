@@ -97,20 +97,9 @@ namespace MS.Microservice.Persistence.SqlSugar.DbContext
             return true;
         }
 
-        public async Task BeginAsync()
-        {
-            await Db.Ado.BeginTranAsync();
-        }
-
-        public async Task CommitAsync()
-        {
-            await Db.Ado.CommitTranAsync();
-        }
-
-        public async Task RollbackAsync()
-        {
-            await Db.Ado.RollbackTranAsync();
-        }
+        public Task BeginAsync() => RepositoryTransaction.BeginAsync(() => Db.Ado);
+        public async Task CommitAsync() => await RepositoryTransaction.FinishAsync(Db.Ado, commit: true);
+        public async Task RollbackAsync() => await RepositoryTransaction.FinishAsync(Db.Ado, commit: false);
 
         public async Task<TEntity?> FirstOrDefaultAsync(ISpecification<TEntity> spec, CancellationToken ct = default)
         {

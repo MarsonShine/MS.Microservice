@@ -11,9 +11,9 @@ public static class SqlSugarUnitOfWorkExtensions
     {
         public async Task<T> UnitOfWorkAsync<T>(Func<Task<T>> executeAsync)
         {
+            await unitOfWork.BeginAsync();
             try
             {
-                await unitOfWork.BeginAsync();
                 var result = await executeAsync();
                 await unitOfWork.CommitAsync();
                 return result;
@@ -25,20 +25,12 @@ public static class SqlSugarUnitOfWorkExtensions
             }
         }
 
-        public async Task UnitOfWorkAsync(Func<Task> executeAsync)
-        {
-            try
+        public Task UnitOfWorkAsync(Func<Task> executeAsync)
+            => unitOfWork.UnitOfWorkAsync(async () =>
             {
-                await unitOfWork.BeginAsync();
                 await executeAsync();
-                await unitOfWork.CommitAsync();
-            }
-            catch
-            {
-                await unitOfWork.RollbackAsync();
-                throw;
-            }
-        }
+                return Unit.Default;
+            });
 
         public Task<Result<T>> UnitOfWorkResultAsync<T>(Func<Task<T>> executeAsync)
             => unitOfWork.UnitOfWorkResultAsync(
@@ -55,21 +47,10 @@ public static class SqlSugarUnitOfWorkExtensions
         {
             try
             {
-                await unitOfWork.BeginAsync();
-                var result = await executeAsync();
-
-                if (result.IsLeft)
-                {
-                    await unitOfWork.RollbackAsync();
-                    return result;
-                }
-
-                await unitOfWork.CommitAsync();
-                return result;
+                return await ExecuteResultAsync(unitOfWork, executeAsync, static result => result.IsRight);
             }
             catch (Exception exception)
             {
-                await TryRollbackAsync(unitOfWork);
                 return F.Left(Error.FromException(exception, "transaction.execute"));
             }
         }
@@ -86,21 +67,10 @@ public static class SqlSugarUnitOfWorkExtensions
         {
             try
             {
-                await unitOfWork.BeginAsync();
-                var result = await executeAsync();
-
-                if (result.IsFailure)
-                {
-                    await unitOfWork.RollbackAsync();
-                    return result;
-                }
-
-                await unitOfWork.CommitAsync();
-                return result;
+                return await ExecuteResultAsync(unitOfWork, executeAsync, static result => result.IsSuccess);
             }
             catch (Exception exception)
             {
-                await TryRollbackAsync(unitOfWork);
                 return Result<T>.Fail(exception);
             }
         }
@@ -111,6 +81,30 @@ public static class SqlSugarUnitOfWorkExtensions
                 await executeAsync();
                 return Unit.Default;
             });
+    }
+
+    private static async Task<T> ExecuteResultAsync<T>(ISqlSugarUnitOfWork unitOfWork, Func<Task<T>> executeAsync,
+        Func<T, bool> shouldCommit)
+    {
+        // A failed begin grants no ownership of any pre-existing transaction.
+        await unitOfWork.BeginAsync();
+        T result;
+        try
+        {
+            result = await executeAsync();
+            if (shouldCommit(result))
+            {
+                await unitOfWork.CommitAsync();
+                return result;
+            }
+        }
+        catch
+        {
+            await TryRollbackAsync(unitOfWork);
+            throw;
+        }
+        await unitOfWork.RollbackAsync();
+        return result;
     }
 
     private static async Task TryRollbackAsync(ISqlSugarUnitOfWork unitOfWork)
