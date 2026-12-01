@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="183" viewBox="0 0 800 183" role="img" aria-labelledby="title desc">
+  <title id="title">Outbox 死信的重放条件</title>
+  <desc id="desc">读取 DeadLettered 行。如果契约或正文不匹配，就保留失败记录。如果通过契约验证，就按快照条件更新；命中一行才能返回 Accepted。</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#526678"/></marker></defs>
+  <rect width="800" height="183" rx="8" fill="#f7f9fb"/>
+  <g fill="#fff" stroke="#8799a7">
+    <rect x="14" y="53" width="168" height="75" rx="6"/><rect x="214" y="53" width="176" height="75" rx="6"/>
+    <rect x="475" y="12" width="310" height="63" rx="6"/><rect x="475" y="111" width="310" height="61" rx="6" fill="#edf7f2" stroke="#54896e"/>
+  </g>
+  <g fill="none" stroke="#526678" stroke-width="2" marker-end="url(#arrow)"><path d="M183 91h25"/><path d="M391 91h26V44h52"/><path d="M417 91v50h52"/></g>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16" text-anchor="middle" fill="#23394a">
+    <text x="98" y="85">DeadLettered</text><text x="98" y="110">读取指定失败记录</text>
+    <text x="302" y="85">CanReplay</text><text x="302" y="110">按当前契约解析</text>
+    <text x="444" y="35">失败</text><text x="444" y="131">通过</text>
+    <text x="630" y="39">InvalidState</text><text x="630" y="63">保留原死信和诊断</text>
+    <text x="630" y="136">按状态和信封条件更新</text><text x="630" y="159">命中一行 → Pending / Accepted</text>
+  </g>
+</svg>

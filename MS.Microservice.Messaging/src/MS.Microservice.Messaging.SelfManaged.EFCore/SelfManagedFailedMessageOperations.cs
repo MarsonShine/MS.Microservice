@@ -34,12 +34,50 @@ internal sealed class SelfManagedFailedMessageOperations<TContext>(TContext cont
         if (parts.Length < 2 || !Guid.TryParseExact(parts[1], "N", out var id)) return ReplayResult.NotFound;
         ReplayResult result;
         if (parts[0] == "outbox" && parts.Length == 2)
-            result = await outbox.ReplayAsync(id, cancellationToken);
+        {
+            result = await ReplayOutboxAsync(id, cancellationToken);
+        }
         else if (parts[0] == "inbox" && parts.Length == 3)
+        {
             result = await ReplayInboxAsync(id, Uri.UnescapeDataString(parts[2]), cancellationToken);
-        else return ReplayResult.NotFound;
+        }
+        else
+        {
+            return ReplayResult.NotFound;
+        }
         logger.LogInformation("Message replay {ReplayResult} for {FailureId}", result, failureId);
         return result;
+    }
+
+    private async Task<ReplayResult> ReplayOutboxAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var entries = context.Set<OutboxEntry>().AsNoTracking();
+        var failure = await entries.SingleOrDefaultAsync(x => x.Id == id && x.State == OutboxState.DeadLettered, cancellationToken);
+        if (failure is not null)
+        {
+            if (!CanReplay(failure.ToMessage()))
+            {
+                return ReplayResult.InvalidState;
+            }
+            if (await outbox.ResetDeadLetterAsync(failure, cancellationToken))
+            {
+                return ReplayResult.Accepted;
+            }
+        }
+        return await entries.AnyAsync(x => x.Id == id, cancellationToken) ? ReplayResult.InvalidState : ReplayResult.NotFound;
+    }
+
+    private bool CanReplay(SerializedMessage message)
+    {
+        try
+        {
+            registry.Deserialize(message);
+            return true;
+        }
+        catch (MessageContractException)
+        {
+            return false;
+        }
     }
 
     private async Task<ReplayResult> ReplayInboxAsync(Guid id, string consumer, CancellationToken cancellationToken)
@@ -52,8 +90,10 @@ internal sealed class SelfManagedFailedMessageOperations<TContext>(TContext cont
         if (entry is null) return ReplayResult.NotFound;
         if (entry.State != InboxState.DeadLettered) return ReplayResult.InvalidState;
         var message = entry.ToMessage();
-        try { registry.Deserialize(message); }
-        catch (MessageContractException) { return ReplayResult.InvalidState; }
+        if (!CanReplay(message))
+        {
+            return ReplayResult.InvalidState;
+        }
         var now = clock.GetUtcNow().UtcDateTime;
         var updated = await context.Set<InboxEntry>()
             .Where(x => x.MessageId == id && x.Consumer == consumer && x.State == InboxState.DeadLettered)

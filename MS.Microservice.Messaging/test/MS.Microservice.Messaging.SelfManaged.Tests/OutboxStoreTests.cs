@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using MS.Microservice.Messaging.SelfManaged;
 using Xunit;
 using static MS.Microservice.Messaging.SelfManaged.Tests.UnitOfWorkTests;
@@ -101,15 +102,18 @@ public sealed class OutboxStoreTests
         Assert.True(await store.FailAsync(second, token, "transient", false, default));
         clock.Advance(TimeSpan.FromDays(60));
         Assert.Equal(0, await store.CleanupAsync(default));
-        Assert.Equal(ReplayResult.Accepted, await store.ReplayAsync(message.Id, default));
+        var operations = new SelfManagedFailedMessageOperations<BusinessContext>(context, store, Registry(), clock,
+            NullLogger<SelfManagedFailedMessageOperations<BusinessContext>>.Instance);
+        var failureId = $"outbox:{message.Id:N}";
+        Assert.Equal(ReplayResult.Accepted, await operations.ReplayAsync(failureId));
         var replay = Assert.Single(await store.ClaimAsync(token, default).ToListAsync());
         Assert.Equal(message, replay.ToMessage());
         Assert.Equal(0, replay.AttemptCount);
         Assert.True(await store.CompleteAsync(message.Id, token, default));
-        Assert.Equal(ReplayResult.InvalidState, await store.ReplayAsync(message.Id, default));
+        Assert.Equal(ReplayResult.InvalidState, await operations.ReplayAsync(failureId));
         clock.Advance(options.PublishedRetention + TimeSpan.FromSeconds(1));
         Assert.Equal(1, await store.CleanupAsync(default));
-        Assert.Equal(ReplayResult.NotFound, await store.ReplayAsync(message.Id, default));
+        Assert.Equal(ReplayResult.NotFound, await operations.ReplayAsync(failureId));
     }
 
     [Fact]
