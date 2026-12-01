@@ -3,7 +3,9 @@
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: b23605a
+Baseline: bfa72a5
+
+SMTP 国际化域名、题目评审和 Lab 事件追加失败后的跟踪已修复，任务面板支持按需读取状态列。全解 3,928 通过、14 失败、109 跳过。见[代码对照、设计与验收](validation/T-B7-MODULE-REVIEW/summary.md)。
 
 SqlSugar 嵌套事务、Wolverine 死信列表与重放、S3 签名与元数据已修复。三个改动包定向复跑 81 项全部通过；全解剩余 14 项渲染与证书测试失败。[第六批代码对照和验收](validation/T-B6-MODULE-REVIEW/summary.md)
 
