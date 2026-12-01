@@ -11,6 +11,8 @@ namespace MS.Microservice.Infrastructure.Telemetry.Microsoft.Extensions.Dependen
 
 public static partial class OpenTelemetryExtensions
 {
+    private sealed class Registration;
+
     extension(IServiceCollection services)
     {
         public IServiceCollection AddMsOpenTelemetry(IConfiguration configuration)
@@ -19,6 +21,10 @@ public static partial class OpenTelemetryExtensions
             var section = configuration.GetSection(TelemetryResourceOptions.SectionName);
             var resourceOptions = section.Get<TelemetryResourceOptions>() ?? new TelemetryResourceOptions();
             Validate(resourceOptions);
+            if (services.Any(descriptor => descriptor.ServiceType == typeof(Registration)))
+            {
+                return services;
+            }
 
             services.AddOptions<TelemetryResourceOptions>()
                 .Bind(section)
@@ -62,7 +68,8 @@ public static partial class OpenTelemetryExtensions
                     if (resourceOptions.OtlpExporterEnabled) configurationBuilder.AddOtlpExporter();
                 });
             services.TryAddSingleton<PlatformMetrics>();
-            services.TryAddSingleton(new PlatformTracing(resourceOptions.ActivitySourceName));
+            services.TryAddSingleton(_ => new PlatformTracing(resourceOptions.ActivitySourceName));
+            services.AddSingleton(new Registration());
             return services;
         }
     }

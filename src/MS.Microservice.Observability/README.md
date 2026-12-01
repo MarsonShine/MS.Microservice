@@ -5,6 +5,33 @@ MS.Microservice.Messaging、Wolverine、MS.Microservice.AI，并订阅 MS.Micros
 宿主通过 OpenTelemetry:ConsoleExporterEnabled 或 OtlpExporterEnabled 显式开启；
 OTLP 地址和凭据使用标准 OTEL_EXPORTER_OTLP_* 环境变量注入。
 
+## 重复注册与追踪源的寿命
+
+假设宿主入口和组件初始化都对同一个 `IServiceCollection` 调用了 `AddMsOpenTelemetry`。旧版的两次调用分别为追踪和指标追加 OTLP 导出器。业务只结束一个 span、提交一个计数，测试接收端却为每个信号收到了两次发送。现在第一次有效注册决定本模块的资源身份、采集源和导出选项。后续调用仍校验传入配置，然后复用已经注册的管线。宿主仍可通过 OpenTelemetry SDK 添加自己的处理器或导出器。
+
+追踪源还有一层生命周期要处理。旧版先创建实例，再让依赖注入容器判断是否接纳注册。
+
+```csharp
+services.TryAddSingleton(new PlatformTracing(resourceOptions.ActivitySourceName));
+```
+
+`PlatformTracing` 的构造函数会立即创建 `ActivitySource`。即使宿主已注册自己的实例，这行代码也会创建一个多余的源。容器对传入的现成实例按外部所有处理，销毁容器时不会释放它。
+
+现在传入创建实例的工厂。容器在首次解析 `PlatformTracing` 时才创建它，并在自己销毁时调用它的 `Dispose()`。
+
+```csharp
+services.TryAddSingleton(_ => new PlatformTracing(resourceOptions.ActivitySourceName));
+```
+
+| 同一服务集合、两个根容器 | 监听器能发现的应用追踪源数 |
+| --- | ---: |
+| 重复注册，尚未解析服务 | 0 |
+| 两个容器分别首次解析 | 2 |
+| 释放其中一个容器 | 1 |
+| 释放第二个容器 | 0 |
+
+宿主自行传入的 `PlatformTracing` 实例仍由宿主释放。`PlatformMetrics` 继续由容器按类型创建。[注册实现](OpenTelemetryExtensions.cs) · [导出次数和释放顺序验收](../../docs/validation/T-B5-OBSERVABILITY/summary.md)
+
 缓存组件启用后发布 `cache.requests`、`cache.source.loads`、`cache.source.rejected` 和 `cache.source.duration`，按固定 region 分类。加载时长包含失败／取消的工厂，不是 HTTP 耗时；这些指标不提供逐键历史或精确层级命中率。接入示例及统计口径见 [Caching README](../../MS.Microservice.Caching/src/MS.Microservice.Caching/README.md#监测如何读取怎样解释)。
 
 自研实现提供 messaging.operations、messaging.operation.duration 和 messaging.stored_messages。
