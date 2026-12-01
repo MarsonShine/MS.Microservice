@@ -9,15 +9,28 @@ namespace MS.Microservice.Tasks.EFCore;
 
 /// <summary>Stores jobs in the host model; Stage joins its transaction and all other operations use fresh scopes.</summary>
 public sealed class EfCoreJobStore<TContext>(TContext stagingContext, IServiceScopeFactory scopes, TimeProvider clock)
-    : IJobStore, IJobRetentionStore where TContext : DbContext
+    : IJobStore, IJobRetentionStore, IJobStatusReader where TContext : DbContext
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly Expression<Func<JobEntry, JobSnapshot>> SelectSnapshot = entry => entry.Snapshot();
     private sealed record FinalizationState(JobState State, int Progress, string? ProgressMessage, string? ErrorCode,
         string? ResultReference, int AttemptCount, int MaximumAttempts);
 
     private static readonly Expression<Func<JobEntry, FinalizationState>> SelectFinalizationState =
         entry => new FinalizationState(entry.State, entry.Progress, entry.ProgressMessage, entry.ErrorCode,
             entry.ResultReference, entry.AttemptCount, entry.MaximumAttempts);
+
+    private sealed record JobStatus(Guid JobId, string HandlerName, int HandlerVersion, string Queue, int MaximumAttempts,
+        JobState State, int AttemptCount, int Progress, string? ProgressMessage, bool CancellationRequested,
+        DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, DateTimeOffset NextRunAtUtc,
+        DateTimeOffset? FinishedAtUtc, string? ErrorCode, string? ResultReference) : IJobStatus;
+
+    private static readonly Expression<Func<JobEntry, IJobStatus>> SelectStatus = entry =>
+        new JobStatus(entry.Id, entry.HandlerName, entry.HandlerVersion, entry.Queue, entry.MaximumAttempts, entry.State,
+            entry.AttemptCount, entry.Progress, entry.ProgressMessage, entry.CancellationRequested,
+            JobEntry.At(entry.CreatedAtUtcTicks), JobEntry.At(entry.UpdatedAtUtcTicks), JobEntry.At(entry.NextRunAtUtcTicks),
+            entry.FinishedAtUtcTicks.HasValue ? JobEntry.At(entry.FinishedAtUtcTicks.Value) : null,
+            entry.ErrorCode, entry.ResultReference);
 
     public async Task<JobSnapshot> SubmitAsync(JobSubmission submission, CancellationToken cancellationToken = default)
     {
@@ -64,17 +77,37 @@ public sealed class EfCoreJobStore<TContext>(TContext stagingContext, IServiceSc
 
     public Task<IReadOnlyList<JobSnapshot>> ListAsync(string scope, JobState? state = null, int take = 50,
         CancellationToken cancellationToken = default)
+        => ListProjectedAsync(scope, state, take, SelectSnapshot, cancellationToken);
+
+    public Task<IReadOnlyList<IJobStatus>> ListStatusAsync(string scope, JobState? state = null, int take = 50,
+        CancellationToken cancellationToken = default)
+        => ListProjectedAsync(scope, state, take, SelectStatus, cancellationToken);
+
+    public Task<IJobStatus?> GetStatusAsync(string scope, Guid jobId, CancellationToken cancellationToken = default)
+        => IndependentlyAsync(context =>
+            MatchingJob(context, scope, jobId).Select(SelectStatus).SingleOrDefaultAsync(cancellationToken));
+
+    public Task<bool> ExistsAsync(string scope, Guid jobId, CancellationToken cancellationToken = default)
+        => IndependentlyAsync(context => MatchingJob(context, scope, jobId).AnyAsync(cancellationToken));
+
+    private Task<IReadOnlyList<TResult>> ListProjectedAsync<TResult>(string scope, JobState? state, int take,
+        Expression<Func<JobEntry, TResult>> select, CancellationToken cancellationToken)
     {
         var hash = ScopeHash(scope);
         ValidateTake(take);
-        if (state is { } value && !Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(state));
-        return IndependentlyAsync<IReadOnlyList<JobSnapshot>>(async context =>
+        if (state is { } value && !Enum.IsDefined(value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(state));
+        }
+        return IndependentlyAsync<IReadOnlyList<TResult>>(async context =>
         {
             var query = Jobs(context).Where(entry => entry.ScopeHash == hash);
-            if (state is { } filter) query = query.Where(entry => entry.State == filter);
-            var entries = await query.OrderByDescending(entry => entry.CreatedAtUtcTicks).ThenBy(entry => entry.Id)
-                .Take(take).ToListAsync(cancellationToken);
-            return entries.Select(entry => entry.Snapshot()).ToArray();
+            if (state is { } filter)
+            {
+                query = query.Where(entry => entry.State == filter);
+            }
+            return await query.OrderByDescending(entry => entry.CreatedAtUtcTicks).ThenBy(entry => entry.Id)
+                .Take(take).Select(select).ToArrayAsync(cancellationToken);
         });
     }
 
@@ -368,9 +401,12 @@ public sealed class EfCoreJobStore<TContext>(TContext stagingContext, IServiceSc
 
     private static IQueryable<JobEntry> Jobs(TContext context) => context.Set<JobEntry>().AsNoTracking();
     private static Task<JobEntry?> FindAsync(TContext context, string scope, Guid id, CancellationToken token)
+        => MatchingJob(context, scope, id).SingleOrDefaultAsync(token);
+
+    private static IQueryable<JobEntry> MatchingJob(TContext context, string scope, Guid id)
     {
         var hash = Identity(scope, id);
-        return Jobs(context).SingleOrDefaultAsync(entry => entry.ScopeHash == hash && entry.Id == id, token);
+        return Jobs(context).Where(entry => entry.ScopeHash == hash && entry.Id == id);
     }
 
     private static IQueryable<JobEntry> Owned(TContext context, string hash, JobAttemptToken attempt)

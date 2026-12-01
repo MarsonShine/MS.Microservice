@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,7 +24,8 @@ internal sealed class DashboardTestHost : IAsyncDisposable
     internal HttpClient Client { get; private set; } = null!;
     internal IServiceProvider Services => _app.Services;
 
-    internal static async Task<DashboardTestHost> CreateAsync(bool readOnly = false, bool anonymousShell = false, string? pathBase = null)
+    internal static async Task<DashboardTestHost> CreateAsync(bool readOnly = false, bool anonymousShell = false,
+        string? pathBase = null, IInterceptor? interceptor = null, IJobStore? storeOverride = null)
     {
         var host = new DashboardTestHost();
         Directory.CreateDirectory(host._directory);
@@ -36,8 +38,19 @@ internal sealed class DashboardTestHost : IAsyncDisposable
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
         });
         builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(host._directory, "keys")));
-        builder.Services.AddDbContext<DashboardContext>(options => options.UseSqlite("Data Source=" + Path.Combine(host._directory, "tasks.db") + ";Pooling=false"));
+        builder.Services.AddDbContext<DashboardContext>(options =>
+        {
+            options.UseSqlite("Data Source=" + Path.Combine(host._directory, "tasks.db") + ";Pooling=false");
+            if (interceptor is not null)
+            {
+                options.AddInterceptors(interceptor);
+            }
+        });
         builder.Services.AddEfCoreJobStore<DashboardContext>();
+        if (storeOverride is not null)
+        {
+            builder.Services.AddSingleton(storeOverride);
+        }
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", _ => { });
         builder.Services.AddAuthorization(options => options.AddPolicy("Operators", policy => policy.RequireRole("Operator")));
         builder.Services.AddTaskDashboard(options =>

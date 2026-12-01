@@ -22,7 +22,7 @@ public sealed record DashboardJob(Guid JobId, string HandlerName, int HandlerVer
     DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, DateTimeOffset NextRunAtUtc,
     DateTimeOffset? FinishedAtUtc, string? ErrorCode, string? ResultReference)
 {
-    internal static DashboardJob From(JobSnapshot job) => new(job.JobId, job.HandlerName, job.HandlerVersion,
+    internal static DashboardJob From(IJobStatus job) => new(job.JobId, job.HandlerName, job.HandlerVersion,
         job.Queue, job.State, job.AttemptCount, job.MaximumAttempts, job.Progress, job.ProgressMessage,
         job.CancellationRequested, job.CreatedAtUtc, job.UpdatedAtUtc, job.NextRunAtUtc,
         job.FinishedAtUtc, job.ErrorCode, job.ResultReference);

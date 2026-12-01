@@ -42,6 +42,8 @@ JobSnapshot? current = await jobs.GetAsync(request.Scope, created.JobId, cancell
 
 `CancelAsync` 对运行中的任务只记录取消请求，不会强制终止线程或进程。`RetryAsync` 只接受失败、中断或取消的任务，保留 `JobId` 和历史；用完执行次数后拒绝重试。启用执行器后，普通失败和超时仍等待显式重试；只有注册为 `SafeToRetry` 的处理器允许中断后自动重新排队。外部调用产生的副作用不承诺只执行一次。
 
+监控代码可在当前作用域解析的 `IJobStore` 上检查 `store is IJobStatusReader`，查询同一 Scope 的状态窗口、单项详情或存在性。内置 EF Core 存储提供这项能力；普通 `GetAsync` 和 `ListAsync` 仍返回完整快照。[面板读取路径与兼容方式](../../docs/dashboard-design.md#面板刷新时数据库需要返回哪些列)
+
 `TryStartAsync` 返回当前执行的 `JobAttemptToken`；进度和结束更新必须携带它。进度为 0～100 的整数，同一次执行只能增加。执行入口和跨 Scope 的 `GetDueAsync` 应仅供可信后台代码调用；对外接口应从认证身份取得 Scope，再调用按 Scope 查询或控制的方法。
 
 宿主注册 `IJobHandler<TPayload>`，按明确名称和版本匹配任务；参数可使用普通 DTO 或 JsonElement。每次执行创建独立 DI scope，按 Queue 限制并发，观察持久取消请求并传递 CancellationToken。处理器必须配合取消，且在返回前等待自己启动的子任务结束；执行器不会提前释放仍在工作的资源槽。

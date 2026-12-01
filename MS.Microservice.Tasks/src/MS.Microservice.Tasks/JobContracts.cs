@@ -5,7 +5,7 @@ public enum JobState { Queued, Running, Succeeded, Failed, Cancelled, Interrupte
 public sealed record JobSnapshot(Guid JobId, string Scope, string HandlerName, int HandlerVersion, string PayloadJson,
     string Queue, int MaximumAttempts, JobState State, int AttemptCount, int Progress, string? ProgressMessage,
     bool CancellationRequested, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc,
-    DateTimeOffset NextRunAtUtc, DateTimeOffset? FinishedAtUtc, string? ErrorCode, string? ResultReference);
+    DateTimeOffset NextRunAtUtc, DateTimeOffset? FinishedAtUtc, string? ErrorCode, string? ResultReference) : IJobStatus;
 
 /// <summary>Identifies one execution; retain this token for progress and final-state updates.</summary>
 public readonly record struct JobAttemptToken(string Scope, Guid JobId, Guid Token);
