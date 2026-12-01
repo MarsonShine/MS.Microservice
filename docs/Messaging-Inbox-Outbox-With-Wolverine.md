@@ -60,11 +60,16 @@ Outbox 发布时会把 `OutboxMessage.MessageId` 写入 Wolverine Envelope 的 `
 
 ### 状态
 
-```text
-Pending → Publishing → Published
-                  ↘ Failed → Publishing
-                           ↘ DeadLettered
-DeadLettered --人工重放--> Pending
+```mermaid
+stateDiagram-v2
+    accTitle: Outbox 消息的发布、重试与人工重放
+    [*] --> Pending
+    Pending --> Publishing : 领取消息
+    Publishing --> Published : 发布成功
+    Publishing --> Failed : 发布失败，仍有重试预算
+    Failed --> Publishing : 退避后重新领取
+    Publishing --> DeadLettered : 发布失败，超过重试上限
+    DeadLettered --> Pending : 人工重放
 ```
 
 失败使用指数退避，并受 `MaxRetryCount` 和最大延迟限制。超过预算进入 `DeadLettered`，不会无限重试。

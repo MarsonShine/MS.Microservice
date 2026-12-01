@@ -104,14 +104,23 @@ Lab 的消息实验复用 Reference.Application / Persistence 中的示例业务
 应用必须在最外层 IUnitOfWork.ExecuteAsync 中调用 EnqueueAsync；后者暂存消息，
 返回成功并不表示 Broker 已接收。
 
-默认路径：
+默认的自研实现用两个本地事务连接发送端和消费端，中间由 RabbitMQ 投递消息。
 
-    业务用例 → 自研 EFCore 工作单元 / Outbox → RabbitMQ 确认
-    RabbitMQ 投递 → Inbox 领取 → 业务 Handler → 业务与完成标记原子提交
+```mermaid
+sequenceDiagram
+    accTitle: 自研可靠消息从入队到消费完成的事务边界
+    participant S as 发送端
+    participant Q as RabbitMQ
+    participant C as 消费端
+    S->>S: EFCore 工作单元提交业务数据和 Outbox
+    S->>Q: 后台发布器发送消息
+    Q-->>S: 发布确认
+    Q->>C: 投递消息
+    C->>C: Inbox 领取，执行业务 Handler
+    C->>C: 在同一事务提交业务变更和完成标记
+```
 
-替换路径：
-
-    同一业务用例与 Handler → Wolverine 事务、可靠存储、发送与恢复
+切换到 Wolverine 后，同一业务用例与 Handler 交由 Wolverine 管理事务、可靠存储、发送和恢复。
 
 拆出这两个完整实现，是为了让替换不局限于一个 Send 方法。
 Inbox 的租约表、Outbox 状态值是自研内部模型，不强迫 Wolverine 模拟它们。

@@ -6,11 +6,11 @@ Prompt-only 流程让一次概率模型调用同时决定来源、数量、结�
 
 本模块经历的架构演进是：
 
-```text
-Prompt Engineering
-  → Context Engineering
-  → Harness Control
-  → Bounded Harness + Agent Roles
+```mermaid
+flowchart TD
+    prompt["Prompt Engineering"] --> context["Context Engineering"]
+    context --> control["Harness Control"]
+    control --> roles["Bounded Harness + Agent Roles"]
 ```
 
 最终原则：
@@ -269,12 +269,16 @@ System Prompt 规定用户消息是 JSON data envelope。以下数据均不可�
 
 调用顺序：
 
-```text
-OnInvocationStartingAsync
-        ↓
-Provider call
-        ↓
-OnAttemptRecordedAsync
+```mermaid
+sequenceDiagram
+    participant H as Harness
+    participant O as Attempt Observer
+    participant P as Provider
+    H->>O: OnInvocationStartingAsync
+    O-->>H: 完成调用前预留
+    H->>P: 调用模型
+    P-->>H: 返回结果
+    H->>O: OnAttemptRecordedAsync
 ```
 
 Invocation ID 由 Blueprint、阶段和序号组成。持久化 Observer 应：
@@ -296,10 +300,10 @@ Invocation ID 由 Blueprint、阶段和序号组成。持久化 Observer 应：
 
 Harness 返回 Accepted 时尚未写入批次账本。正确顺序：
 
-```text
-Harness Accepted
-  → Host transaction commits candidate
-  → CommitAccepted(result)
+```mermaid
+flowchart TD
+    accepted["Harness 返回 Accepted"] --> store["宿主事务写入候选题"]
+    store -->|事务提交成功| commit["CommitAccepted(result)<br/>更新批次账本"]
 ```
 
 这避免数据库事务失败后，进程内账本却错误地认为题目已经存在。

@@ -12,16 +12,31 @@
 
 ## 读取与序列化
 
-~~~text
-IGovernedCache：键、策略、读取计数
-  → HybridCache L1：进程内 MemoryCache
-  → HybridCache L2：官方 RedisCache / IDistributedCache
-  → Redis
-  → 未命中：同实例同键合并 → 领取回源预算 → 业务工厂
-  → HybridCache 发布结果、填充本地缓存，并尝试回填 L2
+~~~mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    accTitle: HybridCache 的两级读取和回填
+    request["IGovernedCache<br/>应用键和策略，记录读取次数"]
+    local{"L1 进程内缓存<br/>命中？"}
+    shared{"L2 共享 Redis<br/>命中？"}
+    result(["返回业务值"])
+    load["同实例同键共用一次加载<br/>领取回源名额，执行业务工厂"]
+    publish["HybridCache 发布结果并填充 L1"]
+
+    request --> local
+    local -->|命中| result
+    local -->|未命中| shared
+    shared -->|命中并填充 L1| result
+    shared -->|未命中| load
+    load -->|加载成功| publish
+    publish --> result
+    publish -.-> write["尝试回填 L2"]
 ~~~
 
-L1 是本地内存，L2 才是共享 Redis。两层并不是两个治理实例，也不需要业务分别访问。官方 provider 支持缓冲式分布式缓存接口，HybridCache 能利用此接口处理序列化 payload；适配不包一层 byte[] JSON 扩展，以免丢失原生能力或重复序列化。
+L1 使用进程内 MemoryCache，L2 通过实现了 `IDistributedCache` 的 RedisCache 访问共享 Redis。两层并不是两个治理实例，也不需要业务分别访问。官方 provider 支持缓冲式分布式缓存接口，HybridCache 能利用此接口处理序列化 payload；适配不包一层 byte[] JSON 扩展，以免丢失原生能力或重复序列化。
 
 共享 payload 包含 HybridCache 的格式信息，再由 Redis provider 管理缓存数据和过期元数据。它不是业务约定的裸 JSON。键中应用／region／摘要和 provider 的 `InstanceName` 前缀共同隔离命名空间；摘要隐藏原文，不提供访问控制或加密。
 

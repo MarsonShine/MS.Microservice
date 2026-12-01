@@ -1,9 +1,11 @@
 # 当前状态
-更新：2026-11-30
+更新：2026-12-01
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 Baseline: 481ce26
+
+仓库维护的文档使用 Mermaid 展示调用分支、消息时序和状态迁移。示例见 [Outbox 重试与重放](Messaging-Inbox-Outbox-With-Wolverine.md#状态)、[缓存读取与回源](../MS.Microservice.Caching/src/MS.Microservice.Caching/docs/design.md#依赖与读取流程)和 [Paxos 协议流程](patterns-of-distributed-systems/Paxos.md#协议流程)。
 
 Media 音轨裁剪、NLog 等级路由与 ASP.NET Core 停机就绪响应已修复。全解 Release 测试 3,897 通过、0 失败、108 跳过。[第四批技术说明和验收](validation/T-B4-MODULE-REVIEW/summary.md)
 

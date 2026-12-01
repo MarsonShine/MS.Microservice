@@ -2,21 +2,24 @@
 
 `MS.Microservice.AI.QuestionGeneration` 是一个 provider-neutral 的题目生成 Harness。它把题目生成从“一次 Prompt 调用”拆成有边界、可审计、可扩展的质量循环：
 
-```text
-Frozen Context + Blueprint
-        ↓
-      Draft
-        ↓
-Deterministic Validation
-        ↓
-Independent Review
-        ↓
-Targeted Repair ──┐
-        ↑          │
-        └──────────┘
-        ↓
-Duplicate Gate → Accepted
+```mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    context["冻结的 Context 与 Blueprint"] --> draft["Draft<br/>生成候选题"]
+    draft --> validate{"确定性校验"}
+    validate -->|通过| review{"独立 Review"}
+    validate -->|问题可修复| repair["Targeted Repair<br/>只修改指定字段"]
+    review -->|要求修复| repair
+    repair --> validate
+    review -->|通过| gate{"重复检测"}
+    gate -->|无重复| accepted["Accepted"]
+    gate -->|重复| duplicate["DuplicateDetected"]
 ```
+
+修复后的候选题会重新进入确定性校验。只有通过独立评审的候选题才进入重复检测。
 
 深入理解状态机和故障语义，请阅读 [架构深入解析](docs/ARCHITECTURE.md)。
 
@@ -54,16 +57,15 @@ Duplicate Gate → Accepted
 
 ## 目录职责
 
-```text
-MS.Microservice.AI.QuestionGeneration/
-├─ AIChat/              IAIChatClient 适配、模型场景、格式能力缓存
-├─ Contracts/           公共领域契约和宿主扩展点
-├─ DependencyInjection/ DI 注册入口
-├─ Pipeline/            Harness、预算、Attempt、去重
-├─ Prompts/             默认的安全角色规范
-├─ Serialization/       Strict JSON 和运行时 JSON Schema
-└─ docs/                架构深入解析
-```
+| 目录 | 职责 |
+| --- | --- |
+| `AIChat/` | `IAIChatClient` 适配、模型场景与格式能力缓存 |
+| `Contracts/` | 公共领域契约和宿主扩展点 |
+| `DependencyInjection/` | DI 注册入口 |
+| `Pipeline/` | Harness、预算、Attempt 和去重 |
+| `Prompts/` | 默认的安全角色规范 |
+| `Serialization/` | 严格 JSON 与运行时 JSON Schema |
+| `docs/` | 架构深入解析 |
 
 ## 注册
 

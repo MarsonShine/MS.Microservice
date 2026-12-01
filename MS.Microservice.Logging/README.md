@@ -30,25 +30,13 @@ Provider-agnostic structured request logging for .NET, with first-class NLog and
 
 ### Architecture
 
-```
-┌─────────────────────────────────────────────────────┐
-│                  Your Application                   │
-├─────────────────────────────────────────────────────┤
-│  MS.Microservice.Logging.AspNetCore                 │
-│    - MsRequestLoggingMiddleware                     │
-│    - Captures headers, timing, status               │
-│    - Stores a clearable scope in AsyncLocal          │
-├─────────────────────────────────────────────────────┤
-│  MS.Microservice.Logging.Core                        │
-│    - RequestLogContext (POCO)                        │
-│    - RequestLogScope (AsyncLocal ambient context)    │
-│    - LoggerExtensions (high-perf logging helpers)    │
-├──────────────────┬──────────────────────────────────┤
-│  NLog Provider   │  Serilog Provider                │
-│  LayoutRenderers │  RequestLogContextEnricher         │
-│  read from       │  reads from                       │
-│  RequestLogScope │  RequestLogScope                   │
-└──────────────────┴──────────────────────────────────┘
+```mermaid
+flowchart TD
+    accTitle: How HTTP request context reaches each logging provider
+    app["ASP.NET Core application"] --> middleware["MsRequestLoggingMiddleware"]
+    middleware -->|"headers, timing and status"| scope["RequestLogScope<br/>RequestLogContext in AsyncLocal"]
+    scope -->|"Current"| nlog["NLog<br/>Layout renderers"]
+    scope -->|"Current"| serilog["Serilog<br/>RequestLogContextEnricher"]
 ```
 
 **Key design: provider-agnostic ambient context**

@@ -49,13 +49,23 @@ Not all sentence groups are suitable for reference editing. `SentenceImageRefere
 
 ### Decision Tree
 
-```
-ShouldUseReferenceEdit(group)
-    |- group == null or RowIds.Count <= 1 -> false
-    |- groupType in blacklist -> false
-    |- groupType in whitelist -> true
-    |- group.Confidence < 0.8 -> false
-    |- Three conditions: Characters.Count > 0 AND SceneSetting non-empty AND ContinuityPolicy has keywords -> true/false
+```mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    accTitle: When a group can use reference image editing
+    size{"At least two rows?"}
+    size -->|No| skip(["Return false"])
+    size -->|Yes| type{"Group type?"}
+    type -->|IneligibleGroupTypes| skip
+    type -->|EligibleGroupTypes| useEdit(["Return true"])
+    type -->|Other| conf{"Confidence ≥ 0.8?"}
+    conf -->|No| skip
+    conf -->|Yes| continuity{"Has characters, setting<br/>and strong continuity?"}
+    continuity -->|Yes| useEdit
+    continuity -->|No| skip
 ```
 
 ### Whitelist (EligibleGroupTypes)

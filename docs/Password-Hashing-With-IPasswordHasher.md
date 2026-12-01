@@ -13,21 +13,18 @@
 
 ## 一、先理解密码存储的目标
 
-服务端不应该保存用户明文密码，也不应该保存可以解密回明文的密文。正确目标是保存**不可逆的密码哈希**：
+服务端只需保存不可逆的版本化密码哈希。注册或改密时，哈希器使用随机盐和工作因子处理密码。登录时，验证器读取保存的哈希，再验证用户这次输入的密码。
 
-```text
-用户输入密码
-    ↓
-耗时的密码哈希算法 + 随机盐 + 工作因子
-    ↓
-只保存版本化哈希字符串
-```
-
-登录时不需要“解密密码”，而是把用户本次输入交给密码哈希器验证：
-
-```text
-Verify(数据库中的哈希, 用户本次输入)
-    → 匹配 / 不匹配 / 匹配但需要升级
+```mermaid
+flowchart TB
+    password["注册或改密时输入的密码"] --> hash["HashPassword"]
+    params["随机盐和工作因子"] --> hash
+    hash --> stored[("版本化哈希字符串")]
+    stored --> verify["VerifyHashedPassword"]
+    login["登录时输入的密码"] --> verify
+    verify --> failed["密码不匹配"]
+    verify --> success["密码匹配"]
+    verify --> upgrade["密码匹配，需升级哈希"]
 ```
 
 ### 为什么旧 HMAC 不适合保存密码
@@ -351,11 +348,11 @@ var result = passwordHasher.VerifyHashedPassword(
 
 处理规则：
 
-```text
-Failed                → 尝试旧 HMAC 兼容验证
-Success               → 直接允许登录
-SuccessRehashNeeded   → 重新生成哈希并持久化
-```
+| 标准验证结果 | 登录服务的下一步 |
+| --- | --- |
+| `Failed` | 尝试旧 HMAC 兼容验证 |
+| `Success` | 允许登录 |
+| `SuccessRehashNeeded` | 重新生成哈希并持久化 |
 
 哈希字符串损坏或格式非法时必须按验证失败处理，不能回退为明文比较。
 

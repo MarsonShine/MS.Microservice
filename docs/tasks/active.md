@@ -3,6 +3,8 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
+文档配图验收覆盖 421 份受 Git 跟踪的 Markdown。在教育图像示例之外，15 篇文档新增 25 张 Mermaid 图。`python -m mkdocs build --strict` 与 `python build/docs_site/check_site.py artifacts/docs-site` 验证了 386 篇已收录文档和 389 个 HTML 文件，0 个错误。
+
 Media、Logging 与 ASP.NET Core 的模块提交、集成测试和文档验收均已归档。[第四批验收](../validation/T-B4-MODULE-REVIEW/summary.md)
 
 文档站由 Pages 工作流构建，两个首页共用全仓分类目录。线上版本可通过站点根目录的 `publication.json` 与部署提交比对。[部署说明](../documentation-site.md)

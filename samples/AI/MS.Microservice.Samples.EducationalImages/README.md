@@ -21,54 +21,35 @@ services.AddImagePromptPipeline()；需要参考图编辑时额外调用 service
 
 ## 与框架的集成架构
 
+普通生图分两步。教育图像示例先调用 Chat 模型规划画面，再把生成的 Safe Prompt 交给图片模型。两个模型按各自的 scenario 配置。
+
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 28
+    nodeSpacing: 28
+    padding: 10
+---
+flowchart TD
+    accTitle: 教育图像示例使用的两条模型路由
+    orchestrator["ImageGenerationOrchestrator"]
+    pipeline["WordImagePromptPipeline<br/>组装 Prompt"]
+    planner["PlanGeneratorClient<br/>请求视觉计划"]
+    chat(["Chat 模型<br/>ImagePromptPlanning"])
+    imageClient["IAIImageGenerationClient<br/>请求生成图片"]
+    imageModel(["ImageGeneration 模型<br/>Default"])
+
+    orchestrator -->|先规划| pipeline
+    pipeline --> planner --> chat
+    orchestrator -->|再用 Safe Prompt 生图| imageClient
+    imageClient --> imageModel
+
+    classDef model fill:#e1f2ee,stroke:#287563,color:#123c33
+    class chat,imageModel model
 ```
-                             ┌──────────────────────────────┐
-                             │        appsettings.json      │
-                             │  AI:Models:Chat:             │
-                             │    ImagePromptPlanning       │
-                             │  AI:Models:ImageGeneration:  │
-                             │    Default                   │
-                             └──────────────┬───────────────┘
-                                            │
-              ┌─────────────────────────────┼─────────────────────────┐
-              │                             ▼                         │
-              │  ┌──────────────────────────────────────────────┐    │
-              │  │         ImageGenerationOrchestrator           │    │
-              │  │  GenerateFromTextAsync(wordText) → result     │    │
-              │  └────────┬──────────────────┬──────────────────┘    │
-              │           │                  │                       │
-              │           ▼                  ▼                       │
-              │  ┌────────────────┐  ┌──────────────────────┐       │
-              │  │ WordImagePrompt │  │ IAIImageGeneration   │       │
-              │  │    Pipeline     │  │      Client           │       │
-              │  │  (prompt 生成)  │  │  (Routing Client)     │       │
-              │  └───────┬────────┘  └──────────┬───────────┘       │
-              │          │                       │                   │
-              │          ▼                       ▼                   │
-              │  ┌────────────────┐  ┌──────────────────────┐       │
-              │  │ PlanGenerator   │  │ IAIModelResolver     │       │
-              │  │    Client       │  │ (scenario → model)   │       │
-              │  │ (IAIChatClient) │  └──────────┬───────────┘       │
-              │  └───────┬────────┘             │                   │
-              │          │                      ▼                   │
-              │          │         ┌──────────────────────┐         │
-              │          │         │ IAIProviderFactory    │         │
-              │          │         │ .GetRequiredImage-    │         │
-              │          │         │  GenerationProvider() │         │
-              │          │         └──────────┬───────────┘         │
-              │          │                    │                     │
-              │          ▼                    ▼                     │
-              │  ┌────────────────┐  ┌──────────────────────┐       │
-              │  │ RoutingAIChat  │  │ OpenAICompatible-     │       │
-              │  │    Client      │  │ ImageGeneration-      │       │
-              │  │ (scenario:     │  │ ProviderBase          │       │
-              │  │  ImagePrompt   │  │ (images/generations)  │       │
-              │  │  Planning)     │  └──────────────────────┘       │
-              │  └────────────────┘                                 │
-              │                                                     │
-              │  MS.Microservice.AI.Core                            │
-              └─────────────────────────────────────────────────────┘
-```
+
+两条路由都由 AI.Core 的 `IAIModelResolver` 解析模型，再由 `IAIProviderFactory` 取得对应的 provider。编排器将图片和两份 Prompt 一起返回给宿主。
 
 **关键集成点：**
 
@@ -177,100 +158,50 @@ services.AddImagePromptPipeline()；需要参考图编辑时额外调用 service
 | `MS.Microservice.AI.Core` | 路由、模型解析 |
 | `MS.Microservice.Core` | 核心工具（`DefaultSerializeSetting` 等），**允许依赖** |
 
-```
-Images/
-├── Models/                              # 纯数据模型
-│   ├── WordImageCardType.cs             # 卡片类型常量
-│   ├── WordImageInput.cs                # 解析后的输入
-│   ├── WordImageRow.cs                  # 批量输入行（Excel/DB）
-│   ├── WordImagePromptPlan.cs           # 最终合并计划
-│   ├── WordImageVisualPlan.cs           # LLM 原始输出的结构化视觉计划
-│   ├── VisualContextGroup.cs            # 视觉上下文组
-│   ├── VisualContextMember.cs           # 组成员（行级视觉指引，含 EditDelta）
-│   ├── CharacterProfile.cs              # 角色外观画像
-│   ├── SentenceImageEditDelta.cs        # 结构化编辑 Delta
-│   ├── SentenceImageEditOperation.cs    # 单个编辑操作
-│   ├── ReferenceImageEditRequest.cs     # 参考图编辑请求 DTO
-│   └── ImageGenerationResultTypes.cs    # 生成结果类型
-│
-├── IPlanGeneratorClient.cs
-├── ISceneGroupingAgent.cs
-├── IReferenceImageEditClient.cs         # 参考图编辑客户端接口（Core.Images 层）
-├── PlanGeneratorClient.cs
-├── SceneGroupingAgent.cs
-├── WordImagePromptPipeline.cs           # 主编排器：Parse → Plan → Enrich → Build
-├── ImageGenerationOrchestrator.cs       # 一站式编排器：文本 → prompt → 图片 / delta → 参考图编辑
-├── SentenceEditDeltaAgent.cs            # 结构化编辑 Delta Agent
-├── SentenceImageBatchOrchestrator.cs    # 批量句子生图编排器
-│
-├── Pipeline/
-│   ├── VisualPlanEnricher.cs
-│   ├── VisualPlanValidator.cs
-│   ├── VisualPlanRepairer.cs
-│   └── VisualPlanSceneSimplifier.cs
-│
-├── Building/
-│   ├── EducationalFlashcardPromptBuilder.cs
-│   ├── QwenSafePromptBuilder.cs
-│   ├── SentenceImageContinuityPromptBuilder.cs  # 共享场景上下文构建
-│   ├── SentenceImageEditPromptBuilder.cs       # 结构化 Delta → 编辑 Prompt
-│   ├── SentenceImagePromptBranchComposer.cs
-│   └── SentenceImageReferenceEditPolicy.cs
-│
-├── Analysis/
-│   └── SentenceSemanticAnalyzer.cs
-│
-└── Helpers/
-    ├── PromptSanitizer.cs
-    └── PromptNormalizer.cs
-```
+### 源码导航
+
+| 要查的内容 | 源码入口 |
+| --- | --- |
+| 单张卡片如何从文本生成图片 | [生图编排器](ImageGenerationOrchestrator.cs) · [Prompt 管线](WordImagePromptPipeline.cs) · [视觉规划客户端](PlanGeneratorClient.cs) |
+| 输入、视觉计划和编辑请求有哪些字段 | [Models](Models/) 中的 [WordImageInput](Models/WordImageInput.cs)、[WordImageVisualPlan](Models/WordImageVisualPlan.cs) 和 [SentenceImageEditDelta](Models/SentenceImageEditDelta.cs) |
+| 怎样识别句意、校验和修复画面 | [句子语义分析](Analysis/SentenceSemanticAnalyzer.cs) · [视觉计划处理步骤](Pipeline/) |
+| 两份 Prompt 怎样构建和清理 | [Rich Prompt 构建器](Building/EducationalFlashcardPromptBuilder.cs) · [Safe Prompt 构建器](Building/QwenSafePromptBuilder.cs) · [文本清理与归一化](Helpers/) |
+| 批量生成如何保持角色和场景一致 | [场景分组](SceneGroupingAgent.cs) · [批量编排器](SentenceImageBatchOrchestrator.cs) · [参考图编辑策略](Building/SentenceImageReferenceEditPolicy.cs) |
+| 如何生成局部编辑指令并调用 Qwen | [结构化编辑差异](SentenceEditDeltaAgent.cs) · [编辑 Prompt 构建器](Building/SentenceImageEditPromptBuilder.cs) · [Qwen 适配器](Qwen/QwenReferenceImageEditAdapter.cs) |
 
 ## 数据流
 
-```
-输入: "Be careful! Don't run in the classroom."
-  │
-  ▼
-Parse() → WordImageInput {
-    RawInput: "Be careful! Don't run in the classroom."
-    TargetText: "Be careful! Don't run in the classroom."
-    MeaningHint: null
-    ContentType: "sentence"
-}
-  │
-  ▼
-IPlanGeneratorClient.GenerateVisualPlanAsync() → WordImageVisualPlan {
-    visualMeaning: "A child running between desks while a teacher gestures to stop..."
-    sentenceIntent: "prohibition"
-    primaryActor: "child"
-    secondaryActor: "teacher"
-    requiredAction: "..."
-    prohibitedAction: "running"
-    warningCue: "teacher raises palm in stopping gesture"
-    safetyCue: "child near desks showing why running is unsafe"
-    sceneSetting: "a bright classroom"
-    settingCues: ["desks", "chairs", "windows", "blank board"]
-    ...
-}
-  │
-  ▼
-VisualPlanEnricher.Enrich()          ← 确定性规则注入 mustShow/mustNotShow
-  │
-  ▼
-VisualPlanValidator.Validate()       ← 检查禁止句/安全句/教室/跑步是否完备
-  │ (如有缺失)
-  ▼
-VisualPlanRepairer.Repair()          ← 自动修复缺失项
-  │
-  ▼
-VisualPlanSceneSimplifier.Simplify() ← 场景去冗余（剔除教室/杂乱关键词，仅保留一个核心环境锚点）
-  │
-  ▼
-MergeVisualPlan() → WordImagePromptPlan  ← 合并 LLM 输出 + 规则补强 + 修复 + 去冗余结果
-  │
-  ├──▶ EducationalFlashcardPromptBuilder.Build()  → richPrompt (存 DB)
-  │
-  └──▶ QwenSafePromptBuilder.Build()              → safePrompt (发 Qwen)
+以 `Be careful! Don't run in the classroom.` 为例，`Parse` 将输入识别为句子。视觉计划用 `prohibitedAction` 表达要禁止的动作（跑步），用 `warningCue` 表达可见的制止信号（老师举起手掌）。两份 Prompt 共用这份计划。
+
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 28
+    nodeSpacing: 28
+    padding: 10
+---
+flowchart TD
+    accTitle: 课堂禁止句从文本到两份 Prompt 的处理流程
+    parse["Parse<br/>得到 WordImageInput"]
+    plan["GenerateVisualPlanAsync<br/>得到 WordImageVisualPlan"]
+    enrich["Enrich<br/>补全画面约束"]
+    validate{"Validate<br/>发现语义缺项？"}
+    repair["Repair<br/>修复缺项"]
+    merge["Simplify → MergeVisualPlan<br/>精简场景，合并计划"]
+    rich(["RichPrompt<br/>供宿主保存或追溯"])
+    safe(["SafePrompt<br/>用于请求生图"])
+
+    parse --> plan --> enrich --> validate
+    validate -->|有| repair --> merge
+    validate -->|无| merge
+    merge --> rich
+    merge --> safe
+
+    classDef output fill:#e1f2ee,stroke:#287563,color:#123c33
+    classDef decision fill:#fff5dd,stroke:#916719,color:#493510
+    class validate decision
+    class rich,safe output
 ```
 
 ## 双 Prompt 对比
@@ -341,18 +272,7 @@ var editResult = await orchestrator.GenerateFromReferenceEditDeltaAsync(
 ### 方式三：批量句子生图（完整流程）
 
 ```csharp
-// Step 1: 场景分组
-var groupingAgent = provider.GetRequiredService<ISceneGroupingAgent>();
-var groupingResult = await groupingAgent.GroupAsync(rows);
-
-// Step 2: 结构化 EditDelta 注入
-var deltaAgent = provider.GetRequiredService<SentenceEditDeltaAgent>();
-foreach (var group in groupingResult.Groups)
-{
-    await deltaAgent.EnrichAsync(group, rows);
-}
-
-// Step 3: 批量生图（内部自动处理 reference edit 逻辑）
+// 批量编排器在本次调用中完成分组，再逐行生成图片。
 var batchOrchestrator = provider.GetRequiredService<SentenceImageBatchOrchestrator>();
 var results = await batchOrchestrator.GenerateBatchAsync(rows);
 ```
@@ -435,27 +355,40 @@ LLM 规划的视觉计划可能遗漏关键语义元素（例如忘记画禁止�
 
 ### 7. 场景分组与批量生成（Scene Grouping & Batch Generation）
 
-`SceneGroupingAgent` 提供 LLM 驱动的句子分组能力，用于批量图片生成时保持组内视觉一致性：
+批量入口 `GenerateBatchAsync(rows)` 用 `SceneGroupingAgent.GroupAsync` 分组，再用 `SentenceImageReferenceEditPolicy.ShouldUseReferenceEdit` 选择组内生图策略。对话组可以沿用参考图，安全规则组逐行独立生图。
 
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 28
+    nodeSpacing: 28
+    padding: 10
+---
+flowchart TD
+    accTitle: 批量生图的分组来源与组内生成策略
+    preset["有 SceneGroupId<br/>使用指定分组"]
+    inferred["无 SceneGroupId<br/>由 LLM 分组"]
+    policy{"组内允许<br/>参考图编辑？"}
+    first["首行文生图<br/>取得参考图 URL"]
+    ready{"后续行有参考图<br/>和有效 EditDelta？"}
+    edit(["按 EditDelta 编辑参考图"])
+    independent(["独立文生图<br/>附上当前行的场景上下文"])
+
+    preset --> policy
+    inferred --> policy
+    policy -->|允许| first --> ready
+    policy -->|不允许| independent
+    ready -->|有| edit
+    ready -->|缺少| independent
+
+    classDef output fill:#e1f2ee,stroke:#287563,color:#123c33
+    classDef decision fill:#fff5dd,stroke:#916719,color:#493510
+    class policy,ready decision
+    class edit,independent output
 ```
-Excel/DB 行数据 → SceneGroupingAgent.GroupAsync()
-    ├── 预分配组 (SceneGroupId 列) → 直接分组，confidence=1.0
-    └── 未分配行 → LLM 语义分组
-        ├── dialogue / greeting / object_drill → 共享角色+场景
-        ├── instructional_sequence / safety_rules → 独立单句
-        └── 低置信度行 → 标记为 uncertainRowIds
 
-组内图片生成策略（SentenceImageReferenceEditPolicy）：
-    ├── object_drill / dialogue / greeting → 结构化 EditDelta + 参考图编辑
-    ├── safety_rules / instructional_sequence → 各自独立生成
-    └── 组内句子 → SentenceImageContinuityPromptBuilder 注入共享上下文
-
-完整批量流程：
-    ├── SceneGroupingAgent.GroupAsync(rows)
-    ├── SentenceEditDeltaAgent.EnrichAsync(group, rows)
-    ├── 保存 group/member/editDelta 到 DB
-    └── SentenceImageBatchOrchestrator.GenerateBatchAsync(rows, ...)
-```
+预分配组的 `Confidence` 为 1.0。分组结果把置信度低于 0.6 的组中所有行号列入 `UncertainRowIds`。批量入口读取本次分组返回的 `member.EditDelta`。默认分组器未填这个字段时，后续行也走独立生图分支。
 
 **配置方式**：`AddImagePromptPipeline()` 自动注册 `SceneGroupingAgent` 为 Singleton。`SentenceEditDeltaAgent` 和 `SentenceImageBatchOrchestrator` 均为 Transient。
 
@@ -472,38 +405,38 @@ Excel/DB 行数据 → SceneGroupingAgent.GroupAsync()
 
 ### 9. 结构化参考图编辑数据流（SentenceEditDeltaAgent）
 
-新的结构化方案替代了旧的 `IMAGE EDIT DELTA` 文本注入。数据流如下：
+以把盒子换成苹果为例。宿主先用 `SentenceEditDeltaAgent.EnrichAsync(group, rows)` 比较组内首行和目标行，再把目标成员的 `EditDelta` 和参考图 URL 传给 `GenerateFromReferenceEditDeltaAsync`。
 
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 28
+    nodeSpacing: 28
+    padding: 10
+---
+flowchart TD
+    accTitle: 单次参考图编辑如何选择编辑或复用源图
+    delta["EnrichAsync<br/>写入 member.EditDelta"]
+    eligible{"置信度 ≥ 0.6<br/>且仅一项具体改动？"}
+    prompt["BuildPrompt<br/>Only edit: box -> apple."]
+    adapter["EditReferenceAsync<br/>调用 Qwen 适配器"]
+    edited(["返回编辑后的图片"])
+    reuse(["复用源图 URL"])
+
+    delta --> eligible
+    eligible -->|是| prompt --> adapter
+    eligible -->|否| reuse
+    adapter -->|成功| edited
+    adapter -->|调用抛出异常| reuse
+
+    classDef output fill:#e1f2ee,stroke:#287563,color:#123c33
+    classDef decision fill:#fff5dd,stroke:#916719,color:#493510
+    class eligible decision
+    class edited,reuse output
 ```
-SceneGroupingAgent.GroupAsync(rows)
-    │
-    ▼
-VisualContextGroup (含 anchor row + members)
-    │
-    ▼
-SentenceEditDeltaAgent.EnrichAsync(group, rows)
-    │   LLM 基于 group 上下文 + anchor row 产出 JSON deltas
-    │   归一化后写入 member.EditDelta
-    │
-    ▼
-SentenceImageEditPromptBuilder.CanUseReferenceEdit(member.EditDelta)
-    │   confidence >= 0.6 && 恰好 1 个 concrete operation → 可用
-    │
-    ├── false → 复用源图 URL 或降级独立生图
-    │
-    └── true
-        │
-        ▼
-SentenceImageEditPromptBuilder.BuildPrompt(delta)
-    │   "Only edit: box -> apple."
-    │
-    ▼
-IReferenceImageEditClient.EditReferenceAsync(request)
-    │   (QwenReferenceImageEditAdapter → IQwenImageReferenceEditClient)
-    │
-    ▼
-AIImageResponse (编辑后的图片)
-```
+
+`SentenceImageEditPromptBuilder.CanUseReferenceEdit` 检查置信度和具体改动的数量。通过检查后，编排器需要已注册的 `IReferenceImageEditClient`，缺少适配器会在发送请求前抛出 `InvalidOperationException`。
 
 **关键特性**：
 - 不依赖旧 `GenerateReferenceEditPromptsAsync` / `GenerateReferenceEditNegativePrompt` / `BuildImageEditContext`

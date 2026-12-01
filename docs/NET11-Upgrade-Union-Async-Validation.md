@@ -43,8 +43,15 @@ return result.ToEither("A profile operation returned no result."); // 省略成�
 
 [UserCreateAppService](../samples/Lab/MS.Microservice.Lab/Application/Users/UserCreateAppService.cs) 原先先完成命令校验，然后异步读取角色目录，再用同步规则检查请求中的角色。现在这一步由 `UserRoleCatalogValidation : IAsyncValidatableObject` 完成：`ValidateAsync` 等待原有 `GetAllRolesAsync`，再复用原角色存在性规则；服务调用 `Validator.TryValidateObjectAsync` 并将结果映射回原有 `Either`。
 
-```text
-当前用户 → 命令校验 → 异步读取角色并验证 → 映射用户 → 密码处理 → 持久化
+```mermaid
+flowchart TD
+    accTitle: 角色验证如何决定是否继续创建用户
+    actor["获取当前用户"] --> command["校验创建命令"]
+    command --> roles["GetAllRolesAsync<br/>异步读取角色目录"]
+    roles --> check{"请求的角色有效？"}
+    check -->|否| error["返回角色验证错误"]
+    check -->|是| map["映射用户并处理密码"]
+    map --> save["持久化用户"]
 ```
 
 异步路径的关键调用如下；同步 `Validate` 则拒绝调用：

@@ -1,22 +1,25 @@
 在某个时刻一个对象的视图
 
-|       Customer       |
-| :------------------: |
-|   getAddress(Date)   |
-| getPhoneNumber(Date) |
-|  getSnapshot(Date)   |
-
-|  Customer Snapshot   |
-| :------------------: |
-|    validDate 字段    |
-|   getAddress(Date)   |
-| getPhoneNumber(Date) |
+```mermaid
+classDiagram
+    class Customer {
+        getAddress(date)
+        getPhoneNumber(date)
+        getSnapshot(date)
+    }
+    class CustomerSnapshot {
+        validDate
+        getAddress()
+        getPhoneNumber()
+    }
+    CustomerSnapshot --> Customer : 查询 validDate 当天的数据
+```
 
 > 注意，这部分内容是 Martin Fowler 最初的一个草图。仅供参考
 
 # 如何工作
 
-快照（shapshot）只是一个关于这个时态对象（temporal object）的一个简单的视图模型。如果整个时态对象在 getAddress(date) 表单中有一个访问器，那么快照就会有一个访问器 getAddress(date)。快照的所有问题都是临时的（non-temporay）。
+快照（snapshot）是时态对象在指定日期的视图。调用方读取快照的 `getAddress()` 时，快照会把创建时保存的 `validDate` 传给 `Customer.getAddress(date)`。
 
 当你创建一个快照时，你必须提供一个合适的日期。如果存在双时间性（Bi-temporality），那么你则需要实际日期和记录日期。
 

@@ -6,14 +6,30 @@
 
 HybridCache 提供本地／共享读取、序列化和同实例并发加载合并。IGovernedCache 是应用侧的策略入口，GovernedCache 默认实现只约束键、策略、源加载预算和聚合监测，不再维护第二套缓存字典或逐键锁。
 
-~~~text
-业务调用
-  → 校验键、取消与绕过策略
-  → cache.requests
-  → HybridCache：本地读取 → 可选共享读取 → 同键加载合并
-  → 未命中工厂：尝试领取预算 → cache.source.loads
-  → 业务源加载 → 缓存回填
-  → finally 释放预算、记录 cache.source.duration
+~~~mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    accTitle: 缓存读取与回源预算
+    entry["GetOrCreateAsync<br/>校验键、工厂和取消状态"]
+    lookup{"HybridCache<br/>本地或共享缓存命中？"}
+    direct["直接调用业务加载器"]
+    hit(["返回缓存值"])
+    load["合并同实例同键的回源<br/>领取回源名额"]
+    factory["记录 cache.source.loads<br/>执行业务加载器"]
+    release["finally 归还名额<br/>记录 cache.source.duration"]
+    fill(["HybridCache 回填缓存"])
+
+    entry -->|关闭或绕过| direct
+    entry -->|启用：记录 cache.requests| lookup
+    lookup -->|命中| hit
+    lookup -->|未命中| load
+    load -->|取得名额| factory --> release
+    release -->|加载成功| fill
+    release -->|加载失败或取消| failure["异常返回调用方"]
+    load -->|预算耗尽| reject["记录 cache.source.rejected<br/>抛出 CacheLoadLimitException"]
 ~~~
 
 预算耗尽只记录 cache.source.rejected，工厂没有开始，不记录加载次数或时长。工厂异常交回 HybridCache 和调用方，不作为不存在结果保存。已开始的失败／取消仍记录加载次数和时长，因此本组指标不是成功率指标。

@@ -22,13 +22,13 @@
 
 ### 1.1 项目分层
 
-```
-MS.Microservice.AI.Abstractions     ← 跨层接口、请求/响应模型、异常类型
-MS.Microservice.AI.Core             ← 管线逻辑、Provider 基类、验证器
-MS.Microservice.AI.Qwen             ← Qwen/DashScope 具体实现
-MS.Microservice.AI.OpenAI           ← OpenAI 具体实现
-MS.Microservice.AI.DeepSeek         ← DeepSeek 具体实现
-```
+| 项目 | 职责 |
+| --- | --- |
+| `MS.Microservice.AI.Abstractions` | 跨层接口、请求与响应模型、异常类型 |
+| `MS.Microservice.AI.Core` | 请求路由、Provider 基类与校验器 |
+| `MS.Microservice.AI.Qwen` | Qwen / DashScope 实现 |
+| `MS.Microservice.AI.OpenAI` | OpenAI 实现 |
+| `MS.Microservice.AI.DeepSeek` | DeepSeek 实现 |
 
 ### 1.2 图片相关能力
 
@@ -41,33 +41,10 @@ MS.Microservice.AI.DeepSeek         ← DeepSeek 具体实现
 
 ### 1.3 图片编辑的两种模式
 
-```
-                    ┌─────────────────────────┐
-                    │   AIImageEditRequest     │
-                    │   ┌───────────────────┐  │
-                    │   │ Prompt (required)  │  │
-                    │   │ Image (required)   │  │
-                    │   │ Mask  (optional)   │  │
-                    │   └───────────────────┘  │
-                    │                          │
-                    │   Binary Image 编辑      │
-                    │   (inpainting / bg       │
-                    │    removal)              │
-                    └─────────────────────────┘
-
-                    ┌──────────────────────────────┐
-                    │   ReferenceImageEditRequest   │
-                    │   ┌────────────────────────┐  │
-                    │   │ Prompt (required)       │  │
-                    │   │ ReferenceImageUrl (req) │  │
-                    │   │ NegativePrompt (opt)    │  │
-                    │   └────────────────────────┘  │
-                    │                               │
-                    │   参考图 URL 编辑              │
-                    │   (通过 IReferenceImageEdit-   │
-                    │    Client 独立接口)            │
-                    └──────────────────────────────┘
-```
+| 编辑方式 | 请求类型 | 必填字段 | 可选字段 | 用途 |
+| --- | --- | --- | --- | --- |
+| 二进制图片 | `AIImageEditRequest` | `Prompt`、`Image` | `Mask` | 局部重绘、移除背景 |
+| 参考图 URL | `ReferenceImageEditRequest` | `Prompt`、`ReferenceImageUrl` | `NegativePrompt` | 基于已有图片做局部修改 |
 
 - **Binary Image 模式**（OpenAI 兼容）：发送 `multipart/form-data` 到 `/images/edits`，传二进制图片 + Mask + Prompt。`AIImageEditRequest` 保持纯二进制编辑语义，**不含** `ReferenceImageUrl`。
 - **Reference Image 模式**（Qwen 多模态）：通过独立的 `IReferenceImageEditClient` 接口 + `ReferenceImageEditRequest`（Core.Images 层），经 `QwenReferenceImageEditAdapter` 适配到 `IQwenImageReferenceEditClient`，发送 JSON 到多模态生成端点。
@@ -80,30 +57,27 @@ MS.Microservice.AI.DeepSeek         ← DeepSeek 具体实现
 
 ### 2.1 总体流程
 
+以 `Be careful! Don't run in the classroom.` 为例，`WordImagePromptPipeline.GeneratePromptsAsync` 先解析输入，再用同一份计划构建两种 Prompt。
+
+```mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    input["原始文本"] --> parse["Parse<br/>得到 WordImageInput"]
+    parse --> plan["GenerateVisualPlanAsync<br/>取得视觉计划"]
+    plan --> enrich["Enrich<br/>补充确定性规则"]
+    enrich --> validate{"Validate<br/>有语义缺失？"}
+    validate -->|有| repair["Repair<br/>补齐缺失项"]
+    validate -->|无| simplify["Simplify<br/>精简场景"]
+    repair --> simplify
+    simplify --> merge["MergeVisualPlan<br/>得到 WordImagePromptPlan"]
+    merge --> rich["RichPrompt<br/>供宿主保存与追溯"]
+    merge --> safe["SafePrompt<br/>交给生图 API"]
 ```
-原始文本 (e.g. "Be careful! Don't run in the classroom.")
-    │
-    ▼
-┌──────────────────────────────────────────────┐
-│  WordImagePromptPipeline.GeneratePromptsAsync │  ← 入口
-└──────────────────────────────────────────────┘
-    │
-    ├─ ① Parse(rawInput) → WordImageInput
-    │     • 分离括号中的 MeaningHint: "apple (fruit)" → TargetText="apple", Hint="fruit"
-    │     • 推断卡片类型: Alphabet / Word / Phrase / Sentence / Abstract
-    │
-    ├─ ② GeneratePlanAsync(input) → WordImagePromptPlan?
-    │     • LLM 调用: IPlanGeneratorClient.GenerateVisualPlanAsync()
-    │     • 确定性增强: VisualPlanEnricher.Enrich()
-    │     • 语义校验: VisualPlanValidator.Validate()
-    │     • 自动修复: VisualPlanRepairer.Repair()
-    │     • 场景简化: VisualPlanSceneSimplifier.Simplify()
-    │     • 合并: MergeVisualPlan() → WordImagePromptPlan
-    │
-    ├─ ③ EducationalFlashcardPromptBuilder.Build() → RichPrompt (存 DB，不发送)
-    │
-    └─ ④ QwenSafePromptBuilder.Build() → SafePrompt (发送给生图 API)
-```
+
+`Parse` 也会拆出括号内的释义，例如 `apple (fruit)` 得到 `TargetText = "apple"`、`MeaningHint = "fruit"`。字母卡使用独立的 `GenerateAlphabetPlanAsync` 分支。两路输出对应的构建器见第 2.4 节。
 
 ### 2.2 卡片类型推断 (`InferCardType`)
 
@@ -191,46 +165,25 @@ MS.Microservice.AI.DeepSeek         ← DeepSeek 具体实现
 
 参考图编辑管线已从旧的"文本解析式 IMAGE EDIT DELTA"迁移到**结构化 `SentenceImageEditDelta` 方案**。核心组件：
 
+以「把盒子改成苹果」为例，`SceneGroupingAgent.GroupAsync` 先返回包含成员的 `VisualContextGroup`。宿主调用 `SentenceEditDeltaAgent.EnrichAsync` 后，LLM 以组内首行为锚点生成 JSON，代理将归一化的结果写入 `member.EditDelta`。
+
+```mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    input["EditDelta 与参考图 URL"] --> eligible{"置信度 ≥ 0.6<br/>且仅一项具体改动？"}
+    eligible -->|否| reuse["复用源图 URL<br/>ReusedSourceImage = true"]
+    eligible -->|是| adapter{"已注册参考图编辑客户端？"}
+    adapter -->|否| error["抛出 InvalidOperationException"]
+    adapter -->|是| request["BuildPrompt<br/>构建 ReferenceImageEditRequest"]
+    request --> edit["EditReferenceAsync"]
+    edit -->|成功| image["返回编辑后的图片"]
+    edit -->|抛出异常| reuse
 ```
-SceneGroupingAgent.GroupAsync(rows)
-    │
-    ▼
-VisualContextGroup（含 anchor row + members）
-    │
-    ▼
-SentenceEditDeltaAgent.EnrichAsync(group, rows)
-    │   LLM 基于 group 上下文 + anchor row 产出 JSON deltas
-    │   归一化后写入 member.EditDelta
-    │
-    ▼
-SentenceImageEditPromptBuilder.CanUseReferenceEdit(member.EditDelta)
-    │   confidence >= 0.6 && 恰好 1 个 concrete operation
-    │
-    ├── false → 复用源图 URL（不调用编辑 API）
-    │
-    └── true
-        │
-        ▼
-SentenceImageEditPromptBuilder.BuildPrompt(delta)
-    │   例如: "Only edit: box -> apple."
-    │
-    ▼
-ImageGenerationOrchestrator.GenerateFromReferenceEditDeltaAsync(delta, referenceUrl)
-    │
-    ├─ ① SentenceImageEditPromptBuilder.CanUseReferenceEdit(delta) → false?
-    │     → 返回 ReusedSourceImage=true，复用源图 URL
-    │
-    ├─ ② IReferenceImageEditClient 未注册？
-    │     → throw InvalidOperationException
-    │
-    ├─ ③ 构建 ReferenceImageEditRequest
-    │     • Prompt = SentenceImageEditPromptBuilder.BuildPrompt(delta)
-    │     • NegativePrompt = 固定 helper 返回（style transfer, full redraw, ...）
-    │
-    └─ ④ referenceEditClient.EditReferenceAsync(request)
-          → QwenReferenceImageEditAdapter → IQwenImageReferenceEditClient
-          → 编辑失败 → 复用源图（不回退独立生图）
-```
+
+`ImageGenerationOrchestrator.GenerateFromReferenceEditDeltaAsync` 调用 `CanUseReferenceEdit` 判断是否发起编辑。`SentenceImageEditPromptBuilder.BuildPrompt` 生成 `Only edit: box -> apple.`，请求同时携带固定的 `NegativePrompt`。Qwen 通过 `QwenReferenceImageEditAdapter` 将请求转发给 `IQwenImageReferenceEditClient`。
 
 ### 3.2 旧管线 vs 新管线
 
@@ -352,44 +305,26 @@ protected static string WrapEditPromptWithSourceProtection(string prompt)
 
 ### 4.1 总体流程
 
+`SentenceImageBatchOrchestrator.GenerateBatchAsync` 接收来自 Excel 或数据库的 `IReadOnlyList<WordImageRow>`。它调用 `ISceneGroupingAgent.GroupAsync`：有 `SceneGroupId` 的行沿用已有分组，其余行由 LLM 分组。随后由 `ShouldUseReferenceEdit` 判断该组能否使用参考图编辑。
+
+```mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    group{"组内允许<br/>参考图编辑？"}
+    group -->|否| each["每行独立文生图"]
+    group -->|是| first["首行文生图<br/>记录参考 URL"]
+    first --> next{"后续行有参考 URL<br/>且 EditDelta 可编辑？"}
+    next -->|否| single["当前行独立文生图"]
+    next -->|是| edit["调用参考图编辑"]
+    edit -->|缺少适配器| single
+    edit -->|编辑成功| update["有新 URL 时更新参考图"]
+    edit -->|调用失败| reuse["复用源图，保留参考 URL"]
 ```
-IReadOnlyList<WordImageRow> (来自 Excel/DB)
-    │
-    ▼
-┌──────────────────────────────────────────┐
-│  SentenceImageBatchOrchestrator           │
-│  .GenerateBatchAsync()                    │
-└──────────────────────────────────────────┘
-    │
-    ├─ ① ISceneGroupingAgent.GroupAsync(rows)
-    │      • Excel 预分组 (SceneGroupId) → 直接使用
-    │      • 未分组 → LLM 语义分组
-    │
-    ├─ ② SentenceEditDeltaAgent.EnrichAsync(group, rows)
-    │      • 对每个 grouped rows 调用
-    │      • LLM 产出 JSON deltas → 归一化 → member.EditDelta
-    │      • 宿主项目应在此步之后保存 group/member/editDelta 到 DB
-    │
-    ├─ ③ 对每个 Group:
-    │      ├─ ShouldUseReferenceEdit == false
-    │      │    → 每行独立 GenerateFromTextAsync
-    │      │    → Prompt 追加 BuildSceneContext(group, member) 作为括号提示
-    │      │
-    │      └─ ShouldUseReferenceEdit == true
-    │           ├─ 第一行: GenerateFromTextAsync (含场景上下文)
-    │           ├─ 保存第一行生成的图片 URL 作为 reference URL
-    │           ├─ 第二行起: 读取 member.EditDelta
-    │           │   ├─ SentenceImageEditPromptBuilder.CanUseReferenceEdit(editDelta) == false
-    │           │   │   → 降级独立生图（不回退到旧 prompt 管线）
-    │           │   └─ CanUseReferenceEdit == true
-    │           │       ├─ GenerateFromReferenceEditDeltaAsync(delta, referenceUrl)
-    │           │       ├─ 成功 → 推进 reference URL
-    │           │       └─ 失败 → 复用源图（不推进 reference URL）
-    │           │
-    │           └─ 返回每行 SentenceImageBatchGenerationResult
-    │
-    └─ ④ 按原始 OrderIndex 排序返回
-```
+
+独立文生图时，`GenerateFromTextAsync` 的输入包含 `BuildSceneContext(group, member)` 构建的场景提示。批量入口从分组结果中读取 `member.EditDelta`，默认分组器产生的成员没有编辑指令。宿主可在单独的分组流程中调用 `SentenceEditDeltaAgent.EnrichAsync` 并保存结果。批量输出包含每行的 `SentenceImageBatchGenerationResult`，按原始 `OrderIndex` 排序。
 
 ### 4.2 场景分组 (`SceneGroupingAgent`)
 
@@ -509,29 +444,33 @@ if (!editResult.ReusedSourceImage)
 
 ### 5.1 类继承层次
 
+```mermaid
+classDiagram
+    direction TB
+    OpenAICompatibleMediaProviderBase <|-- OpenAICompatibleImageGenerationProviderBase
+    OpenAICompatibleImageGenerationProviderBase <|-- OpenAICompatibleImageEditProviderBase
+    OpenAICompatibleImageEditProviderBase <|-- QwenImageEditProvider
+    OpenAICompatibleImageEditProviderBase <|-- OpenAIImageEditProvider
 ```
-OpenAICompatibleMediaProviderBase          ← 基类：HTTP 请求、重试、错误处理、并发门控
-    │
-    └── OpenAICompatibleImageGenerationProviderBase   ← 图片生成基类
-            │
-            └── OpenAICompatibleImageEditProviderBase ← 图片编辑基类
-                    │
-                    ├── QwenImageEditProvider          ← Qwen 实现
-                    └── OpenAIImageEditProvider         ← OpenAI 实现
-```
+
+空心三角指向基类。Qwen 和 OpenAI 的图片编辑实现都继承媒体层的 HTTP 请求、重试、错误处理与并发控制。
 
 ### 5.2 请求路由
 
+```mermaid
+---
+config:
+  flowchart: { rankSpacing: 28, nodeSpacing: 28, padding: 10 }
+---
+flowchart TD
+    client["IAIImageEditClient.EditAsync"] --> router["RoutingAIImageEditClient"]
+    router --> check["ValidateImageEditRequest<br/>校验输入"]
+    check --> model["ResolveImageEditModel<br/>解析 Provider 和模型"]
+    model --> provider["GetRequiredImageEditProvider<br/>取出对应实现"]
+    provider --> run["provider.EditAsync<br/>执行编辑"]
 ```
-IAIImageEditClient.EditAsync(request)
-    │
-    ▼
-RoutingAIImageEditClient.EditAsync()
-    ├─ AIRequestValidator.ValidateImageEditRequest()   ← 校验
-    ├─ IAIModelResolver.ResolveImageEditModel()        ← 解析 Provider/Model
-    ├─ IAIProviderFactory.GetRequiredImageEditProvider()← 获取 Provider 实例
-    └─ provider.EditAsync(model, request)              ← 委托执行
-```
+
+客户端先校验输入，再用解析出的 Provider 名称查找具体实现。
 
 ### 5.3 错误处理
 
@@ -630,29 +569,16 @@ vignette, glow, haze, extra objects, unrequested changes
 
 ### 6.5 控制子句标记 (Control Clause Markers)
 
-`SentenceImageContinuityPromptBuilder` 生成的括号提示中包含结构化的控制子句，`QwenSafePromptBuilder` 通过识别这些标记来解析编辑意图：
+`QwenSafePromptBuilder` 从 `MeaningHint` 识别句子图片的控制提示。`ContainsSentenceControlMarker` 匹配四种入口标记：`IMAGE EDIT DELTA`、`Current sentence image only`、`Prompt branch`、`Shared context type`。
 
-```
-触发识别: "IMAGE EDIT DELTA" | "Current sentence image only" | "Prompt branch" | "Shared context type"
+| 子句用途 | `IsUsefulControlClause` 识别的标记示例 |
+| --- | --- |
+| 编辑指令 | `Replace or revise only`、`Only add or update`、`Only adjust the visible state` |
+| 源图描述 | `Reference image currently illustrates`、`Reference row visual focus`、`Reference row visual action`、`Reference row variable elements` |
+| 目标描述 | `Current target visual focus`、`Current target visual action`、`Current row variable elements`、`Current sentence visual focus`、`Current sentence visual action`、`Sentence-specific variable elements` |
+| 组内连续性与构图 | `Shared context type`、`Stable scene`、`Stable characters`、`Prompt branch sparse-scene` |
 
-分类解析:
-├── 编辑指令 (IsExplicitEditInstructionClause):
-│     "Replace or revise only", "Only add or update", "Only adjust the visible state",
-│     "Change only", "Replace ", "Revise ", "Update ", "Add ", "Remove "
-│
-├── 源图描述 (IsSourceLocatorClause):
-│     "Reference image currently illustrates", "Reference row visual focus",
-│     "Reference row visual action", "Reference row variable elements"
-│
-├── 目标描述 (IsTargetStateClause):
-│     "Current target visual focus", "Current target visual action",
-│     "Current row variable elements", "Current sentence visual focus",
-│     "Current sentence visual action", "Sentence-specific variable elements"
-│
-└── 不安全编辑子句 (IsUnsafeBroadEditClause) — 被过滤掉:
-      "Remove or soften reference-row details", "Prompt branch", "Depict ",
-      "Current target sentence", "Current sentence image only", "Shared context type"
-```
+命中标记后，构建器过滤含否定语言或 `board` 的子句，去重后最多保留 18 条。参考图编辑使用第 3.1 节的结构化 `EditDelta`。
 
 ### 6.6 Setting Cues 限制
 

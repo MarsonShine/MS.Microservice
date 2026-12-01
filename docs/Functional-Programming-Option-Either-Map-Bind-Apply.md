@@ -367,11 +367,11 @@ Option<Option<int>> nested = input.Map(ParsePositive);
 
 过程是：
 
-```text
-Some("42")
-  -> 调用 ParsePositive("42") 得到 Some(42)
-  -> Map 再保留外层 Option
-  -> Some(Some(42))
+```mermaid
+flowchart LR
+    accTitle: Map 保留外层 Option
+    input["Some(#quot;42#quot;)"] -->|"对内部值调用 ParsePositive"| inner["Some(42)"]
+    inner -->|"Map 保留外层 Option"| nested["Some(Some(42))"]
 ```
 
 这是正确的 `Map` 行为。`Map` 的职责就是保留外层结构，所以它不会擅自消除嵌套。
@@ -838,18 +838,15 @@ Flatten     : M<M<T>> -> M<T>
 
 最实用的判断方法是先看 lambda 的返回类型：
 
-```text
-返回普通值 R？
-    -> Map
-
-返回同类上下文 F<R>？
-    -> Bind
-
-已经有多个独立的 F<T>，想交给一个多参数函数？
-    -> Map + Apply
-
-准备生成 HTTP 响应、显示文本或其他最终结果？
-    -> Match
+```mermaid
+flowchart TD
+    accTitle: 根据计算目标选择 Map、Bind、Apply 或 Match
+    goal{"想做什么？"}
+    goal -->|处理一个值| returns{"函数返回什么？"}
+    returns -->|"普通值 R"| map(["Map"])
+    returns -->|"同类上下文 F&lt;R&gt;"| bind(["Bind"])
+    goal -->|组合多个独立输入| apply(["Map + Apply"])
+    goal -->|按状态生成最终结果| matchOp(["Match"])
 ```
 
 再看几个紧挨着的例子：
@@ -1000,13 +997,18 @@ return await insertResult.BindAsync(async _ =>
 
 整条流程可以概括为：
 
-```text
-可能找不到用户（Option）
-    -> MatchAsync 处理存在 / 不存在
-    -> 可能插入失败（Either）
-    -> BindAsync：成功后才能保存
-    -> Map：把最终成功值转换为 bool
-    -> Match：在更外层转换为 API / Result 表达
+```mermaid
+flowchart TD
+    accTitle: 创建用户时 Option 和 Either 的分支
+    find{"MatchAsync<br/>是否已有用户？"}
+    find -->|Some| conflict["账号冲突"]
+    find -->|None| insert{"插入结果"}
+    insert -->|Right| save["BindAsync<br/>保存更改"]
+    save -->|Right| success["Map<br/>成功值转为 true"]
+    insert -->|Left| result["Match<br/>转换为 API 响应"]
+    save -->|Left| result
+    conflict --> result
+    success --> result
 ```
 
 函数式编程的价值不在于少写几个 `if`，而在于每一步的**失败模型、依赖关系和组合规则都体现在类型与操作里**。

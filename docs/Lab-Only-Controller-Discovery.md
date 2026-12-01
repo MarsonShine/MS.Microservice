@@ -17,15 +17,19 @@
 
 本项目需要的结果是：
 
-```text
-samples/MS.Microservice.Lab
-    → 实验 Controller 被 MVC 发现
-    → 生成 ActionDescriptor、路由和 Swagger 描述
+```mermaid
+flowchart TD
+    accTitle: 实验 Controller 在两种宿主中的发现结果
+    lab["samples/MS.Microservice.Lab"]
+    web["src/MS.Microservice.Web<br/>包括 Development"]
+    included["MVC 保留实验 Controller"]
+    excluded["实验 Controller 从 ControllerFeature 移除"]
+    visible(["生成 ActionDescriptor<br/>建立路由与 Swagger 描述"])
+    absent["无对应的 ActionDescriptor<br/>路由与 Swagger 描述缺失"]
+    missing(["请求实验路由得到 404"])
 
-src/MS.Microservice.Web（包括 Development）
-    → 实验 Controller 不进入 ControllerFeature
-    → 不生成 ActionDescriptor、路由和 Swagger 描述
-    → 请求最终得到 404
+    lab --> included --> visible
+    web --> excluded --> absent --> missing
 ```
 
 这不是“访问控制”，而是“功能发现控制”。
@@ -121,12 +125,14 @@ builder.Services.AddControllers()
 
 实际顺序是：
 
-```text
-内置 ControllerFeatureProvider
-    → 先发现并加入 Controller
-
-LabOnlyControllerFeatureProvider
-    → 再按当前 Host 能力移除实验 Controller
+```mermaid
+flowchart TD
+    accTitle: 两个 FeatureProvider 操作同一份 Controller 列表
+    builtIn["内置 ControllerFeatureProvider<br/>发现 Controller 并加入列表"]
+    filter["LabOnlyControllerFeatureProvider<br/>检查当前 Host 能力"]
+    builtIn --> filter
+    filter -->|启用实验端点| keep(["保留列表"])
+    filter -->|关闭实验端点| remove(["移除带 LabOnly 标记的类型"])
 ```
 
 如果 Lab Provider 位于内置 Provider 前面，它只会看到空列表；内置 Provider 随后又会把所有 Controller 加入，Production 隔离就会失效。因此 Provider 顺序是正确性的一部分。
@@ -225,13 +231,15 @@ for (var index = feature.Controllers.Count - 1; index >= 0; index--)
 
 MVC 会创建 ControllerFeature，调用 ApplicationPartManager.PopulateFeature，再把最终 Controller 类型交给 ApplicationModel 和 ActionDescriptor 构建流程。
 
-```text
-没有 Controller TypeInfo
-    → 没有 ApplicationModel
-    → 没有 ControllerActionDescriptor
-    → 没有 Endpoint
-    → 路由匹配不到
-    → 404
+```mermaid
+flowchart TD
+    accTitle: 实验 Controller 被移除后请求得到 404 的原因
+    types["ControllerFeature 缺少该 TypeInfo"]
+    model["MVC 无法为该类型建立 ApplicationModel"]
+    descriptor["没有对应的 ControllerActionDescriptor"]
+    endpoint["没有对应的 Endpoint"]
+    response(["路由匹配不到，返回 404"])
+    types --> model --> descriptor --> endpoint --> response
 ```
 
 认证授权中间件只能处理已经匹配到的 Endpoint。这里 Endpoint 根本不存在，所以不会进入 `[Authorize]`、Policy 或 Controller Action。
