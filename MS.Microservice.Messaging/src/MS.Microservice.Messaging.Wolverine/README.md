@@ -14,6 +14,8 @@ Register the provider with `builder.Host.UseWolverineMessaging<TContext>(topolog
 
 Native failure operations replay by logical message Id. If that Id failed at several destinations, native replay can restore all those failed deliveries. Already completed subscriptions remain protected by their native Inbox. The native API does not provide a reliable failure timestamp, so `FailedAtUtc` is null rather than a substituted send time. Outgoing transport failures remain owned by Wolverine's durable sending agents and recovery; native dead-letter operations describe its incoming failure store.
 
+`ListAsync(limit)` returns up to that many distinct pending message IDs from the configured PostgreSQL store. [待处理死信的查询顺序与字段含义](../../docs/wolverine-dead-letter-list.md)
+
 The adapter excludes implementations of IIntegrationEventHandler<T> from Wolverine's conventional
 Handler/Consumer discovery. They are invoked only through the registered transactional bridge.
 Do not explicitly register those business types as native Wolverine handlers. Ordinary local commands
