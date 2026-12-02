@@ -40,6 +40,7 @@ public static class LabMessaging
             builder.Services.AddReferenceRepositories<SelfManagedReferenceDbContext>();
             builder.Services.AddSelfManagedMessaging<SelfManagedReferenceDbContext>(topology,
                 options => builder.Configuration.GetSection("Messaging:SelfManaged").Bind(options));
+            builder.Services.AddScoped<SelfManagedMessageStatusReader<SelfManagedReferenceDbContext>>();
             builder.Services.AddRabbitMqTransport(broker);
             builder.Host.UseWolverine(configureLocal);
         }
@@ -78,6 +79,16 @@ public static class LabMessaging
             Results.Ok(await repository.ListAsync(profileId, 50, token)));
         lesson.MapGet("/failures", async (IFailedMessageOperations failures, CancellationToken token) =>
             Results.Ok(await failures.ListAsync(100, token))).RequireAuthorization("LabMessagingOperations");
+        if (app.Services.GetService<MessagingProviderRegistration>()?.Name == "SelfManaged")
+        {
+            lesson.MapGet("/messages/{messageId:guid}", async (Guid messageId,
+                SelfManagedMessageStatusReader<SelfManagedReferenceDbContext> reader, CancellationToken token) =>
+            {
+                var status = await reader.FindAsync(messageId, token);
+                return status is null ? Results.NotFound() : Results.Ok(status);
+            }).RequireAuthorization("LabMessagingOperations");
+        }
+
         lesson.MapPost("/failures/{failureId}/replay", async (string failureId, IFailedMessageOperations failures,
             CancellationToken token) => await failures.ReplayAsync(failureId, token) switch
             {

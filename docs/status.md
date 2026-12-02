@@ -2,10 +2,12 @@
 更新：2026-12-02
 Status: in_progress
 Task: T-20261202-LAB-FEATURES
-Next: 实现 SelfManaged 消息 ID 查询。
+Next: 实现 Search 文档登记、同步和恢复。
 Baseline: 1b6228b
 
 Lab 的商品 CSV 可以交给后台任务。完成后能下载行级错误报告，也能把本次导入的商品导出来。取消时可以查已经提交的数量。[CSV 实现和验收](../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)
+
+SelfManaged 消息实验可以按同一个 ID 查 Outbox 和 Inbox。暂停和恢复 RabbitMQ 时，可以看到发布端和消费端各自记录的状态。 [查询实现](../MS.Microservice.Messaging/docs/lab-message-status-design.md)
 
 SMTP 国际化域名、题目评审和 Lab 事件追加失败后的跟踪已修复，任务面板支持按需读取状态列。全解 3,928 通过、14 失败、109 跳过。见[代码对照、设计与验收](validation/T-B7-MODULE-REVIEW/summary.md)。
 

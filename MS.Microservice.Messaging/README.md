@@ -13,6 +13,7 @@
 打开 [MS.Microservice.Messaging.slnx](MS.Microservice.Messaging.slnx)，阅读 [设计理由与调用链](docs/design.md)。
 [消息元数据长度契约](docs/message-metadata-limits.md)说明入队、传输和持久化共用的上限。
 [契约名与路由键](docs/contract-routing-key.md)说明注册时如何检查完整路由键的字节范围。
+[Lab 消息状态查询](docs/lab-message-status-design.md)用同一个消息 ID 对照自研 Outbox 和 Inbox，说明两边的确认各发生在哪一步。
 Dependencies 中的 Reference 类库用于真实业务测试，不是消息组件的运行依赖。
 
 [消息正文的分配与查询实测](../docs/validation/MESSAGING-PAYLOAD-COSTS/summary.md)对照了 RabbitMQ 的字节上限检查，以及 SelfManaged 如何读取死信摘要。

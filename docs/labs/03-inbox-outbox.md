@@ -11,19 +11,21 @@
     $state = Invoke-LabExercise $settings -BaseUrl $labUrl
     $state.Profile
 
-业务保存应成功。查询元数据，不查询消息正文：
+业务保存应成功。下面的命令先用 SQL 找到这次提交的消息 ID，后续查询都用它。
 
-    $sql = 'SELECT "Id", "ContractName", "ContractVersion", "State", "AttemptCount", "NextAttemptAtUtc", "LockedUntilUtc" FROM messaging."Outbox" ORDER BY "CreatedAtUtc" DESC LIMIT 10;'
+    $sql = 'SELECT "Id", "ContractName", "CreatedAtUtc" FROM messaging."Outbox" ORDER BY "CreatedAtUtc" DESC LIMIT 10;'
     Invoke-LocalCompose exec -T postgres psql -U ms_reference -d ms_lab_messages_selfmanaged -c $sql
+    $messageId = Read-Host '输入这次提交的 Outbox Id'
+    $messageUrl = "$labUrl/lab/messaging/messages/$messageId"
+    Invoke-RestMethod $messageUrl -Headers $headers
 
-记录业务 Id 和消息 Id。恢复 Broker：
+停着 Broker 时可以看到待发的 Outbox，Inbox 还没有记录。恢复 Broker 后，等业务审计出现，再查同一个地址。
 
     Invoke-LocalCompose up -d --wait --wait-timeout 180 rabbitmq
     Wait-ReferenceAudit $state -BaseUrl $labUrl -AuditPath '/lab/messaging/audit'
-    $sql = 'SELECT "MessageId", "Consumer", "State", "AttemptCount", "CompletedAtUtc" FROM messaging."Inbox" ORDER BY "ReceivedAtUtc" DESC LIMIT 10;'
-    Invoke-LocalCompose exec -T postgres psql -U ms_reference -d ms_lab_messages_selfmanaged -c $sql
+    Invoke-RestMethod $messageUrl -Headers $headers
 
-同一个消息 Id 应贯穿 Outbox、Inbox 和业务审计。
+同一个消息 ID 应贯穿 Outbox、Inbox 和业务审计。端点需要 Lab 运维权限，返回的状态来自消息表。 [消息状态的读法](../../MS.Microservice.Messaging/docs/lab-message-status-design.md)
 
 ## 阅读状态与确认顺序
 

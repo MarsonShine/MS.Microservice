@@ -1,9 +1,11 @@
 # 当前任务
 Status: in_progress
 Task: T-20261202-LAB-FEATURES
-Next: 实现 SelfManaged 消息 ID 查询。
+Next: 实现 Search 文档登记、同步和恢复。
 
 先完成了 [Lab 后台 CSV](../../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)。Release 验收中 Lab 定向 20 项、Tasks 42 项、Excel 169 项通过。Excel 的 19 项性能基准按原配置跳过。单独运行 Lab.DatabaseMigrator 两次，新库仍为 schema 1，已有表未重复创建。Windows 测试使用仓库 `artifacts/feature-tests-temp` 作为子进程临时目录。
+
+随后实现了[按消息 ID 查 Outbox 与 Inbox](../../MS.Microservice.Messaging/docs/lab-message-status-design.md)。Messaging Release 168 项通过，13 个容器用例因 Docker 引擎不可用而跳过。Lab 配置、RBAC 和端点定向测试共 30 项通过，其中 3 项验证新路由的授权和挂载。
 
 SMTP 国际化域名、题目评审和 Lab 事件追加失败后的跟踪已修复，任务面板支持按需读取状态列。全解 3,928 通过、14 失败、109 跳过。见[代码对照、设计与验收](../validation/T-B7-MODULE-REVIEW/summary.md)。
 
