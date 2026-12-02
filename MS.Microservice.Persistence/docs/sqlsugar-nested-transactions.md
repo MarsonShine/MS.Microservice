@@ -49,9 +49,21 @@ private bool _rollbackOnly;
 
 - **为什么用事务作键？** 订单仓储和明细仓储是不同对象，但它们手里的 T 是同一个对象。以 T 查表，两者就能看到同一份层数；即使同一请求稍后又开启另一笔事务，新事务也有自己的记录。
 - **为什么是 `static`？** 两类仓储都能找到这张表。如果把层数分别放在各自的仓储实例里，明细仓储就看不到订单仓储已经开始了工作。静态的是表，每笔事务的层数和回滚标记都单独保存。
-- **为什么用弱键？** 正常提交或回滚时，代码会主动移除登记。弱键额外保证静态表本身不会把已经没有其他引用的事务对象一直留在内存里。真正执行提交、回滚的仍是 ADO。[登记与释放实现](../src/MS.Microservice.Persistence.SqlSugar/DbContext/RepositoryTransaction.cs)
 
-这张表是现有仓储用来**协调嵌套调用**的一种实现。业务如果能始终约定“只有最外层管理事务，内层只读写数据”，就不需要计算嵌套层数。
+### 换成 ConcurrentDictionary 可以吗？
+
+**可以。** 假设用静态 `ConcurrentDictionary<IDbTransaction, RepositoryTransaction>` 保存同样的层数和回滚标记，并指定 `ReferenceEqualityComparer.Instance`，让两个仓储只有拿到同一个事务对象 T 时才共用登记。只要最外层结束 T 时执行 `TryRemove`，前面订单和明细的例子也能正确回滚。当前实现同样在物理提交或回滚成功后立即调用 `Owned.Remove(current)`。
+
+区别出现在**某条路径漏掉移除**时。假设调用方手动开始工作单元，随后直接释放客户端，没有再调用仓储的 `CommitAsync` 或 `RollbackAsync`。等客户端和业务代码都不再引用 T：
+
+| 此时静态表里还留着 T 的登记 | 会发生什么 |
+| --- | --- |
+| `ConcurrentDictionary` | 字典对键 T 持有强引用。即使业务再也用不到它，T 和它的登记也会一直留在内存中，直到显式移除。 |
+| `ConditionalWeakTable` | 表按对象身份识别 T，但使用弱键。当 T 在表外已不可达时，GC 可以回收 T 和相应的登记，无需另外扫描过期条目。 |
+
+这里选择弱键，是因为层数和回滚标记只在 **T 仍被使用**时有意义。GC 只处理托管对象的寿命；数据库事务仍须由拥有它的代码提交、回滚或释放。反过来，如果提交报错而 `ado.Transaction` 仍指向 T，就必须保留登记，让调用方能在原事务中修正或回滚。[登记与释放实现](../src/MS.Microservice.Persistence.SqlSugar/DbContext/RepositoryTransaction.cs)
+
+`ConcurrentDictionary` 的线程安全保证覆盖字典的增删和查找。取出 `owner` 以后，`owner._depth++` 和随后的数据库提交不会因此变成一个原子操作。本文讨论的是同一事务中顺序进入、逆序退出的工作单元；如果始终只有最外层管理事务，原来的三个 ADO 转发方法就足够了。
 
 ## 如果失败的是内层呢？
 
