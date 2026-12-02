@@ -16,6 +16,7 @@ using MS.Microservice.Core.Security.SensitiveData;
 using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Lab.Controller;
 using MS.Microservice.Lab.Infrastructure.Labs;
+using MS.Microservice.Lab.Persistence.Tools;
 using MS.Microservice.Tasks.Coravel;
 using MS.Microservice.Tasks.Dashboard;
 
@@ -31,7 +32,9 @@ internal sealed class ToolDemoTestHost : IDisposable
     public HttpClient Client { get; }
     public IServiceProvider Services => _app.Services;
 
-    public ToolDemoTestHost(IDictionary<string, string?>? configuration = null, bool includeLab = true, bool includeTaskCenter = false, bool includeAuditing = false, bool includeSensitiveData = false)
+    public ToolDemoTestHost(IDictionary<string, string?>? configuration = null, bool includeLab = true, bool includeTaskCenter = false,
+        bool includeAuditing = false, bool includeSensitiveData = false, bool initializeCsv = false,
+        Action<IServiceCollection>? configureServices = null)
     {
         Directory.CreateDirectory(Root);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -54,6 +57,7 @@ internal sealed class ToolDemoTestHost : IDisposable
         if (includeAuditing) builder.Services.AddAuditDemo(builder.Environment, builder.Configuration);
         if (includeSensitiveData) builder.Services.AddSensitiveDataDemo(builder.Environment);
         if (includeTaskCenter) builder.Services.AddTaskCenterDemo(builder.Environment, builder.Configuration);
+        configureServices?.Invoke(builder.Services);
         builder.Services.AddAuthentication("ToolDemoTest").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("ToolDemoTest", _ => { });
         builder.Services.AddAuthorization();
         builder.Services.AddPlatformSwagger(options =>
@@ -67,6 +71,11 @@ internal sealed class ToolDemoTestHost : IDisposable
         _app.UseAuthorization();
         _app.UsePlatformSwagger();
         _app.MapControllers();
+        if (initializeCsv)
+        {
+            LabCsvDatabase.InitializeAsync(Path.Combine(Root, ".tools/data-transfer", CsvTransfer.DatabaseName)).GetAwaiter().GetResult();
+        }
+
         if (includeTaskCenter)
         {
             _app.MapTaskDashboard();
@@ -82,6 +91,7 @@ internal sealed class ToolDemoTestHost : IDisposable
     public void Dispose()
     {
         Client.Dispose();
+        _app.StopAsync().GetAwaiter().GetResult();
         _app.DisposeAsync().AsTask().GetAwaiter().GetResult();
         Directory.Delete(Root, recursive: true);
     }

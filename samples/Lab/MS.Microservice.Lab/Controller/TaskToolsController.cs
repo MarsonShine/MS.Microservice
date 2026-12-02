@@ -80,7 +80,7 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
         => Ok((await jobs.ListAsync(Scope, state, take, Token)).Select(Describe).ToArray());
 
     /// <summary>查看任务进度、终态及结果引用。</summary>
-    /// <remarks>使用提交返回的 jobId 轮询。Queued 等待执行，Running 正在处理，Succeeded 可搜索索引；Failed/Interrupted/Cancelled 可在次数未耗尽时重试。errorCode 用于定位类别，详细异常查看宿主日志。</remarks>
+    /// <remarks>使用提交返回的 jobId 轮询。成功时可使用对应处理器提供的结果。失败或中断可在次数未耗尽时重试，错误详情见宿主日志。</remarks>
     [HttpGet("{jobId:guid}"), Produces("application/json")]
     [ProducesResponseType<DemoJob>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -108,7 +108,7 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
     public async Task<IActionResult> Cancel(Guid jobId) => Update(await jobs.CancelAsync(Scope, jobId, Token));
 
     /// <summary>重新排队一个失败、中断或已取消的任务。</summary>
-    /// <remarks>使用原始载荷和 jobId，执行历史保留；最多执行 3 次，成功任务、运行中任务或次数耗尽返回 409。修正源文件后应上传新文件并以更高文档版本创建新任务。</remarks>
+    /// <remarks>使用原始载荷和 jobId，保留执行历史。成功、运行中或次数已经耗尽时返回 409。次数上限由提交任务时的处理器选择。</remarks>
     [HttpPost("{jobId:guid}/retry")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -121,7 +121,7 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
         _ => Conflict(new ProblemDetails { Status = 409, Detail = "当前任务状态或剩余执行次数不允许此操作。" })
     };
 
-    private static DemoJob Describe(JobSnapshot job) => new(job.JobId, job.HandlerName, job.State, job.AttemptCount,
+    internal static DemoJob Describe(JobSnapshot job) => new(job.JobId, job.HandlerName, job.State, job.AttemptCount,
         job.MaximumAttempts, job.Progress, job.ProgressMessage, job.CancellationRequested,
         job.CreatedAtUtc, job.UpdatedAtUtc, job.ErrorCode, job.ResultReference);
 }

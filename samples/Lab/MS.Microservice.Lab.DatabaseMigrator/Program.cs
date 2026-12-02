@@ -5,12 +5,16 @@ using Microsoft.Extensions.Options;
 using MS.Microservice.Domain;
 using MS.Microservice.Domain.Events;
 using MS.Microservice.Infrastructure.EventSourcing;
+using MS.Microservice.Lab.Persistence.Tools;
 using MS.Microservice.Persistence.EFCore.DbContext;
 
 var builder = Host.CreateApplicationBuilder(args);
 var target = GetRequiredContext(args);
 var seed = args.Contains("--seed-lab-users", StringComparer.Ordinal);
-if (seed && target == "eventstore") throw new ArgumentException("Lab user seeding requires the activation target.");
+if (seed && target is not ("activation" or "all"))
+{
+    throw new ArgumentException("Lab user seeding requires the activation target.");
+}
 if (seed)
 {
     var database = new Npgsql.NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("ActivationConnection")).Database;
@@ -28,6 +32,17 @@ if (target is "eventstore" or "all")
     await MigrateEventStoreAsync(builder.Configuration);
 }
 
+if (target == "data-transfer")
+{
+    var database = builder.Configuration["database"];
+    if (string.IsNullOrWhiteSpace(database) || !Path.IsPathFullyQualified(database))
+    {
+        throw new ArgumentException("Use --database with the absolute path of the Lab CSV SQLite database.");
+    }
+
+    await LabCsvDatabase.InitializeAsync(database);
+}
+
 static string GetRequiredContext(string[] args)
 {
     var contextIndex = Array.FindIndex(
@@ -36,14 +51,14 @@ static string GetRequiredContext(string[] args)
     if (contextIndex < 0 || contextIndex == args.Length - 1)
     {
         throw new ArgumentException(
-            "A migration target is required. Use --context activation, --context eventstore, or --context all.");
+            "A migration target is required. Use --context activation, eventstore, data-transfer, or all.");
     }
 
     var target = args[contextIndex + 1].ToLowerInvariant();
-    return target is "activation" or "eventstore" or "all"
+    return target is "activation" or "eventstore" or "data-transfer" or "all"
         ? target
         : throw new ArgumentException(
-            $"Unsupported migration target '{target}'. Use activation, eventstore, or all.");
+            $"Unsupported migration target '{target}'. Use activation, eventstore, data-transfer, or all.");
 }
 
 static async Task MigrateActivationAsync(IConfiguration configuration, bool seed)

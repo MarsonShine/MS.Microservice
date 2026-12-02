@@ -157,11 +157,24 @@ public static class CsvHelper
     /// Writes records lazily with CSV quoting; null fields become empty and zero-field records are rejected.
     /// Uses the configured encoding marker and keeps the stream open; failed or cancelled output may be partial.
     /// </summary>
-    public static async Task WriteAsync(
+    public static Task WriteAsync(
         Stream destination, IEnumerable<IReadOnlyList<string?>> rows, CsvOptions? options = null, CancellationToken cancellationToken = default)
+        => WriteCoreAsync(destination, rows, null, options, cancellationToken);
+
+    /// <summary>Writes records from an asynchronous source using the same formatting and limits as WriteAsync.</summary>
+    public static Task WriteRowsAsync(
+        Stream destination, IAsyncEnumerable<IReadOnlyList<string?>> rows, CsvOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => WriteCoreAsync(destination, null, rows, options, cancellationToken);
+
+    private static async Task WriteCoreAsync(Stream destination, IEnumerable<IReadOnlyList<string?>>? rows,
+        IAsyncEnumerable<IReadOnlyList<string?>>? asyncRows, CsvOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        ArgumentNullException.ThrowIfNull(rows);
+        if (rows is null)
+        {
+            ArgumentNullException.ThrowIfNull(asyncRows, nameof(rows));
+        }
         if (!destination.CanWrite)
             throw new ArgumentException("The stream must be writable.", nameof(destination));
         options ??= new CsvOptions();
@@ -176,13 +189,22 @@ public static class CsvHelper
         int maximumUsed = 0;
         long rowNumber = 0;
         IEnumerator<IReadOnlyList<string?>>? enumerator = null;
+        IAsyncEnumerator<IReadOnlyList<string?>>? asyncEnumerator = null;
         try
         {
-            enumerator = rows.GetEnumerator();
-            while (enumerator.MoveNext())
+            if (rows is not null)
+            {
+                enumerator = rows.GetEnumerator();
+            }
+            else
+            {
+                asyncEnumerator = asyncRows!.GetAsyncEnumerator(cancellationToken);
+            }
+
+            while (enumerator is not null ? enumerator.MoveNext() : await asyncEnumerator!.MoveNextAsync().ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var row = enumerator.Current;
+                var row = enumerator is not null ? enumerator.Current : asyncEnumerator!.Current;
                 rowNumber++;
                 if (row is null || row.Count == 0)
                     throw new CsvFormatException("A record must contain at least one field.", rowNumber, 1);
@@ -258,8 +280,14 @@ public static class CsvHelper
 
             await WriteBlockAsync().ConfigureAwait(false);
             var completedEnumerator = enumerator;
+            var completedAsyncEnumerator = asyncEnumerator;
             enumerator = null;
-            completedEnumerator.Dispose();
+            asyncEnumerator = null;
+            completedEnumerator?.Dispose();
+            if (completedAsyncEnumerator is not null)
+            {
+                await completedAsyncEnumerator.DisposeAsync().ConfigureAwait(false);
+            }
             await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -268,6 +296,10 @@ public static class CsvHelper
             try
             {
                 enumerator?.Dispose();
+                if (asyncEnumerator is not null)
+                {
+                    await asyncEnumerator.DisposeAsync().ConfigureAwait(false);
+                }
             }
             catch
             {

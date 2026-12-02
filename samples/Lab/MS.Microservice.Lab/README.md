@@ -131,6 +131,8 @@ curl.exe -X POST http://localhost:5210/api/lab/tools/images/process `
 
 任务 SQLite 默认位于 `.tools/task-center/tasks.db`，检索索引位于 `.tools/document-search`；可通过 `ToolDemos:TaskCenterDirectory`、`ToolDemos:SearchIndexDirectory` 配置 webroot 之外的目录。两者跨重启保留，首版只运行一个宿主实例；Lab 自动创建自己的演示数据库，生产接入由宿主管理迁移。后台索引任务声明为可安全重试，重启保留执行历史并恢复未完成任务；版本规则阻止较旧任务覆盖更新或删除。
 
+商品 CSV 也可以交给任务中心处理。先用 `Lab.DatabaseMigrator --context data-transfer` 初始化独立的 SQLite 库，再上传 CSV 并提交导入。成功后能下载错误报告，也能把这次导入的商品导出来。 [启动命令、接口与示例文件](../../../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)
+
 初次大批导入可在 SDK 中显式 `Optimize` 排序段，日常增量只发布；相关度排序、游标页和未排序新段仍需收集匹配结果，快速模式不保证所有场景耗时相同。查询只读已发布索引。使用方式及性能测量见 [Search](../../../src/MS.Microservice.Search/README.md)，任务复用见 [Coravel 接入](../../../MS.Microservice.Tasks/src/MS.Microservice.Tasks.Coravel/README.md)。
 
 ## 敏感字段示例

@@ -254,6 +254,35 @@ public sealed class CsvHelperTests
     }
 
     [Fact]
+    public async Task WriteRowsAsync_UsesTheSameQuotingAndDisposesTheAsyncSource()
+    {
+        IReadOnlyList<string?>[] rows = [["编号", "名称"], ["101", "a,\"b\""], ["102", "新\n行"]];
+        var disposed = false;
+        async IAsyncEnumerable<IReadOnlyList<string?>> ReadRowsAsync()
+        {
+            try
+            {
+                foreach (var row in rows)
+                {
+                    await Task.Yield();
+                    yield return row;
+                }
+            }
+            finally
+            {
+                disposed = true;
+            }
+        }
+
+        using var sync = new MemoryStream();
+        using var asynchronousOutput = new MemoryStream();
+        await CsvHelper.WriteAsync(sync, rows);
+        await CsvHelper.WriteRowsAsync(asynchronousOutput, ReadRowsAsync());
+        Assert.Equal(sync.ToArray(), asynchronousOutput.ToArray());
+        Assert.True(disposed);
+    }
+
+    [Fact]
     public async Task WriteAsync_QuotesOnlyRequiredFields_AndRoundTripsNullAsEmpty()
     {
         IReadOnlyList<string?>[] input = [["plain", " a\tb ", "comma,value", "say \"hi\"", "a\r\nb\nc\rd", null, "😀中文"]];

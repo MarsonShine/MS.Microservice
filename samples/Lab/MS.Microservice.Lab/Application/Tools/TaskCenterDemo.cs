@@ -1,6 +1,7 @@
 using Coravel;
 using Microsoft.EntityFrameworkCore;
 using MS.Microservice.Lab.Controller;
+using MS.Microservice.Lab.Persistence.Tools;
 using MS.Microservice.Search;
 using MS.Microservice.Tasks;
 using MS.Microservice.Tasks.Coravel;
@@ -32,17 +33,33 @@ internal static class TaskCenterDemo
                 DataSource = Path.Combine(taskDirectory, "tasks.db"), Pooling = false
             }.ToString()));
         services.AddEfCoreJobStore<LabTasksDbContext>();
+        var csvDirectory = PrivateDirectory(environment, configuration, "DataTransferDirectory", ".tools/data-transfer");
+        var csvDatabase = Path.Combine(csvDirectory, CsvTransfer.DatabaseName);
+        services.AddDbContext<LabCsvDatabase>(options => options.UseSqlite(LabCsvDatabase.ConnectionString(csvDatabase)));
+        services.AddSingleton(new CsvTransferFiles(Path.Combine(csvDirectory, "results"), csvDatabase));
+        services.AddSingleton<CsvTransferCleanup>();
+        services.AddHostedService(provider => provider.GetRequiredService<CsvTransferCleanup>());
         services.AddSingleton(_ => new DemoFileStore(environment, configuration));
         services.AddSingleton(_ => new DocumentSearchIndex(new() { DirectoryPath = indexDirectory }));
         // This sample owns a separate SQLite database. Production hosts apply their own EF migrations.
         services.AddHostedService<LabTasksDatabaseInitializer>();
         services.AddScheduler();
-        services.AddTaskExecution(options => options.AddQueue(IndexQueue, 1))
+        services.AddTaskExecution(options =>
+        {
+            options.AddQueue(IndexQueue, 1);
+            options.AddQueue(CsvTransfer.Queue, 1);
+        })
             .AddJobHandler<DocumentIndexPayload, DocumentIndexJobHandler>(IndexHandler, 1, options =>
             {
                 options.Queue = IndexQueue;
                 options.SafeToRetry = true;
                 options.Timeout = TimeSpan.FromMinutes(10);
+            })
+            .AddJobHandler<CsvImportPayload, CsvImportJob>(CsvTransfer.Import, 1, options => options.Queue = CsvTransfer.Queue)
+            .AddJobHandler<CsvExportPayload, CsvExportJob>(CsvTransfer.Export, 1, options =>
+            {
+                options.Queue = CsvTransfer.Queue;
+                options.SafeToRetry = true;
             });
         services.AddCoravelTaskCenter();
         services.AddTaskDashboard(options =>
