@@ -19,6 +19,7 @@ internal static class TaskCenterDemo
 {
     internal const string IndexQueue = "document-index";
     internal const string IndexHandler = "documents.index";
+    internal const string SearchCatalogName = "documents.db";
     internal static string Scope(string owner) => "lab:" + DemoFileStore.OwnerTag(owner);
 
     internal static IServiceCollection AddTaskCenterDemo(this IServiceCollection services,
@@ -41,6 +42,20 @@ internal static class TaskCenterDemo
         services.AddHostedService(provider => provider.GetRequiredService<CsvTransferCleanup>());
         services.AddSingleton(_ => new DemoFileStore(environment, configuration));
         services.AddSingleton(_ => new DocumentSearchIndex(new() { DirectoryPath = indexDirectory }));
+        if (configuration.GetValue<bool>("ToolDemos:SearchCatalogEnabled"))
+        {
+            var searchCatalog = Path.Combine(PrivateDirectory(environment, configuration, "SearchCatalogDirectory", ".tools/search-catalog"),
+                SearchCatalogName);
+            if (!File.Exists(searchCatalog))
+            {
+                throw new ToolDependencyException("ToolDemos:SearchCatalogDirectory（先运行 Lab.DatabaseMigrator --context search）");
+            }
+
+            services.AddSingleton(new LabSearchCatalog(searchCatalog));
+            services.AddSingleton(provider => new LabSearchProjection(provider.GetRequiredService<LabSearchCatalog>(), indexDirectory));
+            services.AddHostedService<LabSearchRecovery>();
+        }
+
         // This sample owns a separate SQLite database. Production hosts apply their own EF migrations.
         services.AddHostedService<LabTasksDatabaseInitializer>();
         services.AddScheduler();

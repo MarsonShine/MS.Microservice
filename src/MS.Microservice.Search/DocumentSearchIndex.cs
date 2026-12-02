@@ -56,6 +56,11 @@ public sealed partial class DocumentSearchIndex : IDisposable
         {
             var identity = Guid.NewGuid().ToString("N");
             var exists = DirectoryReader.IndexExists(_directory);
+            if (!exists && _options.RequireExistingIndex)
+            {
+                throw new InvalidDataException("The committed search index is missing. Rebuild it from the document catalog.");
+            }
+
             if (exists)
             {
                 using var reader = DirectoryReader.Open(_directory);
@@ -178,7 +183,9 @@ public sealed partial class DocumentSearchIndex : IDisposable
         finally { _searchers.Release(searcher); }
     }
 
-    private Prepared Prepare(SearchChange change)
+    /// <summary>Checks a single change before a host commits it to a durable indexing queue.</summary>
+    public static void ValidateChange(SearchChange change,
+        int maximumContentCharacters = SearchIndexOptions.DefaultMaximumContentCharacters)
     {
         ArgumentNullException.ThrowIfNull(change);
         ValidateText(change.Scope, 256, nameof(change.Scope));
@@ -189,9 +196,15 @@ public sealed partial class DocumentSearchIndex : IDisposable
         {
             ValidateText(document.FileName, 512, nameof(document.FileName));
             ValidateText(document.Path, 4096, nameof(document.Path));
-            ValidateText(document.Content, _options.MaximumContentCharacters, nameof(document.Content), allowEmpty: true);
+            ValidateText(document.Content, maximumContentCharacters, nameof(document.Content), allowEmpty: true);
             if (document.LengthBytes < 0) throw new ArgumentOutOfRangeException(nameof(document.LengthBytes));
         }
+    }
+
+    private Prepared Prepare(SearchChange change)
+    {
+        ValidateChange(change, _options.MaximumContentCharacters);
+        var document = change.Document;
         var key = Hash(change.Scope, change.DocumentId);
         var fingerprint = Hash(change.Kind.ToString(), document?.FileName ?? "", document?.Path ?? "", document?.Content ?? "",
             document?.LengthBytes.ToString(CultureInfo.InvariantCulture) ?? "",

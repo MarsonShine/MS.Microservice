@@ -2,9 +2,12 @@ namespace MS.Microservice.Search;
 
 public sealed record SearchIndexOptions
 {
+    internal const int DefaultMaximumContentCharacters = 2_000_000;
     public required string DirectoryPath { get; init; }
+    /// <summary>Reject a missing index instead of creating an empty one.</summary>
+    public bool RequireExistingIndex { get; init; }
     public int MaximumBatchSize { get; init; } = 10_000;
-    public int MaximumContentCharacters { get; init; } = 2_000_000;
+    public int MaximumContentCharacters { get; init; } = DefaultMaximumContentCharacters;
     public long MaximumBatchContentCharacters { get; init; } = 16_000_000;
     public double WriteBufferMegabytes { get; init; } = 128;
 }

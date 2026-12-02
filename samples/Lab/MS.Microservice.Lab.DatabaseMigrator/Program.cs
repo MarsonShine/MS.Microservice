@@ -34,13 +34,20 @@ if (target is "eventstore" or "all")
 
 if (target == "data-transfer")
 {
-    var database = builder.Configuration["database"];
-    if (string.IsNullOrWhiteSpace(database) || !Path.IsPathFullyQualified(database))
-    {
-        throw new ArgumentException("Use --database with the absolute path of the Lab CSV SQLite database.");
-    }
+    await LabCsvDatabase.InitializeAsync(AbsolutePath(builder.Configuration, "database"));
+}
 
-    await LabCsvDatabase.InitializeAsync(database);
+if (target == "search")
+{
+    await LabSearchCatalog.InitializeAsync(AbsolutePath(builder.Configuration, "database"));
+}
+
+if (target is "search-rebuild" or "search-rollback")
+{
+    var catalog = new LabSearchCatalog(AbsolutePath(builder.Configuration, "database"));
+    var generation = await LabSearchProjection.RebuildAsync(catalog, AbsolutePath(builder.Configuration, "index-directory"),
+        rollback: target == "search-rollback");
+    Console.WriteLine($"Active Lab search generation: {generation}");
 }
 
 static string GetRequiredContext(string[] args)
@@ -51,14 +58,22 @@ static string GetRequiredContext(string[] args)
     if (contextIndex < 0 || contextIndex == args.Length - 1)
     {
         throw new ArgumentException(
-            "A migration target is required. Use --context activation, eventstore, data-transfer, or all.");
+            "Use --context activation, eventstore, data-transfer, search, search-rebuild, search-rollback, or all.");
     }
 
     var target = args[contextIndex + 1].ToLowerInvariant();
-    return target is "activation" or "eventstore" or "data-transfer" or "all"
+    return target is "activation" or "eventstore" or "data-transfer" or "search" or "search-rebuild" or "search-rollback" or "all"
         ? target
         : throw new ArgumentException(
-            $"Unsupported migration target '{target}'. Use activation, eventstore, data-transfer, or all.");
+            $"Unsupported migration target '{target}'. Use activation, eventstore, data-transfer, search, search-rebuild, search-rollback, or all.");
+}
+
+static string AbsolutePath(IConfiguration configuration, string option)
+{
+    var path = configuration[option];
+    return !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path)
+        ? path
+        : throw new ArgumentException($"Use --{option} with an absolute path.");
 }
 
 static async Task MigrateActivationAsync(IConfiguration configuration, bool seed)

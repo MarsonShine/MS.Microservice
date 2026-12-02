@@ -1,7 +1,9 @@
 using System.Text;
+using System.Text.Json;
 using MS.Microservice.Documents.Pdf;
 using MS.Microservice.Documents.Word;
 using MS.Microservice.Lab.Controller;
+using MS.Microservice.Lab.Persistence.Tools;
 using MS.Microservice.Media.Inference.Ocr;
 using MS.Microservice.Search;
 using MS.Microservice.Tasks;
@@ -11,7 +13,7 @@ namespace MS.Microservice.Lab.Application.Tools;
 internal sealed record DocumentIndexPayload(string Owner, string FileKey, string DocumentId, long Version,
     string FileName, string LogicalPath, bool UseOcr);
 
-internal sealed class DocumentIndexJobHandler(DemoFileStore files, DocumentSearchIndex index,
+internal sealed class DocumentIndexJobHandler(DemoFileStore files, IServiceProvider services,
     ToolInferenceRuntime inference) : IJobHandler<DocumentIndexPayload>
 {
     internal static readonly string[] Extensions = [".txt", ".md", ".json", ".csv", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"];
@@ -19,6 +21,27 @@ internal sealed class DocumentIndexJobHandler(DemoFileStore files, DocumentSearc
 
     public async Task<string?> ExecuteAsync(DocumentIndexPayload payload, JobExecutionContext context, CancellationToken cancellationToken)
     {
+        var catalog = services.GetService<LabSearchCatalog>();
+        var projection = services.GetService<LabSearchProjection>();
+        var result = $"search:{payload.DocumentId}:{payload.Version}";
+        var document = new SearchDocument(context.Scope, payload.DocumentId, payload.Version, payload.FileName, payload.LogicalPath);
+        var sourceIdentity = JsonSerializer.Serialize(new { payload.FileKey, payload.FileName, payload.LogicalPath, payload.UseOcr });
+        if (catalog is not null)
+        {
+            if (TaskCenterDemo.Scope(payload.Owner) != context.Scope)
+            {
+                throw new InvalidOperationException("The document payload belongs to another scope.");
+            }
+
+            DocumentSearchIndex.ValidateChange(SearchChange.Upsert(document));
+            ArgumentOutOfRangeException.ThrowIfEqual(payload.Version, long.MaxValue);
+            if (await catalog.FindRecordedAsync(context.Scope, payload.DocumentId, payload.Version, sourceIdentity, cancellationToken) is { } sequence)
+            {
+                await projection!.SynchronizeAsync(sequence, cancellationToken);
+                return result;
+            }
+        }
+
         var storage = files.ForOwner(payload.Owner);
         var metadata = await storage.GetMetadataAsync(payload.FileKey, cancellationToken)
             ?? throw new FileNotFoundException("索引源文件已删除。");
@@ -48,10 +71,20 @@ internal sealed class DocumentIndexJobHandler(DemoFileStore files, DocumentSearc
         if (text.Length > MaximumTextCharacters) throw new InvalidDataException("提取正文最多 200 万字符。");
         cancellationToken.ThrowIfCancellationRequested();
         await context.ReportProgressAsync(90, "发布索引");
-        index.ApplyBatch([SearchChange.Upsert(new(context.Scope, payload.DocumentId, payload.Version,
-            payload.FileName, payload.LogicalPath, text, bytes.Length, metadata.LastModifiedUtc))], cancellationToken);
-        index.Publish(cancellationToken);
-        return $"search:{payload.DocumentId}:{payload.Version}";
+        var change = SearchChange.Upsert(document with { Content = text, LengthBytes = bytes.Length, ModifiedAtUtc = metadata.LastModifiedUtc });
+        if (catalog is not null)
+        {
+            var recorded = await catalog.RecordAsync(change, payload.FileKey, sourceIdentity, cancellationToken);
+            await projection!.SynchronizeAsync(recorded.Sequence, cancellationToken);
+        }
+        else
+        {
+            var index = services.GetRequiredService<DocumentSearchIndex>();
+            index.ApplyBatch([change], cancellationToken);
+            index.Publish(cancellationToken);
+        }
+
+        return result;
     }
 
     private static async Task<string> ReadTextAsync(Stream input, CancellationToken token)

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using MS.Microservice.Core.IO;
 using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Lab.Infrastructure.Labs;
+using MS.Microservice.Lab.Persistence.Tools;
 
 namespace MS.Microservice.Lab.Controller;
 
@@ -74,7 +75,13 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Metadata(string key)
     {
-        var result = await _store.ForOwner(Owner).GetMetadataAsync(key, Token);
+        var owner = Owner;
+        if (await IsRevokedAsync(owner, key))
+        {
+            return NotFound();
+        }
+
+        var result = await _store.ForOwner(owner).GetMetadataAsync(key, Token);
         return result is null ? NotFound() : Ok(Describe(result));
     }
 
@@ -85,9 +92,15 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DownloadContent(string key)
     {
+        var owner = Owner;
+        if (await IsRevokedAsync(owner, key))
+        {
+            return NotFound();
+        }
+
         try
         {
-            var input = await _store.ForOwner(Owner).OpenReadAsync(key, Token);
+            var input = await _store.ForOwner(owner).OpenReadAsync(key, Token);
             try
             {
                 if (input.Length > ToolDemoFiles.MaximumOutputBytes)
@@ -109,7 +122,13 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(string key)
     {
-        await _store.ForOwner(Owner).DeleteAsync(key, Token);
+        var owner = Owner;
+        if (HttpContext.RequestServices.GetService<LabSearchCatalog>() is { } catalog)
+        {
+            await catalog.WithdrawFileAsync(TaskCenterDemo.Scope(owner), key, Token);
+        }
+
+        await _store.ForOwner(owner).DeleteAsync(key, Token);
         return NoContent();
     }
 
@@ -120,9 +139,15 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Hash(string key)
     {
+        var owner = Owner;
+        if (await IsRevokedAsync(owner, key))
+        {
+            return NotFound();
+        }
+
         try
         {
-            await using var input = await _store.ForOwner(Owner).OpenReadAsync(key, Token);
+            await using var input = await _store.ForOwner(owner).OpenReadAsync(key, Token);
             return Ok(new DemoFileHash(key, await FileHashHelper.ComputeSha256Async(input, Token)));
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return NotFound(); }
@@ -136,9 +161,20 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Duplicates(DuplicateFilesRequest request)
     {
+        var owner = Owner;
+        var paths = new List<string>(request.Keys.Length);
+        foreach (var key in request.Keys)
+        {
+            if (await IsRevokedAsync(owner, key))
+            {
+                return NotFound();
+            }
+
+            paths.Add(_store.PathFor(owner, key));
+        }
+
         try
         {
-            var paths = request.Keys.Select(key => _store.PathFor(Owner, key)).ToArray();
             var groups = await FileHashHelper.FindDuplicatesAsync(paths, Token);
             return Ok(groups.Select(group => new DemoDuplicateGroup(group.Length, group.Sha256,
                 group.Paths.Select(Path.GetFileName).Select(name => name!).ToArray())).ToArray());
@@ -221,6 +257,9 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
             throw;
         }
     }
+
+    private Task<bool> IsRevokedAsync(string owner, string key) => HttpContext.RequestServices.GetService<LabSearchCatalog>()
+        ?.IsRevokedAsync(TaskCenterDemo.Scope(owner), key, Token) ?? Task.FromResult(false);
 
     private static DemoStoredFile Describe(StoredFileMetadata value) => new(value.Key, value.Length, value.LastModifiedUtc,
         "/api/lab/tools/files/" + value.Key + "/content");

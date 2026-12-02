@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using MS.Microservice.Core.IO;
 using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Lab.Infrastructure.Labs;
+using MS.Microservice.Lab.Persistence.Tools;
 using MS.Microservice.Tasks;
 
 namespace MS.Microservice.Lab.Controller;
@@ -58,6 +59,15 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
         if (extension is ".png" or ".jpg" or ".jpeg" or ".webp" && !request.UseOcr)
             throw new ArgumentException("图片正文索引须设置 useOcr=true。");
         var owner = Owner;
+        if (HttpContext.RequestServices.GetService<LabSearchCatalog>() is { } catalog)
+        {
+            ArgumentOutOfRangeException.ThrowIfEqual(request.Version, long.MaxValue);
+            if (await catalog.IsRevokedAsync(Scope, request.FileKey, Token))
+            {
+                return NotFound();
+            }
+        }
+
         var metadata = await _store.ForOwner(owner).GetMetadataAsync(request.FileKey, Token);
         if (metadata is null) return NotFound();
         if (metadata.Length > ToolDemoFiles.MaximumFileBytes) throw new ToolUploadException(413, "单份索引文件最多 20 MiB。");

@@ -133,6 +133,8 @@ curl.exe -X POST http://localhost:5210/api/lab/tools/images/process `
 
 商品 CSV 也可以交给任务中心处理。先用 `Lab.DatabaseMigrator --context data-transfer` 初始化独立的 SQLite 库，再上传 CSV 并提交导入。成功后能下载错误报告，也能把这次导入的商品导出来。 [启动命令、接口与示例文件](../../../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)
 
+要演练索引丢失后的恢复，先初始化 `search` 登记库并打开 `ToolDemos:SearchCatalogEnabled`。文件撤回会写进登记，离线重建按登记恢复文档和删除记录。 [索引重建实验](../../../src/MS.Microservice.Search/docs/index-synchronization-design.md)
+
 初次大批导入可在 SDK 中显式 `Optimize` 排序段，日常增量只发布；相关度排序、游标页和未排序新段仍需收集匹配结果，快速模式不保证所有场景耗时相同。查询只读已发布索引。使用方式及性能测量见 [Search](../../../src/MS.Microservice.Search/README.md)，任务复用见 [Coravel 接入](../../../MS.Microservice.Tasks/src/MS.Microservice.Tasks.Coravel/README.md)。
 
 ## 敏感字段示例
