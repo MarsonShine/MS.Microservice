@@ -3,6 +3,8 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
+NuGet 发布工作流已完成本地验收。AI、AspNetCore、Caching、Logging 随 `nuget-v` 标签统一打包，首次远端发布待接入 Trusted Publishing。[验收记录](../validation/T-20261204-NUGET-RELEASE/summary.md)
+
 先完成了 [Lab 后台 CSV](../../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)。Release 验收中 Lab 定向 20 项、Tasks 42 项、Excel 169 项通过。Excel 的 19 项性能基准按原配置跳过。单独运行 Lab.DatabaseMigrator 两次，新库仍为 schema 1，已有表未重复创建。Windows 测试使用仓库 `artifacts/feature-tests-temp` 作为子进程临时目录。
 
 随后实现了[按消息 ID 查 Outbox 与 Inbox](../../MS.Microservice.Messaging/docs/lab-message-status-design.md)。Messaging Release 168 项通过，13 个容器用例因 Docker 引擎不可用而跳过。Lab 配置、RBAC 和端点定向测试共 30 项通过，其中 3 项验证新路由的授权和挂载。

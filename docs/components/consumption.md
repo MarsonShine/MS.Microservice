@@ -30,6 +30,23 @@ module-manifest.json 记录源提交、文件 SHA-256 和项目闭包。
 复用同版本旧包。消费项目在自己的 nuget.config 中配置此目录和 nuget.org，然后引用包。
 运行时不需要源码目录。
 
+## 从 GitHub Release 发布到 NuGet.org
+
+`Publish NuGet packages` 在 GitHub Release 发布时运行。它使用标签指向的提交，将 `nuget-v1.0.0` 转成 NuGet 版本 `1.0.0`。
+每次发布使用同一个版本打包 AI、AspNetCore、Caching、Logging 的 15 个组件，以及它们依赖的 Core、Domain.Primitives、Threading，共 18 个包。应用可以按需安装单个包。
+
+首次发布前完成以下配置。
+
+1. 在仓库 **Settings → Environments** 建立 `nuget` 环境，添加变量 `NUGET_USER`，值为 NuGet.org 账号名。
+2. 在该 NuGet.org 账号的 **Trusted Publishing** 添加 GitHub 策略，填写仓库所有者 `MarsonShine`、仓库 `MS.Microservice`、工作流 `nuget-release.yml`、环境 `nuget`。为这些包 ID 授予发布权限，首次发布需要允许发布新包。
+3. 工作流进入默认分支后，可以在 **Actions → Publish NuGet packages → Run workflow** 输入 `nuget-v1.0.0-rc.1` 预演。该入口只打包，在运行记录的 **Artifacts** 中提供 `nuget-packages` 和其中的 SHA-256 清单，无需 NuGet.org 凭据。
+
+正式发包时，在 **New release** 选择包含该工作流的目标提交，创建 `nuget-v1.0.0` 标签，然后点击 **Publish release**。预发布可用 `nuget-v1.0.0-rc.1`，并勾选 **Set as a pre-release**。预发布后缀须小写，版本不带 `+` 构建元数据。只有已发布且使用 `nuget-v` 前缀的 Release 才会上传包。[New release](https://github.com/MarsonShine/MS.Microservice/releases/new)
+
+工作流先保存 Actions 产物，再按依赖顺序上传到 NuGet.org。若部分包上传失败，在同一次 Actions 运行中重跑失败的任务，已上传的版本会跳过。包内容变化时使用新标签和新版本。
+
+GitHub 和 NuGet 的配置细节见 [Release 触发事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)和 [NuGet Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing#github-actions-setup)。
+
 ## 独立消费验证
 
     ./build/validate-module-consumption.ps1

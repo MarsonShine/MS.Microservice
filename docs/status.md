@@ -1,9 +1,11 @@
 # 当前状态
-更新：2026-12-02
+更新：2026-12-04
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: 1b6228b
+Baseline: 1e06fb0
+
+AI、AspNetCore、Caching、Logging 可随 `nuget-v` 标签的 GitHub Release 发布 18 个 NuGet 包。本地打包、包消费和发布重试验证通过，首次远端发布待接入 Trusted Publishing。[接入步骤](components/consumption.md#从-github-release-发布到-nugetorg) · [验收记录](validation/T-20261204-NUGET-RELEASE/summary.md)
 
 Lab 的商品 CSV 可以交给后台任务。完成后能下载行级错误报告，也能把本次导入的商品导出来。取消时可以查已经提交的数量。[CSV 实现和验收](../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)
 
