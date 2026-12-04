@@ -8,4 +8,6 @@
 - 将工作流的发布步骤指向本机模拟 NuGet 源。服务索引验证认证，上传先返回 409，再返回 201。工作流继续上传并清理临时配置。
 - 工作流 YAML 的触发分支、包配置路径、排队和任务权限通过结构检查。
 
-GitHub 托管运行、实际包上传和仓库关联待首次推送验证。
+提交 `412fe4f` 推送到 `master` 后，GitHub 托管运行的 `pack` 和 `publish` 均成功，首批发布 18 个 `0.1.0` 包。[首次远端运行记录](https://github.com/MarsonShine/MS.Microservice/actions/runs/47316985748)
+
+发包入门指南更新后，`python -m mkdocs build --strict --site-dir artifacts/package-guide-site` 和 `python build/docs_site/check_site.py artifacts/package-guide-site` 均通过。站点索引 408 篇文档，生成 411 个 HTML 文件，检查 0 错误。

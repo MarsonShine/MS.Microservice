@@ -32,17 +32,53 @@ module-manifest.json 记录源提交、文件 SHA-256 和项目闭包。
 
 ## 推送项目配置到 GitHub Packages
 
-推送到主分支 `master` 时，发布工作流会检查共享包配置和发布范围内的 `.csproj`。首次推送这套配置会打包 AI、AspNetCore、Caching、Logging 及三个共享依赖，共 18 个包。之后调整包内容时，在同一次推送里提升共享版本或相应项目版本。
+**改包版本 → 合并或推送到 `master` → 在 Actions 看结果 → 在 Packages 查版本。** 工作流使用 GitHub 自动签发的 `GITHUB_TOKEN`。首批 `0.1.0` 已成功发布，涵盖 AI、AspNetCore、Caching、Logging 和三个共享依赖，共 18 个包。[首批发布记录](https://github.com/MarsonShine/MS.Microservice/actions/runs/47316985748)
 
-- 在构建目录的 [GitHub.Packages.props](../../build/GitHub.Packages.props) 中设置共享 `VersionPrefix`，初始值为 `0.1.0`。
-- 在组件的 `.csproj` 中维护 `PackageId`、`Description` 和 `Authors`。单个项目可以用 `PackageVersion` 指定自己的版本。如果一个包需要采用新版的内部依赖，同时提升该包的版本。
-- 工作流先按项目引用的顺序打包，再使用仓库自动生成的 `GITHUB_TOKEN` 上传。相同 ID 和版本已存在时会跳过，可以重跑失败的 Actions 任务完成这一批。
+### 1. 修改要发布的版本
 
-首次上传成功后，用有权限的账号打开仓库 **Packages** 页面。GitHub 新包默认私有，可以在包设置里调整可见性。包源为 `https://nuget.pkg.github.com/MarsonShine/index.json`，消费项目按 GitHub 的 NuGet 文档配置认证。[仓库 Packages](https://github.com/MarsonShine/MS.Microservice/packages) · [GitHub NuGet 包源文档](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
+以只发缓存基础包 `MS.Microservice.Caching` 的新版本为例，打开 [Caching 项目文件](../../MS.Microservice.Caching/src/MS.Microservice.Caching/MS.Microservice.Caching.csproj)，在现有的 `<PropertyGroup>` 中添加或更新这一行。`0.1.1` 是从首批 `0.1.0` 升级的示例，实际发包时请先在 Packages 查看当前版本，选一个更高且尚未发布的版本。
 
-本地可以使用项目配置打包并检查产物。
+```xml
+<PackageVersion>0.1.1</PackageVersion>
+```
 
-    ./build/pack-release-modules.ps1 -GitHubPackages -OutputDirectory artifacts/github-packages-preview
+- **多个包一起升级**时，修改 [GitHub.Packages.props](../../build/GitHub.Packages.props) 中的 `VersionPrefix`。使用共享版本的项目会一起升级。已经设置 `PackageVersion` 的项目继续使用自己的版本。
+- 包名、作者和说明可以在组件的 `.csproj` 中分别用 `PackageId`、`Authors`、`Description` 设置。若某个上层包必须依赖新版的内部组件，请同时提升上层包的版本，让它重新生成依赖版本。
+
+### 2. 把改动合入 master
+
+在功能分支提交版本改动和相关源码，创建 PR 并合并到 `master`。如果你已有权限直接推送，而且当前本地分支就是 `master`，可在仓库根目录执行下面的命令。示例只暂存版本文件，相关源码请在提交前一并暂存。
+
+```powershell
+git add -- MS.Microservice.Caching/src/MS.Microservice.Caching/MS.Microservice.Caching.csproj
+git commit -m "chore: bump Caching package to 0.1.1"
+git push origin master
+```
+
+触发条件是此次推送到 `master` 的变更命中工作流的 `paths`。最常用的触发文件是共享版本配置和发布范围内的 `.csproj`。改了源码要发新包时，把对应版本改动带进同一次推送。[完整触发路径](../../.github/workflows/github-packages.yml)
+
+### 3. 确认新版本已经发布
+
+1. 打开仓库 **Actions**，选 **Publish to GitHub Packages**，点开与本次提交对应的运行记录。[工作流运行列表](https://github.com/MarsonShine/MS.Microservice/actions/workflows/github-packages.yml)
+2. 等 `pack` 和 `publish` 两项标记成功。`pack` 生成包含 `.nupkg` 和校验清单的 `github-nuget-packages` 产物。`publish` 按依赖顺序上传，跳过包源中已有的包名和版本。
+3. 登录有权限的 GitHub 账号，打开仓库 **Packages**，点进 `MS.Microservice.Caching`，在版本列表确认预期版本。GitHub 新包默认私有。消费项目使用 `https://nuget.pkg.github.com/MarsonShine/index.json` 作为包源，并按 GitHub 文档配置读取凭据。[仓库 Packages](https://github.com/MarsonShine/MS.Microservice/packages) · [GitHub NuGet 包源文档](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
+
+### 本地预演与排错
+
+如果想先确认打包结果，在仓库根目录用 PowerShell 7 运行下面的命令。每次预演使用一个尚不存在的输出目录，打开其中的 `packages.sha256.json` 可核对包名和版本。这一步只生成本地文件。
+
+```powershell
+./build/pack-release-modules.ps1 -GitHubPackages -OutputDirectory artifacts/github-packages-preview
+```
+
+| 遇到的情况 | 怎么处理 |
+| --- | --- |
+| Actions 里找不到本次运行 | 检查提交是否已到 `master`，推送的变更是否包含共享版本配置或相应的 `.csproj`。只改源码或文档通常不会触发发包。 |
+| `pack` 失败 | 点开 **Pack configured projects**，从日志里的第一条错误开始查。修好源码或配置后，把包含触发路径变更的新提交推送到 `master`。 |
+| `publish` 因临时网络错误失败 | 在这次运行页面选 **Re-run jobs → Re-run failed jobs**，复用同一提交的包产物。已经成功上传的版本会被跳过。 |
+| `publish` 成功但版本列表仍是旧版本 | 对照上传日志和本次产物清单。如果预期包的 ID 和版本已存在，先提升它的版本，再推送一次。若整个包都看不到，请确认当前 GitHub 账号有访问权限。 |
+
+关于重跑权限和操作入口，见 [GitHub Actions 重跑说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs#re-running-failed-jobs)。
 
 ## 从 GitHub Release 发布到 NuGet.org
 

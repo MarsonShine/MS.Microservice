@@ -3,7 +3,7 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
-GitHub Packages 推送发布已完成本地验收，待主分支首次推送验证。[验收记录](../validation/T-20261204-GITHUB-PACKAGES/summary.md)
+GitHub Packages 推送发布已完成首批远端验证。入口、升级示例和排错步骤见 [发包指南](../components/consumption.md#推送项目配置到-github-packages)。[验收记录](../validation/T-20261204-GITHUB-PACKAGES/summary.md)
 
 NuGet 发布工作流已完成本地验收。AI、AspNetCore、Caching、Logging 随 `nuget-v` 标签统一打包，首次远端发布待接入 Trusted Publishing。[验收记录](../validation/T-20261204-NUGET-RELEASE/summary.md)
 

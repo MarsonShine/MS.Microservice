@@ -5,7 +5,7 @@ Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 Baseline: 1e06fb0
 
-GitHub Packages 已接入推送发布。默认包版本为 `0.1.0`，本地打包、项目覆盖及上传重试通过。[验收记录](validation/T-20261204-GITHUB-PACKAGES/summary.md)
+GitHub Packages 已随 `master` 推送发布首批 18 个 `0.1.0` 包。后续按指南改版本、推送并确认包版本。[发包指南](components/consumption.md#推送项目配置到-github-packages) · [验收记录](validation/T-20261204-GITHUB-PACKAGES/summary.md)
 
 AI、AspNetCore、Caching、Logging 可随 `nuget-v` 标签的 GitHub Release 发布 18 个 NuGet 包。本地打包、包消费和发布重试验证通过，首次远端发布待接入 Trusted Publishing。[接入步骤](components/consumption.md#从-github-release-发布到-nugetorg) · [验收记录](validation/T-20261204-NUGET-RELEASE/summary.md)
 
