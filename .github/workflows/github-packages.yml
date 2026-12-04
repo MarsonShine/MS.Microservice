@@ -1,0 +1,87 @@
+name: Publish to GitHub Packages
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/github-packages.yml'
+      - 'Directory.Build.props'
+      - 'build/GitHub.Packages.props'
+      - 'build/pack-modules.ps1'
+      - 'build/pack-release-modules.ps1'
+      - 'build/module-tools.ps1'
+      - 'MS.Microservice.AI/src/**/*.csproj'
+      - 'MS.Microservice.AspNetCore/src/**/*.csproj'
+      - 'MS.Microservice.Caching/src/**/*.csproj'
+      - 'MS.Microservice.Logging/src/**/*.csproj'
+      - 'src/MS.Microservice.Core/*.csproj'
+      - 'src/MS.Microservice.Domain.Primitives/*.csproj'
+      - 'src/MS.Microservice.Threading/*.csproj'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-nuget-packages
+  queue: max
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Pack configured projects
+        shell: pwsh
+        run: ./build/pack-release-modules.ps1 -GitHubPackages -OutputDirectory artifacts/github-packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: github-nuget-packages
+          path: artifacts/github-packages/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: github.repository == 'MarsonShine/MS.Microservice'
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-nuget-packages
+          path: github-nuget-packages
+      - name: Push packages to GitHub
+        shell: pwsh
+        env:
+          NUGET_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $source = 'https://nuget.pkg.github.com/MarsonShine/index.json'
+          $config = Join-Path $env:RUNNER_TEMP 'github-nuget.config'
+          '<configuration><packageSources><clear /></packageSources></configuration>' |
+              Set-Content -LiteralPath $config
+          try {
+              $sourceArgs = @(
+                  '--name', 'github', '--configfile', $config, '--username', $env:GITHUB_ACTOR,
+                  '--password', $env:NUGET_AUTH_TOKEN, '--store-password-in-clear-text'
+              )
+              dotnet nuget add source $source @sourceArgs
+              if ($LASTEXITCODE -ne 0) {
+                  throw 'Could not add the GitHub Packages source.'
+              }
+              $packages = Get-Content github-nuget-packages/packages.sha256.json -Raw | ConvertFrom-Json
+              foreach ($package in $packages) {
+                  $path = Join-Path github-nuget-packages $package.file
+                  dotnet nuget push $path --source github --configfile $config --api-key $env:NUGET_AUTH_TOKEN --skip-duplicate
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "GitHub Packages upload failed for $($package.file)."
+                  }
+              }
+          } finally {
+              Remove-Item -LiteralPath $config
+          }

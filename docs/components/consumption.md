@@ -30,6 +30,20 @@ module-manifest.json 记录源提交、文件 SHA-256 和项目闭包。
 复用同版本旧包。消费项目在自己的 nuget.config 中配置此目录和 nuget.org，然后引用包。
 运行时不需要源码目录。
 
+## 推送项目配置到 GitHub Packages
+
+推送到主分支 `master` 时，发布工作流会检查共享包配置和发布范围内的 `.csproj`。首次推送这套配置会打包 AI、AspNetCore、Caching、Logging 及三个共享依赖，共 18 个包。之后调整包内容时，在同一次推送里提升共享版本或相应项目版本。
+
+- 在构建目录的 [GitHub.Packages.props](../../build/GitHub.Packages.props) 中设置共享 `VersionPrefix`，初始值为 `0.1.0`。
+- 在组件的 `.csproj` 中维护 `PackageId`、`Description` 和 `Authors`。单个项目可以用 `PackageVersion` 指定自己的版本。如果一个包需要采用新版的内部依赖，同时提升该包的版本。
+- 工作流先按项目引用的顺序打包，再使用仓库自动生成的 `GITHUB_TOKEN` 上传。相同 ID 和版本已存在时会跳过，可以重跑失败的 Actions 任务完成这一批。
+
+首次上传成功后，用有权限的账号打开仓库 **Packages** 页面。GitHub 新包默认私有，可以在包设置里调整可见性。包源为 `https://nuget.pkg.github.com/MarsonShine/index.json`，消费项目按 GitHub 的 NuGet 文档配置认证。[仓库 Packages](https://github.com/MarsonShine/MS.Microservice/packages) · [GitHub NuGet 包源文档](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
+
+本地可以使用项目配置打包并检查产物。
+
+    ./build/pack-release-modules.ps1 -GitHubPackages -OutputDirectory artifacts/github-packages-preview
+
 ## 从 GitHub Release 发布到 NuGet.org
 
 `Publish NuGet packages` 在 GitHub Release 发布时运行。它使用标签指向的提交，将 `nuget-v1.0.0` 转成 NuGet 版本 `1.0.0`。

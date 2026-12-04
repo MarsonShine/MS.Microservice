@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="build/GitHub.Packages.props" Condition="'$(PackForGitHubPackages)' == 'true'" />
   <!--<Import Project="build\sources.props" />
   <Import Project="build\dependencies.props" />
   <Import Project="build\version.props" />-->

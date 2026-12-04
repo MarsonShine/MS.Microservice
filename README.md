@@ -12,7 +12,7 @@
 | [快速启动](docs/Getting-Started.md) | 一个脚本准备 Reference 或 Lab，并演练消息恢复。 |
 | [.NET 11 升级过程](docs/NET11-Upgrade-Union-Async-Validation.md) | 从运行环境升级到存量 union 与异步验证迁移。 |
 | [六个递进 Lab](docs/labs/README.md) | 分层、事务、可靠消息、故障、诊断与组件替换。 |
-| [源码复制与包消费](docs/components/consumption.md) | 依赖闭包导出、NuGet 发布和仓库外接入验证。 |
+| [源码复制与包消费](docs/components/consumption.md) | 依赖闭包导出、GitHub Packages 与 NuGet.org 发布、仓库外接入验证。 |
 | [生产参考服务](samples/Reference/MS.Microservice.Reference.Web/README.md) | 外部 JWT/OIDC 身份、用户档案、业务角色、审计和可靠消息。 |
 | [可选 Redis 就绪探针](src/MS.Microservice.HealthChecks.Redis/README.md) | 使用现有 Redis 连接执行 PING；未接入 Redis 的宿主无需引用。 |
 | [消息契约](MS.Microservice.Messaging/src/MS.Microservice.Messaging.Abstractions/README.md) | 业务层依赖的入队、工作单元、处理器和运维接口。 |
