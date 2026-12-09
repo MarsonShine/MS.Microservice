@@ -1,4 +1,16 @@
-# 文档检索 Fast／Exact 对照
+# 文档搜索基准
+
+## 搜索变更类型的格式化
+
+`DocumentSearchIndex` 为每个变更计算指纹，其中包含 `SearchChangeKind` 的文本。基准项目用程序集级别的 `[EnumExtensions<SearchChangeKind>]` 为搜索库中的枚举生成扩展，再用同一组输入调用三个格式化方法。它先检查名称和未定义值的数字文本是否与原方法一致，再测耗时和分配。
+
+```powershell
+dotnet run -c Release --project benchmarks/MS.Microservice.Search.Benchmarks -- --enum-formatting
+```
+
+生成器只由基准项目引用。依赖固定为预发布版 `NetEscapades.EnumGenerators 1.0.0-beta21`，未启用调用拦截。具体结果见[枚举格式化验收记录](../../docs/validation/T-SG-ENUM/summary.md)。
+
+## Fast／Exact 查询对照
 
 此基准调用生产 `DocumentSearchIndex`，分别测量相同匹配与排序的 Fast 和 Exact。默认建立百万条文件元数据、十万份合成正文，固定种子 20261014。组件所有 Target 默认全局路径排序；基准为正文相关度案例显式指定 BM25，另含正文按默认路径排序场景。
 

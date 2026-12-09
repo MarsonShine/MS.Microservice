@@ -2,4 +2,5 @@
   <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/MS.Microservice.Search/MS.Microservice.Search.csproj" /></ItemGroup>
   <ItemGroup><Compile Include="../shared/MeasuredOperation.cs" Link="MeasuredOperation.cs" /></ItemGroup>
+  <ItemGroup><PackageReference Include="NetEscapades.EnumGenerators" PrivateAssets="all" ExcludeAssets="runtime" /></ItemGroup>
 </Project>

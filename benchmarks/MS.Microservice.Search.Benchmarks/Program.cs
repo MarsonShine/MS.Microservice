@@ -10,6 +10,12 @@ using Lucene.Net.Search;
 using Lucene.Net.Store;
 using MS.Microservice.Search;
 
+if (args is ["--enum-formatting"])
+{
+    EnumFormattingCases.Run();
+    return;
+}
+
 if (args is ["--long-documents"])
 {
     LongDocumentCases.Run();
