@@ -5,6 +5,12 @@ using MS.Microservice.Infrastructure.Utils;
 using MS.Microservice.Infrastructure.Utils.Excel;
 using NPOI.HSSF.Util;
 
+if (args is ["--column-mapping", "csv" or "xlsx"])
+{
+    ColumnMappingCases.Run(args[1]);
+    return;
+}
+
 CsvCases.Run();
 if (args is ["--csv-only"]) return;
 WorkbookCases.Run();
