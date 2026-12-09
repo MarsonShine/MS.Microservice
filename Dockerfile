@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
 WORKDIR /src
-COPY Directory.Build.props Directory.Packages.props global.json nuget.config ./
+COPY Directory.Build.props Directory.Build.targets Directory.Packages.props global.json nuget.config ./
+COPY build/MS.Microservice.StringSyntax.Analyzers/MS.Microservice.StringSyntax.Analyzers.csproj build/MS.Microservice.StringSyntax.Analyzers/
 COPY MS.Microservice.Idempotency/src/MS.Microservice.Idempotency.EFCore/MS.Microservice.Idempotency.EFCore.csproj MS.Microservice.Idempotency/src/MS.Microservice.Idempotency.EFCore/
 COPY MS.Microservice.Idempotency/src/MS.Microservice.Idempotency.Mvc/MS.Microservice.Idempotency.Mvc.csproj MS.Microservice.Idempotency/src/MS.Microservice.Idempotency.Mvc/
 COPY MS.Microservice.Logging/src/MS.Microservice.Logging.AspNetCore/MS.Microservice.Logging.AspNetCore.csproj MS.Microservice.Logging/src/MS.Microservice.Logging.AspNetCore/

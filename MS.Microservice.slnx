@@ -6,7 +6,12 @@
     <File Path="docs/Getting-Started.md" />
     <File Path="docs/labs/README.md" />
   </Folder>
-  <Folder Name="/build/"><File Path="Directory.Build.props" /><File Path="Directory.Packages.props" /></Folder>
+  <Folder Name="/build/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="Directory.Packages.props" />
+    <Project Path="build/MS.Microservice.StringSyntax.Analyzers/MS.Microservice.StringSyntax.Analyzers.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/MS.Microservice.Audio/MS.Microservice.Audio.csproj" />
     <Project Path="src/MS.Microservice.Core/MS.Microservice.Core.csproj" />
@@ -76,6 +81,7 @@
     <Project Path="test/MS.Microservice.Samples.EducationalImages.Tests/MS.Microservice.Samples.EducationalImages.Tests.csproj" />
     <Project Path="test/MS.Microservice.Search.Tests/MS.Microservice.Search.Tests.csproj" />
     <Project Path="test/MS.Microservice.Storage.S3.Tests/MS.Microservice.Storage.S3.Tests.csproj" />
+    <Project Path="test/MS.Microservice.StringSyntax.Analyzers.Tests/MS.Microservice.StringSyntax.Analyzers.Tests.csproj" />
     <Project Path="test/MS.Microservice.Swagger.Tests/MS.Microservice.Swagger.Tests.csproj" />
     <Project Path="test/MS.Microservice.Threading.Tests/MS.Microservice.Threading.Tests.csproj" />
     <Project Path="test/ProcessFixture/ProcessFixture.csproj" />

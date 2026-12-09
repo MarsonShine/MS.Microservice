@@ -1,0 +1,9 @@
+<Project>
+  <!-- The repository builds the tool from source. Exported components use the analyzer NuGet package. -->
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' and
+                        '$(MSBuildProjectName)' != 'MS.Microservice.StringSyntax.Analyzers' and
+                        '$(MSBuildProjectName)' != 'MS.Microservice.StringSyntax.Analyzers.Tests'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)build/MS.Microservice.StringSyntax.Analyzers/MS.Microservice.StringSyntax.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
