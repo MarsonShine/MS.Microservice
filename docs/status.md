@@ -1,9 +1,11 @@
 # 当前状态
-更新：2026-12-04
+更新：2026-12-09
 Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
-Baseline: 1e06fb0
+Baseline: 0d20509
+
+Core 的 JSON 和正则入口已标注内置语法。Excel 换行符和 Reference 档案动作使用 `MS.Choice`。工具 1.0.1 收紧了补全触发，每 512 次合法传参和赋值少分配约 252 KiB。[工具用法](../build/MS.Microservice.StringSyntax.Analyzers/README.md) · [接入验收](validation/T-STRINGSYNTAX/summary.md) · [性能测量](validation/T-STRINGSYNTAX-PERF/summary.md)
 
 GitHub Packages 已随 `master` 推送发布首批 18 个 `0.1.0` 包。后续按指南改版本、推送并确认包版本。[发包指南](components/consumption.md#推送项目配置到-github-packages) · [验收记录](validation/T-20261204-GITHUB-PACKAGES/summary.md)
 

@@ -3,6 +3,10 @@ Status: idle
 Task: none
 Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
 
+StringSyntax 工具 1.0.1 的补全触发、候选和编译诊断已完成新旧版本对照。[测试与性能记录](../validation/T-STRINGSYNTAX-PERF/summary.md)
+
+Core、Excel 与 Reference 已接入 StringSyntax。全解 Release 构建、编译诊断、编辑器候选及独立项目消费已验证。[验收记录](../validation/T-STRINGSYNTAX/summary.md)
+
 GitHub Packages 推送发布已完成首批远端验证。入口、升级示例和排错步骤见 [发包指南](../components/consumption.md#推送项目配置到-github-packages)。[验收记录](../validation/T-20261204-GITHUB-PACKAGES/summary.md)
 
 NuGet 发布工作流已完成本地验收。AI、AspNetCore、Caching、Logging 随 `nuget-v` 标签统一打包，首次远端发布待接入 Trusted Publishing。[验收记录](../validation/T-20261204-NUGET-RELEASE/summary.md)

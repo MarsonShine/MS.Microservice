@@ -53,6 +53,8 @@ dotnet restore --configfile nuget.config
 dotnet build --no-restore -c Release
 ```
 
+仓库的 C# 项目会加载字符串选项分析器。给参数或属性标注 `[StringSyntax("MS.Choice", ...)]` 后，可以在引号内选择合法值，拼写错误会产生 `MSSTR001`。[标注示例和仓库外接入](build/MS.Microservice.StringSyntax.Analyzers/README.md)
+
 ## 生产参考服务
 
 正式服务不提供账号密码登录或令牌签发。配置外部身份 Authority/Audience，并通过环境变量提供数据库和 Broker 连接信息：
