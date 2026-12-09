@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
 namespace MS.Microservice.Core.Common.Advance.Resilience.RetryCondition
@@ -11,7 +12,7 @@ namespace MS.Microservice.Core.Common.Advance.Resilience.RetryCondition
         private readonly Regex _regex;
         private readonly bool _shouldMatchToRetry;
 
-        public RegexMatchRetryCondition(string pattern, bool shouldMatchToRetry = true)
+        public RegexMatchRetryCondition([StringSyntax(StringSyntaxAttribute.Regex)] string pattern, bool shouldMatchToRetry = true)
         {
             _regex = new Regex(pattern, RegexOptions.Compiled | RegexOptions.Singleline);
             _shouldMatchToRetry = shouldMatchToRetry;

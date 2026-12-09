@@ -1,6 +1,7 @@
 ﻿using MS.Microservice.Core.Common.Advance.Resilience.RetryCondition;
 using MS.Microservice.Core.Common.Advance.Resilience.RetryStrategy;
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MS.Microservice.Core.Common.Advance.Resilience
 {
@@ -93,7 +94,7 @@ namespace MS.Microservice.Core.Common.Advance.Resilience
         /// <summary>
         /// 根据正则表达式匹配重试
         /// </summary>
-        public RetryBuilder OnRegexMatch(string pattern, bool shouldMatchToRetry = false)
+        public RetryBuilder OnRegexMatch([StringSyntax(StringSyntaxAttribute.Regex)] string pattern, bool shouldMatchToRetry = false)
         {
             _condition = new RegexMatchRetryCondition(pattern, shouldMatchToRetry);
             return this;

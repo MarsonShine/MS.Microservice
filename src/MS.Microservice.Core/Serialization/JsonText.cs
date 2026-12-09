@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 
@@ -7,7 +8,7 @@ namespace MS.Microservice.Core.Serialization;
 public static class JsonText
 {
     /// <summary>Formats one JSON value without applying application serialization policies.</summary>
-    public static string Format(string json, bool indented = true)
+    public static string Format([StringSyntax(StringSyntaxAttribute.Json)] string json, bool indented = true)
     {
         ArgumentNullException.ThrowIfNull(json);
         using var document = JsonDocument.Parse(json);
