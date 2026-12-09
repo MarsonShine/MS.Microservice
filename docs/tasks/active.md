@@ -1,7 +1,7 @@
 # 当前任务
-Status: idle
-Task: none
-Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
+Status: active
+Task: T-SG — 事件分派、任务契约、审计映射、枚举、列映射测量、敏感字段评估与内置生成器
+Next: 按优先级验证和提交各项结果，再运行集成后的 Release 构建与相关测试。
 
 StringSyntax 工具 1.0.1 的补全触发、候选和编译诊断已完成新旧版本对照。[测试与性能记录](../validation/T-STRINGSYNTAX-PERF/summary.md)
 

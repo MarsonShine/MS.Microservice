@@ -1,8 +1,8 @@
 # 当前状态
 更新：2026-12-09
-Status: idle
-Task: none
-Next: EF Core 升级仍等待 PostgreSQL 提供程序支持。Azure 部署变更继续用 Lab 验证。
+Status: active
+Task: T-SG
+Next: 验证七项源生成器计划，按功能记录结果。
 Baseline: 0d20509
 
 Core 的 JSON 和正则入口已标注内置语法。Excel 换行符和 Reference 档案动作使用 `MS.Choice`。工具 1.0.1 收紧了补全触发，每 512 次合法传参和赋值少分配约 252 KiB。[工具用法](../build/MS.Microservice.StringSyntax.Analyzers/README.md) · [接入验收](validation/T-STRINGSYNTAX/summary.md) · [性能测量](validation/T-STRINGSYNTAX-PERF/summary.md)

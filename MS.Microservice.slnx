@@ -10,6 +10,7 @@
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
     <File Path="Directory.Packages.props" />
+    <Project Path="build/MS.Microservice.EventDispatch.Generator/MS.Microservice.EventDispatch.Generator.csproj" />
     <Project Path="build/MS.Microservice.StringSyntax.Analyzers/MS.Microservice.StringSyntax.Analyzers.csproj" />
   </Folder>
   <Folder Name="/src/">

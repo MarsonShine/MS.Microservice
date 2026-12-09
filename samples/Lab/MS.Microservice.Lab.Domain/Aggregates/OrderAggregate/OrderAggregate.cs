@@ -10,6 +10,7 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
     public static class OrderAggregate
     {
         public const string StreamType = "order";
+        private static readonly OrderStateHandler Handler = new();
 
         public static string GetStreamId(Guid orderId) => $"order-{orderId:N}";
 
@@ -17,33 +18,7 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
             => history.Aggregate(seed ?? OrderState.Initial, Evolve);
 
         public static OrderState Evolve(OrderState state, OrderEvent @event)
-        {
-            return @event switch
-            {
-                OrderCreated created => state with
-                {
-                    Exists = true,
-                    CustomerId = created.CustomerId,
-                    Currency = created.Currency,
-                    IsConfirmed = false,
-                    IsCancelled = false,
-                    Version = state.Version + 1,
-                },
-                OrderItemAdded added => ApplyItemAdded(state, added),
-                OrderItemRemoved removed => ApplyItemRemoved(state, removed),
-                OrderConfirmed => state with
-                {
-                    IsConfirmed = true,
-                    Version = state.Version + 1,
-                },
-                OrderCancelled => state with
-                {
-                    IsCancelled = true,
-                    Version = state.Version + 1,
-                },
-                _ => state,
-            };
-        }
+            => OrderEventDispatch.Apply(state, @event, Handler);
 
         public static Either<Error, IReadOnlyList<OrderEvent>> Decide(OrderState state, OrderCommand command)
         {
@@ -190,46 +165,65 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
             return null;
         }
 
-        private static OrderState ApplyItemAdded(OrderState state, OrderItemAdded added)
+        private sealed class OrderStateHandler : IOrderEventHandler<OrderState>
         {
-            var nextLine = state.Lines.TryGetValue(added.ProductId, out var currentLine)
-                ? currentLine with
-                {
-                    UnitPrice = added.UnitPrice,
-                    Quantity = currentLine.Quantity + added.Quantity,
-                }
-                : new OrderLineState(added.ProductId, added.UnitPrice, added.Quantity);
-
-            var lines = state.Lines.SetItem(added.ProductId, nextLine);
-            return state with
+            public OrderState Apply(OrderState state, OrderCreated created) => state with
             {
-                Lines = lines,
-                TotalAmount = CalculateTotal(lines),
+                Exists = true,
+                CustomerId = created.CustomerId,
+                Currency = created.Currency,
+                IsConfirmed = false,
+                IsCancelled = false,
                 Version = state.Version + 1,
             };
-        }
 
-        private static OrderState ApplyItemRemoved(OrderState state, OrderItemRemoved removed)
-        {
-            if (!state.Lines.TryGetValue(removed.ProductId, out var currentLine))
+            public OrderState Apply(OrderState state, OrderItemAdded added)
             {
-                return state with { Version = state.Version + 1 };
+                var nextLine = state.Lines.TryGetValue(added.ProductId, out var currentLine)
+                    ? currentLine with
+                    {
+                        UnitPrice = added.UnitPrice,
+                        Quantity = currentLine.Quantity + added.Quantity,
+                    }
+                    : new OrderLineState(added.ProductId, added.UnitPrice, added.Quantity);
+
+                var lines = state.Lines.SetItem(added.ProductId, nextLine);
+                return state with
+                {
+                    Lines = lines,
+                    TotalAmount = CalculateTotal(lines),
+                    Version = state.Version + 1,
+                };
             }
 
-            var remainingQuantity = currentLine.Quantity - removed.Quantity;
-            var lines = remainingQuantity > 0
-                ? state.Lines.SetItem(removed.ProductId, currentLine with { Quantity = remainingQuantity })
-                : state.Lines.Remove(removed.ProductId);
-
-            return state with
+            public OrderState Apply(OrderState state, OrderItemRemoved removed)
             {
-                Lines = lines,
-                TotalAmount = CalculateTotal(lines),
-                Version = state.Version + 1,
-            };
-        }
+                if (!state.Lines.TryGetValue(removed.ProductId, out var currentLine))
+                {
+                    return state with { Version = state.Version + 1 };
+                }
 
-        private static decimal CalculateTotal(ImmutableDictionary<string, OrderLineState> lines)
-            => lines.Values.Sum(line => line.Amount);
+                var remainingQuantity = currentLine.Quantity - removed.Quantity;
+                var lines = remainingQuantity > 0
+                    ? state.Lines.SetItem(removed.ProductId, currentLine with { Quantity = remainingQuantity })
+                    : state.Lines.Remove(removed.ProductId);
+
+                return state with
+                {
+                    Lines = lines,
+                    TotalAmount = CalculateTotal(lines),
+                    Version = state.Version + 1,
+                };
+            }
+
+            public OrderState Apply(OrderState state, OrderConfirmed confirmed)
+                => state with { IsConfirmed = true, Version = state.Version + 1 };
+
+            public OrderState Apply(OrderState state, OrderCancelled cancelled)
+                => state with { IsCancelled = true, Version = state.Version + 1 };
+
+            private static decimal CalculateTotal(ImmutableDictionary<string, OrderLineState> lines)
+                => lines.Values.Sum(line => line.Amount);
+        }
     }
 }

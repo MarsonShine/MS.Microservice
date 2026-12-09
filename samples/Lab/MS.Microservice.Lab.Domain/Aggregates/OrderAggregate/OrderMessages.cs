@@ -1,4 +1,5 @@
 using MS.Microservice.Domain.EventSourcing;
+using MS.Microservice.EventDispatch;
 using System;
 
 namespace MS.Microservice.Domain.Aggregates.OrderAggregate
@@ -15,6 +16,7 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
 
     public sealed record CancelOrder(Guid OrderId, string Reason) : OrderCommand(OrderId);
 
+    [EventFamily(typeof(OrderCreated), typeof(OrderItemAdded), typeof(OrderItemRemoved), typeof(OrderConfirmed), typeof(OrderCancelled))]
     public abstract record OrderEvent(Guid OrderId) : IEventSourcedEvent;
 
     public sealed record OrderCreated(Guid OrderId, string CustomerId, string Currency) : OrderEvent(OrderId);

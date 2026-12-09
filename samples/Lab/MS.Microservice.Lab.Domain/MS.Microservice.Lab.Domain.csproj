@@ -3,6 +3,8 @@
     <OutputType>Library</OutputType><IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../build/MS.Microservice.EventDispatch.Generator/MS.Microservice.EventDispatch.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../../src/MS.Microservice.Core/MS.Microservice.Core.csproj" />
     <ProjectReference Include="../../../src/MS.Microservice.Domain.Primitives/MS.Microservice.Domain.Primitives.csproj" />
     <ProjectReference Include="../../../src/MS.Microservice.EventSourcing/MS.Microservice.EventSourcing.csproj" />
