@@ -30,6 +30,7 @@
     <PackageReference Include="NLog.Web.AspNetCore" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Riok.Mapperly" PrivateAssets="all" />
     <PackageReference Include="WolverineFx" />
   </ItemGroup>
   <ItemGroup>

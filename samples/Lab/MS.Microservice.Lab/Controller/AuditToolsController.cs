@@ -18,8 +18,6 @@ public sealed class CreateAuditOrderRequest
 public sealed record AuditDemoStockView(Guid Id, string Sku, int Available);
 public sealed record AuditDemoOrderView(Guid Id, string Status, int Quantity, int Version, IReadOnlyList<AuditDemoStockView> Stock);
 public sealed record AuditDemoResult(Guid OperationId, AuditDemoOrderView Order);
-public sealed record AuditDemoRecord(Guid Id, int SaveSequence, string Action, string Actor, string ResourceType,
-    string ResourceId, AuditChangeKind Kind, DateTimeOffset OccurredAtUtc, System.Text.Json.JsonElement Changes);
 
 [LabOnly, Authorize]
 [Route("api/lab/tools/audits")]
@@ -94,9 +92,7 @@ public sealed class AuditToolsController(ToolDemoFiles files) : ToolDemoControll
             .OrderBy(value => value.SaveSequence).ThenBy(value => value.ResourceType).ThenBy(value => value.ResourceId).Take(1001).ToListAsync(Token);
         if (records.Count == 0) return NotFound();
         if (records.Count > 1000) throw new InvalidDataException("演示操作查询最多 1000 条明细。");
-        return Ok(records.Select(value => new AuditDemoRecord(value.Id, value.SaveSequence, value.Action, value.Actor,
-            value.ResourceType, value.ResourceId, value.Kind, new(value.OccurredAtUtcTicks, TimeSpan.Zero),
-            System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(value.ChangesJson))).ToArray());
+        return Ok(records.Select(AuditDemoRecordMapper.ToResponse).ToArray());
     }
     private async Task<AuditDemoOrderView> Describe(AuditDemoOrder order) => new(order.Id, order.Status, order.Quantity, order.Version,
         await Database.Stock.AsNoTracking().Where(value => value.OrderId == order.Id).OrderBy(value => value.Sku)

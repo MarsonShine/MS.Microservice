@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -95,9 +94,7 @@ public sealed class SensitiveDataToolsController(ToolDemoFiles files, ILogger<Se
     {
         var records = await Database.ForAuditScope(Scope).Where(value => value.OperationId == operationId).Take(100).ToArrayAsync(Token);
         if (records.Length == 0) return NotFound();
-        return Ok(records.Select(value => new AuditDemoRecord(value.Id, value.SaveSequence, value.Action, value.Actor,
-            value.ResourceType, value.ResourceId, value.Kind, new(value.OccurredAtUtcTicks, TimeSpan.Zero),
-            JsonSerializer.Deserialize<JsonElement>(value.ChangesJson))).ToArray());
+        return Ok(records.Select(AuditDemoRecordMapper.ToResponse).ToArray());
     }
 
     private static void Apply(SensitiveDemoEntity row, SensitiveDemoRequest request)
