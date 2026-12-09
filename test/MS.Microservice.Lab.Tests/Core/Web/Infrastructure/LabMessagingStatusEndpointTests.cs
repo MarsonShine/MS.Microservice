@@ -16,6 +16,7 @@ using MS.Microservice.Lab.Hosting;
 using MS.Microservice.Messaging;
 using MS.Microservice.Messaging.SelfManaged;
 using MS.Microservice.Reference.Application;
+using MS.Microservice.Reference.Domain;
 using MS.Microservice.Reference.Persistence;
 
 namespace MS.Microservice.Core.Tests.Web.Infrastructure;
@@ -37,7 +38,7 @@ public sealed class LabMessagingStatusEndpointTests
             var publisher = services.GetRequiredService<IIntegrationEventPublisher>();
             await services.GetRequiredService<IUnitOfWork>().ExecuteAsync(token =>
                 publisher.EnqueueAsync(new UserProfileChangedV1(messageId, DateTimeOffset.UtcNow, Guid.NewGuid(),
-                    1, "created", "test-issuer", "test-actor"), token).AsTask());
+                    1, ProfileActions.Created, "test-issuer", "test-actor"), token).AsTask());
         }
 
         using var client = app.GetTestClient();

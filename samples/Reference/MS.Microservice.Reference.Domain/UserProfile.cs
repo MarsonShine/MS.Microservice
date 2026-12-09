@@ -1,10 +1,21 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using MS.Microservice.Core.Domain;
 
 namespace MS.Microservice.Reference.Domain;
 
 public sealed class ProfileValidationException(string message) : Exception(message);
-public sealed record ProfileChanged(Guid Id, Guid ProfileId, int Version, string Action, DateTimeOffset OccurredAtUtc);
+
+public static class ProfileActions
+{
+    public const string Created = "profile.created";
+    public const string Updated = "profile.updated";
+}
+
+public sealed record ProfileChanged(Guid Id, Guid ProfileId, int Version,
+    [StringSyntax("MS.Choice", ProfileActions.Created, ProfileActions.Updated)]
+    [property: StringSyntax("MS.Choice", ProfileActions.Created, ProfileActions.Updated)] string Action,
+    DateTimeOffset OccurredAtUtc);
 
 public static class ProfileRoles
 {
@@ -36,7 +47,7 @@ public sealed class UserProfile : IAggregateRoot
             DisplayName = displayName.Trim(), Version = 1, UpdatedAtUtc = now
         };
         profile._roles.AddRange(names.Select(name => new ProfileRole(profile.Id, name)));
-        profile._events.Add(new(Guid.CreateVersion7(), profile.Id, profile.Version, "profile.created", now));
+        profile._events.Add(new(Guid.CreateVersion7(), profile.Id, profile.Version, ProfileActions.Created, now));
         return profile;
     }
 
@@ -52,7 +63,7 @@ public sealed class UserProfile : IAggregateRoot
         foreach (var name in names.Where(name => _roles.All(role => role.Name != name))) _roles.Add(new(Id, name));
         Version = nextVersion;
         UpdatedAtUtc = now;
-        _events.Add(new(Guid.CreateVersion7(), Id, Version, "profile.updated", now));
+        _events.Add(new(Guid.CreateVersion7(), Id, Version, ProfileActions.Updated, now));
         return true;
     }
 

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace MS.Microservice.Reference.Domain;
 
 public sealed class ProfileAuditEntry
@@ -12,13 +14,16 @@ public sealed class ProfileAuditEntry
     public DateTimeOffset OccurredAtUtc { get; private set; }
     private ProfileAuditEntry() { }
 
-    public ProfileAuditEntry(Guid messageId, string consumer, Guid profileId, int version, string action,
+    public ProfileAuditEntry(Guid messageId, string consumer, Guid profileId, int version,
+        [StringSyntax("MS.Choice", ProfileActions.Created, ProfileActions.Updated)] string action,
         string actorIssuer, string actorSubject, DateTimeOffset occurredAtUtc)
     {
         UserProfile.ValidateIdentity(actorIssuer, actorSubject);
         if (messageId == Guid.Empty || profileId == Guid.Empty || version < 1 || string.IsNullOrWhiteSpace(consumer)
-            || action is not ("profile.created" or "profile.updated") || occurredAtUtc == default || occurredAtUtc.Offset != TimeSpan.Zero)
+            || action is not (ProfileActions.Created or ProfileActions.Updated) || occurredAtUtc == default || occurredAtUtc.Offset != TimeSpan.Zero)
+        {
             throw new ProfileValidationException("Invalid profile audit event.");
+        }
         (MessageId, Consumer, ProfileId, ProfileVersion, Action, ActorIssuer, ActorSubject, OccurredAtUtc)
             = (messageId, consumer, profileId, version, action, actorIssuer, actorSubject, occurredAtUtc);
     }

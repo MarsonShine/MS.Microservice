@@ -55,7 +55,7 @@ public sealed class MessagingContractTests(MessagingRecoveryFixture fixture)
                 var profile = UserProfile.Create("https://identity.example", id.ToString(), "rollback", ["reader"], DateTimeOffset.UtcNow);
                 context.Add(profile);
                 await publisher.EnqueueAsync(new UserProfileChangedV1(id, DateTimeOffset.UtcNow, profile.Id,
-                    1, "created", "https://identity.example", "operator"), token);
+                    1, ProfileActions.Created, "https://identity.example", "operator"), token);
                 throw new InvalidOperationException("intentional rollback");
             }));
             Assert.Empty(await context.Profiles.ToListAsync());

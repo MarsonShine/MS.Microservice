@@ -1,10 +1,13 @@
+using System.Diagnostics.CodeAnalysis;
 using MS.Microservice.Messaging;
 using MS.Microservice.Reference.Domain;
 
 namespace MS.Microservice.Reference.Application;
 
 public sealed record UserProfileChangedV1(Guid Id, DateTimeOffset OccurredAtUtc, Guid ProfileId, int Version,
-    string Action, string ActorIssuer, string ActorSubject) : IIntegrationEvent;
+    [StringSyntax("MS.Choice", ProfileActions.Created, ProfileActions.Updated)]
+    [property: StringSyntax("MS.Choice", ProfileActions.Created, ProfileActions.Updated)] string Action,
+    string ActorIssuer, string ActorSubject) : IIntegrationEvent;
 
 public static class ReferenceMessages
 {
