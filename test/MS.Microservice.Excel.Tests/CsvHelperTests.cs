@@ -697,7 +697,10 @@ public sealed class CsvHelperTests
         {
             new CsvOptions { Delimiter = '"' }, new CsvOptions { Delimiter = '\n' }, new CsvOptions { Delimiter = '\r' },
             new CsvOptions { Delimiter = '\0' }, new CsvOptions { Delimiter = '\uFEFF' }, new CsvOptions { Delimiter = '\uD800' },
-            new CsvOptions { NewLine = "invalid" }, new CsvOptions { Encoding = null! },
+#pragma warning disable MSSTR001 // Exercise the runtime check for a value supplied by external configuration.
+            new CsvOptions { NewLine = "invalid" },
+#pragma warning restore MSSTR001
+            new CsvOptions { Encoding = null! },
             new CsvOptions { MaxRecordChars = 0 }, new CsvOptions { MaxColumns = 0 }
         };
         foreach (var options in invalid)
