@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace MS.Microservice.Lab.Infrastructure.FluentValidator.Validators
 {
-    public class PasswordValidator<T> : PropertyValidator<T, string>
+    public partial class PasswordValidator<T> : PropertyValidator<T, string>
     {
         private const string PropertyName = "密码";
         private readonly int _minLength;
@@ -14,7 +14,9 @@ namespace MS.Microservice.Lab.Infrastructure.FluentValidator.Validators
         private readonly bool _isLetter;
         private readonly bool _isNumber;
 
-        private readonly Regex ruler = new Regex("^[A-Za-z0-9]+$");
+        [GeneratedRegex("^[A-Za-z0-9]+$")]
+        private static partial Regex AllowedCharacters();
+
         public override string Name => "PasswordValidator";
 
         public PasswordValidator(int minLength, int? maxLength, bool isLetter = true, bool isNumber = true)
@@ -44,7 +46,7 @@ namespace MS.Microservice.Lab.Infrastructure.FluentValidator.Validators
                 context.AddFailure(new ValidationFailure(PropertyName, $"长度必须小于{_maxLength}"));
                 return false;
             }
-            if (_isLetter && _isNumber && !ruler.IsMatch(value))
+            if (_isLetter && _isNumber && !AllowedCharacters().IsMatch(value))
             {
                 context.AddFailure(new ValidationFailure(PropertyName, "密码必须由至少字母+数字组成"));
                 return false;

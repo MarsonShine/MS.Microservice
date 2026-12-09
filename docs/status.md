@@ -1,9 +1,11 @@
 # 当前状态
 更新：2026-12-09
-Status: active
-Task: T-SG
-Next: 验证七项源生成器计划，按功能记录结果。
-Baseline: 0d20509
+Status: idle
+Task: none
+Next: 本地源生成器变更等待 review。EF Core 升级仍等待 PostgreSQL 提供程序支持。
+Baseline: e1ed483
+
+显式事件族和强类型任务契约均可独立打包。Lab 已接入两个生成器和 Mapperly。枚举与列映射已实测，敏感字段继续使用缓存的投影计划；重试日志、通知收件箱和密码正则已接入内置生成器。整解 Release 构建通过，相关测试 238 项全部通过。[七项验收、测量与兼容性差异](validation/T-SG/summary.md)
 
 Core 的 JSON 和正则入口已标注内置语法。Excel 换行符和 Reference 档案动作使用 `MS.Choice`。工具 1.0.1 收紧了补全触发，每 512 次合法传参和赋值少分配约 252 KiB。[工具用法](../build/MS.Microservice.StringSyntax.Analyzers/README.md) · [接入验收](validation/T-STRINGSYNTAX/summary.md) · [性能测量](validation/T-STRINGSYNTAX-PERF/summary.md)
 

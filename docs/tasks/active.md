@@ -1,7 +1,7 @@
 # 当前任务
-Status: active
-Task: T-SG — 事件分派、任务契约、审计映射、枚举、列映射测量、敏感字段评估与内置生成器
-Next: 按优先级验证和提交各项结果，再运行集成后的 Release 构建与相关测试。
+Status: idle
+Task: none
+Next: 源生成器七项计划已完成本地验收，等待 review。[改动与验收索引](../validation/T-SG/summary.md)
 
 StringSyntax 工具 1.0.1 的补全触发、候选和编译诊断已完成新旧版本对照。[测试与性能记录](../validation/T-STRINGSYNTAX-PERF/summary.md)
 
