@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MS.Microservice.Core.Common.Advance.Resilience;
 
 /// <summary>Executes retry strategies and conditions while preserving the legacy entry points.</summary>
-public class RetryExecutor(IRetryStrategy strategy, IRetryCondition condition)
+public partial class RetryExecutor(IRetryStrategy strategy, IRetryCondition condition)
 {
     private readonly IRetryStrategy _strategy = strategy ?? throw new ArgumentNullException(nameof(strategy));
     private readonly IRetryCondition _condition = condition ?? throw new ArgumentNullException(nameof(condition));
@@ -33,7 +33,7 @@ public class RetryExecutor(IRetryStrategy strategy, IRetryCondition condition)
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _logger.LogDebug("Retry attempt {Attempt} starting", context.Attempt);
+            AttemptStarting(_logger, context.Attempt);
             Exception lastException;
             try
             {
@@ -41,11 +41,11 @@ public class RetryExecutor(IRetryStrategy strategy, IRetryCondition condition)
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!_condition.ShouldRetry(result, null))
                 {
-                    _logger.LogDebug("Operation succeeded on attempt {Attempt}", context.Attempt);
+                    AttemptSucceeded(_logger, context.Attempt);
                     return result;
                 }
                 lastException = new InvalidOperationException("Result does not meet retry condition");
-                _logger.LogWarning(lastException, "Result does not meet retry condition on attempt {Attempt}", context.Attempt);
+                ResultRejected(_logger, lastException, context.Attempt);
             }
             catch (Exception error)
             {
@@ -54,23 +54,23 @@ public class RetryExecutor(IRetryStrategy strategy, IRetryCondition condition)
                 lastException = error;
                 if (!_condition.ShouldRetry<object?>(null, error))
                 {
-                    _logger.LogError(error, "Operation failed with non-retriable exception on attempt {Attempt}", context.Attempt);
+                    OperationFailed(_logger, error, context.Attempt);
                     throw;
                 }
-                _logger.LogWarning(error, "Operation failed with retriable exception on attempt {Attempt}", context.Attempt);
+                RetryableException(_logger, error, context.Attempt);
             }
 
             context.LastException = lastException;
             cancellationToken.ThrowIfCancellationRequested();
             if (!_strategy.ShouldRetry(context))
             {
-                _logger.LogError(lastException, "Retry attempts exhausted after {Attempts} attempts", context.Attempt);
+                AttemptsExhausted(_logger, lastException, context.Attempt);
                 ExceptionDispatchInfo.Capture(lastException).Throw();
             }
             var delay = _strategy.GetDelay(context);
             if (delay > TimeSpan.Zero)
             {
-                _logger.LogInformation("Waiting {Delay} before next retry attempt {NextAttempt}", delay, context.Attempt + 1);
+                WaitingForRetry(_logger, delay, context.Attempt + 1);
                 await WaitForRetryAsync(delay, cancellationToken).ConfigureAwait(false);
             }
             context.Attempt++;
@@ -105,6 +105,30 @@ public class RetryExecutor(IRetryStrategy strategy, IRetryCondition condition)
         }
         await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
     }
+
+    // Existing retry logs use event ID 0. Preserve it for numeric event filters.
+#pragma warning disable SYSLIB1006
+    [LoggerMessage(0, LogLevel.Debug, "Retry attempt {Attempt} starting")]
+    private static partial void AttemptStarting(ILogger logger, int attempt);
+
+    [LoggerMessage(0, LogLevel.Debug, "Operation succeeded on attempt {Attempt}")]
+    private static partial void AttemptSucceeded(ILogger logger, int attempt);
+
+    [LoggerMessage(0, LogLevel.Warning, "Result does not meet retry condition on attempt {Attempt}")]
+    private static partial void ResultRejected(ILogger logger, Exception error, int attempt);
+
+    [LoggerMessage(0, LogLevel.Error, "Operation failed with non-retriable exception on attempt {Attempt}")]
+    private static partial void OperationFailed(ILogger logger, Exception error, int attempt);
+
+    [LoggerMessage(0, LogLevel.Warning, "Operation failed with retriable exception on attempt {Attempt}")]
+    private static partial void RetryableException(ILogger logger, Exception error, int attempt);
+
+    [LoggerMessage(0, LogLevel.Error, "Retry attempts exhausted after {Attempts} attempts")]
+    private static partial void AttemptsExhausted(ILogger logger, Exception error, int attempts);
+
+    [LoggerMessage(0, LogLevel.Information, "Waiting {Delay} before next retry attempt {NextAttempt}")]
+    private static partial void WaitingForRetry(ILogger logger, TimeSpan delay, int nextAttempt);
+#pragma warning restore SYSLIB1006
 
     public T Execute<T>(Func<T> operation)
     {
