@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using MS.Microservice.Core.IO;
 
 namespace MS.Microservice.Notifications.Inbox;
@@ -41,7 +43,7 @@ public sealed class LocalNotificationInbox
         ValidateContent(subject, body, actionPath);
         cancellationToken.ThrowIfCancellationRequested();
         var notification = new InboxNotification(StoredFileKey.Create(".json"), _time.GetUtcNow().ToUniversalTime(), subject, body, actionPath);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(notification);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(notification, InboxJsonContext.Default.InboxNotification);
         if (bytes.Length > _options.MaximumNotificationBytes) throw new InvalidDataException("The notification exceeds its encoded byte budget.");
         using var content = new MemoryStream(bytes, writable: false);
         await new LocalFileStorage(directory).WriteNewAsync(notification.Id, content, cancellationToken).ConfigureAwait(false);
@@ -94,7 +96,7 @@ public sealed class LocalNotificationInbox
             }
             var key = Path.GetFileName(path);
             StoredFileKey.Validate(key);
-            var (notification, bytes) = await ReadJsonAsync<InboxNotification>(path, buffer,
+            var (notification, bytes) = await ReadJsonAsync(path, InboxJsonContext.Default.InboxNotification, buffer,
                 _options.MaximumScanBytes - totalBytes, cancellationToken).ConfigureAwait(false);
             totalBytes += bytes;
             if (notification is null)
@@ -156,7 +158,7 @@ public sealed class LocalNotificationInbox
             return firstRead;
         }
         var time = _time.GetUtcNow().ToUniversalTime();
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(time);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(time, InboxJsonContext.Default.DateTimeOffset);
         if (bytes.Length > _options.MaximumNotificationBytes) throw new InvalidDataException("The read receipt exceeds its encoded byte budget.");
         using var content = new MemoryStream(bytes, writable: false);
         try
@@ -183,7 +185,8 @@ public sealed class LocalNotificationInbox
         }
         try
         {
-            var (time, bytes) = await ReadJsonAsync<DateTimeOffset>(path, buffer, remainingBytes, cancellationToken).ConfigureAwait(false);
+            var (time, bytes) = await ReadJsonAsync(path, InboxJsonContext.Default.DateTimeOffset, buffer,
+                remainingBytes, cancellationToken).ConfigureAwait(false);
             if (time.Offset != TimeSpan.Zero)
             {
                 throw new InvalidDataException("A read receipt must contain UTC time.");
@@ -196,8 +199,8 @@ public sealed class LocalNotificationInbox
         }
     }
 
-    private async ValueTask<(T? Value, int Bytes)> ReadJsonAsync<T>(string path, ArrayBufferWriter<byte> buffer,
-        long remainingBytes, CancellationToken cancellationToken)
+    private async ValueTask<(T? Value, int Bytes)> ReadJsonAsync<T>(string path, JsonTypeInfo<T> typeInfo,
+        ArrayBufferWriter<byte> buffer, long remainingBytes, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         buffer.ResetWrittenCount();
@@ -219,7 +222,7 @@ public sealed class LocalNotificationInbox
             }
             buffer.Advance(data.Length);
         }
-        return (JsonSerializer.Deserialize<T>(buffer.WrittenSpan), buffer.WrittenCount);
+        return (JsonSerializer.Deserialize(buffer.WrittenSpan, typeInfo), buffer.WrittenCount);
     }
 
     private string OwnerDirectory(string owner)
@@ -273,3 +276,7 @@ public sealed class LocalNotificationInbox
         if (actionPath is not null) StrictUtf8.GetByteCount(actionPath);
     }
 }
+
+[JsonSerializable(typeof(InboxNotification))]
+[JsonSerializable(typeof(DateTimeOffset))]
+internal sealed partial class InboxJsonContext : JsonSerializerContext;

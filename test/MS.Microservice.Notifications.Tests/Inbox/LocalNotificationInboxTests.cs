@@ -121,6 +121,12 @@ public sealed class LocalNotificationInboxTests : IDisposable
     {
         var message = await Inbox().PublishAsync("owner", "first", new string('中', 1024));
         var readAt = await Inbox().MarkReadAsync("owner", message.Id);
+        // Keep the encoded bytes compatible with existing notifications and receipts.
+        var directory = OwnerDirectory();
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(message),
+            await File.ReadAllBytesAsync(Path.Combine(directory, message.Id)));
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(readAt),
+            await File.ReadAllBytesAsync(Path.Combine(directory, message.Id[..32] + ".read")));
         var second = await Inbox(now: Now.AddSeconds(1)).PublishAsync("owner", "second", "short");
         var length = Directory.GetFiles(OwnerDirectory()).Sum(path => new FileInfo(path).Length);
         var page = await Inbox(options: new() { MaximumScanBytes = length }).ListAsync("owner");
