@@ -37,7 +37,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
         }
 
         var payload = new CsvImportPayload(Owner, request.FileKey);
-        var submission = JobSubmission.Create(request.JobId ?? Guid.NewGuid(), Scope, CsvTransfer.Import, 1, payload,
+        var submission = CsvImportContract.Create(request.JobId ?? Guid.NewGuid(), Scope, payload,
             CsvTransfer.Queue, maximumAttempts: 1);
         if (await jobs.GetAsync(Scope, submission.JobId, Token) is null)
         {
@@ -70,12 +70,12 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
             throw new ArgumentException("请选择已完成的导入任务。");
         }
 
-        var submission = JobSubmission.Create(request.JobId ?? Guid.NewGuid(), Scope, CsvTransfer.Export, 1,
+        var submission = CsvExportContract.Create(request.JobId ?? Guid.NewGuid(), Scope,
             new CsvExportPayload(request.ImportJobId), CsvTransfer.Queue);
         if (await jobs.GetAsync(Scope, submission.JobId, Token) is null)
         {
             var source = await jobs.GetAsync(Scope, request.ImportJobId, Token);
-            if (source is not { HandlerName: CsvTransfer.Import })
+            if (source is not { HandlerName: CsvImportContract.Name })
             {
                 return NotFound();
             }
@@ -97,7 +97,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
     {
         await Results.EnsureAvailableAsync(Token);
         var scope = Scope;
-        if (await jobs.GetAsync(scope, jobId, Token) is not { HandlerName: CsvTransfer.Import })
+        if (await jobs.GetAsync(scope, jobId, Token) is not { HandlerName: CsvImportContract.Name })
         {
             return NotFound();
         }
@@ -115,7 +115,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
         await Results.EnsureAvailableAsync(Token);
         var scope = Scope;
         var job = await jobs.GetAsync(scope, jobId, Token);
-        if (job is not { State: JobState.Succeeded, HandlerName: CsvTransfer.Import or CsvTransfer.Export }
+        if (job is not { State: JobState.Succeeded, HandlerName: CsvImportContract.Name or CsvExportContract.Name }
             || job.ResultReference != CsvTransferFiles.ResultUrl(jobId))
         {
             return NotFound();
@@ -131,7 +131,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
         try
         {
             var stream = await Results.OpenAsync(artifact, Token);
-            return File(stream, "text/csv; charset=utf-8", job.HandlerName == CsvTransfer.Import ? "import-errors.csv" : "products.csv");
+            return File(stream, "text/csv; charset=utf-8", job.HandlerName == CsvImportContract.Name ? "import-errors.csv" : "products.csv");
         }
         catch (FileNotFoundException)
         {

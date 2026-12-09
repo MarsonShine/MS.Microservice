@@ -12,7 +12,8 @@
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers' or
                         '$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers.Tests' or
-                        '$(MSBuildProjectName)' == 'MS.Microservice.EventDispatch.Generator'">
+                        '$(MSBuildProjectName)' == 'MS.Microservice.EventDispatch.Generator' or
+                        '$(MSBuildProjectName)' == 'MS.Microservice.Tasks.Generators'">
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
   </ItemGroup>
   <ItemGroup>

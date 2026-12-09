@@ -132,6 +132,9 @@
     <Project Path="MS.Microservice.AI/test/MS.Microservice.AI.Qwen.Tests/MS.Microservice.AI.Qwen.Tests.csproj" />
   </Folder>
   <Folder Name="/MS.Microservice.Tasks/" />
+  <Folder Name="/MS.Microservice.Tasks/build/">
+    <Project Path="MS.Microservice.Tasks/build/MS.Microservice.Tasks.Generators/MS.Microservice.Tasks.Generators.csproj" />
+  </Folder>
   <Folder Name="/MS.Microservice.Tasks/src/">
     <Project Path="MS.Microservice.Tasks/src/MS.Microservice.Tasks/MS.Microservice.Tasks.csproj" />
     <Project Path="MS.Microservice.Tasks/src/MS.Microservice.Tasks.Coravel/MS.Microservice.Tasks.Coravel.csproj" />

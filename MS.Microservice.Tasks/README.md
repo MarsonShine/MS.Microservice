@@ -13,6 +13,7 @@ dotnet test MS.Microservice.Tasks.slnx -c Release
 | 组件 | 用途与接入说明 |
 | --- | --- |
 | [Tasks](src/MS.Microservice.Tasks/README.md) | 任务契约、状态与单实例执行器，不依赖数据库或 Coravel |
+| [Tasks.Generators](docs/job-contracts.md) | 从载荷类型、名称和版本生成注册与提交方法 |
 | [Tasks.EFCore](src/MS.Microservice.Tasks.EFCore/README.md) | 复用宿主 DbContext，支持独立提交和现有事务内暂存 |
 | [Tasks.Coravel](src/MS.Microservice.Tasks.Coravel/README.md) | 复用宿主 Scheduler，驱动任务执行和中断恢复 |
 | [Tasks.Dashboard](src/MS.Microservice.Tasks.Dashboard/README.md) | 挂载任务管理 UI，查看 Coravel 注册计划 |

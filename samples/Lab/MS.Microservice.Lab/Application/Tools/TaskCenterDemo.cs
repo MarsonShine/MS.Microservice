@@ -18,7 +18,6 @@ internal sealed class LabTasksDbContext(DbContextOptions<LabTasksDbContext> opti
 internal static class TaskCenterDemo
 {
     internal const string IndexQueue = "document-index";
-    internal const string IndexHandler = "documents.index";
     internal const string SearchCatalogName = "documents.db";
     internal static string Scope(string owner) => "lab:" + DemoFileStore.OwnerTag(owner);
 
@@ -63,19 +62,19 @@ internal static class TaskCenterDemo
         {
             options.AddQueue(IndexQueue, 1);
             options.AddQueue(CsvTransfer.Queue, 1);
-        })
-            .AddJobHandler<DocumentIndexPayload, DocumentIndexJobHandler>(IndexHandler, 1, options =>
-            {
-                options.Queue = IndexQueue;
-                options.SafeToRetry = true;
-                options.Timeout = TimeSpan.FromMinutes(10);
-            })
-            .AddJobHandler<CsvImportPayload, CsvImportJob>(CsvTransfer.Import, 1, options => options.Queue = CsvTransfer.Queue)
-            .AddJobHandler<CsvExportPayload, CsvExportJob>(CsvTransfer.Export, 1, options =>
-            {
-                options.Queue = CsvTransfer.Queue;
-                options.SafeToRetry = true;
-            });
+        });
+        DocumentIndexContract.Register<DocumentIndexJobHandler>(services, options =>
+        {
+            options.Queue = IndexQueue;
+            options.SafeToRetry = true;
+            options.Timeout = TimeSpan.FromMinutes(10);
+        });
+        CsvImportContract.Register<CsvImportJob>(services, options => options.Queue = CsvTransfer.Queue);
+        CsvExportContract.Register<CsvExportJob>(services, options =>
+        {
+            options.Queue = CsvTransfer.Queue;
+            options.SafeToRetry = true;
+        });
         services.AddCoravelTaskCenter();
         services.AddTaskDashboard(options =>
         {

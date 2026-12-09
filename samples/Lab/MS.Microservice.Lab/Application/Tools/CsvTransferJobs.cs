@@ -8,14 +8,18 @@ using MS.Microservice.Tasks;
 
 namespace MS.Microservice.Lab.Application.Tools;
 
+[JobContract<CsvImportPayload>("csv.import", 1)]
+internal static partial class CsvImportContract;
+
+[JobContract<CsvExportPayload>("csv.export", 1)]
+internal static partial class CsvExportContract;
+
 internal sealed record CsvImportPayload(string Owner, string FileKey);
 internal sealed record CsvExportPayload(Guid ImportJobId);
 
 internal static class CsvTransfer
 {
     internal const string Queue = "csv-transfer";
-    internal const string Import = "csv.import";
-    internal const string Export = "csv.export";
     internal const string DatabaseName = "data-transfer.db";
     internal const int BatchSize = 128;
     internal const int MaximumRows = 20_000;

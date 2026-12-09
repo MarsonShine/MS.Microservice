@@ -10,6 +10,9 @@ using MS.Microservice.Tasks;
 
 namespace MS.Microservice.Lab.Application.Tools;
 
+[JobContract<DocumentIndexPayload>("documents.index", 1)]
+internal static partial class DocumentIndexContract;
+
 internal sealed record DocumentIndexPayload(string Owner, string FileKey, string DocumentId, long Version,
     string FileName, string LogicalPath, bool UseOcr);
 

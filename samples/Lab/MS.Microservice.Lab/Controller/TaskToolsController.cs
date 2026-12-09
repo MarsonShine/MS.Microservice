@@ -75,8 +75,8 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
             request.FileName, request.LogicalPath ?? request.FileName, request.UseOcr);
         try
         {
-            var job = await jobs.SubmitAsync(JobSubmission.Create(request.JobId ?? Guid.NewGuid(), Scope,
-                TaskCenterDemo.IndexHandler, 1, payload, TaskCenterDemo.IndexQueue), Token);
+            var job = await jobs.SubmitAsync(DocumentIndexContract.Create(request.JobId ?? Guid.NewGuid(), Scope,
+                payload, TaskCenterDemo.IndexQueue), Token);
             return Accepted($"/api/lab/tools/tasks/{job.JobId}", Describe(job));
         }
         catch (JobSubmissionConflictException error) { return Conflict(new ProblemDetails { Status = 409, Detail = error.Message }); }

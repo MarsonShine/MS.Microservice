@@ -4,6 +4,10 @@
     <File Path="docs/execution-design.md" />
     <File Path="docs/persistence-design.md" />
     <File Path="docs/dashboard-design.md" />
+    <File Path="docs/job-contracts.md" />
+  </Folder>
+  <Folder Name="/build/">
+    <Project Path="build/MS.Microservice.Tasks.Generators/MS.Microservice.Tasks.Generators.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MS.Microservice.Tasks/MS.Microservice.Tasks.csproj" />

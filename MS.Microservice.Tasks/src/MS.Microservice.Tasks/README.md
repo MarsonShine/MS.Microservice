@@ -2,6 +2,8 @@
 
 `MS.Microservice.Tasks` 定义可持久保存的任务提交、状态、进度、取消和执行记录，并提供单实例执行器。业务代码可以依赖本包；EF Core 存储见 [Tasks.EFCore](../MS.Microservice.Tasks.EFCore/README.md)，后台调度接入见 [Tasks.Coravel](../MS.Microservice.Tasks.Coravel/README.md)。核心依赖通用 DI 和日志接口，不依赖 Coravel、数据库或业务模型。
 
+注册和提交位于不同代码时，可从同一份声明生成强类型入口，见[后台任务的强类型契约](../../docs/job-contracts.md)。直接调用底层 API 的示例如下。
+
 ```csharp
 using MS.Microservice.Tasks;
 
