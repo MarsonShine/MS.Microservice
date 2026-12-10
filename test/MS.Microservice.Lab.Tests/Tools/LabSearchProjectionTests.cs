@@ -14,6 +14,42 @@ public sealed class LabSearchProjectionTests : IDisposable
     private string IndexPath => Path.Combine(_root.FullName, "index");
 
     [Fact]
+    public async Task RevisionRequiresBothSourceFieldsForDocumentsAndNeitherForTombstones()
+    {
+        var catalog = new LabSearchCatalog(CatalogPath);
+        var file = StoredFileKey.Create(".txt");
+        var invoice = Invoice(Alice, "report", 1);
+        var tombstone = SearchChange.Delete(Alice, "report", 2);
+
+        await Assert.ThrowsAsync<ArgumentNullException>("fileKey", () => Record(invoice, null, "original"));
+        await Assert.ThrowsAsync<ArgumentNullException>("source", () => Record(invoice, file, null));
+        await Assert.ThrowsAsync<ArgumentException>("source", () => Record(invoice, file, " "));
+        await Assert.ThrowsAsync<ArgumentException>("fileKey", () => Record(invoice, " ", null));
+        await Assert.ThrowsAsync<ArgumentException>("key", () => Record(invoice, "wrong-key", "original"));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("change.Version",
+            () => Record(Invoice(Alice, "report", long.MaxValue), file, "original"));
+        foreach (var (fileKey, source) in new (string?, string?)[] { (file, null), (null, "original"), (file, "original") })
+        {
+            var error = await Assert.ThrowsAsync<ArgumentException>(() => Record(tombstone, fileKey, source));
+            Assert.Null(error.ParamName);
+            Assert.Equal("A tombstone cannot reference an uploaded file.", error.Message);
+        }
+        Assert.False(File.Exists(CatalogPath));
+
+        await LabSearchCatalog.InitializeAsync(CatalogPath);
+        var first = await Record(invoice, file, "original");
+        Assert.Equal(1, first.Result.Applied);
+        Assert.Equal(first.Sequence, await catalog.FindRecordedAsync(Alice, "report", 1, "original", CancellationToken.None));
+        var deleted = await Record(tombstone, null, null);
+        Assert.Equal(1, deleted.Result.Applied);
+        var repeated = await Record(tombstone, null, null);
+        Assert.Equal((deleted.Sequence, 1), (repeated.Sequence, repeated.Result.Unchanged));
+
+        Task<(long Sequence, SearchBatchResult Result)> Record(SearchChange change, string? fileKey, string? source)
+            => catalog.RecordAsync(change, fileKey, source, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task PublishedPageIsReplayedAfterRestartWhenCheckpointUpdateFails()
     {
         await LabSearchCatalog.InitializeAsync(CatalogPath);

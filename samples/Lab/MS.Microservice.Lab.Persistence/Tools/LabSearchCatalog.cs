@@ -91,22 +91,18 @@ public sealed class LabSearchCatalog
         string? source, CancellationToken token)
     {
         DocumentSearchIndex.ValidateChange(change);
-        if (change.Document is not null)
+        var revisionSource = CatalogRevisionSource.Create(change.Document is not null, fileKey, source);
+        if (revisionSource.IsDocument)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(fileKey);
-            ArgumentException.ThrowIfNullOrWhiteSpace(source);
-            StoredFileKey.Validate(fileKey);
             // Keep one higher version available for physical withdrawal.
             ArgumentOutOfRangeException.ThrowIfEqual(change.Version, long.MaxValue);
         }
-        else if (fileKey is not null || source is not null)
-        {
-            throw new ArgumentException("A tombstone cannot reference an uploaded file.");
-        }
 
+        var validatedFileKey = revisionSource.FileKey;
         await using var database = Open();
         await using var transaction = await database.Database.BeginTransactionAsync(token);
-        if (fileKey is not null && await database.RevokedFiles.AnyAsync(file => file.Scope == change.Scope && file.FileKey == fileKey, token))
+        if (validatedFileKey is not null && await database.RevokedFiles.AnyAsync(
+            file => file.Scope == change.Scope && file.FileKey == validatedFileKey, token))
         {
             throw new FileNotFoundException("索引源文件已撤回。");
         }
@@ -119,7 +115,7 @@ public sealed class LabSearchCatalog
                 return (current.Sequence, new(0, 1, 0));
             }
 
-            if (current.Source != source)
+            if (current.Source != revisionSource.Source)
             {
                 throw new SearchVersionConflictException(change.Scope, change.DocumentId, change.Version);
             }
@@ -133,7 +129,7 @@ public sealed class LabSearchCatalog
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.IsCurrent, false), token);
         }
 
-        var revision = Revision.From(change, fileKey, source);
+        var revision = Revision.From(change, revisionSource);
         database.Add(revision);
         await database.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
@@ -156,7 +152,8 @@ public sealed class LabSearchCatalog
         database.Add(new RevokedFile { Scope = scope, FileKey = fileKey });
         foreach (var row in revisions)
         {
-            database.Add(Revision.From(SearchChange.Delete(scope, row.DocumentId, checked(row.Version + 1)), null, null));
+            database.Add(Revision.From(SearchChange.Delete(scope, row.DocumentId, checked(row.Version + 1)),
+                CatalogRevisionSource.Tombstone));
         }
 
         await database.SaveChangesAsync(token);
@@ -248,10 +245,10 @@ public sealed class LabSearchCatalog
             : SearchChange.Upsert(new(Scope, DocumentId, Version, FileName, Path!, Content!, LengthBytes,
                 ModifiedAtTicks is { } ticks ? new DateTimeOffset(ticks, TimeSpan.Zero) : null));
 
-        internal static Revision From(SearchChange change, string? fileKey, string? source) => new()
+        internal static Revision From(SearchChange change, CatalogRevisionSource source) => new()
         {
             Scope = change.Scope, DocumentId = change.DocumentId, Version = change.Version, IsCurrent = true,
-            FileKey = fileKey, Source = source, FileName = change.Document?.FileName, Path = change.Document?.Path,
+            FileKey = source.FileKey, Source = source.Source, FileName = change.Document?.FileName, Path = change.Document?.Path,
             Content = change.Document?.Content, LengthBytes = change.Document?.LengthBytes ?? 0,
             ModifiedAtTicks = change.Document?.ModifiedAtUtc?.UtcTicks
         };

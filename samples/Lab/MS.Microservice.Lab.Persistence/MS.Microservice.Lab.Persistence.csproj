@@ -25,6 +25,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
     <ItemGroup>
+    <ProjectReference Include="../../../build/MS.Microservice.ValueObjects.Generator/MS.Microservice.ValueObjects.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="../../../src/MS.Microservice.Core/MS.Microservice.Core.csproj" />
     <ProjectReference Include="../../../src/MS.Microservice.Search/MS.Microservice.Search.csproj" />
     <ProjectReference Include="../../../MS.Microservice.Persistence/src/MS.Microservice.Persistence.EFCore/MS.Microservice.Persistence.EFCore.csproj" />
