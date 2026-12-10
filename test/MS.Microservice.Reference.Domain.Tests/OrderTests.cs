@@ -21,13 +21,17 @@ public sealed class OrderTests
     }
 
     [Theory]
-    [InlineData("", 1)]
-    [InlineData(" ", 1)]
-    [InlineData("SKU", 0)]
-    [InlineData("SKU", -1)]
-    public void CreateRejectsInvalidSkuOrQuantity(string sku, int quantity)
-        => Assert.Throws<OrderValidationException>(() => Order.Create(sku, quantity,
+    [InlineData("", 1, "SKU must contain 1..64 characters.")]
+    [InlineData(" ", 1, "SKU must contain 1..64 characters.")]
+    [InlineData(null, 0, "SKU must contain 1..64 characters.")]
+    [InlineData("SKU", 0, "Quantity must be positive.")]
+    [InlineData("SKU", -1, "Quantity must be positive.")]
+    public void CreateRejectsInvalidSkuOrQuantity(string? sku, int quantity, string expectedMessage)
+    {
+        var exception = Assert.Throws<OrderValidationException>(() => Order.Create(sku!, quantity,
             "https://issuer.example", "owner", DateTimeOffset.UtcNow));
+        Assert.Equal(expectedMessage, exception.Message);
+    }
 
     [Fact]
     public void CreateRejectsOverlongSku()

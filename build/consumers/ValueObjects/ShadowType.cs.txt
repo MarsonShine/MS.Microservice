@@ -1,0 +1,6 @@
+namespace System;
+
+internal struct TimeOnly
+{
+    public int Hour { get; set; }
+}

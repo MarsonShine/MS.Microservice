@@ -1,9 +1,13 @@
 # 当前状态
-更新：2026-12-09
+更新：2026-12-10
 Status: idle
 Task: none
-Next: 本地源生成器变更等待 review。EF Core 升级仍等待 PostgreSQL 提供程序支持。
-Baseline: e1ed483
+Next: 值对象 0.1.1 与此前源生成器变更等待 review。EF Core 升级仍等待 PostgreSQL 提供程序支持。
+Baseline: 0b36f3d
+
+值对象 0.1.1 修复动态构造和三项声明诊断。无值对象样本中，VO003 每轮分配由 13.42 降至 0.53 MB；整解 Release 构建及 34 项定向测试通过。[正确性与性能测量](validation/T-VO-PERF/summary.md)
+
+多属性值对象支持工厂、规范化后的相等比较和 VO003 构造诊断。Reference 订单已接入，真实包消费、整解 Release 构建及 45 项定向测试通过。[值对象验收](validation/T-VO/summary.md)
 
 显式事件族和强类型任务契约均可独立打包。Lab 已接入两个生成器和 Mapperly。枚举与列映射已实测，敏感字段继续使用缓存的投影计划；重试日志、通知收件箱和密码正则已接入内置生成器。整解 Release 构建通过，相关测试 238 项全部通过。[七项验收、测量与兼容性差异](validation/T-SG/summary.md)
 

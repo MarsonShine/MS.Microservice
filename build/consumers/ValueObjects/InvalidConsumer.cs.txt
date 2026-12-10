@@ -1,0 +1,82 @@
+using System;
+using MS.Microservice.ValueObjects;
+namespace ValueObjectExamples;
+public sealed partial class UtcTimeWindow
+{
+    internal static UtcTimeWindow Explicit(DateTimeOffset end) => new UtcTimeWindow(end, end); // VO003
+    internal static UtcTimeWindow Inferred(DateTimeOffset end) => new(end, end); // VO003
+}
+[ValueObject(nameof(A), nameof(B))]
+internal sealed class MissingPartial // VO001
+{
+    public int A { get; }
+    public int B { get; }
+    private static string? NormalizeAndValidate(ref int a, ref int b) => null;
+}
+[ValueObject(nameof(A), nameof(B))]
+internal sealed partial class HasConstructor
+{
+    private HasConstructor() { } // VO002
+    public int A { get; }
+    public int B { get; }
+    private static string? NormalizeAndValidate(ref int a, ref int b) => null;
+}
+[ValueObject(nameof(A), nameof(B))]
+internal sealed partial class ConflictingFactory
+{
+    public int A { get; }
+    public int B { get; }
+    public static void Create() { } // VO005
+    private static string? NormalizeAndValidate(ref int a, ref int b) => null;
+}
+[ValueObject(nameof(A), nameof(B))]
+internal sealed partial class WritableComponent
+{
+    public int A { get; set; } // VO006
+    public int B { get; }
+    private static string? NormalizeAndValidate(ref int a, ref int b) => null;
+}
+[ValueObject(nameof(A), nameof(B))]
+internal sealed partial class ReversedHook
+{
+    public int A { get; }
+    public int B { get; }
+    private static string? NormalizeAndValidate(ref int b, ref int a) => null; // VO006
+}
+
+public sealed partial class UtcTimeWindow
+{
+    internal static UtcTimeWindow Dynamic(DateTimeOffset end) => new UtcTimeWindow((dynamic)end, end); // VO003
+
+    internal static class Nested
+    {
+        internal static UtcTimeWindow Inferred(DateTimeOffset end) => new(end, end); // VO003
+        internal static UtcTimeWindow Dynamic(DateTimeOffset end) => new((dynamic)end, end); // VO003
+    }
+}
+[ValueObject(nameof(A), nameof(B))]
+internal sealed partial class ConflictingEquality : IEquatable<ConflictingEquality>
+{
+    public int A { get; }
+    public int B { get; }
+    private static string? NormalizeAndValidate(ref int a, ref int b) => null;
+    bool IEquatable<ConflictingEquality>.Equals(ConflictingEquality? other) => false; // VO005
+}
+[ValueObject(nameof(A), nameof(B))]
+internal sealed partial class ExternalProperty
+{
+#pragma warning disable CS0626
+    public extern int A { get; } // VO006
+#pragma warning restore CS0626
+    public int B { get; }
+    private static string? NormalizeAndValidate(ref int a, ref int b) => null;
+}
+[ValueObject(nameof(Time), nameof(Count))]
+internal sealed partial class ShadowedScalar
+{
+#pragma warning disable CS0436
+    public global::System.TimeOnly Time { get; } // VO006
+    public int Count { get; }
+    private static string? NormalizeAndValidate(ref global::System.TimeOnly time, ref int count) => null;
+#pragma warning restore CS0436
+}

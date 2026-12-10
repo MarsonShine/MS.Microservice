@@ -1,0 +1,24 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "description": "VO003 对同一组合成代码使用全新编译对象时的托管分配，十进制 MB。",
+  "width": 430,
+  "height": {"step": 52},
+  "title": {"text": "VO003 整轮分析的托管分配", "subtitle": "1,536 处普通对象创建 · 每轮使用全新编译对象 · 9 轮中位数", "anchor": "start", "offset": 12},
+  "data": {"values": [
+    {"case": "无值对象", "version": "0.1.0", "bytes": 13420480},
+    {"case": "无值对象", "version": "0.1.1", "bytes": 533008},
+    {"case": "含一个值对象", "version": "0.1.0", "bytes": 13775960},
+    {"case": "含一个值对象", "version": "0.1.1", "bytes": 10785496}
+  ]},
+  "transform": [{"calculate": "datum.bytes / 1e6", "as": "MB"}],
+  "encoding": {
+    "y": {"field": "case", "type": "nominal", "sort": ["无值对象","含一个值对象"], "axis": {"title": null, "domain": false, "ticks": false, "labelPadding": 8}},
+    "yOffset": {"field": "version", "sort": ["0.1.0", "0.1.1"]},
+    "x": {"field": "MB", "type": "quantitative", "scale": {"domain": [0, 16]}, "axis": {"title": "每轮分配（MB，1 MB = 1,000,000 B）", "values": [0, 4, 8, 12, 16]}}
+  },
+  "layer": [
+    {"mark": {"type": "bar", "height": 14}, "encoding": {"color": {"field": "version", "type": "nominal", "scale": {"domain": ["0.1.0", "0.1.1"], "range": ["#79909d", "#116a65"]}, "legend": {"title": null, "orient": "bottom", "direction": "horizontal"}}}},
+    {"mark": {"type": "text", "dx": 5, "align": "left", "color": "#233947"}, "encoding": {"text": {"field": "MB", "type": "quantitative", "format": ".2f"}}}
+  ],
+  "config": {"font": "Microsoft YaHei", "background": "white", "view": {"stroke": null}, "axis": {"labelFontSize": 12, "titleFontSize": 12, "gridColor": "#e2e7e8"}, "legend": {"labelFontSize": 12}}
+}

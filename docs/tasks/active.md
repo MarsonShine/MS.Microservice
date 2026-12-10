@@ -1,7 +1,7 @@
 # 当前任务
 Status: idle
 Task: none
-Next: 源生成器七项计划已完成本地验收，等待 review。[改动与验收索引](../validation/T-SG/summary.md)
+Next: 值对象 0.1.1 与此前源生成器变更等待 review。[值对象自检与测量](../validation/T-VO-PERF/summary.md) · [初版验收](../validation/T-VO/summary.md) · [既有生成器验收](../validation/T-SG/summary.md)
 
 StringSyntax 工具 1.0.1 的补全触发、候选和编译诊断已完成新旧版本对照。[测试与性能记录](../validation/T-STRINGSYNTAX-PERF/summary.md)
 

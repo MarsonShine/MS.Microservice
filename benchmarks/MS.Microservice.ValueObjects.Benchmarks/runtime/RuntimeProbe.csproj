@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <GeneratorDll Condition="'$(GeneratorDll)' == ''">$(MSBuildThisFileDirectory)../../../build/MS.Microservice.ValueObjects.Generator/bin/Release/netstandard2.0/MS.Microservice.ValueObjects.Generator.dll</GeneratorDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Analyzer Include="$(GeneratorDll)" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
+    <Compile Include="../../../build/consumers/ValueObjects/Domain/UtcTimeWindow.cs" Link="UtcTimeWindow.cs" />
+  </ItemGroup>
+</Project>
