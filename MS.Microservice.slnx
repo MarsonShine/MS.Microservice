@@ -12,6 +12,7 @@
     <File Path="Directory.Packages.props" />
     <Project Path="build/MS.Microservice.EventDispatch.Generator/MS.Microservice.EventDispatch.Generator.csproj" />
     <Project Path="build/MS.Microservice.StringSyntax.Analyzers/MS.Microservice.StringSyntax.Analyzers.csproj" />
+    <Project Path="build/MS.Microservice.ValueObjects.Generator/MS.Microservice.ValueObjects.Generator.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MS.Microservice.Audio/MS.Microservice.Audio.csproj" />
