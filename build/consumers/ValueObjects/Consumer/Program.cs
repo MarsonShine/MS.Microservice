@@ -18,3 +18,14 @@ if (UtcTimeWindow.TryCreate(end, start, out var invalid, out error) || invalid i
     throw new InvalidOperationException("The packed domain type accepted a reversed interval.");
 }
 Console.WriteLine("UtcTimeWindow factories and value equality passed across assemblies.");
+
+var range = ByteRange.Create(2, 10);
+if (range.Start != 2 || range.End != 10 || range != ByteRange.Create(2, 10))
+{
+    throw new InvalidOperationException("Inferred components did not retain declaration order or equality.");
+}
+if (ByteRange.TryCreate(10, 2, out _, out _))
+{
+    throw new InvalidOperationException("The inferred factory accepted a reversed range.");
+}
+Console.WriteLine("ByteRange inferred component order and validation passed across assemblies.");

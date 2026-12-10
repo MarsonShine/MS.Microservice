@@ -80,3 +80,24 @@ internal sealed partial class ShadowedScalar
     private static string? NormalizeAndValidate(ref global::System.TimeOnly time, ref int count) => null;
 #pragma warning restore CS0436
 }
+
+[ValueObject]
+internal sealed partial class TooFewPublicComponents // VO006
+{
+    public int A { get; }
+    private int B => A;
+}
+
+[ValueObject()]
+internal sealed partial class InferredWritableComponent
+{
+    public int A { get; set; } // VO006
+    public int B { get; }
+}
+
+[ValueObject]
+internal sealed partial class InferredComputedComponent
+{
+    public int A { get; }
+    public int B => A; // VO006
+}

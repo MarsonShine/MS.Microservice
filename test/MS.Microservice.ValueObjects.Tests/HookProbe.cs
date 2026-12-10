@@ -3,7 +3,7 @@ using MS.Microservice.ValueObjects;
 
 namespace ValueObjectExamples;
 
-[ValueObject(nameof(First), nameof(Second), nameof(Third), nameof(Fourth))]
+[ValueObject()]
 internal sealed partial class HookProbe
 {
     public string First { get; }

@@ -33,7 +33,7 @@ try {
         throw "Generator assembly copied to runtime output: $runtimeCopies"
     }
     $generated = @(Get-ChildItem -LiteralPath 'Domain/obj' -Filter '*.g.cs' -Recurse)
-    foreach ($typeName in 'HookProbe', 'UtcTimeWindow') {
+    foreach ($typeName in 'HookProbe', 'UtcTimeWindow', 'ByteRange') {
         $source = @($generated | Where-Object { Select-String -LiteralPath $_.FullName -Pattern "partial class $typeName\W|partial class @$typeName\W" -Quiet })
         if ($source.Count -ne 1) {
             throw "Expected one generated implementation for $typeName under $working"

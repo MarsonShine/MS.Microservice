@@ -10,5 +10,6 @@
     <ProjectReference Include="../../build/MS.Microservice.ValueObjects.Generator/MS.Microservice.ValueObjects.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <Compile Include="../../build/consumers/ValueObjects/Domain/UtcTimeWindow.cs" Link="UtcTimeWindow.cs" />
+    <Compile Include="../../build/consumers/ValueObjects/Domain/ByteRange*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

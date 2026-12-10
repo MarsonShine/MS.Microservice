@@ -6,6 +6,18 @@ namespace MS.Microservice.ValueObjects.Tests;
 public sealed class ValueObjectTests
 {
     [Fact]
+    public void InfersComponentsAcrossDeclarationsInFileOrder()
+    {
+        var range = ByteRange.Create(2, 10);
+        Assert.Equal((2, 10), (range.Start, range.End));
+        Assert.Equal(range, ByteRange.Create(2, 10));
+        Assert.NotEqual(range, ByteRange.Create(2, 11));
+        Assert.NotEqual(range, ByteRange.Create(3, 10));
+        Assert.False(ByteRange.TryCreate(10, 2, out var invalid, out _));
+        Assert.Null(invalid);
+    }
+
+    [Fact]
     public void AdditionalEqualityInterfaceCoexistsWithValueEquality()
     {
         var day = new DateOnly(2026, 12, 10);
@@ -72,8 +84,8 @@ public sealed class ValueObjectTests
 [ValueObject(nameof(Day), nameof(Time))]
 internal sealed partial class ScheduleKey : IEquatable<DateOnly>
 {
-    public DateOnly Day { get; }
     public TimeOnly? Time { get; }
+    public DateOnly Day { get; }
 
     bool IEquatable<DateOnly>.Equals(DateOnly other) => Day == other;
 

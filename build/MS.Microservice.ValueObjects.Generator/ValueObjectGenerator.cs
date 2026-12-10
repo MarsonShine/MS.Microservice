@@ -93,7 +93,7 @@ public sealed class ValueObjectGenerator : IIncrementalGenerator
 
         var arguments = context.Attributes[0].ConstructorArguments;
         if (arguments.Length != 1 || arguments[0] is not { Kind: TypedConstantKind.Array, IsNull: false } names
-            || names.Values.Length is < 2 or > 4)
+            || names.Values.Length is 1 or > 4)
         {
             return Invalid(InvalidComponent, type, "List two to four distinct component properties in factory parameter order.");
         }
@@ -103,17 +103,31 @@ public sealed class ValueObjectGenerator : IIncrementalGenerator
             return Invalid(MemberConflict, type, $"'{type.Name}' conflicts with the value object's generated API.");
         }
 
+        var inferred = names.Values.IsEmpty ? InferComponents(type) : null;
+        var count = inferred?.Length ?? names.Values.Length;
+        if (count is < 2 or > 4)
+        {
+            return Invalid(InvalidComponent, type, "A value object must declare two to four public instance properties in inferred mode.");
+        }
+
         var core = context.SemanticModel.Compilation.GetSpecialType(SpecialType.System_Object).ContainingAssembly;
-        var properties = new IPropertySymbol[names.Values.Length];
+        var properties = inferred ?? new IPropertySymbol[count];
         var components = new Component[properties.Length];
         for (var index = 0; index < properties.Length; index++)
         {
-            var argument = names.Values[index];
-            if (argument.Value is not string name || type.GetMembers(name) is not { Length: 1 } named
-                || named[0] is not IPropertySymbol property)
+            if (inferred is null)
             {
-                return Invalid(InvalidComponent, type, $"'{argument.Value}' does not name a component property declared on '{type.Name}'.");
+                var argument = names.Values[index];
+                if (argument.Value is not string explicitName || type.GetMembers(explicitName) is not { Length: 1 } named
+                    || named[0] is not IPropertySymbol explicitProperty)
+                {
+                    return Invalid(InvalidComponent, type, $"'{argument.Value}' does not name a component property declared on '{type.Name}'.");
+                }
+                properties[index] = explicitProperty;
             }
+
+            var property = properties[index];
+            var name = property.Name;
             if (property.IsStatic || property.IsExtern || property.IsIndexer || property.DeclaredAccessibility != Accessibility.Public
                 || property.SetMethod is not null || property.RefKind != RefKind.None || property.GetMethod is null
                 || property.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not PropertyDeclarationSyntax
@@ -134,7 +148,6 @@ public sealed class ValueObjectGenerator : IIncrementalGenerator
                     return Invalid(InvalidComponent, property, $"Component names must map to distinct factory parameters. Duplicate '{parameter}'.");
                 }
             }
-            properties[index] = property;
             components[index] = new Component(name, parameter, typeName,
                 property.Type.IsReferenceType && property.NullableAnnotation != NullableAnnotation.Annotated);
         }
@@ -180,6 +193,14 @@ public sealed class ValueObjectGenerator : IIncrementalGenerator
         var namespaceName = type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString();
         return (new TypeModel(namespaceName, type.Name, components), null);
     }
+
+    private static IPropertySymbol[] InferComponents(INamedTypeSymbol type)
+        => type.GetMembers().OfType<IPropertySymbol>()
+            .Where(static property => !property.IsStatic && property.DeclaredAccessibility == Accessibility.Public)
+            .OrderBy(static property => property.Locations[0].SourceTree?.FilePath, StringComparer.Ordinal)
+            .ThenBy(static property => property.Locations[0].SourceSpan.Start)
+            .ThenBy(static property => property.Name, StringComparer.Ordinal)
+            .ToArray();
 
     private static readonly SymbolDisplayFormat NullableTypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
