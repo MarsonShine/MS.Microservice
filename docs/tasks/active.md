@@ -1,7 +1,7 @@
 # 当前任务
 Status: idle
 Task: none
-Next: 值对象 0.1.1 与此前源生成器变更等待 review。[值对象自检与测量](../validation/T-VO-PERF/summary.md) · [初版验收](../validation/T-VO/summary.md) · [既有生成器验收](../validation/T-SG/summary.md)
+Next: 值对象属性推断与接入复查等待 review。[两种声明方式](../../build/MS.Microservice.ValueObjects.Generator/README.md) · [复查与回归](../validation/T-VO-ADOPTION/summary.md) · [值对象自检与测量](../validation/T-VO-PERF/summary.md) · [初版验收](../validation/T-VO/summary.md) · [既有生成器验收](../validation/T-SG/summary.md)
 
 StringSyntax 工具 1.0.1 的补全触发、候选和编译诊断已完成新旧版本对照。[测试与性能记录](../validation/T-STRINGSYNTAX-PERF/summary.md)
 

@@ -2,8 +2,12 @@
 更新：2026-12-10
 Status: idle
 Task: none
-Next: 值对象 0.1.1 与此前源生成器变更等待 review。EF Core 升级仍等待 PostgreSQL 提供程序支持。
-Baseline: 0b36f3d
+Next: 值对象接入复查等待 review。EF Core 升级仍等待 PostgreSQL 提供程序支持。
+Baseline: 266ee19
+
+值对象支持从公开实例属性推断成分，显式清单沿用原顺序。生成器 Release 构建通过，值对象测试 7 项通过，独立 NuGet 消费匹配 16 处诊断。[使用说明](../build/MS.Microservice.ValueObjects.Generator/README.md)
+
+Reference 外部身份和 Lab 搜索版本来源已接入多属性值对象。整解 Release 构建及 142 项回归通过。[接入复查](validation/T-VO-ADOPTION/summary.md)
 
 值对象 0.1.1 修复动态构造和三项声明诊断。无值对象样本中，VO003 每轮分配由 13.42 降至 0.53 MB；整解 Release 构建及 34 项定向测试通过。[正确性与性能测量](validation/T-VO-PERF/summary.md)
 
