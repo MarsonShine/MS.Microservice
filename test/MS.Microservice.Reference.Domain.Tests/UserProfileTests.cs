@@ -1,3 +1,4 @@
+using System.Text;
 using MS.Microservice.Reference.Domain;
 using Xunit;
 
@@ -23,6 +24,35 @@ public sealed class UserProfileTests
     [InlineData("ftp://issuer.example", "subject")]
     public void RejectsInvalidExternalIdentity(string issuer, string subject)
         => Assert.Throws<ProfileValidationException>(() => UserProfile.Create(issuer, subject, "name", [], DateTimeOffset.UtcNow));
+
+    [Fact]
+    public void ProfileAndAuditShareTheExternalIdentityByteBudget()
+    {
+        const string invalidIdentity = "A bounded absolute issuer and a nonempty external subject are required.";
+        var issuer = "https://issuer.example/" + new string('界', 404);
+        var subject = new string('界', 255);
+        var now = DateTimeOffset.UtcNow;
+        Assert.Equal(2000, Encoding.UTF8.GetByteCount(issuer) + Encoding.UTF8.GetByteCount(subject));
+
+        var profile = UserProfile.Create(issuer, subject, "name", [], now);
+        Assert.Equal((issuer, subject), (profile.Issuer, profile.Subject));
+        var audit = Audit(issuer, subject);
+        Assert.Equal((issuer, subject), (audit.ActorIssuer, audit.ActorSubject));
+
+        UserProfile.ValidateIdentity(issuer + "a", "subject");
+        UserProfile.ValidateIdentity("https://issuer.example/", subject);
+        Assert.Equal(invalidIdentity, Assert.Throws<ProfileValidationException>(
+            () => UserProfile.ValidateIdentity(issuer + "a", subject)).Message);
+        Assert.Equal(invalidIdentity, Assert.Throws<ProfileValidationException>(
+            () => UserProfile.Create(issuer + "a", subject, "", [], now)).Message);
+        Assert.Equal(invalidIdentity, Assert.Throws<ProfileValidationException>(
+            () => Audit(issuer + "a", subject)).Message);
+        Assert.Equal(invalidIdentity, Assert.Throws<ProfileValidationException>(
+            () => Audit(null!, subject)).Message);
+
+        ProfileAuditEntry Audit(string actorIssuer, string actorSubject)
+            => new(Guid.NewGuid(), "consumer", profile.Id, 1, ProfileActions.Created, actorIssuer, actorSubject, now);
+    }
 
     [Fact]
     public void NoOpUpdateProducesNoNewEventOrVersion()

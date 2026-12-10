@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 using MS.Microservice.Core.Domain;
 
 namespace MS.Microservice.Reference.Domain;
@@ -39,11 +38,11 @@ public sealed class UserProfile : IAggregateRoot
     public static UserProfile Create(string issuer, string subject, string displayName, IEnumerable<string> roles,
         DateTimeOffset now)
     {
-        ValidateIdentity(issuer, subject);
+        var identity = ProfileExternalIdentity.Require(issuer, subject);
         var names = ValidateProfile(displayName, roles, now);
         var profile = new UserProfile
         {
-            Id = Guid.CreateVersion7(), Issuer = issuer, Subject = subject,
+            Id = Guid.CreateVersion7(), Issuer = identity.Issuer, Subject = identity.Subject,
             DisplayName = displayName.Trim(), Version = 1, UpdatedAtUtc = now
         };
         profile._roles.AddRange(names.Select(name => new ProfileRole(profile.Id, name)));
@@ -70,13 +69,7 @@ public sealed class UserProfile : IAggregateRoot
     public void ClearDomainEvents() => _events.Clear();
 
     public static void ValidateIdentity(string issuer, string subject)
-    {
-        if (string.IsNullOrWhiteSpace(issuer) || string.IsNullOrWhiteSpace(subject)
-            || issuer.Length > 512 || subject.Length > 255
-            || Encoding.UTF8.GetByteCount(issuer) + Encoding.UTF8.GetByteCount(subject) > 2000
-            || !Uri.TryCreate(issuer, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
-            throw new ProfileValidationException("A bounded absolute issuer and a nonempty external subject are required.");
-    }
+        => ProfileExternalIdentity.Validate(issuer, subject);
 
     private static string[] ValidateProfile(string displayName, IEnumerable<string> roles, DateTimeOffset now)
     {
