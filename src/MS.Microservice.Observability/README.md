@@ -1,7 +1,7 @@
 # 可观测性组件
 
 AddMsOpenTelemetry(configuration) 注册 HTTP/runtime 观测，并采集应用 ActivitySource、
-MS.Microservice.Messaging、Wolverine、MS.Microservice.AI，并订阅 MS.Microservice.Caching 的聚合指标。默认不启用任何导出器。
+MS.Microservice.Messaging、Wolverine、MS.Microservice.AI 和 Npgsql。使用 Npgsql 的宿主会采集 PostgreSQL 命令 span。指标管线订阅 MS.Microservice.Caching 的聚合指标。默认不启用任何导出器。
 宿主通过 OpenTelemetry:ConsoleExporterEnabled 或 OtlpExporterEnabled 显式开启；
 OTLP 地址和凭据使用标准 OTEL_EXPORTER_OTLP_* 环境变量注入。
 

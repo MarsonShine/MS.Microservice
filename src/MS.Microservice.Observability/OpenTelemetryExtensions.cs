@@ -52,7 +52,7 @@ public static partial class OpenTelemetryExtensions
                 })
                 .WithTracing(configurationBuilder =>
                 {
-                    configurationBuilder.AddSource(resourceOptions.ActivitySourceName, "MS.Microservice.Messaging", "Wolverine", "MS.Microservice.AI")
+                    configurationBuilder.AddSource(resourceOptions.ActivitySourceName, "MS.Microservice.Messaging", "Wolverine", "MS.Microservice.AI", "Npgsql")
                         .AddAspNetCoreInstrumentation()
                         .AddHttpClientInstrumentation();
                     if (resourceOptions.ConsoleExporterEnabled) configurationBuilder.AddConsoleExporter();

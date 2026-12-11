@@ -214,6 +214,7 @@ public sealed class TelemetryResourceConfigurationTests
     [InlineData("MS.Microservice.Messaging")]
     [InlineData("Wolverine")]
     [InlineData("MS.Microservice.AI")]
+    [InlineData("Npgsql")]
     public void DefaultPipelineCollectsComponentSourcesWithoutImplicitExporters(string source)
     {
         var services = new ServiceCollection();
