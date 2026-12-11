@@ -15,6 +15,7 @@ on:
       - 'MS.Microservice.Caching/src/**/*.csproj'
       - 'MS.Microservice.Logging/src/**/*.csproj'
       - 'src/MS.Microservice.Core/*.csproj'
+      - 'src/MS.Microservice.Core.Reactive/*.csproj'
       - 'src/MS.Microservice.Domain.Primitives/*.csproj'
       - 'src/MS.Microservice.Threading/*.csproj'
 

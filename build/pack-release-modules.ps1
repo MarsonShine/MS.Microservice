@@ -35,6 +35,7 @@ $modules = @(
     'MS.Microservice.AspNetCore.Encryption'
     'MS.Microservice.Caching'
     'MS.Microservice.Caching.Redis'
+    'MS.Microservice.Core.Reactive'
     'MS.Microservice.Logging.AspNetCore'
     'MS.Microservice.Logging.Core'
     'MS.Microservice.Logging.NLog'

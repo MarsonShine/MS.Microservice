@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(PackForGitHubPackages)' == 'true'">
+    <PackageVersion>0.2.0</PackageVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MS.Microservice.Core/MS.Microservice.Core.csproj" />
+    <PackageReference Include="System.Reactive" />
+  </ItemGroup>
+</Project>

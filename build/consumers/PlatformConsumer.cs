@@ -4,6 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 #if VERIFY_THREADING
 using MS.Microservice.Threading;
 #endif
+#if VERIFY_REACTIVE
+using System.Reactive.Linq;
+using MS.Microservice.Core.Extension;
+#endif
 #if VERIFY_CACHING
 using MS.Microservice.Caching;
 #endif
@@ -29,6 +33,14 @@ public static class PlatformConsumer
 #if VERIFY_HTTP
         await VerifyHttpAsync(deadline.Token);
         verified.AddRange(["http.get-retry", "http.post-no-retry"]);
+#endif
+#if VERIFY_REACTIVE
+        var (passed, failed) = Observable.Range(1, 4).Partition(number => number % 2 == 0);
+        if (!passed.ToEnumerable().SequenceEqual([2, 4]) || !failed.ToEnumerable().SequenceEqual([1, 3]))
+        {
+            throw new InvalidOperationException("Partition returned unexpected values from the Reactive package.");
+        }
+        verified.Add("reactive.observable-partition");
 #endif
         foreach (var check in verified) Console.WriteLine("Passed: " + check);
         return verified;

@@ -83,7 +83,7 @@ git push origin master
 ## 从 GitHub Release 发布到 NuGet.org
 
 `Publish NuGet packages` 在 GitHub Release 发布时运行。它使用标签指向的提交，将 `nuget-v1.0.0` 转成 NuGet 版本 `1.0.0`。
-每次发布使用同一个版本打包 AI、AspNetCore、Caching、Logging 的 15 个组件，以及它们依赖的 Core、Domain.Primitives、Threading，共 18 个包。应用可以按需安装单个包。
+每次发布使用同一个版本打包 AI、AspNetCore、Caching、Logging 的 15 个组件、可选的 Core.Reactive，以及共享依赖 Core、Domain.Primitives、Threading，共 19 个包。使用 Core 的 `IObservable<T>` 扩展时，请按照 [Rx 迁移说明](../../src/MS.Microservice.Core/README.md#rx-扩展迁移)升级。
 
 首次发布前完成以下配置。
 
@@ -118,9 +118,13 @@ CI 使用以下四个入口及其依赖闭包；消费控制台只使用本轮�
 
     ./build/validate-module-consumption.ps1 -Modules @('MS.Microservice.Threading', 'MS.Microservice.Caching', 'MS.Microservice.Http.Resilience', 'MS.Microservice.Messaging.SelfManaged.EFCore')
 
+CI 另用以下命令验证 Rx 拆包。一个消费者只引用 Core.Reactive 并实际调用 `Partition`，另一个只引用 Core 并检查还原图中没有 `System.Reactive`。
+
+    ./build/validate-module-consumption.ps1 -Modules MS.Microservice.Core.Reactive -ReportPath artifacts/validation/reactive-consumption.json
+
 导出前会检查选定项目闭包内未跟踪的编译、资源和打包输入，发现遗漏时列出路径并失败。先审查并纳入版本管理再重试；脚本不会自动暂存或把未知源码带入导出。消费验证程序由脚本明确复制，不属于组件源码导出。
 
-此验证使用 SQLite，不访问 Broker，也不替代 PostgreSQL/RabbitMQ 故障验收。消费宿主显式引用仓库 `Directory.Packages.props` 中既有版本的 `Microsoft.EntityFrameworkCore.Sqlite` 与 `SQLitePCLRaw.bundle_e_sqlite3`，实际版本记录在报告；它不导入中央版本文件，也不改变被测库包。此结果不代表其他 SQLite 原生组合已经验证。
+SelfManaged 消费验证使用 SQLite，不访问 Broker，也不替代 PostgreSQL/RabbitMQ 故障验收。消费宿主显式引用仓库 `Directory.Packages.props` 中既有版本的 `Microsoft.EntityFrameworkCore.Sqlite` 与 `SQLitePCLRaw.bundle_e_sqlite3`，实际版本记录在报告；它不导入中央版本文件，也不改变被测库包。此结果不代表其他 SQLite 原生组合已经验证。
 报告默认保存在 artifacts/validation/module-consumption.json，记录 SDK、源提交、实际验证项和生成包的 SHA-256；临时源码、包和消费项目保留供检查。
 使用 -Modules 可选择子集，使用 -ReportPath 指定报告位置。
 [已执行的 Windows 验证记录](../validation/module-consumption.json)列出了源版本和范围。

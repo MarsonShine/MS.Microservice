@@ -2,6 +2,14 @@
 
 提供文件存储、摘要与 ZIP、文本与 JSON、函数式结果、集合、规格及 HTTP 辅助。引用本项目会同时引用 Domain.Primitives；不需要具体业务模型、数据库或 Lab 宿主。
 
+## Rx 扩展迁移
+
+从拆包版本起，仅使用 Core 的应用可以直接升级，Core 的依赖闭包中已移除 `System.Reactive`。使用 `Trace`、两个 `Partition` 重载、`Safety`、`PairWithPrevious` 或 `MergeAll` 的项目，请同时升级 Core 并添加同版本的 `MS.Microservice.Core.Reactive`，然后重新编译。保留原来的 `using MS.Microservice.Core.Extension;` 和方法调用即可。
+
+这些扩展的声明类型已移入 [Core.Reactive 程序集](../MS.Microservice.Core.Reactive/IObservableExtensions.cs)。直接调用旧 Core 扩展的预编译库也需要重新构建并随应用部署。GitHub Packages 为这次拆包配置的版本是 `0.2.0`。
+
+## 通用能力
+
 | 能力 | 主要入口 | 实现与边界 |
 | --- | --- | --- |
 | 本地文件生命周期 | `IFileStorage`、`LocalFileStorage`、`StoredFileKey` | [存储设计](docs/local-file-storage-design.md) |

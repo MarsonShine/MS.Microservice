@@ -56,6 +56,7 @@ $defines = @()
 if ($closureNames -contains 'MS.Microservice.Threading') { $defines += 'VERIFY_THREADING' }
 if ($closureNames -contains 'MS.Microservice.Caching') { $defines += 'VERIFY_CACHING' }
 if ($closureNames -contains 'MS.Microservice.Http.Resilience') { $defines += 'VERIFY_HTTP' }
+if ($closureNames -contains 'MS.Microservice.Core.Reactive') { $defines += 'VERIFY_REACTIVE' }
 if ($defines.Count -gt 0) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'consumers/PlatformConsumer.cs') -Destination $consumer }
 $verifyMessaging = @($manifest.projects | Where-Object { $_ -match '/MS.Microservice.Messaging.SelfManaged.EFCore/' }).Count -gt 0
 $hostDependencies = @()
@@ -94,6 +95,29 @@ Push-Location $consumer
 try {
     Invoke-CheckedDotnet restore Consumer.csproj --configfile nuget.config --verbosity quiet
     Invoke-CheckedDotnet run --project Consumer.csproj -c Release --no-restore --verbosity quiet
+    $consumerChecks = @(Get-Content -LiteralPath 'consumer-results.json' -Raw | ConvertFrom-Json)
+    $coreConsumer = $null
+    if ($Modules.Count -eq 1 -and $Modules[0] -eq 'MS.Microservice.Core') {
+        $coreConsumer = $consumer
+    } elseif ($closureNames -contains 'MS.Microservice.Core.Reactive') {
+        $coreConsumer = Join-Path $working 'core-consumer'
+        New-Item -ItemType Directory $coreConsumer | Out-Null
+        $coreProject = Join-Path $coreConsumer 'Consumer.csproj'
+        @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>$framework</TargetFramework></PropertyGroup>
+  <ItemGroup><PackageReference Include="MS.Microservice.Core" Version="$version" /></ItemGroup>
+</Project>
+"@ | Set-Content -LiteralPath $coreProject
+        Invoke-CheckedDotnet restore $coreProject --configfile nuget.config --verbosity quiet
+    }
+    if ($coreConsumer) {
+        $assets = Get-Content -LiteralPath (Join-Path $coreConsumer 'obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+        if ($assets.libraries.Keys -like 'System.Reactive/*') {
+            throw 'The Core-only consumer restored System.Reactive.'
+        }
+        $consumerChecks += 'core.restore-without-system-reactive'
+    }
 }
 finally { Pop-Location }
 New-Item -ItemType Directory -Force (Split-Path ([IO.Path]::GetFullPath($ReportPath)) -Parent) | Out-Null
@@ -101,7 +125,7 @@ New-Item -ItemType Directory -Force (Split-Path ([IO.Path]::GetFullPath($ReportP
     revision = $manifest.revision; sdk = (& dotnet --version); version = $version
     modules = $Modules; sourceProjectCount = $manifest.projects.Count
     sourceBuild = 'passed'; packageConsumer = 'passed'; messagingContextsVerified = $(if ($verifyMessaging) { 2 } else { 0 }); validatedAtUtc = [DateTimeOffset]::UtcNow
-    consumerChecks = @(Get-Content -LiteralPath (Join-Path $consumer 'consumer-results.json') -Raw | ConvertFrom-Json)
+    consumerChecks = $consumerChecks
     packages = @(Get-ChildItem -LiteralPath $packages -Filter '*.nupkg' | Sort-Object Name | ForEach-Object {
         [ordered]@{ file = $_.Name; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
     })

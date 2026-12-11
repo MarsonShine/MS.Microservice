@@ -28,4 +28,6 @@
 
 有意破坏 API 时，先明确受影响的调用方、迁移方式和版本策略，再单独审查基线变更。推进基线会改变后续兼容承诺，不能仅为消除失败而更新。新组件没有旧版本可比较，应在首次接受其 API 的提交后显式纳入基线；更改依赖闭包不会自动取消旧依赖包的保护。
 
+Core 从 `0.1.0` 升级到 `0.2.0` 时，`IObservableExtensions` 移入可选的 `MS.Microservice.Core.Reactive` 程序集。直接使用这些扩展的项目需要添加包引用并重新编译。比较这两个版本时，预期的差异是 `lib/net11.0/MS.Microservice.Core.dll` 中 `T:MS.Microservice.Core.Extension.IObservableExtensions` 的 `CP0001`。复核时可用 `CompatibilitySuppressionFilePath` 显式传入仅匹配该类型、该程序集路径及基线比较的临时例外，其他诊断须单独检查。固定基线脚本仍使用原配置。[Rx 扩展迁移步骤](../../src/MS.Microservice.Core/README.md#rx-扩展迁移)
+
 自检在独立的小型项目中验证：相同 API 和新增成员通过，删除公开方法必须非零退出并报告 `CP0002`。还原、编译或环境失败不能算作删除成员已被正确识别。实现使用 SDK 自带的 [package validation](https://learn.microsoft.com/en-us/dotnet/fundamentals/apicompat/package-validation/overview)，不增加工具或运行时包。
