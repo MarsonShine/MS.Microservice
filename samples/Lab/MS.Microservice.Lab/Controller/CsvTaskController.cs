@@ -23,6 +23,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
     private string Scope => TaskCenterDemo.Scope(Owner);
 
     /// <summary>提交已上传的商品 CSV，稍后从任务结果下载行级错误报告。</summary>
+    /// <remarks>fileKey 指向当前用户已上传的 .csv 文件，最大 20 MiB。提交成功后按 202 响应的 Location 查询任务进度。</remarks>
     [HttpPost("import")]
     [ProducesResponseType<DemoJob>(202)]
     [ProducesResponseType(404)]
@@ -58,6 +59,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
     }
 
     /// <summary>导出同一用户下某次成功导入所写入的商品。</summary>
+    /// <remarks>importJobId 指定来源批次。导入尚未成功时返回 409；导出任务成功后可下载该批次的 products.csv。</remarks>
     [HttpPost("export")]
     [ProducesResponseType<DemoJob>(202)]
     [ProducesResponseType(404)]
@@ -90,6 +92,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
     }
 
     /// <summary>返回已提交批次的数量，失败和取消后也可查询。</summary>
+    /// <remarks>written 和 rejected 分别表示已写入和已拒绝的记录数。任务尚未写入统计时，两项均为零。</remarks>
     [HttpGet("{jobId:guid}/import-summary")]
     [ProducesResponseType<CsvImportSummary>(200)]
     [ProducesResponseType(404)]
@@ -107,6 +110,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
     }
 
     /// <summary>下载自己已成功的导入报告或导出文件。</summary>
+    /// <remarks>导入任务返回 import-errors.csv，导出任务返回 products.csv。任务尚未成功或结果文件不存在时返回 404。</remarks>
     [HttpGet("{jobId:guid}/result"), Produces("text/csv")]
     [ProducesResponseType<FileStreamResult>(200)]
     [ProducesResponseType(404)]
