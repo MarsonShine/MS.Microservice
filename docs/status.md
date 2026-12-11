@@ -1,9 +1,11 @@
 # 当前状态
-更新：2026-12-10
+更新：2026-12-11
 Status: idle
 Task: none
-Next: 值对象接入复查等待 review。EF Core 升级仍等待 PostgreSQL 提供程序支持。
-Baseline: 266ee19
+Next: 值对象接入复查等待 review。EF Core 11 已具备 PostgreSQL 提供程序，待单独进行兼容性验证。[后续事项](framework-optimization-roadmap.md)
+Baseline: 4812ae3
+
+Core 的 Rx 扩展已独立打包，Lab 已移除 Application Insights、更新加密依赖并补齐后台 CSV 的 Swagger 说明。默认遥测管线已订阅 Npgsql。Core、Observability、ASP.NET Core、Lab 共 1,718 项通过，15 项跳过。[包消费、测试及 API 对照](validation/T-20261211-DEPENDENCIES/summary.md)
 
 值对象支持从公开实例属性推断成分，显式清单沿用原顺序。生成器 Release 构建通过，值对象测试 7 项通过，独立 NuGet 消费匹配 16 处诊断。[使用说明](../build/MS.Microservice.ValueObjects.Generator/README.md)
 

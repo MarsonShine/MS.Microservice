@@ -21,6 +21,12 @@
 旧分片路线图的文字保存在[历史快照](history/framework-optimization-roadmap-legacy.txt)。
 其中旧目录、Infrastructure 门面和旧 Inbox/Outbox 状态描述不再是当前接入说明。
 
+## EF Core 11 兼容性验证
+
+PostgreSQL 提供程序 11.0.0 已发布。单独安排升级，将 EF Core 各包和本地 `dotnet-ef` 对齐到同一 11.x 补丁，并处理两处中央版本固定：提供程序要求 EF Core 和 Relational 均为 11.x、`Npgsql >= 11.0.0`；EF SQLite 11.0.0 要求 `SQLitePCLRaw.bundle_e_sqlite3 >= 3.0.5`，仓库当前固定为 3.0.2。[中央版本表](../Directory.Packages.props) · [PostgreSQL 提供程序](https://www.nuget.org/packages/Npgsql.EntityFrameworkCore.PostgreSQL/11.0.0#dependencies-body-tab) · [SQLite 提供程序](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore.Sqlite/11.0.0#dependencies-body-tab)
+
+Wolverine 5.31.0 在本仓库使用其 net10.0 资产，EF Core 下限为 10.0.2。升级时验证显式 DatabaseMigrator、SQLite 编译模型，以及真实 PostgreSQL/RabbitMQ 上的事务、Outbox 和崩溃恢复。Pomelo 9.0.0 只接受 EF Relational 9.0.0 至 9.0.999，当前仅在中央版本表声明；接入 MySQL 时再选兼容提供程序。[Wolverine 依赖](https://www.nuget.org/packages/WolverineFx.EntityFrameworkCore/5.31.0#dependencies-body-tab) · [Pomelo 依赖](https://www.nuget.org/packages/Pomelo.EntityFrameworkCore.MySql/9.0.0#dependencies-body-tab) · [现有 CI 验证](../.github/workflows/dotnet-ci.yml)
+
 ## 后台导入导出下一步
 
 Lab 商品 CSV 已经能后台导入、下载错误报告和按原批次导出。接入第二种业务时，再看字段映射、事务和校验能共用多少。若需要重复执行或断点续跑，先确定同一批次的幂等规则。支持 XLSX 前要单独测工作簿峰值内存，CSV 的流式结果无法代入。 [Lab CSV 实验](../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)
@@ -36,5 +42,14 @@ Lab 商品 CSV 已经能后台导入、下载错误报告和按原批次导出�
 | 应用需要保存由本框架加密的数据，并要求在不停读旧数据时轮换密钥 | 密钥来源和密钥 ID | [AES-GCM v1](../src/MS.Microservice.Core/Security/Cryptology/authenticated-encryption.md) 只有格式版本，没有密钥 ID。先确定实际密钥管理服务，再设计新封套版本、旧新密钥并存期限及错误密钥测试；不能把密钥写进仓库配置。 |
 | 多实例服务反复读取同一批数据，且能说明失效规则 | 共享缓存后端与失效广播验证 | [Caching](../MS.Microservice.Caching/src/MS.Microservice.Caching/README.md) 已统一键、策略、回源预算与监测，旧 Core／Lab 缓存已移除。显式 JSON 元数据入口已提供，但仍需选定真实后端，验证跨实例读取、过期、回源、主动失效、故障和所需的 AOT 发布；广播适配尚未实现。 |
 | 业务文件必须跨实例访问，不能继续保存在单机目录 | 对象存储适配 | Lab 上传目前使用本地 `StorageDirectory`。先选定对象存储及权限模型，再验证大小限制、流式上传、取消、失败清理和下载授权；不把 Lab 文件接口直接升为通用 API。 |
+| 部署要求 Prometheus 直接抓取宿主指标 | 可选抓取端点 | 先核对现有 OTLP Collector 是否已能对接后端。需要直抓时再接入 ASP.NET Core exporter、映射指标端点并限制访问范围，在真实采集配置中核对指标。 |
+| 宿主已有 Microsoft `IChatClient` 实现，需要接入现有模型路由 | 可选聊天 Provider | 由 `IAIChatProvider` 包装注入的客户端，验证消息、流式结束、用量和取消。工具调用另需定义调用请求与结果如何回传；嵌入向量由独立的 `IEmbeddingGenerator` 提供。[现有 Provider 契约](../MS.Microservice.AI/src/MS.Microservice.AI.Abstractions/IAIChatProvider.cs) · [微软接口说明](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai) |
+| 同一资源在多个实例之间出现写冲突，或可量化的重复执行成本 | 跨实例互斥 | 先确认数据库事务、唯一约束或幂等键是否已覆盖用例。需用 PostgreSQL 锁时，验证断连、重新获取及旧持有者恢复后的写入；跨资源写入须由资源端校验版本或单调递增的令牌。仅为减少重复计算时可接受偶发重复；`DistributedLock.Redis` 的互斥锁使用 Redlock，排除该算法时也应排除该实现。[锁与过期写入](How-To-Do-Distributed-Locking.md) · [Redis 实现说明](https://github.com/madelson/DistributedLock/blob/master/docs/DistributedLock.Redis.md#implementation-notes) |
+| 本地联调需要同时拉起三个以上依赖服务，或新环境准备耗时成为明确问题 | 本地开发编排 | 已有 [start-local.ps1](../build/start-local.ps1) 和各模块的 Testcontainers 夹具。先确认 Aspire 当前版本支持 .NET 11，再用 AppHost 编排 PostgreSQL、RabbitMQ 和 Keycloak，验证一条命令启动 Reference 或 Lab；CI 与发布流程保持不变。 |
+| 业务需要按语义相似度检索文档，关键词检索不能满足 | 可选嵌入向量与向量检索 | [Search](../src/MS.Microservice.Search/README.md) 目前是文件名、路径和正文的关键词索引。先确定嵌入模型和向量存储（优先 PostgreSQL 的 pgvector），再验证写入、近邻查询、索引重建与删除版本后的可见性；模型调用沿用现有 AI 执行策略的取消和响应预算。 |
 
 定时与后台业务任务已有 [Tasks／Coravel](../MS.Microservice.Tasks/README.md) 组件，后续编排优先复用其持久任务与执行能力。Saga、多租户等扩展仍需具体应用用例和独立验收条件。
+
+## 测试夹具复用
+
+需要推进虚拟时间和触发定时器的测试可先在所属测试项目使用 `Microsoft.Extensions.TimeProvider.Testing` 的 `FakeTimeProvider`。多个套件重复维护相同 HTTP 交互时再评估 WireMock.Net，并保留 S3 对签名、请求和响应的协议断言。若真实数据库集成测试的重建耗时已成为瓶颈，再比较 Respawn 清理数据后的隔离效果与总耗时。出现跨项目复用后再决定共享测试包的内容。[S3 测试服务器](../test/MS.Microservice.Storage.S3.Tests/S3WireServer.cs) · [消息测试夹具](../MS.Microservice.Messaging/test/MS.Microservice.Messaging.IntegrationTests/README.md)
