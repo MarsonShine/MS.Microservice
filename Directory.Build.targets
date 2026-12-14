@@ -1,4 +1,14 @@
 <Project>
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Report existing formatting violations without blocking unrelated builds. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IDE0011;IDE0055</WarningsNotAsErrors>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/BannedSymbols.txt" />
+  </ItemGroup>
+
   <!-- The repository builds the tool from source. Exported components use the analyzer NuGet package. -->
   <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' and
                         '$(MSBuildProjectName)' != 'MS.Microservice.StringSyntax.Analyzers' and

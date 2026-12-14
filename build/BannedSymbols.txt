@@ -1,0 +1,3 @@
+// Avoid blocking on asynchronous operations. Match Task members, not domain properties named Result.
+M:System.Threading.Tasks.Task.Wait;Use await instead of blocking the calling thread.
+P:System.Threading.Tasks.Task`1.Result;Use await to obtain the task result.
