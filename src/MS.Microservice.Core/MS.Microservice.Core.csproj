@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<PackageReleaseNotes>The legacy Core.EventBus API is deprecated. For in-process dispatch register AddInMemoryEventBus from MS.Microservice.EventBus. Migration guide: https://github.com/MarsonShine/MS.Microservice/blob/master/src/MS.Microservice.Core/README.md#迁移旧进程内事件总线</PackageReleaseNotes>
+	</PropertyGroup>
 	<PropertyGroup Condition="'$(PackForGitHubPackages)' == 'true'">
-		<PackageVersion>0.2.0</PackageVersion>
+		<PackageVersion>0.2.1</PackageVersion>
 	</PropertyGroup>
 	<ItemGroup>
 		<InternalsVisibleTo Include="MS.Microservice.Core.Tests" />

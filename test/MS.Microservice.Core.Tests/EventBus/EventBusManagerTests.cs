@@ -2,6 +2,7 @@
 using System.Threading.Tasks;
 using MS.Microservice.Core.EventBus;
 
+#pragma warning disable CS0618 // Exercise the legacy contract throughout its deprecation window.
 namespace MS.Microservice.Core.Tests.EventBus
 {
     public class EventBusManagerTests
@@ -97,6 +98,21 @@ namespace MS.Microservice.Core.Tests.EventBus
 
         private class TestEvent : IEvent { }
 
+        private sealed class DerivedEvent : TestEvent { }
+
+        [Fact]
+        public async Task LegacyPublicationUsesTheDeclaredEventType()
+        {
+            var bus = new EventBusManager();
+            var handler = new TestEventHandler();
+            bus.Subscribe<TestEvent, TestEventHandler>(handler);
+            var message = new DerivedEvent();
+            await bus.PublishAsync(message);
+            Assert.False(handler.HandledEvent);
+            await bus.PublishAsync<TestEvent>(message);
+            Assert.True(handler.HandledEvent);
+        }
+
         private class TestEventHandler : IEventHandler<TestEvent>
         {
             public bool HandledEvent { get; private set; }
@@ -110,3 +126,4 @@ namespace MS.Microservice.Core.Tests.EventBus
     }
 }
 // END: 8d7f5e3b1f4c
+#pragma warning restore CS0618

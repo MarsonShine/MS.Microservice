@@ -8,6 +8,19 @@
 
 这些扩展的声明类型已移入 [Core.Reactive 程序集](../MS.Microservice.Core.Reactive/IObservableExtensions.cs)。直接调用旧 Core 扩展的预编译库也需要重新构建并随应用部署。GitHub Packages 为这次拆包配置的版本是 `0.2.0`。
 
+## 迁移旧进程内事件总线
+
+Core 的 `IEvent`、`IEventBus`、`IEventHandler<TEvent>` 和 `EventBusManager` 会产生弃用警告。现有调用仍可运行。只用事件标记的代码可直接实现其父接口 `MS.Microservice.Core.Messaging.IIntegrationEvent`。需要进程内投递时，宿主应引用独立包 `MS.Microservice.EventBus`，按以下差异迁移。[注册到退订的完整示例](../MS.Microservice.EventBus/samples/basic-usage.md)
+
+| 原调用的假设 | 迁移后如何保持业务语义 |
+| --- | --- |
+| 构造 `EventBusManager` 并传入已有处理器实例 | 在 DI 中调用 `AddInMemoryEventBus()`，按具体类型注册处理器，解析新包的 `IEventBus` 后调用 `Subscribe<TEvent,THandler>()`。一次匹配的发布共用一个作用域，实例是否复用取决于注册的生命周期。 |
+| 同一实例可重复注册，一次 `UnSubscribe` 只移除首个匹配项 | 新包的 `Unsubscribe<TEvent,THandler>()` 按处理器类型退订。同一事件短名下重复注册同一处理器类型会抛出异常。原先承担不同职责的实例需要显式区分。 |
+| `PublishAsync<TEvent>` 按泛型参数选择订阅 | 新包按对象的实际 CLR 类型投递，即使调用方持有基类变量。同短名的不同事件可分别投递，按名查询返回首次绑定的类型。异步调用继续用 `await PublishAsync(message)`，同步 `Publish` 会阻塞调用线程。 |
+| 实现 `IEvent` 即可发布 | 消息派生自 `MS.Microservice.EventBus.Events.IntegrationEvent`，处理器实现新包的 `IIntegrationEventHandler<TEvent>.Handle`。已有其他基类的模型可映射成独立的事件对象。 |
+
+若同时导入两个总线命名空间，遇到同名接口时可用限定名或别名。发布方应先确认消费者使用的包源能够还原替代包，再安排迁移窗口。[发布与本地消费](../../docs/components/consumption.md)
+
 ## 通用能力
 
 | 能力 | 主要入口 | 实现与边界 |

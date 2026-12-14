@@ -36,6 +36,7 @@ $modules = @(
     'MS.Microservice.Caching'
     'MS.Microservice.Caching.Redis'
     'MS.Microservice.Core.Reactive'
+    'MS.Microservice.EventBus'
     'MS.Microservice.Logging.AspNetCore'
     'MS.Microservice.Logging.Core'
     'MS.Microservice.Logging.NLog'

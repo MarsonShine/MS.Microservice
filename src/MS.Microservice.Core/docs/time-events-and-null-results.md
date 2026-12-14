@@ -25,6 +25,8 @@
 
 ## 一次发布看见哪些订阅
 
+以下记录解释 Core 兼容入口的并发语义。新接入的进程内订阅请参阅[独立 EventBus 的投递语义](../../MS.Microservice.EventBus/README.md#投递语义)。迁移时尤其要核对重复订阅和事件类型的选择。[迁移对照](../README.md#迁移旧进程内事件总线)
+
 旧 `EventBusManager` 把可变的 `List<object>` 放进 `ConcurrentDictionary`。发布在 `await handler.Handle(evt)` 处暂停时，另一个调用可以修改正在枚举的列表。恢复发布后，枚举器会抛出集合已修改异常。原来的 `AsReadOnly()` 也会随底层列表一起变化。
 
 ```diff

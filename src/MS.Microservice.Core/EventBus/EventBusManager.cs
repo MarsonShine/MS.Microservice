@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 
 namespace MS.Microservice.Core.EventBus
 {
+    [Obsolete("Register AddInMemoryEventBus() and resolve MS.Microservice.EventBus.Abstractions.IEventBus.")]
     public class EventBusManager : IEventBus
     {
         private readonly Lock _gate = new();
