@@ -1,0 +1,42 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    # The benchmark pilots use BenchmarkDotNet outside the root solution.
+    directories:
+      - "/"
+      - "/benchmarks/MS.Microservice.EventBus.Benchmarks"
+      - "/benchmarks/MS.Microservice.Threading.Benchmarks"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      entity-framework:
+        patterns:
+          - "Microsoft.EntityFrameworkCore*"
+          - "Npgsql*"
+          - "Pomelo.EntityFrameworkCore.*"
+          - "dotnet-ef"
+      roslyn:
+        patterns:
+          - "Microsoft.CodeAnalysis.*"
+      nuget-routine:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: "/build/docs_site"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      documentation:
+        patterns: ["*"]
