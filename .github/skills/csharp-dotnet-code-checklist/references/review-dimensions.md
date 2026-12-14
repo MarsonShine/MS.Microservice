@@ -1,4 +1,11 @@
-# Review Dimensions for C# / .NET 10 PRs
+# Review Dimensions for C# / .NET PRs
+
+Use the actual target framework. For relevant claims, identify the observable failure:
+
+- Follow cancellation to the waiting I/O call, DI lifetimes through the actual resolution path, and EF tracking and transaction boundaries to the observed query or write.
+- Give a feasible interleaving for shared state. For messaging, trace retries across the durable write and acknowledgement. Check whether redelivery duplicates effects and whether recovery can lose work.
+- Separate existing binaries, recompiled callers and runtime behavior when assessing API compatibility. A successful recompile only exercises the callers built.
+- Match test artifacts to the current source and configuration. Compare a measured hot path under equivalent inputs, units and runtime settings.
 
 Use this file when you need a deeper checklist than the main `SKILL.md` provides. The point is not to mention every item every time; it is to help you spot high-signal risks quickly and explain them clearly.
 

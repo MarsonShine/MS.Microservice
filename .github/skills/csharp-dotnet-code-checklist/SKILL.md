@@ -5,7 +5,7 @@ description: "Review existing C#/.NET changes for ASP.NET Core, EF Core, and run
 
 # C# / .NET Code Checklist
 
-Review changed .NET behavior using the project's actual target frameworks and conventions. When used with `../review-code-change/SKILL.md`, that skill owns scope and reporting; this one supplies specialist evidence.
+Review changed .NET behavior using the project's actual target frameworks and conventions. Use standalone reporting unless paired with the optional `review-code-change` skill, which owns scope and reporting. If that skill is requested or mentioned but unavailable, explicitly acknowledge its absence and the impact on coverage, then complete the standalone review.
 
 ## Workflow
 
