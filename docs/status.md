@@ -3,7 +3,7 @@
 Status: idle
 Task: none
 
-2026-12-14 [首次 CodeQL 告警处理](validation/T-20261214-CODEQL/summary.md) 已完成本地修改。全解 Release 构建通过，四套测试共 1,755 项通过、15 项跳过。6 条告警待 GitHub 扫描修复版本确认。
+2026-12-14 [CodeQL 复核](validation/T-20261214-CODEQL/summary.md#推送后复核) 中原 6 条已标为修复。针对同一删除路径的告警 7 补充目录边界检查，Core 和 Lab 共 1,604 项通过。远端 CI 在固定 net10.0 基线与 net11.0 的兼容性检查报告 PKV006。
 
 2026-12-14 [构建规则与 CI 验收](validation/T-20261214-CI/summary.md) 已通过本地检查。全解 3,928 项通过、160 项跳过，行覆盖率 84.8%，分支覆盖率 80.1%。C# CodeQL 默认设置已在 GitHub 启用，首次扫描的 4 条高危、2 条中危告警待核实。覆盖率工作流和 Dependabot 周更配置已完成本地验收。
 

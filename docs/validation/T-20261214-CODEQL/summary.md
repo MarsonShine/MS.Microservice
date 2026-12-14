@@ -21,3 +21,9 @@
 | `dotnet test <项目> --no-build -c Release --logger trx` | PASS，Core 1,146 项、Lab 458 项、Messaging.SelfManaged 61 项、Notifications 90 项通过。Lab 跳过 15 项。共 1,755 项通过、0 项失败。 |
 
 本机未安装 CodeQL CLI，未做本地 CodeQL 复扫。本地验收时尚未推送，远端扫描结果对应旧版本。
+
+## 推送后复核
+
+GitHub 对 [f257fa5 的 C# 扫描](https://github.com/MarsonShine/MS.Microservice/actions/runs/49240743259) 将原 6 条告警全部标为已修复，但同一处文件删除又出现 [告警 7](https://github.com/MarsonShine/MS.Microservice/security/code-scanning/7)。因此第 3 项仍需跟进。保留完整键校验，改用带末尾分隔符的存储根目录，对规范化后的绝对路径执行序号前缀检查。Core 和 Lab 分别执行 `dotnet test <项目> -c Release --no-restore`，1,604 项通过、15 项跳过、0 项失败。
+
+[dotnet-ci](https://github.com/MarsonShine/MS.Microservice/actions/runs/49240744069) 在 API 兼容性检查报告 PKV006。固定基线 `883b907c` 目标为 net10.0，推送前的 `076c930` 和本轮均为 net11.0。未修改基线或压制诊断。文档站发布通过。

@@ -9,7 +9,8 @@ public sealed class LocalFileStorage : IFileStorage
     public LocalFileStorage(string directory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
-        _directory = Path.GetFullPath(directory);
+        var root = Path.GetFullPath(directory);
+        _directory = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
     }
 
     /// <summary>
@@ -110,6 +111,12 @@ public sealed class LocalFileStorage : IFileStorage
     private string ResolvePath(string key)
     {
         StoredFileKey.Validate(key);
-        return Path.Combine(_directory, Path.GetFileName(key));
+        var path = Path.GetFullPath(Path.Combine(_directory, key));
+        if (!path.StartsWith(_directory, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The file must be inside the storage directory.", nameof(key));
+        }
+
+        return path;
     }
 }
