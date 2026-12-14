@@ -330,32 +330,32 @@ public sealed class HtmlPdfRendererTests : IDisposable
     [WindowsFact]
     public async Task Job_InheritsOwnedChildAndWaitsForItEvenAfterParentExits()
     {
-        var script = Path.Combine(_temporary, "owned-parent.ps1");
-        var ready = Path.Combine(_temporary, "owned-child.pid");
-        await File.WriteAllTextAsync(script, """
-            $ErrorActionPreference = 'Stop'
-            [Console]::ReadLine() | Out-Null
-            $child = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 30' -PassThru
-            [IO.File]::WriteAllText($args[0], $child.Id.ToString())
-            """);
+        var runtimeConfig = Path.ChangeExtension(typeof(HtmlPdfRendererTests).Assembly.Location, ".runtimeconfig.json");
         using var process = new Process
         {
-            StartInfo = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell/v1.0/powershell.exe"))
-            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true }
+            StartInfo = new("dotnet")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                ArgumentList = { "exec", "--runtimeconfig", runtimeConfig, typeof(ProcessFixture.Program).Assembly.Location, "spawn-child", runtimeConfig }
+            }
         };
-        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-File", script, ready }) process.StartInfo.ArgumentList.Add(argument);
         process.Start();
         using var job = new WindowsProcessJob(process);
-        Assert.Equal(1u, job.ActiveProcesses);
-        await process.StandardInput.WriteLineAsync("start");
-        process.StandardInput.Close();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var diagnostics = process.StandardError.ReadToEndAsync();
         try
         {
+            Assert.Equal(1u, job.ActiveProcesses);
+            await process.StandardInput.WriteLineAsync("start");
+            process.StandardInput.Close();
             await process.WaitForExitAsync(timeout.Token);
-            Assert.True(File.Exists(ready), await diagnostics);
-            using var child = Process.GetProcessById(int.Parse(await File.ReadAllTextAsync(ready)));
+            Assert.Equal(0, process.ExitCode);
+            // A live descendant can keep inherited pipe handles open. Read one PID, not EOF.
+            var ready = await process.StandardOutput.ReadLineAsync(timeout.Token);
+            Assert.True(int.TryParse(ready, out var pid), $"Expected a child process ID, received '{ready}'.");
+            using var child = Process.GetProcessById(pid);
             Assert.False(child.HasExited);
             Assert.True(job.ActiveProcesses >= 1);
             job.Terminate();
@@ -365,11 +365,17 @@ public sealed class HtmlPdfRendererTests : IDisposable
         }
         finally
         {
-            if (job.ActiveProcesses != 0) { job.Terminate(); await job.WaitForEmptyAsync(timeout.Token); }
-            if (!process.HasExited) await process.WaitForExitAsync(timeout.Token);
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            if (job.ActiveProcesses != 0)
+            {
+                job.Terminate();
+                await job.WaitForEmptyAsync(cleanup.Token);
+            }
+            if (!process.HasExited)
+            {
+                await process.WaitForExitAsync(cleanup.Token);
+            }
         }
-        File.Delete(script);
-        File.Delete(ready);
     }
 
     [BrowserFact]

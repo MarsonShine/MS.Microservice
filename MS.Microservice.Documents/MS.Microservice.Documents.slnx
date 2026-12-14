@@ -11,4 +11,7 @@
     <Project Path="test/MS.Microservice.Documents.Tests/MS.Microservice.Documents.Tests.csproj" />
     <Project Path="test/MS.Microservice.Documents.Rendering.Tests/MS.Microservice.Documents.Rendering.Tests.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../test/ProcessFixture/ProcessFixture.csproj" />
+  </Folder>
 </Solution>
