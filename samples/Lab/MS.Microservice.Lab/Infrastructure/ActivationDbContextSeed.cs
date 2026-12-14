@@ -21,15 +21,8 @@ namespace MS.Microservice.Lab.Infrastructure
                 {
                     await context.Database.MigrateAsync();
                     await InitRoleTableAsync(context);
-                    //InitUserTable(context);
-                    //InitMerchandiseTable(context);
                 }
             }
-        }
-
-        private static void InitDataProductTable(ModelBuilder modelBuilder)
-        {
-            throw new NotImplementedException();
         }
 
         private static async Task InitRoleTableAsync(ActivationDbContext context)
@@ -317,18 +310,6 @@ namespace MS.Microservice.Lab.Infrastructure
                 context.SaveChanges();
             }
 
-        }
-
-        private static void InitUserTable(ActivationDbContext context)
-        {
-            var user = new User("FZ202110220001", "Fz123456", "FZHS", false, "18975152023", 0, 0, "shuai.mao@kingsunsoft.com", "毛帅", "FZXXXX000001", "雪花ID");
-            context.Add(
-                user
-                );
-            context.SaveChanges();
-
-            context.Add(new UserRole(1, 1));
-            context.SaveChanges();
         }
     }
 }

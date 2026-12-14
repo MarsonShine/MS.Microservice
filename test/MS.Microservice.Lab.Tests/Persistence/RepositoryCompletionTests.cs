@@ -115,6 +115,20 @@ public sealed class RepositoryCompletionTests
     }
 
     [Fact]
+    public async Task UserRepository_UpdateAsync_CancellationLeavesEntityDetached()
+    {
+        await using var context = CreateContext();
+        var repository = new UserRepository(context);
+        var user = CreateUser("cancel-update");
+        var token = new CancellationToken(canceled: true);
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.UpdateAsync(user, token));
+
+        Assert.Equal(token, error.CancellationToken);
+        Assert.Equal(EntityState.Detached, context.Entry(user).State);
+    }
+
+    [Fact]
     public async Task UserRepository_UpdateAsync_MarksEntityAsModified()
     {
         await using var context = CreateContext();

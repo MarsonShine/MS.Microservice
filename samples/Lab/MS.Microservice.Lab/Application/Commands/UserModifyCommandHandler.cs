@@ -15,7 +15,7 @@ namespace MS.Microservice.Lab.Application.Commands
     public class UserModifyCommandHandler
     {
         private readonly IUserDomainService _userDomainService;
-        private readonly CurrentUser _currentUser;
+        private readonly CurrentUserResolver _currentUserResolver;
         private readonly IUserPasswordService _userPasswordService;
         public UserModifyCommandHandler(
             IUserDomainService userDomainService,
@@ -23,11 +23,19 @@ namespace MS.Microservice.Lab.Application.Commands
             IUserPasswordService userPasswordService)
         {
             _userDomainService = userDomainService;
-            _currentUser = currentUserResolver.CurrentUser() ?? throw new ArgumentException(nameof(CurrentUserResolver));
+            _currentUserResolver = currentUserResolver;
             _userPasswordService = userPasswordService;
         }
         public async Task<(bool, string?)> Handle(UserModifyCommand request, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var currentUser = await _currentUserResolver.CurrentUserAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (currentUser is null)
+            {
+                throw new ArgumentException(nameof(CurrentUserResolver));
+            }
+
             var validator = new UserModifyCommandValidator();
             var result = await validator.ValidateAsync(request, cancellationToken);
             if (!result.IsValid)
@@ -38,7 +46,7 @@ namespace MS.Microservice.Lab.Application.Commands
             if (request.Roles.Count > 0)
             {
                 var roles = await _userDomainService.GetAllRolesAsync(cancellationToken);
-                var roleIds = roles.Select(r => r.Id).ToArray();
+                var roleIds = roles.Select(r => r.Id).ToHashSet();
                 foreach (var r in request.Roles)
                 {
                     if (roleIds.Contains(r.Id) == false)
@@ -55,7 +63,7 @@ namespace MS.Microservice.Lab.Application.Commands
                 return (false, ExceptionConsts.UserNotExisted);
             }
 
-            var user = new Domain.Aggregates.IdentityModel.User(request.Account, string.Empty, string.Empty, false, request.Telephone, _currentUser.Id, _currentUser.Id, request.Email, request.UserName, "", "");
+            var user = new Domain.Aggregates.IdentityModel.User(request.Account, string.Empty, string.Empty, false, request.Telephone, currentUser.Id, currentUser.Id, request.Email, request.UserName, "", "");
             if (request.Passowrd.IsNotNullOrEmpty())
             {
                 user.SetPasswordHash(_userPasswordService.HashPassword(user, request.Passowrd));
@@ -68,9 +76,8 @@ namespace MS.Microservice.Lab.Application.Commands
             }
 
 
-            await _userDomainService.UpdateUserAsync(user, cancellationToken);
-
-            return (true, null);
+            var updated = await _userDomainService.UpdateUserAsync(user, cancellationToken);
+            return updated ? (true, null) : (false, "用户修改失败");
         }
     }
 }

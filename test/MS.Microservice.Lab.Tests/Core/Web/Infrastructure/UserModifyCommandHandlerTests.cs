@@ -13,8 +13,10 @@ namespace MS.Microservice.Core.Tests.Web.Infrastructure;
 
 public class UserModifyCommandHandlerTests
 {
-    [Fact]
-    public async Task Handle_WhenPasswordIsProvided_PersistsVersionedHash()
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "用户修改失败")]
+    public async Task Handle_WhenPasswordIsProvided_SubmitsVersionedHashAndReportsSaveResult(bool saved, string? message)
     {
         var userDomainService = Substitute.For<IUserDomainService>();
         var userPasswordService = Substitute.For<IUserPasswordService>();
@@ -33,7 +35,7 @@ public class UserModifyCommandHandlerTests
             .Returns(existingUser);
         userDomainService
             .UpdateUserAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
-            .Returns(true);
+            .Returns(saved);
 
         var currentUserResolver = CreateCurrentUserResolver(userDomainService);
         var handler = new UserModifyCommandHandler(
@@ -41,10 +43,12 @@ public class UserModifyCommandHandlerTests
             currentUserResolver,
             userPasswordService);
 
-        var result = await handler.Handle(CreateCommand(), CancellationToken.None);
+        using var cancellation = new CancellationTokenSource();
+        var result = await handler.Handle(CreateCommand(), cancellation.Token);
 
-        Assert.True(result.Item1);
-        Assert.Null(result.Item2);
+        Assert.Equal(saved, result.Item1);
+        Assert.Equal(message, result.Item2);
+        await userDomainService.Received(1).FindFzAccountAsync(Arg.Any<string>(), cancellation.Token);
         await userDomainService.Received(1).UpdateUserAsync(
             Arg.Is<User>(user =>
                 user.Password == "versioned-password-hash"

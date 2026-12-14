@@ -90,10 +90,13 @@ namespace MS.Microservice.Persistence.EFCore.Repository
             return user.Entity;
         }
 
-        public override async Task<User> UpdateAsync([NotNull] User entity, CancellationToken cancellationToken = default)
+        public override Task<User> UpdateAsync([NotNull] User entity, CancellationToken cancellationToken = default)
         {
+            ArgumentNullException.ThrowIfNull(entity);
+            cancellationToken.ThrowIfCancellationRequested();
+
             _dbContext.Entry(entity).State = EntityState.Modified;
-            return await Task.FromResult(entity);
+            return Task.FromResult(entity);
         }
     }
 }
