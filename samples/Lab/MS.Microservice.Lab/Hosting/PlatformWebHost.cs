@@ -113,6 +113,7 @@ public static class PlatformWebHost
 
     private static void AddServices(WebApplicationBuilder builder, bool enableLabEndpoints)
     {
+        LabApiVersionConvention.Register(builder);
         builder.Services.AddFeatureToggle(builder.Configuration);
         builder.Services.AddMsRequestLogging();
         builder.Services.AddControllers()

@@ -1,3 +1,5 @@
+using Asp.Versioning.ApiExplorer;
+using Swashbuckle.AspNetCore.SwaggerUI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
@@ -31,9 +33,18 @@ public static class ApplicationBuilderExtensions
                 var prefix = SwaggerPathBuilder.NormalizeRoutePrefix(options.RoutePrefix);
                 swaggerUiOptions.OAuthClientId("msmicroservice-swagger-ui");
                 swaggerUiOptions.OAuthAppName("MS.Microservice Swagger UI");
-                swaggerUiOptions.SwaggerEndpoint(
-                    SwaggerPathBuilder.BuildJsonEndpoint(options.DocumentName),
-                    options.Name ?? options.DocumentTitle);
+                var versions = app.ApplicationServices.GetService<IApiVersionDescriptionProvider>();
+                var title = options.Name ?? options.DocumentTitle;
+                if (versions is null)
+                {
+                    swaggerUiOptions.SwaggerEndpoint(SwaggerPathBuilder.BuildJsonEndpoint(options.DocumentName), title);
+                }
+                else
+                {
+                    // Minimal endpoints may be mapped after the middleware is registered.
+                    swaggerUiOptions.ConfigObject.Urls = (swaggerUiOptions.ConfigObject.Urls ?? [])
+                        .Concat(VersionEndpoints(versions, title));
+                }
                 swaggerUiOptions.RoutePrefix = prefix;
 
                 if (!string.IsNullOrWhiteSpace(options.CustomJavascriptPath))
@@ -49,6 +60,18 @@ public static class ApplicationBuilderExtensions
             });
 
             return app;
+        }
+    }
+
+    private static IEnumerable<UrlDescriptor> VersionEndpoints(IApiVersionDescriptionProvider versions, string title)
+    {
+        foreach (var description in versions.ApiVersionDescriptions)
+        {
+            yield return new UrlDescriptor
+            {
+                Name = $"{title} {description.GroupName}",
+                Url = SwaggerPathBuilder.BuildJsonEndpoint(description.GroupName)
+            };
         }
     }
 }

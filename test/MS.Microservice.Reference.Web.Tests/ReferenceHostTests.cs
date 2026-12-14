@@ -100,6 +100,31 @@ public sealed class ReferenceHostTests
     }
 
     [Fact]
+    public async Task VersionedBusinessRoutesKeepPoliciesAndRejectUnknownOrMissingVersions()
+    {
+        await using var fixture = await Fixture.CreateAsync(apiVersioning: true, apiPermitLimit: 30, apiTimeoutSeconds: 10);
+        foreach (var path in new[] { "profiles", "roles", "me", "audit", $"orders/{Guid.NewGuid()}" })
+        {
+            using var response = await fixture.Client.GetAsync("/api/v1/" + path);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+        fixture.Authenticate("profiles.manage");
+        foreach (var path in new[] { "/api/profiles", "/api/v2/profiles" })
+        {
+            using var response = await fixture.Client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+        using var live = await fixture.Client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        using var operations = await fixture.Client.GetAsync("/api/operations/messages/failures");
+        Assert.Equal(HttpStatusCode.Forbidden, operations.StatusCode);
+        var roles = fixture.Endpoints.OfType<RouteEndpoint>()
+            .Single(endpoint => endpoint.RoutePattern.RawText == "/api/v{version:apiVersion}/roles");
+        Assert.NotNull(roles.Metadata.GetMetadata<RequestTimeoutAttribute>());
+        Assert.NotNull(roles.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>());
+    }
+
+    [Fact]
     public async Task FormalHostRequiresIdentityAndContainsNoLabOrLocalLoginRoutes()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -305,10 +330,12 @@ public sealed class ReferenceHostTests
         Assert.Contains("Http:Idempotency:Enabled", exception.Message);
     }
 
-    [Fact]
-    public async Task KeyedProfileCreationReplaysExactBytesAfterReorderingJson()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task KeyedProfileCreationReplaysExactBytesAfterReorderingJson(bool apiVersioning)
     {
-        await using var fixture = await Fixture.CreateAsync(httpIdempotencyEnabled: true);
+        await using var fixture = await Fixture.CreateAsync(httpIdempotencyEnabled: true, apiVersioning: apiVersioning);
         fixture.Authenticate("profiles.manage");
         var request = new CreateProfile("https://issuer.example", "keyed-subject", "first", ["reader"]);
 
@@ -1528,11 +1555,12 @@ public sealed class ReferenceHostTests
             int? apiPermitLimit = null, int apiWindowSeconds = 60, int? apiTimeoutSeconds = null, bool storageAvailable = true,
             Action<IServiceCollection>? configureServices = null, bool? httpIdempotencyEnabled = null,
             bool onlyIdempotencyMigrationPending = false, bool mvcEndpoints = false,
-            IReadOnlyDictionary<string, string?>? authenticationOverrides = null)
+            IReadOnlyDictionary<string, string?>? authenticationOverrides = null, bool apiVersioning = false)
         {
             var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
             var builder = Builder();
+            builder.Configuration["Http:ApiVersioning:Enabled"] = apiVersioning.ToString();
             foreach (var entry in authenticationOverrides ?? new Dictionary<string, string?>())
                 builder.Configuration["Authentication:" + entry.Key] = entry.Value;
             if (httpIdempotencyEnabled is { } enabled)

@@ -63,6 +63,10 @@ The UI resolves the document URL relative to its own page. An app mounted at `/t
 - `RoutePrefix = "docs"` -> UI route is `/docs`, JSON route is `/docs/{documentName}/swagger.json`
 - `RoutePrefix = ""` -> UI route is `/`, JSON route is `/{documentName}/swagger.json`
 
+### Versioned documents
+
+When the host registers the versioned ApiExplorer, Swagger takes document names from its groups. For example, a host that declares v1 and v2 and sets `RoutePrefix = "docs"` serves `/docs/v1/swagger.json` and `/docs/v2/swagger.json`. Both links appear in the UI. With a single unversioned document, `DocumentName` and `DocumentVersion` control its name and displayed version. [URL segment setup](../../MS.Microservice.AspNetCore/src/MS.Microservice.AspNetCore/docs/api-versioning.md)
+
 ### Security
 
 When `EnabledSecurity = true`, the package registers a bearer security definition in SwaggerGen.

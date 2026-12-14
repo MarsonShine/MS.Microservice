@@ -23,12 +23,14 @@ namespace MS.Microservice.Core.Tests.Web.Infrastructure;
 
 public sealed class LabMessagingStatusEndpointTests
 {
-    [Fact]
-    public async Task OnlyMessageOperatorsCanReadPersistedStatus()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyMessageOperatorsCanReadPersistedStatus(bool apiVersioning)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
-        await using var app = CreateApp(enabled: true, provider: "SelfManaged", connection);
+        await using var app = CreateApp(enabled: true, provider: "SelfManaged", connection, apiVersioning);
         await app.StartAsync();
         var messageId = Guid.NewGuid();
         await using (var scope = app.Services.CreateAsyncScope())
@@ -74,18 +76,21 @@ public sealed class LabMessagingStatusEndpointTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    private static WebApplication CreateApp(bool enabled, string provider, SqliteConnection? connection = null)
+    private static WebApplication CreateApp(bool enabled, string provider, SqliteConnection? connection = null,
+        bool apiVersioning = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["Http:ApiVersioning:Enabled"] = apiVersioning.ToString(),
             ["LabMessaging:Enabled"] = enabled.ToString(),
             ["Messaging:Provider"] = provider,
             ["ConnectionStrings:LabMessagingDatabase"] = "Host=localhost;Database=lab_messaging;Username=test;Password=test",
             ["Messaging:RabbitMQ:ConnectionString"] = "amqp://test:test@localhost:5672"
         });
+        LabApiVersionConvention.Register(builder);
         LabMessaging.Configure(builder, _ => { });
         builder.Services.RemoveAll<IHostedService>();
         if (connection is not null)

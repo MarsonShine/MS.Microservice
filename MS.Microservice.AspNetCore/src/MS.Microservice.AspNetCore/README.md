@@ -5,6 +5,7 @@ Provides HTTP error handling, trace IDs, proxy/CORS configuration, optional rate
 | Capability | Entry point | Reference |
 | --- | --- | --- |
 | HTTP defaults | `AddPlatformHttp` / `UsePlatformHttp` | ProblemDetails and trace-correlated errors |
+| URL segment versioning | `AddPlatformApiVersioning` | [Route templates, MVC conventions and Swagger groups](docs/api-versioning.md) |
 | Rate limits | `AddPlatformRateLimiting` / `UsePlatformRateLimiting` | [Policies and limits](docs/rate-limiting.md) |
 | Request deadlines | `AddPlatformRequestTimeouts` / `UsePlatformRequestTimeouts` | [Cancellation behavior](docs/request-timeouts.md) |
 | Health checks | `AddPlatformHealthChecks` / `MapPlatformHealthChecks` | [Liveness and readiness](docs/health-checks.md) |
@@ -14,6 +15,19 @@ Provides HTTP error handling, trace IDs, proxy/CORS configuration, optional rate
 | Upload screening | `FileUploadValidator` | [Implementation and tests](docs/uploads.md) |
 | External identity | `AddExternalJwtIdentity` / `RequireExternalScope` | [Permission semantics](docs/permission-check-design.md) |
 | Automatic audit operations | `AddAutomaticAuditOperations` | Trusted identity and `[AuditOperation]` actions; see below |
+
+## URL segment versioning
+
+Set `Http:ApiVersioning:Enabled` to `true` in Reference or Lab to select versions from the URL. Clients keep using paths such as `/api/v1/profiles`. Lab serves the v1 OpenAPI document at `/swagger/v1/swagger.json`. The switch defaults to `false`.
+
+In a custom host, register versioning before building the app and declare each business route's supported versions.
+
+```csharp
+builder.Services.AddPlatformApiVersioning();
+var app = builder.Build();
+var v1 = app.NewVersionedApi().MapGroup("/api/v{version:apiVersion}").HasApiVersion(1, 0);
+v1.MapGet("/catalog", () => new[] { "book" });
+```
 
 ## Host setup
 

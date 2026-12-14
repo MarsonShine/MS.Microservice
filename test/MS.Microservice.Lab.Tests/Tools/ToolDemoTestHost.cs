@@ -45,6 +45,7 @@ internal sealed class ToolDemoTestHost : IDisposable
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(configuration ?? new Dictionary<string, string?>());
         builder.Logging.ClearProviders();
+        MS.Microservice.Lab.Hosting.LabApiVersionConvention.Register(builder);
         builder.Services.AddControllers().AddApplicationPart(typeof(ToolDemoFiles).Assembly)
             .AddJsonOptions(options => options.JsonSerializerOptions.UseSensitiveValues())
             .ConfigureApplicationPartManager(manager => manager.FeatureProviders.Add(new LabOnlyControllerFeatureProvider(includeLab)))

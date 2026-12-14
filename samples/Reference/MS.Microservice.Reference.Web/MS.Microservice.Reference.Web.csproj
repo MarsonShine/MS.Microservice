@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup><IsPackable>false</IsPackable><GenerateDocumentationFile>true</GenerateDocumentationFile></PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Asp.Versioning.Http" />
     <!-- Hide Core's Microsoft.System namespace from the .NET validation generator. -->
     <ProjectReference Include="../../../src/MS.Microservice.Core/MS.Microservice.Core.csproj" Aliases="core" />
     <ProjectReference Include="../MS.Microservice.Reference.Persistence/MS.Microservice.Reference.Persistence.csproj" />

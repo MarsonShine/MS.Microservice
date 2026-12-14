@@ -15,7 +15,7 @@ internal static class ProfileEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        var profiles = app.MapGroup("/api/v1/profiles").RequireAuthorization("Manage");
+        var profiles = app.MapGroup("/profiles").RequireAuthorization("Manage");
         profiles.MapPost("", async (CreateProfile request, ProfileService service, HttpContext http,
             ExternalIdentityOptions identity, CancellationToken token) =>
             Respond(await service.CreateAsync(request, ReferenceActor.From(http.User, identity), token),
@@ -29,17 +29,21 @@ internal static class ProfileEndpoints
         profiles.MapPatch("/{id:guid}", async (Guid id, ChangeProfile request, ProfileService service, HttpContext http,
             ExternalIdentityOptions identity, CancellationToken token) =>
             Respond(await service.ChangeAsync(id, request, ReferenceActor.From(http.User, identity), token), Results.Ok));
-        app.MapGet("/api/v1/roles", () => Results.Ok(ProfileRoles.All)).RequireAuthorization("Manage");
-        app.MapGet("/api/v1/me", async (HttpContext http, ExternalIdentityOptions identity,
+        app.MapGet("/roles", () => Results.Ok(ProfileRoles.All)).RequireAuthorization("Manage");
+        app.MapGet("/me", async (HttpContext http, ExternalIdentityOptions identity,
             IProfileRepository repository, CancellationToken token) =>
         {
             var actor = ReferenceActor.From(http.User, identity);
             var profile = await repository.FindAsync(actor.Issuer, actor.Subject, token);
             return profile is null ? Results.NotFound() : Results.Ok(ProfileView.From(profile));
         }).RequireAuthorization();
-        app.MapGet("/api/v1/audit", async (IProfileAuditRepository repository, CancellationToken token,
+        app.MapGet("/audit", async (IProfileAuditRepository repository, CancellationToken token,
             Guid? profileId = null, [Range(1, 200)] int take = 50) =>
             Results.Ok(await repository.ListAsync(profileId, take, token))).RequireAuthorization("Manage");
+    }
+
+    public static void MapOperations(IEndpointRouteBuilder app)
+    {
         var operations = app.MapGroup("/api/operations/messages").RequireAuthorization("MessagingOperations");
         operations.MapGet("/failures", async (IFailedMessageOperations failures, CancellationToken token,
             [Range(1, 1000)] int limit = 100) => Results.Ok(await failures.ListAsync(limit, token)));

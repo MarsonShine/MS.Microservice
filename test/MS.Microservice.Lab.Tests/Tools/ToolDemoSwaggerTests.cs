@@ -29,6 +29,33 @@ public sealed class ToolDemoSwaggerTests
         Assert.Contains("Python", paths.GetProperty("/api/lab/tools/inference/ocr").GetProperty("post").GetProperty("description").GetString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BusinessAndToolUrlsRemainVisibleWithEitherVersioningSetting(bool enabled)
+    {
+        using var host = new ToolDemoTestHost(new Dictionary<string, string?>
+        {
+            ["Http:ApiVersioning:Enabled"] = enabled.ToString()
+        }, configureServices: services => services.AddAuthorization(options =>
+            options.AddPolicy("Manage", policy => policy.RequireAuthenticatedUser())));
+        using var document = JsonDocument.Parse(await host.Client.GetStringAsync("/swagger/v1/swagger.json"));
+        var paths = document.RootElement.GetProperty("paths").EnumerateObject()
+            .Select(property => property.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("/api/v1/Account/login", paths);
+        Assert.Contains("/api/v1/Demo/composition/change-password", paths);
+        Assert.Contains("/api/v1/Orders/{orderId}", paths);
+        Assert.Contains("/api/v1/User/list", paths);
+        Assert.Contains("/api/lab/tools/images/process", paths);
+        host.Client.DefaultRequestHeaders.Remove("X-Test-User");
+        using var tools = await host.Client.GetAsync("/api/lab/tools/tasks");
+        Assert.Equal(HttpStatusCode.Unauthorized, tools.StatusCode);
+        using var user = await host.Client.GetAsync("/api/v1/User/list");
+        Assert.Equal(HttpStatusCode.Unauthorized, user.StatusCode);
+        using var unknown = await host.Client.GetAsync("/api/v2/User/list");
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
     [Fact]
     public async Task SwaggerUsesBinaryFileSchemasAndJsonProblemResponses()
     {

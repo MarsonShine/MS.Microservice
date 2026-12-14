@@ -71,6 +71,10 @@ public static class ReferenceHost
         builder.Services.AddPlatformHttp(builder.Configuration)
             .AddExternalJwtIdentity(identity, builder.Environment)
             .AddReferenceAuthorization(identity);
+        if (Enabled(builder.Configuration, "Http:ApiVersioning:Enabled"))
+        {
+            builder.Services.AddPlatformApiVersioning();
+        }
         builder.Services.AddValidation();
         builder.Services.AddPlatformHealthChecks()
             .Add(new HealthCheckRegistration("durable-storage",
@@ -129,19 +133,22 @@ public static class ReferenceHost
         app.UseAuthorization();
         if (rateLimiting) app.UsePlatformRateLimiting();
         app.MapPlatformHealthChecks(WriteReadinessAsync);
-        if (rateLimiting || requestTimeouts)
+        var api = app.MapGroup("");
+        if (rateLimiting)
         {
-            var api = app.MapGroup("");
-            if (rateLimiting) api.RequireRateLimiting(ApiRateLimitPolicy);
-            if (requestTimeouts) api.WithRequestTimeout(ApiTimeoutPolicy);
-            ProfileEndpoints.Map(api);
-            OrderEndpoints.Map(api);
+            api.RequireRateLimiting(ApiRateLimitPolicy);
         }
-        else
+        if (requestTimeouts)
         {
-            ProfileEndpoints.Map(app);
-            OrderEndpoints.Map(app);
+            api.WithRequestTimeout(ApiTimeoutPolicy);
         }
+        var versionOne = Enabled(app.Configuration, "Http:ApiVersioning:Enabled")
+            ? api.MapGroup("/api/v{version:apiVersion}")
+                .WithApiVersionSet(app.NewApiVersionSet().HasApiVersion(new Asp.Versioning.ApiVersion(1, 0)).Build())
+            : api.MapGroup("/api/v1");
+        ProfileEndpoints.Map(versionOne);
+        OrderEndpoints.Map(versionOne);
+        ProfileEndpoints.MapOperations(api);
     }
 
     private static bool Enabled(IConfiguration configuration, string key)

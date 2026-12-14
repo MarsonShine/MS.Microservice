@@ -1,4 +1,5 @@
 using System.Reflection;
+using Asp.Versioning.ApiExplorer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
@@ -6,7 +7,7 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace MS.Microservice.Swagger;
 
-internal sealed class ConfigureSwaggerGenOptions(IOptions<SwaggerOptions> options) : IConfigureOptions<SwaggerGenOptions>
+internal sealed class ConfigureSwaggerGenOptions(IOptions<SwaggerOptions> options, IApiVersionDescriptionProvider? versions = null) : IConfigureOptions<SwaggerGenOptions>
 {
     private readonly SwaggerOptions _options = options.Value;
 
@@ -19,11 +20,20 @@ internal sealed class ConfigureSwaggerGenOptions(IOptions<SwaggerOptions> option
             return;
         }
 
-        swaggerGenOptions.SwaggerDoc(_options.DocumentName, new OpenApiInfo
+        if (versions is null)
         {
-            Title = _options.DocumentTitle,
-            Version = _options.DocumentVersion,
-        });
+            AddDocument(_options.DocumentName, _options.DocumentVersion);
+        }
+        else
+        {
+            foreach (var description in versions.ApiVersionDescriptions)
+            {
+                AddDocument(description.GroupName, description.ApiVersion.ToString());
+            }
+        }
+
+        void AddDocument(string name, string version) =>
+            swaggerGenOptions.SwaggerDoc(name, new OpenApiInfo { Title = _options.DocumentTitle, Version = version });
 
         if (_options.EnabledSecurity)
         {

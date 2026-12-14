@@ -10,3 +10,12 @@
   min-width: 1140px;
   max-width: none;
 }
+
+.diagram-scroll {
+  overflow-x: auto;
+}
+@media (max-width: 40rem) {
+  .diagram-scroll > .mermaid {
+    min-width: 48rem;
+  }
+}

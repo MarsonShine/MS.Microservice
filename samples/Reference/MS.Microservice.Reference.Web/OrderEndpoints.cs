@@ -9,7 +9,7 @@ internal static class OrderEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
-        var orders = app.MapGroup("/api/v1/orders").RequireAuthorization();
+        var orders = app.MapGroup("/orders").RequireAuthorization();
         orders.MapPost("", async (CreateOrder request, OrderService service, HttpContext http,
             ExternalIdentityOptions identity, CancellationToken token) =>
         {
