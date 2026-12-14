@@ -17,8 +17,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -26,7 +26,7 @@ jobs:
       - run: python -m pip install -r build/docs_site/requirements.txt
       - run: python -m mkdocs build --strict
       - run: python build/docs_site/check_site.py artifacts/docs-site
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
           path: artifacts/docs-site
@@ -43,4 +43,4 @@ jobs:
     steps:
       - name: Deploy verified site
         id: publish
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
