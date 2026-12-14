@@ -7,7 +7,7 @@
   <!-- Keep the compiler extension compatible with Roslyn 4.8 hosts without pinning EF tooling's Roslyn dependencies. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers' or
                         '$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers.Tests'">
-    <PackageVersion Include="Microsoft.CodeAnalysis.Features" Version="4.8.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Features" Version="4.14.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="4.8.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers' or
@@ -15,7 +15,7 @@
                         '$(MSBuildProjectName)' == 'MS.Microservice.EventDispatch.Generator' or
                         '$(MSBuildProjectName)' == 'MS.Microservice.ValueObjects.Generator' or
                         '$(MSBuildProjectName)' == 'MS.Microservice.Tasks.Generators'">
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
