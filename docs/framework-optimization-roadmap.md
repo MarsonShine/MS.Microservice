@@ -15,7 +15,7 @@
 | 历史专题的可执行示例核对 | 理论与早期教程保留在 docs | 按实际使用逐篇确认路径、接口与适用版本；当前接入优先使用新入口 |
 | 旧密码与 RSA 兼容路径退出 | Lab 登录时仍可验证旧 HMAC 密码；[RSA 解密](../src/MS.Microservice.Core/Security/Cryptology/rsa-oaep.md)仍读取旧密文 | 统计未升级密码记录并安排重置；确认外部 RSA 密文及调用方迁移完成，再分别删除两条只读兼容路径 |
 
-多实例、Saga、多租户和 Kubernetes 不属于当前参考实现的完成范围。
+Reference 仍使用单租户业务模型。Lab 提供可选的[租户笔记实验](../MS.Microservice.MultiTenancy/README.md)。多实例、Saga 和 Kubernetes 保留在后续范围。
 本地构建、组件测试和源码/包消费验证通过，不能替代上述真实环境与发布验证。
 
 旧分片路线图的文字保存在[历史快照](history/framework-optimization-roadmap-legacy.txt)。
@@ -45,10 +45,14 @@ Lab 商品 CSV 已经能后台导入、下载错误报告和按原批次导出�
 | 部署要求 Prometheus 直接抓取宿主指标 | 可选抓取端点 | 先核对现有 OTLP Collector 是否已能对接后端。需要直抓时再接入 ASP.NET Core exporter、映射指标端点并限制访问范围，在真实采集配置中核对指标。 |
 | 宿主已有 Microsoft `IChatClient` 实现，需要接入现有模型路由 | 可选聊天 Provider | 由 `IAIChatProvider` 包装注入的客户端，验证消息、流式结束、用量和取消。工具调用另需定义调用请求与结果如何回传；嵌入向量由独立的 `IEmbeddingGenerator` 提供。[现有 Provider 契约](../MS.Microservice.AI/src/MS.Microservice.AI.Abstractions/IAIChatProvider.cs) · [微软接口说明](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai) |
 | 同一资源在多个实例之间出现写冲突，或可量化的重复执行成本 | 跨实例互斥 | 先确认数据库事务、唯一约束或幂等键是否已覆盖用例。需用 PostgreSQL 锁时，验证断连、重新获取及旧持有者恢复后的写入；跨资源写入须由资源端校验版本或单调递增的令牌。仅为减少重复计算时可接受偶发重复；`DistributedLock.Redis` 的互斥锁使用 Redlock，排除该算法时也应排除该实现。[锁与过期写入](How-To-Do-Distributed-Locking.md) · [Redis 实现说明](https://github.com/madelson/DistributedLock/blob/master/docs/DistributedLock.Redis.md#implementation-notes) |
-| 本地联调需要同时拉起三个以上依赖服务，或新环境准备耗时成为明确问题 | 本地开发编排 | 已有 [start-local.ps1](../build/start-local.ps1) 和各模块的 Testcontainers 夹具。先确认 Aspire 当前版本支持 .NET 11，再用 AppHost 编排 PostgreSQL、RabbitMQ 和 Keycloak，验证一条命令启动 Reference 或 Lab；CI 与发布流程保持不变。 |
-| 业务需要按语义相似度检索文档，关键词检索不能满足 | 可选嵌入向量与向量检索 | [Search](../src/MS.Microservice.Search/README.md) 目前是文件名、路径和正文的关键词索引。先确定嵌入模型和向量存储（优先 PostgreSQL 的 pgvector），再验证写入、近邻查询、索引重建与删除版本后的可见性；模型调用沿用现有 AI 执行策略的取消和响应预算。 |
+| 新环境准备或多服务联调出现可复现的耗时或诊断问题 | 用 Aspire AppHost 编排本地开发环境 | [现有脚本](../build/start-local.ps1)已用 Compose 启动 PostgreSQL、RabbitMQ、Keycloak 并调用显式 Migrator。选一个受影响的 Reference 或 Lab 流程，比较两种入口的准备耗时与故障定位步骤，核对 realm、迁移顺序和就绪检查。 |
+| 有代表性的业务查询需要语义相似度，现有全文检索的相关性不足 | 可选嵌入生成与向量检索 | 先用带相关性标注的查询比较[现有检索](../src/MS.Microservice.Search/README.md)与向量或混合检索的前 K 条命中质量、延迟及成本。单独定义嵌入模型版本、维度和调用预算，按部署条件评估 pgvector。验证可信 scope 隔离、删除后的旧版本不可见，以及模型变更后的重建和切换。 |
 
-定时与后台业务任务已有 [Tasks／Coravel](../MS.Microservice.Tasks/README.md) 组件，后续编排优先复用其持久任务与执行能力。Saga、多租户等扩展仍需具体应用用例和独立验收条件。
+定时与后台业务任务已有 [Tasks／Coravel](../MS.Microservice.Tasks/README.md) 组件，后续编排优先复用其持久任务与执行能力。将租户隔离用于 Reference 时，需要真实的租户目录、存量归属规则和迁移验收。
+
+## 旧进程内总线的删除窗口
+
+Core 的四个旧类型已进入警告级弃用期。删除前需要在消费者实际使用的包源上确认替代包可安装，公布可用的弃用版本和迁移窗口，再评审破坏性版本、预期 API 差异及重编译结果。[Core 迁移对照](../src/MS.Microservice.Core/README.md#迁移旧进程内事件总线)
 
 ## 测试夹具复用
 

@@ -1,7 +1,7 @@
 # 当前任务
 Status: idle
 Task: none
-Next: 值对象属性推断与接入复查等待 review。[两种声明方式](../../build/MS.Microservice.ValueObjects.Generator/README.md) · [复查与回归](../validation/T-VO-ADOPTION/summary.md) · [值对象自检与测量](../validation/T-VO-PERF/summary.md) · [初版验收](../validation/T-VO/summary.md) · [既有生成器验收](../validation/T-SG/summary.md)
+Next: 第二档四项本地实现已归档。固定 SDK 基线限制、依赖告警和旧 API 的发布窗口见[集成验收](../validation/T-TIER2/summary.md)与[路线图](../framework-optimization-roadmap.md)。
 
 Lab 依赖清理、Npgsql 追踪与 Rx 拆包已完成本地验收。[测试和包消费记录](../validation/T-20261211-DEPENDENCIES/summary.md) · [后续组件与依赖计划](../framework-optimization-roadmap.md)
 

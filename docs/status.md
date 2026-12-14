@@ -1,9 +1,11 @@
 # 当前状态
-更新：2026-12-11
+更新：2026-12-14
 Status: idle
 Task: none
-Next: 值对象接入复查等待 review。EF Core 11 已具备 PostgreSQL 提供程序，待单独进行兼容性验证。[后续事项](framework-optimization-roadmap.md)
-Baseline: 4812ae3
+Next: 发布方确认替代 EventBus 在消费者包源可用后，安排弃用窗口与破坏性版本评审。[发布后续](framework-optimization-roadmap.md#旧进程内总线的删除窗口)
+Baseline: 51392897
+
+Core 的旧总线已标记弃用，Reference 和 Lab 可选用 URL 段版本控制，Lab 增加租户笔记。整解 Release 构建 0 警告、0 错误，八套测试 1,894 通过、15 跳过。EventBus 与 Threading 的 23 个基准场景均取得 .NET 11 子进程测量结果。[第二档集成验收](validation/T-TIER2/summary.md)
 
 Core 的 Rx 扩展已独立打包，Lab 已移除 Application Insights、更新加密依赖并补齐后台 CSV 的 Swagger 说明。默认遥测管线已订阅 Npgsql。Core、Observability、ASP.NET Core、Lab 共 1,718 项通过，15 项跳过。[包消费、测试及 API 对照](validation/T-20261211-DEPENDENCIES/summary.md)
 
