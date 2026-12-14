@@ -1,14 +1,21 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Exception;
+using MS.Microservice.Domain.Identity.Token;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Identity;
 using MS.Microservice.Lab.Application.Models.AccountRequests;
+using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Lab.Application.Users;
 using MS.Microservice.Lab.Controller;
 using MS.Microservice.Lab.Infrastructure.Filters;
@@ -22,6 +29,71 @@ namespace MS.Microservice.Core.Tests.Web.Infrastructure;
 
 public class ApiProblemDetailsTests
 {
+    [Fact]
+    public void ToolFailureLogsRouteTemplateWithoutRequestOrExceptionText()
+    {
+        var logger = Substitute.For<ILogger<ToolDemoExceptionFilter>>();
+        var http = CreateHttpContext();
+        http.Request.Path = "/tools/untrusted";
+        var action = new ControllerActionDescriptor
+        {
+            AttributeRouteInfo = new AttributeRouteInfo { Template = "tools/{id}" }
+        };
+        var context = new ExceptionContext(new ActionContext(http, new RouteData(), action), [])
+        {
+            Exception = new ArgumentException("untrusted\r\nmessage")
+        };
+
+        new ToolDemoExceptionFilter(logger).OnException(context);
+
+        var log = Assert.Single(logger.ReceivedCalls()).GetArguments();
+        Assert.Contains("tools/{id}", log[2]!.ToString());
+        Assert.DoesNotContain("untrusted", log[2]!.ToString());
+        Assert.Null(log[3]);
+        Assert.True(context.ExceptionHandled);
+    }
+
+    [Theory]
+    [InlineData(true, true, 401)]
+    [InlineData(false, false, 401)]
+    [InlineData(false, true, 200)]
+    public async Task LoginOnlyIssuesTokenForEnabledVerifiedUser(bool disabled, bool verified, int status)
+    {
+        var user = new LoginUser(disabled);
+        var users = Substitute.For<IUserDomainService>();
+        var passwords = Substitute.For<IUserPasswordService>();
+        var tokens = Substitute.For<ITokenGenerator>();
+        using var cancellation = new CancellationTokenSource();
+        var http = CreateHttpContext();
+        http.RequestAborted = cancellation.Token;
+        users.FindAsync("demo", cancellation.Token).Returns(user);
+        passwords.VerifyAndUpgradeAsync(user, "password", cancellation.Token).Returns(verified);
+        tokens.Generate(user).Returns("token");
+        var controller = new AccountController(null!, tokens, users, passwords)
+        {
+            ControllerContext = new ControllerContext { HttpContext = http }
+        };
+        var result = await controller.Login(new LoginRequest
+        {
+            Account = "demo",
+            Password = Convert.ToBase64String("password"u8)
+        });
+
+        Assert.Equal(status, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
+        await passwords.Received(disabled ? 0 : 1).VerifyAndUpgradeAsync(user, "password", cancellation.Token);
+        await tokens.Received(status == 200 ? 1 : 0).Generate(user);
+    }
+
+    private sealed class LoginUser : User
+    {
+        public LoginUser(bool disabled)
+            : base("demo", "unused", ModernPasswordSaltMarker, disabled, "13800138000", 1, 1,
+                "demo@example.test", "Demo", "demo", "demo-id")
+        {
+            Id = 1;
+        }
+    }
+
     [Theory]
     [InlineData("validation", StatusCodes.Status400BadRequest)]
     [InlineData("unauthorized", StatusCodes.Status401Unauthorized)]

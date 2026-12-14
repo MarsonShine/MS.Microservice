@@ -7,7 +7,6 @@ using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
-using MS.Microservice.Core.Extension;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Identity.Token;
@@ -44,42 +43,37 @@ public class AccountController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.Unauthorized)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
-        if (request.Account == null || request.Password.IsNullOrEmpty())
+        if (string.IsNullOrWhiteSpace(request.Account) || string.IsNullOrWhiteSpace(request.Password))
         {
             return this.ToProblem(Error.Validation("账号和密码不能为空。"));
         }
 
-        byte[]? base64Buffer = null;
+        string password;
         try
         {
-            base64Buffer = Convert.FromBase64String(request.Password);
+            password = Encoding.UTF8.GetString(Convert.FromBase64String(request.Password));
         }
         catch (FormatException)
         {
             return this.ToProblem(Error.Validation("密码传输格式无效。"));
         }
-        var passworld = Encoding.UTF8.GetString(base64Buffer);
 
-        //查询用户
-        var user = await _userDomainService.FindAsync(request.Account);
+        return await AuthenticateAsync(request.Account, password, HttpContext.RequestAborted);
+    }
 
-
-        if (user == null
-            || user.IsTransient()
-            || !await _userPasswordService.VerifyAndUpgradeAsync(user, passworld, HttpContext.RequestAborted))
+    private async Task<IActionResult> AuthenticateAsync(string account, string password, CancellationToken cancellationToken)
+    {
+        var user = await _userDomainService.FindAsync(account, cancellationToken);
+        if (user is null || user.IsTransient() || user.IsDisabled ||
+            !await _userPasswordService.VerifyAndUpgradeAsync(user, password, cancellationToken))
         {
             return this.ToProblem(Error.Unauthorized(ExceptionConsts.AccountOrPasswordError));
         }
-        //var user = new User(request.Account, request.Password, "", false, "18975152023", 1, 1, "marsonshine@163.com", "marsonshine", "", "");
-        //user.Id = 1;
-        //user.AddRole(new Role(1, "Administrator", "管理员"));
 
-        // appservice
         var token = await _tokenGenerator.Generate(user);
-        var result = new AuthenticateResult(user, token);
-        //await _signInManager.SignInAsync(user, false);
-        return Ok(new ResultDto<AuthenticateResult>(result));
+        return Ok(new ResultDto<AuthenticateResult>(new AuthenticateResult(user, token)));
     }
+
     /// <summary>
     /// 授权（获取用户有权限的url）
     /// </summary>

@@ -64,7 +64,8 @@ public sealed class ToolDemoExceptionFilter(ILogger<ToolDemoExceptionFilter> log
             _ => (0, string.Empty)
         };
         if (response.Item1 == 0) return;
-        logger.LogWarning(error, "工具演示返回 {StatusCode}：{Route}", response.Item1, context.HttpContext.Request.Path);
+        logger.LogWarning("工具演示返回 {StatusCode}：{Route} ({ErrorType})", response.Item1,
+            context.ActionDescriptor.AttributeRouteInfo?.Template, error.GetType().Name);
         context.Result = new ObjectResult(new ProblemDetails
         {
             Status = response.Item1,
