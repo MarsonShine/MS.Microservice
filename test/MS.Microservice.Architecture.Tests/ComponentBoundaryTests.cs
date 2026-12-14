@@ -29,6 +29,7 @@ public sealed class ComponentBoundaryTests
     [InlineData("MS.Microservice.Tasks")]
     [InlineData("MS.Microservice.Messaging")]
     [InlineData("MS.Microservice.Persistence")]
+    [InlineData("MS.Microservice.MultiTenancy")]
     [InlineData("MS.Microservice.Media")]
     public void ModuleSolutionContainsOwnedProjectsAndTheirCompleteDependencyGraph(string module)
     {

@@ -187,6 +187,12 @@
     <Project Path="MS.Microservice.Messaging/test/MS.Microservice.Messaging.Wolverine.Tests/MS.Microservice.Messaging.Wolverine.Tests.csproj" />
   </Folder>
   <Folder Name="/MS.Microservice.Persistence/" />
+  <Folder Name="/MS.Microservice.MultiTenancy/src/">
+    <Project Path="MS.Microservice.MultiTenancy/src/MS.Microservice.MultiTenancy.Abstractions/MS.Microservice.MultiTenancy.Abstractions.csproj" />
+    <Project Path="MS.Microservice.MultiTenancy/src/MS.Microservice.MultiTenancy.AspNetCore/MS.Microservice.MultiTenancy.AspNetCore.csproj" />
+    <Project Path="MS.Microservice.MultiTenancy/src/MS.Microservice.MultiTenancy.EFCore/MS.Microservice.MultiTenancy.EFCore.csproj" />
+  </Folder>
+  <Folder Name="/MS.Microservice.MultiTenancy/test/"><Project Path="MS.Microservice.MultiTenancy/test/MS.Microservice.MultiTenancy.Tests/MS.Microservice.MultiTenancy.Tests.csproj" /></Folder>
   <Folder Name="/MS.Microservice.Idempotency/" />
   <Folder Name="/MS.Microservice.Idempotency/src/">
     <Project Path="MS.Microservice.Idempotency/src/MS.Microservice.Idempotency.EFCore/MS.Microservice.Idempotency.EFCore.csproj" />

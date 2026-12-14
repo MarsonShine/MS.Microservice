@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using MS.Microservice.AspNetCore.Uploads;
 using MS.Microservice.AspNetCore.Auditing;
 using MS.Microservice.Caching;
+using MS.Microservice.MultiTenancy.AspNetCore;
 using MS.Microservice.Core.Security.SensitiveData;
 using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Lab.Controller;
@@ -58,6 +59,7 @@ internal sealed class ToolDemoTestHost : IDisposable
         if (includeAuditing) builder.Services.AddAuditDemo(builder.Environment, builder.Configuration);
         if (includeSensitiveData) builder.Services.AddSensitiveDataDemo(builder.Environment);
         if (includeTaskCenter) builder.Services.AddTaskCenterDemo(builder.Environment, builder.Configuration);
+        var tenantNotesEnabled = TenantNotesLab.Add(builder, includeLab);
         configureServices?.Invoke(builder.Services);
         builder.Services.AddAuthentication("ToolDemoTest").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("ToolDemoTest", _ => { });
         builder.Services.AddAuthorization();
@@ -69,6 +71,11 @@ internal sealed class ToolDemoTestHost : IDisposable
         _app = builder.Build();
         _app.UseRouting();
         _app.UseAuthentication();
+        if (tenantNotesEnabled)
+        {
+            _app.UseTenantResolution();
+            TenantNotesLab.Map(_app);
+        }
         _app.UseAuthorization();
         _app.UsePlatformSwagger();
         _app.MapControllers();

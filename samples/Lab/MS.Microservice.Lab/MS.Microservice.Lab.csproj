@@ -34,6 +34,7 @@
     <PackageReference Include="WolverineFx" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../MS.Microservice.MultiTenancy/src/MS.Microservice.MultiTenancy.AspNetCore/MS.Microservice.MultiTenancy.AspNetCore.csproj" />
     <ProjectReference Include="../../../MS.Microservice.Media/src/MS.Microservice.Media/MS.Microservice.Media.csproj" />
     <ProjectReference Include="../../../MS.Microservice.Media/src/MS.Microservice.Media.Inference/MS.Microservice.Media.Inference.csproj" />
     <ProjectReference Include="../../../MS.Microservice.Caching/src/MS.Microservice.Caching/MS.Microservice.Caching.csproj" />

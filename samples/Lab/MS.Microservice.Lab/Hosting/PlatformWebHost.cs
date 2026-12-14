@@ -1,3 +1,4 @@
+using MS.Microservice.MultiTenancy.AspNetCore;
 using Autofac;
 using Autofac.Extensions.DependencyInjection;
 using Coravel;
@@ -62,6 +63,7 @@ public static class PlatformWebHost
         });
 
         AddServices(builder, enableLabEndpoints);
+        var tenantNotesEnabled = TenantNotesLab.Add(builder, enableLabEndpoints);
 
         builder.Host.UseServiceProviderFactory(new AutofacServiceProviderFactory())
             .ConfigureContainer<ContainerBuilder>(containerBuilder =>
@@ -96,6 +98,11 @@ public static class PlatformWebHost
         }
 
         app.UseAuthentication();
+        if (tenantNotesEnabled)
+        {
+            app.UseTenantResolution();
+            TenantNotesLab.Map(app);
+        }
         app.UseAuthorization();
         app.UsePlatformSwagger();
         app.MapPlatformHealthChecks();

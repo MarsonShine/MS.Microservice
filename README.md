@@ -36,6 +36,7 @@
 | Documents | [MS.Microservice.Documents.slnx](MS.Microservice.Documents/MS.Microservice.Documents.slnx) | [说明](MS.Microservice.Documents/src/MS.Microservice.Documents/README.md) |
 | Logging | [MS.Microservice.Logging.slnx](MS.Microservice.Logging/MS.Microservice.Logging.slnx) | [说明](MS.Microservice.Logging/docs/design.md) |
 | Messaging | [MS.Microservice.Messaging.slnx](MS.Microservice.Messaging/MS.Microservice.Messaging.slnx) | [说明](MS.Microservice.Messaging/docs/design.md) |
+| MultiTenancy | [MS.Microservice.MultiTenancy.slnx](MS.Microservice.MultiTenancy/MS.Microservice.MultiTenancy.slnx) | [Lab 租户笔记、请求授权和共享表隔离](MS.Microservice.MultiTenancy/README.md) |
 | Persistence | [MS.Microservice.Persistence.slnx](MS.Microservice.Persistence/MS.Microservice.Persistence.slnx) | [说明](MS.Microservice.Persistence/docs/design.md) |
 | Idempotency | [MS.Microservice.Idempotency.slnx](MS.Microservice.Idempotency/MS.Microservice.Idempotency.slnx) | [说明](MS.Microservice.Idempotency/README.md) |
 | Media | [MS.Microservice.Media.slnx](MS.Microservice.Media/MS.Microservice.Media.slnx) | [说明](MS.Microservice.Media/README.md) |

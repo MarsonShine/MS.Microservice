@@ -37,6 +37,11 @@ if (target == "data-transfer")
     await LabCsvDatabase.InitializeAsync(AbsolutePath(builder.Configuration, "database"));
 }
 
+if (target == "tenant-notes")
+{
+    await TenantNotes.MigrateAsync(AbsolutePath(builder.Configuration, "database"));
+}
+
 if (target == "search")
 {
     await LabSearchCatalog.InitializeAsync(AbsolutePath(builder.Configuration, "database"));
@@ -58,14 +63,14 @@ static string GetRequiredContext(string[] args)
     if (contextIndex < 0 || contextIndex == args.Length - 1)
     {
         throw new ArgumentException(
-            "Use --context activation, eventstore, data-transfer, search, search-rebuild, search-rollback, or all.");
+            "Use --context activation, eventstore, data-transfer, tenant-notes, search, search-rebuild, search-rollback, or all.");
     }
 
     var target = args[contextIndex + 1].ToLowerInvariant();
-    return target is "activation" or "eventstore" or "data-transfer" or "search" or "search-rebuild" or "search-rollback" or "all"
+    return target is "activation" or "eventstore" or "data-transfer" or "tenant-notes" or "search" or "search-rebuild" or "search-rollback" or "all"
         ? target
         : throw new ArgumentException(
-            $"Unsupported migration target '{target}'. Use activation, eventstore, data-transfer, search, search-rebuild, search-rollback, or all.");
+            $"Unsupported migration target '{target}'. Use activation, eventstore, data-transfer, tenant-notes, search, search-rebuild, search-rollback, or all.");
 }
 
 static string AbsolutePath(IConfiguration configuration, string option)

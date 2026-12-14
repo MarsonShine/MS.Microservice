@@ -162,4 +162,4 @@ Inbox 的租约表、Outbox 状态值是自研内部模型，不强迫 Wolverine
 
 本地单元/SQLite/协议检查不能替代真实 PostgreSQL/RabbitMQ 故障运行。
 Docker 执行和发布验收未完成的部分应明确标注，不能因测试被跳过而声称全部生产验证通过。
-当前范围也不包含多实例部署、Saga、多租户或 Kubernetes 等扩展。
+Reference 采用单租户业务模型。Lab 的可选租户笔记实验演示同表隔离，租户来自经过认证的主体和宿主管理的成员目录，数据库用租户与笔记 ID 的复合键约束写入。多实例部署、Saga 和 Kubernetes 仍在后续范围内。[多租户模块](../MS.Microservice.MultiTenancy/README.md)

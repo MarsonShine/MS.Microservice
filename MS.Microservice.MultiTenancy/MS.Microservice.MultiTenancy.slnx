@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MS.Microservice.MultiTenancy.Abstractions/MS.Microservice.MultiTenancy.Abstractions.csproj" />
+    <Project Path="src/MS.Microservice.MultiTenancy.AspNetCore/MS.Microservice.MultiTenancy.AspNetCore.csproj" />
+    <Project Path="src/MS.Microservice.MultiTenancy.EFCore/MS.Microservice.MultiTenancy.EFCore.csproj" />
+  </Folder>
+  <Folder Name="/test/"><Project Path="test/MS.Microservice.MultiTenancy.Tests/MS.Microservice.MultiTenancy.Tests.csproj" /></Folder>
+</Solution>

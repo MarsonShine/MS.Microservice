@@ -2,6 +2,8 @@
 
 This host contains local-identity, file, functional and event-sourcing examples. It does not run inside the production reference host. The default launch profile uses the Lab environment and port 5210.
 
+Lab 笔记可以按共享表租户隔离。启用前先运行 `tenant-notes` 迁移，然后配置可信发行方、租户成员和 SQLite 路径。端点默认关闭。[配置与第一条笔记](../../../MS.Microservice.MultiTenancy/README.md)
+
 Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS.Microservice.Lab.Azure/README.md) 控制台项目。
 
 Supply `LabTokenIssuer__SigningKey` with an externally generated key of at least 32 ASCII characters. `LabTokenIssuer:Issuer`, `Audience` and `LifetimeSeconds` define the active local issuer; validation automatically trusts that active tuple. Optional `IdentityOptions:JwtBearerOption` arrays add trusted issuers/audiences/rotation keys rather than choosing the signing key by array position.
