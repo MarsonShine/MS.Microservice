@@ -45,7 +45,8 @@ internal sealed class SelfManagedFailedMessageOperations<TContext>(TContext cont
         {
             return ReplayResult.NotFound;
         }
-        logger.LogInformation("Message replay {ReplayResult} for {FailureId}", result, failureId);
+        logger.LogInformation("Message replay {ReplayResult} for {Store}:{MessageId:N}", result,
+            parts.Length == 2 ? "outbox" : "inbox", id);
         return result;
     }
 
