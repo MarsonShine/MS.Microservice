@@ -64,6 +64,8 @@ In a parallel task worktree, resume from its root HANDOFF.md. In the integration
 
 ## Documentation and Skills
 
+审查现有 C# 改动时，优先使用 `ai-skills:csharp-dotnet-code-checklist`。插件不可用时按[仓库审查技能](.github/skills/csharp-dotnet-code-checklist/SKILL.md)执行，脚本和参考资料相对该技能目录解析。一次审查只用一个入口。
+
 当配图能解释数据流、调用、组件关系、数值差异或替代空格对齐图时使用 `ai-skills:design-document-diagrams`。图放在相关段落旁，说明读图重点。使用相对路径和替代文本，对照源码与测量记录，检查目标 Markdown 预览后再声称渲染正确。
 
 ## Project

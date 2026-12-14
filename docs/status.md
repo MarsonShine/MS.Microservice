@@ -3,7 +3,11 @@
 Status: idle
 Task: none
 Next: 发布方确认替代 EventBus 在消费者包源可用后，安排弃用窗口与破坏性版本评审。[发布后续](framework-optimization-roadmap.md#旧进程内总线的删除窗口)
+
+2026-12-14 [技能分发](../.github/skills/README.md)保留 C# 审查入口、参考资料和采集脚本，评测集只在 ai-skills 维护。隔离用户目录下 Copilot 离线发现 6 个项目技能，采集器自检和 net11.0 样例通过。
 Baseline: 51392897
+
+2026-12-14 更新项目指令和 C# 审查副本。E01–E10 覆盖只读边界、验证证据与缺失技能。配对回答和限制见 ai-skills 仓库 `workspaces/astra-63/README.md`。本轮未改业务代码、示例或文章。
 
 Core 的旧总线已标记弃用，Reference 和 Lab 可选用 URL 段版本控制，Lab 增加租户笔记。整解 Release 构建 0 警告、0 错误，八套测试 1,894 通过、15 跳过。EventBus 与 Threading 的 23 个基准场景均取得 .NET 11 子进程测量结果。[第二档集成验收](validation/T-TIER2/summary.md)
 

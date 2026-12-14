@@ -3,6 +3,10 @@ Status: idle
 Task: none
 Next: 第二档四项本地实现已归档。固定 SDK 基线限制、依赖告警和旧 API 的发布窗口见[集成验收](../validation/T-TIER2/summary.md)与[路线图](../framework-optimization-roadmap.md)。
 
+2026-12-14 [技能分发](../../.github/skills/README.md)保留 C# 审查入口、参考资料和采集脚本，评测集只在 ai-skills 维护。隔离用户目录下 Copilot 离线发现 6 个项目技能，采集器自检和 net11.0 样例通过。
+
+2026-12-14 更新项目指令和 C# 审查副本。E01–E10 覆盖只读边界、验证证据与缺失技能。配对回答和限制见 ai-skills 仓库 `workspaces/astra-63/README.md`。本轮未改业务代码、示例或文章。
+
 Lab 依赖清理、Npgsql 追踪与 Rx 拆包已完成本地验收。[测试和包消费记录](../validation/T-20261211-DEPENDENCIES/summary.md) · [后续组件与依赖计划](../framework-optimization-roadmap.md)
 
 StringSyntax 工具 1.0.1 的补全触发、候选和编译诊断已完成新旧版本对照。[测试与性能记录](../validation/T-STRINGSYNTAX-PERF/summary.md)
