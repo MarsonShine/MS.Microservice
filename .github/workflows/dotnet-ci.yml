@@ -13,6 +13,9 @@ on:
 jobs:
   build-test-publish:
     runs-on: ubuntu-latest
+    env:
+      # Collect style warnings once in Build, not on every package validation.
+      MSBuildWarningsAsMessages: "IDE0011;IDE0055"
 
     steps:
       - name: Checkout
@@ -53,7 +56,23 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --no-restore -c Release
+        env:
+          MSBuildWarningsAsMessages: ""
+        shell: bash
+        run: |
+          dotnet build --no-restore -c Release "-flp:WarningsOnly;LogFile=build-warnings.log" |
+            sed -E '/: warning IDE(0011|0055):/d'
+          awk '/: warning IDE0011:/ { braces++ }
+               /: warning IDE0055:/ { format++ }
+               END { printf "C# style warnings | IDE0011 (braces) %d | IDE0055 (formatting) %d\n", braces, format }' \
+            build-warnings.log >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build warnings
+        if: ${{ !cancelled() && hashFiles('build-warnings.log') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-warnings
+          path: build-warnings.log
 
       - name: Build isolated benchmark pilots
         run: |
@@ -64,8 +83,34 @@ jobs:
         shell: pwsh
         run: ./build/validate-idempotency-compiled-model.ps1
 
-      - name: Test
-        run: dotnet test --no-build -c Release --verbosity normal
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Test with coverage
+        id: tests
+        run: >-
+          dotnet test --no-build -c Release --verbosity normal
+          --collect "XPlat Code Coverage" --settings coverlet.runsettings
+          --results-directory artifacts/test-results
+
+      - name: Summarize test coverage
+        id: coverage
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
+        run: |
+          dotnet tool run reportgenerator -- \
+            "-reports:artifacts/test-results/*/coverage.cobertura.xml" \
+            "-filefilters:-*.g.cs" \
+            "-targetdir:artifacts/coverage" \
+            "-reporttypes:Html;MarkdownSummaryGithub;Cobertura"
+          cat artifacts/coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() && steps.coverage.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-coverage
+          path: artifacts/coverage/
+          if-no-files-found: error
 
       - name: Publish Web
         run: dotnet publish samples/Reference/MS.Microservice.Reference.Web/MS.Microservice.Reference.Web.csproj --no-build -c Release -o artifacts/publish/web
