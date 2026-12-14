@@ -14,4 +14,6 @@
 
 所有内容写入目标父目录内随机 `.zip-*` 目录，成功后移动为目标；既有目标不覆盖。失败删除本次目录，清理同时失败则聚合原错误。Unix 暂存目录为当前用户访问，Windows 继承父目录权限。时间戳、执行位、权限与链接不恢复。
 
+Windows 刚关闭文件时，移动父目录可能短暂返回 `0x80070005`。仅当移动抛出该错误的 `IOException`、暂存目录仍在且目标尚不存在时，才会等待 10 毫秒后重试移动，最多重试两次。等待期间可取消，重试前重新检查路径链接。不会重复解压、覆盖已有目标或调整文件权限。
+
 测试见 [ZipArchiveHelperTests](../../../test/MS.Microservice.Core.Tests/IO/ZipArchiveHelperTests.cs)：跨平台路径、目录冲突、伪造长度／CRC、已知 CRC 向量、实际字节限额、取消与竞争目标所有权。命名依据见 Microsoft [文件命名规则](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)及[ASCII 空格规则](https://learn.microsoft.com/en-us/troubleshoot/windows-client/shell-experience/file-folder-name-whitespace-characters)。

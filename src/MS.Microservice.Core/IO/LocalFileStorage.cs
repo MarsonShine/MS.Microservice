@@ -28,7 +28,7 @@ public sealed class LocalFileStorage : IFileStorage
 
     public async Task WriteNewAsync(string key, Stream content, CancellationToken cancellationToken = default)
     {
-        StoredFileKey.Validate(key);
+        var outputPath = ResolvePath(key);
         ArgumentNullException.ThrowIfNull(content);
         if (!content.CanRead)
         {
@@ -36,8 +36,10 @@ public sealed class LocalFileStorage : IFileStorage
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var outputPath = Path.Combine(_directory, key);
-        if (File.Exists(outputPath) || Directory.Exists(outputPath)) throw new IOException("The stored file already exists.");
+        if (File.Exists(outputPath) || Directory.Exists(outputPath))
+        {
+            throw new IOException("The stored file already exists.");
+        }
         Directory.CreateDirectory(_directory);
         var id = Guid.NewGuid().ToString("N");
         var temporaryPath = Path.Combine(_directory, "." + id + ".tmp");
@@ -70,11 +72,11 @@ public sealed class LocalFileStorage : IFileStorage
 
     public Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken = default)
     {
-        StoredFileKey.Validate(key);
+        var path = ResolvePath(key);
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            Stream stream = new FileStream(Path.Combine(_directory, key), FileMode.Open, FileAccess.Read,
+            Stream stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                 FileShare.Read | FileShare.Delete, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
             return Task.FromResult(stream);
         }
@@ -84,18 +86,30 @@ public sealed class LocalFileStorage : IFileStorage
 
     public Task<StoredFileMetadata?> GetMetadataAsync(string key, CancellationToken cancellationToken = default)
     {
-        StoredFileKey.Validate(key);
+        var path = ResolvePath(key);
         cancellationToken.ThrowIfCancellationRequested();
-        var file = new FileInfo(Path.Combine(_directory, key));
+        var file = new FileInfo(path);
         return Task.FromResult(file.Exists ? new StoredFileMetadata(key, file.Length, new(file.LastWriteTimeUtc)) : null);
     }
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken = default)
     {
-        StoredFileKey.Validate(key);
+        var path = ResolvePath(key);
         cancellationToken.ThrowIfCancellationRequested();
-        try { File.Delete(Path.Combine(_directory, key)); }
-        catch (DirectoryNotFoundException) { }
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Deleting a missing key is idempotent.
+        }
         return Task.CompletedTask;
+    }
+
+    private string ResolvePath(string key)
+    {
+        StoredFileKey.Validate(key);
+        return Path.Combine(_directory, Path.GetFileName(key));
     }
 }

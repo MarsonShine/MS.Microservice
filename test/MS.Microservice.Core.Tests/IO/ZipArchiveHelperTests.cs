@@ -289,6 +289,63 @@ public sealed class ZipArchiveHelperTests : IDisposable
     }
 
     [Fact]
+    public async Task WindowsPublicationRetriesOnlyTheRenameAfterTransientAccessDenial()
+    {
+        var staging = Directory.CreateDirectory(Path.Combine(_root, "staging")).FullName;
+        var destination = Path.Combine(_root, "published");
+        var attempts = 0;
+        await ZipArchiveHelper.PublishOnWindowsAsync(staging, destination, (source, target) =>
+        {
+            if (++attempts == 1)
+            {
+                throw AccessDenied();
+            }
+            Directory.Move(source, target);
+        }, CancellationToken.None);
+
+        Assert.Equal(2, attempts);
+        Assert.True(Directory.Exists(destination));
+        Assert.False(Directory.Exists(staging));
+    }
+
+    [Fact]
+    public async Task WindowsPublicationStopsOnPersistentDenialAndPreservesTheError()
+    {
+        var staging = Directory.CreateDirectory(Path.Combine(_root, "staging")).FullName;
+        var attempts = 0;
+        var denied = AccessDenied();
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            ZipArchiveHelper.PublishOnWindowsAsync(staging, Path.Combine(_root, "published"), (_, _) =>
+            {
+                attempts++;
+                throw denied;
+            }, CancellationToken.None));
+
+        Assert.Same(denied, error);
+        Assert.Equal(3, attempts);
+    }
+
+    [Fact]
+    public async Task WindowsPublicationHonorsCancellationBeforeRetry()
+    {
+        var staging = Directory.CreateDirectory(Path.Combine(_root, "staging")).FullName;
+        using var stop = new CancellationTokenSource();
+        var attempts = 0;
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ZipArchiveHelper.PublishOnWindowsAsync(staging, Path.Combine(_root, "published"), (_, _) =>
+            {
+                attempts++;
+                stop.Cancel();
+                throw AccessDenied();
+            }, stop.Token));
+
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.Equal(1, attempts);
+    }
+
+    private static IOException AccessDenied() => new("Access denied", unchecked((int)0x80070005));
+
+    [Fact]
     public async Task FailedPublicationPreservesACompetingDestinationAndRemovesOnlyItsStagingDirectory()
     {
         using var zip = CreateArchive(("file", "content"));

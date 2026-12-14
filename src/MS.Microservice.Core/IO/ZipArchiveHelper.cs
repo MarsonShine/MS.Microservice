@@ -95,6 +95,7 @@ public static class ZipArchiveHelper
             throw new InvalidDataException("The ZIP entry count exceeds the configured limit.");
 
         var staging = Path.Combine(parent, ".zip-" + Guid.NewGuid().ToString("N"));
+        var stagingPrefix = staging + Path.DirectorySeparatorChar;
         if (Exists(staging))
             throw new IOException("The staging directory already exists.");
         if (OperatingSystem.IsWindows())
@@ -115,8 +116,10 @@ public static class ZipArchiveHelper
                 ValidateEntryType(entry, directory);
                 RegisterPath(name, directory, paths, explicitPaths);
                 var target = Path.GetFullPath(Path.Combine(staging, name.Replace('/', Path.DirectorySeparatorChar)));
-                if (!IsWithin(target, staging))
+                if (!target.StartsWith(stagingPrefix, StringComparison.Ordinal))
+                {
                     throw new InvalidDataException("A ZIP entry escapes its extraction directory.");
+                }
                 EnsureNoLinks(target);
                 if (directory)
                 {
@@ -149,7 +152,14 @@ public static class ZipArchiveHelper
 
             cancellationToken.ThrowIfCancellationRequested();
             EnsureNoLinks(destination);
-            Directory.Move(staging, destination);
+            if (OperatingSystem.IsWindows())
+            {
+                await PublishOnWindowsAsync(staging, destination, Directory.Move, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                Directory.Move(staging, destination);
+            }
         }
         catch (Exception extractionError)
         {
@@ -164,6 +174,30 @@ public static class ZipArchiveHelper
                     extractionError, cleanupError);
             }
             throw;
+        }
+    }
+
+    internal static async Task PublishOnWindowsAsync(string staging, string destination,
+        Action<string, string> move, CancellationToken cancellationToken)
+    {
+        // Windows can briefly deny a directory rename just after its files have been closed.
+        const int accessDenied = unchecked((int)0x80070005);
+        const int maxRetries = 2;
+        for (var retry = 0; ; retry++)
+        {
+            try
+            {
+                move(staging, destination);
+                return;
+            }
+            catch (IOException error) when (error.HResult == accessDenied && retry < maxRetries
+                && Directory.Exists(staging) && !Exists(destination))
+            {
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                EnsureNoLinks(staging);
+                EnsureNoLinks(destination);
+            }
         }
     }
 
