@@ -1,6 +1,12 @@
 # 当前任务
 Status: idle
 Task: none
+
+2026-12-14 [首次 C# 扫描 6 条告警](../validation/T-20261214-CODEQL/summary.md) 已完成本地修复与四套测试。待 GitHub 复扫。
+
+2026-12-14 [T-20261214-CI 验收](../validation/T-20261214-CI/summary.md) 完成。构建诊断、52 份覆盖率报告和 Dependabot 配置已在本地验证。GitHub C# CodeQL 已启用，6 条开放告警待核实。CI 工件上传和首批更新 PR 待配置进入默认分支后验证。
+
+2026-12-14 [仓库排查](../validation/T-20261214-AUDIT/summary.md) 原 15 项失败已全部复验通过。HTML 和 SMTP 的本机输出目录、测试宿主设置及对照证据已记录，未改仓库默认配置。
 Next: 第二档四项本地实现已归档。固定 SDK 基线限制、依赖告警和旧 API 的发布窗口见[集成验收](../validation/T-TIER2/summary.md)与[路线图](../framework-optimization-roadmap.md)。
 
 2026-12-14 [技能分发](../../.github/skills/README.md)保留 C# 审查入口、参考资料和采集脚本，评测集只在 ai-skills 维护。隔离用户目录下 Copilot 离线发现 6 个项目技能，采集器自检和 net11.0 样例通过。

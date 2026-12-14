@@ -2,6 +2,12 @@
 更新：2026-12-14
 Status: idle
 Task: none
+
+2026-12-14 [首次 CodeQL 告警处理](validation/T-20261214-CODEQL/summary.md) 已完成本地修改。全解 Release 构建通过，四套测试共 1,755 项通过、15 项跳过。6 条告警待 GitHub 扫描修复版本确认。
+
+2026-12-14 [构建规则与 CI 验收](validation/T-20261214-CI/summary.md) 已通过本地检查。全解 3,928 项通过、160 项跳过，行覆盖率 84.8%，分支覆盖率 80.1%。C# CodeQL 默认设置已在 GitHub 启用，首次扫描的 4 条高危、2 条中危告警待核实。覆盖率工作流和 Dependabot 周更配置已完成本地验收。
+
+2026-12-14 [仓库排查与回归](validation/T-20261214-AUDIT/summary.md) 修复 Core 取消传播、Lab 用户更新、ZIP 发布和 Windows Job 测试。Rendering 和 Notifications 使用 C 盘独立输出目录，系统 dotnet 加载测试宿主。全解 Release 构建通过，3,928 项通过、0 项失败、160 项跳过。原 15 项失败全部复验通过。
 Next: 发布方确认替代 EventBus 在消费者包源可用后，安排弃用窗口与破坏性版本评审。[发布后续](framework-optimization-roadmap.md#旧进程内总线的删除窗口)
 
 2026-12-14 [技能分发](../.github/skills/README.md)保留 C# 审查入口、参考资料和采集脚本，评测集只在 ai-skills 维护。隔离用户目录下 Copilot 离线发现 6 个项目技能，采集器自检和 net11.0 样例通过。
