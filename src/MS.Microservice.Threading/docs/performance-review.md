@@ -66,3 +66,21 @@ return StartOrJoinAsync(key, action, cancellationToken);
 这里保留了一个真正的异步入口 `StartOrJoinAsync`。如果调用前已经取消，它和旧版一样先检查参数，再用 `ThrowIfCancellationRequested` 把带原令牌的 `OperationCanceledException` 传给返回的任务。实测过直接返回 `Task.FromCanceled<T>` 的写法；任务状态相同，但等待时得到的具体异常变成了 `TaskCanceledException`。此外，如果仅给默认令牌调用做快速返回，那么 64 名都带可取消令牌的跟随者会多分配约 7.5 KB。把快速返回的判断放在“已有有效任务”这一层，可以同时照顾这两种调用者。[参数、取消与并发回归](../../../test/MS.Microservice.Threading.Tests/SingleflightTests.cs)
 
 模块里的 `SemaphoreSlim.AcquireAsync` 还承担独立的所有权约束。每个成功取得的名额对应一份租约；`Interlocked.Exchange` 保证同一租约即使重复释放，也只归还一个名额。复用一个仍可能被旧调用者持有的租约会破坏这个保证，因此这里保留按次创建的实现。[租约源码](../SemaphoreSlimExtensions.cs)
+
+## 用独立进程复测批处理和同键等待
+
+从仓库根目录执行 ShortRun 后，`artifacts/benchmarks/threading/results/` 会分别列出同步完成的批处理、主动让出的批处理，以及共用工厂的测量结果。BenchmarkDotNet 在 .NET 11 子进程中预热并采样。只看某个方法时，可以把过滤表达式换成 `'*CancelOneFollower*'`。
+
+```powershell
+dotnet run -c Release --project benchmarks/MS.Microservice.Threading.Benchmarks -- --filter '*' --job short
+```
+
+| 场景 | 一项操作包含的工作 |
+| --- | --- |
+| `CollectReady`，0、1 或 512 项 | 调用一次 `CollectAsync` 并取得整批结果，最大并发数为 4 |
+| `CollectYielding`，64 项 | 同样处理一批，每项执行一次 `Task.Yield()` |
+| `ReadyOwner` | 用一个已完成的工厂任务执行一次 `ExecuteOnceAsync` |
+| `ShareFollowers` 与 `ShareCancellableFollowers` | 让一个工厂挂起，加入 64 名等待者，释放工厂并收集全组结果。后一组让全部等待者使用同一个可取消令牌 |
+| `CancelOneFollower` | 加入相同数量的等待者，先取消其中一名，再释放工厂并检查其余结果 |
+
+输入数组与常驻工厂在计时前准备。准备阶段会检查结果顺序、值和取消状态。共享工厂场景把完成源、等待者数组、发起调用、取消和取回结果计入整组成本。表中的 `Mean` 按一批或一组报告，`Allocated` 是同一批或同一组的托管分配。用一秒除以折算为秒的 `Mean` 即得每秒批数或组数。前文保留了同进程七轮中位数的历史结果，比较两个版本时请保持采样工具和环境一致。[基准源码](../../../benchmarks/MS.Microservice.Threading.Benchmarks/ThreadingBenchmarks.cs)

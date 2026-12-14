@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><IsPackable>false</IsPackable></PropertyGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../shared/MeasuredOperation.cs" Link="MeasuredOperation.cs" />
+    <PackageReference Include="BenchmarkDotNet" />
     <ProjectReference Include="../../src/MS.Microservice.Threading/MS.Microservice.Threading.csproj" />
   </ItemGroup>
 </Project>

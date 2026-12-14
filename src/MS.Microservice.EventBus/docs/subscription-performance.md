@@ -52,3 +52,23 @@ foreach (var handler in handlers)
 按名查询先取一次当前表引用：已经取得旧表的读者与 `Clear()` 重叠时仍可读到旧类型。清空完成后才开始的新查询，在重新注册前返回 `null`。同理，已经拿到分派数组的发布可以完成本次投递。逐项注销后集合可能保留已申请的容量；清空会释放管理器对索引的引用，仍被读者或发布任务持有的数据由其生命周期决定。[清空索引](../InMemoryEventBusSubscriptionsManager.cs#L78) · [并发回归](../../../test/MS.Microservice.EventBus.Tests/SubscriptionLifecycleTests.cs#L85)
 
 此前的性能对照覆盖注册、注销、清空和按名查类型。当时只有订阅索引；其 15 组历史数字没有计入新增的有序列表、快照构造、DI 解析及业务处理耗时。可运行示例和历史输入分别见[端到端消费示例](../samples/basic-usage.md)与[订阅基准验收](../../../docs/validation/EVENTBUS-SUBSCRIPTIONS/summary.md)。
+
+## 用独立进程测量订阅索引
+
+从仓库根目录运行以下命令。BenchmarkDotNet 为每个场景启动 Release 子进程，预热后测量耗时和托管分配，汇总文件位于 `artifacts/benchmarks/eventbus/results/`。准备阶段先检查名称绑定、查询命中数，以及并发注册和注销后的注册表状态。
+
+```powershell
+dotnet run -c Release --project benchmarks/MS.Microservice.EventBus.Benchmarks -- --filter '*' --job short
+```
+
+读结果时先确认一项操作的含义。例如 `AddRemoveEight` 每批循环 4,096 次，每次注册八个处理器再逐一注销。它的 `Mean` 是整个注册与注销循环耗时的均值。相同的 4,096 次循环放进四个并发写入者后，`FourWriters` 将每次注册、每次注销分别计为一项操作。
+
+| 场景 | 单次调用的分母 |
+| --- | --- |
+| 新建管理器、注册与注销、注册八个名称并清空 | 4,096 次完整循环 |
+| 生成泛型键、按名查找命中或未命中 | 65,536 次查找或取键 |
+| 四个读者，含轮换八个名称 | 262,144 次查找 |
+| 三个读者和一个写者 | 196,608 次查找 + 8,192 次单独写入 |
+| 四个写者 | 32,768 次单独写入 |
+
+查询键、常驻处理器和工作委托在计时前准备。并发用例计入任务调度与合并各读者计数的成本。`Allocated` 按同一分母折算为 B/op。若换算吞吐量，以每秒 10⁹ 纳秒除以每项操作的平均纳秒数。上文链接的历史基准采用同进程七轮中位数，比较版本时请用同一套入口和环境复测。[基准源码](../../../benchmarks/MS.Microservice.EventBus.Benchmarks/SubscriptionBenchmarks.cs)

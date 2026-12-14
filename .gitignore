@@ -15,4 +15,6 @@ TestResults/
 /HANDOFF.md
 
 /artifacts/
+/benchmarks/MS.Microservice.EventBus.Benchmarks/.bdn/
+/benchmarks/MS.Microservice.Threading.Benchmarks/.bdn/
 /build/docs_site/__pycache__/
