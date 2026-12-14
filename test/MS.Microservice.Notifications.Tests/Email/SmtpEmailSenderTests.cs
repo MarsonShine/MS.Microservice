@@ -361,18 +361,54 @@ public sealed class SmtpEmailSenderTests
                 using var connection = await _listener.AcceptTcpClientAsync(_stopping.Token);
                 Connected = true;
                 await using var stream = connection.GetStream();
-                if (ImplicitTls)
+                if (!ImplicitTls && !AdvertiseStartTls)
                 {
-                    using var ssl = new SslStream(stream, leaveInnerStreamOpen: true);
-                    await AuthenticateTls(ssl);
-                    await Session(ssl, secure: true);
+                    await Session(stream, secure: false);
+                    return;
                 }
-                else await Session(stream, secure: false);
+
+                if (AdvertiseStartTls)
+                {
+                    await NegotiateStartTls(stream);
+                }
+
+                using var ssl = new SslStream(stream, leaveInnerStreamOpen: true);
+                await AuthenticateTls(ssl);
+                await Session(ssl, secure: true, greeting: ImplicitTls);
             }
             catch (Exception error) when (error is OperationCanceledException or IOException or SocketException or AuthenticationException)
             {
                 Failure = error;
             }
+        }
+
+        private async Task NegotiateStartTls(Stream stream)
+        {
+            using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true)
+            {
+                NewLine = "\r\n",
+                AutoFlush = true
+            };
+            await writer.WriteLineAsync("220 localhost test SMTP");
+            var hello = await reader.ReadLineAsync(_stopping.Token);
+            if (hello is null || !hello.StartsWith("EHLO ", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AuthenticationException("Expected EHLO before STARTTLS.");
+            }
+
+            Commands.Add(hello);
+            await writer.WriteLineAsync("250-localhost");
+            await writer.WriteLineAsync("250-STARTTLS");
+            await writer.WriteLineAsync("250 8BITMIME");
+            var upgrade = await reader.ReadLineAsync(_stopping.Token);
+            if (upgrade is null || !upgrade.Equals("STARTTLS", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AuthenticationException("Expected STARTTLS before the mail session.");
+            }
+
+            Commands.Add(upgrade);
+            await writer.WriteLineAsync("220 begin TLS");
         }
 
         private async Task AuthenticateTls(SslStream stream)
@@ -396,17 +432,11 @@ public sealed class SmtpEmailSenderTests
                     if (command.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase))
                     {
                         await writer.WriteLineAsync("250-localhost");
-                        if (AdvertiseStartTls && !secure) await writer.WriteLineAsync("250-STARTTLS");
-                        if (secure) await writer.WriteLineAsync("250-AUTH PLAIN");
+                        if (secure)
+                        {
+                            await writer.WriteLineAsync("250-AUTH PLAIN");
+                        }
                         await writer.WriteLineAsync("250 8BITMIME");
-                    }
-                    else if (command.Equals("STARTTLS", StringComparison.OrdinalIgnoreCase) && AdvertiseStartTls && !secure)
-                    {
-                        await writer.WriteLineAsync("220 begin TLS");
-                        using var ssl = new SslStream(stream, leaveInnerStreamOpen: true);
-                        await AuthenticateTls(ssl);
-                        await Session(ssl, secure: true, greeting: false);
-                        return;
                     }
                     else if (command.StartsWith("AUTH PLAIN", StringComparison.OrdinalIgnoreCase) && secure)
                     {
