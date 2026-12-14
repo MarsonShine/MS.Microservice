@@ -39,7 +39,7 @@ jobs:
 
       - name: Validate package consumers
         shell: pwsh
-        run: ./build/validate-module-consumption.ps1 -Modules @('MS.Microservice.Threading', 'MS.Microservice.Caching', 'MS.Microservice.Http.Resilience', 'MS.Microservice.Messaging.SelfManaged.EFCore')
+        run: ./build/validate-module-consumption.ps1 -Modules @('MS.Microservice.Threading', 'MS.Microservice.Caching', 'MS.Microservice.Http.Resilience', 'MS.Microservice.Messaging.SelfManaged.EFCore', 'MS.Microservice.EventBus', 'MS.Microservice.MultiTenancy.AspNetCore', 'MS.Microservice.MultiTenancy.EFCore')
 
       - name: Verify Core and Reactive as independent package consumers
         shell: pwsh
@@ -54,6 +54,11 @@ jobs:
 
       - name: Build
         run: dotnet build --no-restore -c Release
+
+      - name: Build isolated benchmark pilots
+        run: |
+          dotnet build benchmarks/MS.Microservice.EventBus.Benchmarks -c Release
+          dotnet build benchmarks/MS.Microservice.Threading.Benchmarks -c Release
 
       - name: Validate idempotency compiled model
         shell: pwsh

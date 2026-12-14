@@ -1,8 +1,13 @@
-#if VERIFY_CACHING || VERIFY_HTTP
+#if VERIFY_CACHING || VERIFY_HTTP || VERIFY_EVENTBUS
 using Microsoft.Extensions.DependencyInjection;
 #endif
 #if VERIFY_THREADING
 using MS.Microservice.Threading;
+#endif
+#if VERIFY_EVENTBUS
+using MS.Microservice.EventBus;
+using MS.Microservice.EventBus.Abstractions;
+using MS.Microservice.EventBus.Events;
 #endif
 #if VERIFY_REACTIVE
 using System.Reactive.Linq;
@@ -22,6 +27,10 @@ public static class PlatformConsumer
     {
         var verified = new List<string>();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+#if VERIFY_EVENTBUS
+        await VerifyEventBusAsync();
+        verified.Add("eventbus.register-subscribe-dispatch-unsubscribe");
+#endif
 #if VERIFY_THREADING
         await VerifyThreadingAsync(deadline.Token);
         verified.AddRange(["threading.singleflight", "threading.lease-release"]);
@@ -45,6 +54,38 @@ public static class PlatformConsumer
         foreach (var check in verified) Console.WriteLine("Passed: " + check);
         return verified;
     }
+
+#if VERIFY_EVENTBUS
+    private static async Task VerifyEventBusAsync()
+    {
+        var received = new List<IntegrationEvent>();
+        var services = new ServiceCollection();
+        services.AddInMemoryEventBus();
+        services.AddScoped(_ => new NoteHandler(received));
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        var bus = provider.GetRequiredService<IEventBus>();
+        bus.Subscribe<NoteCreated, NoteHandler>();
+        IntegrationEvent first = new NoteCreated();
+        await bus.PublishAsync(first);
+        bus.Unsubscribe<NoteCreated, NoteHandler>();
+        await bus.PublishAsync(new NoteCreated());
+        if (received.Count != 1 || !ReferenceEquals(first, received[0]))
+        {
+            throw new InvalidOperationException("Expected only the event published before unsubscribe.");
+        }
+    }
+
+    private sealed class NoteCreated : IntegrationEvent;
+
+    private sealed class NoteHandler(List<IntegrationEvent> received) : IIntegrationEventHandler<NoteCreated>
+    {
+        public Task Handle(NoteCreated message)
+        {
+            received.Add(message);
+            return Task.CompletedTask;
+        }
+    }
+#endif
 
 #if VERIFY_THREADING
     private static async Task VerifyThreadingAsync(CancellationToken token)

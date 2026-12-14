@@ -57,10 +57,18 @@ if ($closureNames -contains 'MS.Microservice.Threading') { $defines += 'VERIFY_T
 if ($closureNames -contains 'MS.Microservice.Caching') { $defines += 'VERIFY_CACHING' }
 if ($closureNames -contains 'MS.Microservice.Http.Resilience') { $defines += 'VERIFY_HTTP' }
 if ($closureNames -contains 'MS.Microservice.Core.Reactive') { $defines += 'VERIFY_REACTIVE' }
+if ($closureNames -contains 'MS.Microservice.EventBus') { $defines += 'VERIFY_EVENTBUS' }
 if ($defines.Count -gt 0) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'consumers/PlatformConsumer.cs') -Destination $consumer }
 $verifyMessaging = @($manifest.projects | Where-Object { $_ -match '/MS.Microservice.Messaging.SelfManaged.EFCore/' }).Count -gt 0
+$verifyTenancy = $closureNames -contains 'MS.Microservice.MultiTenancy.AspNetCore' -and $closureNames -contains 'MS.Microservice.MultiTenancy.EFCore'
 $hostDependencies = @()
-if ($verifyMessaging) {
+if ($defines -contains 'VERIFY_EVENTBUS') {
+    [xml]$versions = Get-Content (Join-Path $root 'Directory.Packages.props') -Raw
+    $diVersion = $versions.SelectSingleNode('//PackageVersion[@Include="Microsoft.Extensions.DependencyInjection"]').Version
+    $references += '<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="' + $diVersion + '" />'
+    $hostDependencies += [ordered]@{ package = 'Microsoft.Extensions.DependencyInjection'; version = $diVersion }
+}
+if ($verifyMessaging -or $verifyTenancy) {
     [xml]$packageProperties = Get-Content (Join-Path $root 'Directory.Packages.props') -Raw
     $sqliteVersion = $packageProperties.SelectSingleNode('//PackageVersion[@Include="Microsoft.EntityFrameworkCore.Sqlite"]').Version
     $sqliteBundleVersion = $packageProperties.SelectSingleNode('//PackageVersion[@Include="SQLitePCLRaw.bundle_e_sqlite3"]').Version
@@ -70,6 +78,11 @@ if ($verifyMessaging) {
         [ordered]@{ package = 'Microsoft.EntityFrameworkCore.Sqlite'; version = $sqliteVersion },
         [ordered]@{ package = 'SQLitePCLRaw.bundle_e_sqlite3'; version = $sqliteBundleVersion }
     )
+}
+if ($verifyTenancy) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'consumers/TenantConsumer.cs') -Destination $consumer
+}
+if ($verifyMessaging) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'consumers/MessagingConsumer.cs') -Destination $consumer
 }
 $projectText = @('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>',
@@ -88,6 +101,7 @@ $program = 'string[] modules = [' + $assemblyNames + '];' + [Environment]::NewLi
     'foreach (var module in modules) { var assembly = System.Reflection.Assembly.Load(module); Console.WriteLine(assembly.GetName().Name + " exported types: " + assembly.GetExportedTypes().Length); }' + [Environment]::NewLine +
     'var checks = new List<string>();'
 if ($defines.Count -gt 0) { $program += [Environment]::NewLine + 'checks.AddRange(await PlatformConsumer.VerifyAsync());' }
+if ($verifyTenancy) { $program += [Environment]::NewLine + 'await TenantConsumer.VerifyAsync(); checks.Add("tenancy.authorized-relational-isolation");' }
 if ($verifyMessaging) { $program += [Environment]::NewLine + 'await MessagingConsumer.VerifyAsync(); checks.AddRange(["messaging.first-context.commit-rollback-serialization-deduplication", "messaging.second-context.commit-rollback-serialization-deduplication"]);' }
 $program += [Environment]::NewLine + 'await File.WriteAllTextAsync("consumer-results.json", System.Text.Json.JsonSerializer.Serialize(checks));'
 [IO.File]::WriteAllText((Join-Path $consumer 'Program.cs'), $program)

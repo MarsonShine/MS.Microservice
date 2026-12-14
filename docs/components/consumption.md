@@ -83,7 +83,7 @@ git push origin master
 ## 从 GitHub Release 发布到 NuGet.org
 
 `Publish NuGet packages` 在 GitHub Release 发布时运行。它使用标签指向的提交，将 `nuget-v1.0.0` 转成 NuGet 版本 `1.0.0`。
-每次发布使用同一个版本打包 AI、AspNetCore、Caching、Logging 的 15 个组件、可选的 Core.Reactive，以及共享依赖 Core、Domain.Primitives、Threading，共 19 个包。使用 Core 的 `IObservable<T>` 扩展时，请按照 [Rx 迁移说明](../../src/MS.Microservice.Core/README.md#rx-扩展迁移)升级。
+每次发布使用同一标签版本打包 AI、AspNetCore、Caching、Logging 的 15 个组件、Core.Reactive、EventBus，以及共享依赖 Core、Domain.Primitives、Threading，共 20 个包。依赖 Core 的 Rx 扩展或旧进程内总线的调用方可分别查看[Rx 迁移说明](../../src/MS.Microservice.Core/README.md#rx-扩展迁移)和[事件总线迁移对照](../../src/MS.Microservice.Core/README.md#迁移旧进程内事件总线)。
 
 首次发布前完成以下配置。
 
@@ -114,9 +114,12 @@ GitHub 和 NuGet 的配置细节见 [Release 触发事件](https://docs.github.c
 - Caching：通过 DI 注册后并发回源只发生一次，相同资源在不同 scope 下保持隔离。
 - Http.Resilience：本地 HTTP handler 模拟瞬时错误，GET 重试成功，POST 不重试；不访问外部服务。
 
-CI 使用以下四个入口及其依赖闭包；消费控制台只使用本轮版本的 `PackageReference`，不通过项目引用访问仓库源码。NuGet source mapping 将本轮闭包的包 ID 精确限定到临时本地源，其他依赖仍使用 nuget.org，保留默认漏洞检查：
+- EventBus 的消费者从 DI 获取总线，使用基类变量发布派生事件，再退订并发布第二次。只有第一条消息进入处理器。
+- 同时选入两个 MultiTenancy 适配器时，消费宿主执行租户授权，再用 SQLite 验证同键数据的归属。[多租户接入](../../MS.Microservice.MultiTenancy/README.md)
 
-    ./build/validate-module-consumption.ps1 -Modules @('MS.Microservice.Threading', 'MS.Microservice.Caching', 'MS.Microservice.Http.Resilience', 'MS.Microservice.Messaging.SelfManaged.EFCore')
+CI 使用以下入口及其依赖闭包。消费控制台通过 `PackageReference` 安装本轮包。NuGet source mapping 将闭包内的包 ID 限定到临时本地源，其他依赖从 nuget.org 还原，并保留默认漏洞检查。
+
+    ./build/validate-module-consumption.ps1 -Modules @('MS.Microservice.Threading', 'MS.Microservice.Caching', 'MS.Microservice.Http.Resilience', 'MS.Microservice.Messaging.SelfManaged.EFCore', 'MS.Microservice.EventBus', 'MS.Microservice.MultiTenancy.AspNetCore', 'MS.Microservice.MultiTenancy.EFCore')
 
 CI 另用以下命令验证 Rx 拆包。一个消费者只引用 Core.Reactive 并实际调用 `Partition`，另一个只引用 Core 并检查还原图中没有 `System.Reactive`。
 
