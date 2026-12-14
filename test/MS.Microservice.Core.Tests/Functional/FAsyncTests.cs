@@ -5,6 +5,41 @@ namespace MS.Microservice.Core.Tests.Functional
 {
     public class FAsyncTests
     {
+        [Theory]
+        [InlineData("OrElse")]
+        [InlineData("Recover")]
+        [InlineData("Map")]
+        [InlineData("Select")]
+        public async Task Cancellation_PropagatesWithoutCallingHandlers(string operation)
+        {
+            var source = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var token = new CancellationToken(canceled: true);
+            var calls = 0;
+            var result = operation switch
+            {
+                "OrElse" => source.Task.OrElse(() => Task.FromResult(++calls)),
+                "Recover" => source.Task.Recover(_ => ++calls),
+                "Map" => source.Task.Map(_ => ++calls, _ => ++calls),
+                "Select" => source.Task.Select(_ => ++calls),
+                _ => throw new ArgumentOutOfRangeException(nameof(operation))
+            };
+
+            source.SetCanceled(token);
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => result);
+            Assert.Equal(token, error.CancellationToken);
+            Assert.True(result.IsCanceled);
+            Assert.Equal(0, calls);
+        }
+
+        [Fact]
+        public async Task FaultHandlers_ReceiveAllFailures()
+        {
+            var source = new TaskCompletionSource<int>();
+            source.SetException(new Exception[] { new InvalidOperationException(), new ArgumentException() });
+            Assert.Equal(2, await source.Task.Recover(e => Assert.IsType<AggregateException>(e).InnerExceptions.Count));
+            Assert.Equal(2, await source.Task.Map(e => Assert.IsType<AggregateException>(e).InnerExceptions.Count, x => x));
+        }
+
         [Fact]
         public async Task Async_WrapsValueInTask()
         {

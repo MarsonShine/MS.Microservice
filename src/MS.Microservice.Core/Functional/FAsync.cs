@@ -21,17 +21,14 @@ public static partial class F
             {
                 return await task.ConfigureAwait(false);
             }
-            catch
+            catch when (task.IsFaulted)
             {
                 return await fallback().ConfigureAwait(false);
             }
         }
 
         public Task<T> Recover(Func<Exception, T> fallback) =>
-            task.ContinueWith(t =>
-                t.Status == TaskStatus.Faulted
-                ? fallback(t.Exception!)
-                : t.Result);
+            task.Map(fallback, static value => value);
 
         /// <summary>
         /// 在成功和失败的情况下都会接受到一个函数来处理结果，成功时传入结果，失败时传入异常
@@ -39,13 +36,24 @@ public static partial class F
         /// <param name="Faulted"></param>
         /// <param name="Completed"></param>
         /// <returns></returns>
-        public async Task<TResult> Map<TResult>(Func<Exception, TResult> Faulted, Func<T, TResult> Completed) =>
-            await task.ContinueWith(t =>
-                t.Status == TaskStatus.Faulted
-                ? Faulted(t.Exception!)
-                : Completed(t.Result)).ConfigureAwait(false);
+        public async Task<TResult> Map<TResult>(Func<Exception, TResult> Faulted, Func<T, TResult> Completed)
+        {
+            T value;
+            try
+            {
+                value = await task.ConfigureAwait(false);
+            }
+            catch when (task.IsFaulted)
+            {
+                // Preserve the full aggregate supplied to existing fault handlers.
+                return Faulted(task.Exception!);
+            }
 
-        public Task<TResult> Select<TResult>(Func<T, TResult> map) => task.ContinueWith(t => map(t.Result));
+            return Completed(value);
+        }
+
+        public Task<TResult> Select<TResult>(Func<T, TResult> map) =>
+            task.Map(static error => throw error, map);
         public async Task<TResult> SelectMany<TResult>(Func<T, Task<TResult>> bind)
         {
             var value = await task.ConfigureAwait(false);
