@@ -130,15 +130,22 @@ public partial class RetryExecutor(IRetryStrategy strategy, IRetryCondition cond
     private static partial void WaitingForRetry(ILogger logger, TimeSpan delay, int nextAttempt);
 #pragma warning restore SYSLIB1006
 
+    /// <summary>Runs synchronously and blocks during retry delays. Prefer ExecuteAsync for cancellable waits.</summary>
     public T Execute<T>(Func<T> operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        return ExecuteAsync(() => Task.FromResult(operation())).GetAwaiter().GetResult();
+        // Reuse the retry policy without scheduling the operation on a worker thread.
+        return ExecuteCancellableAsync(_ => Task.FromResult(operation())).GetAwaiter().GetResult();
     }
 
+    /// <summary>Blocks during retry delays. Prefer ExecuteAsync when the caller can await.</summary>
     public void Execute(Action operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        Execute(() => { operation(); return true; });
+        Execute(() =>
+        {
+            operation();
+            return true;
+        });
     }
 }

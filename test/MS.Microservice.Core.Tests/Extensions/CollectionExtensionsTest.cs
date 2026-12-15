@@ -44,6 +44,35 @@ namespace MS.Microservice.Core.Tests.Extensions
         }
 
         [Fact]
+        public void DuplicateReferenceKeysRankAllMatchesByFirstOccurrence()
+        {
+            int[] reference = [2, 1, 2];
+            int[] target = [5, 1, 2, 3, 2, 5];
+            int[] expected = [2, 2, 1, 5, 3, 5];
+            Assert.Equal(expected, target.OrderByReference(reference));
+            Assert.Equal(expected, target.OrderByReference(reference, x => x, x => x));
+        }
+
+        [Theory]
+        [InlineData(6)]
+        [InlineData(120)]
+        public void SafeOrderingConsumesOccurrencesAndPreservesUnmatchedOrder(int count)
+        {
+            int[] reference = [2, 1, 2];
+            int[] target = [5, 1, 2, 3, 2, 5, .. Enumerable.Range(6, count - 6)];
+            int[] expected = [2, 1, 2, 5, 3, 5, .. target[6..]];
+            Assert.Equal(expected, target.SafeOrderByReference(reference));
+            Assert.Equal(expected, target.SafeOrderByReference(reference, x => x, x => x));
+        }
+
+        [Fact]
+        public void ToArrayAcceptsBothNamedArgumentSpellings()
+        {
+            int[] source = [1, 2];
+            Assert.Equal(source.ToArray(converter: x => x.ToString()), source.ToArray(conveter: x => x.ToString()));
+        }
+
+        [Fact]
         public void TestOrderByReference()
         {
             List<int> collectionA = [1, 2, 3, 4, 5];

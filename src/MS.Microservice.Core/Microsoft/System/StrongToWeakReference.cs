@@ -10,7 +10,11 @@ namespace MS.Microservice.Core.Microsoft.System
     public sealed class StrongToWeakReference<T> : WeakReference where T : class
     {
         private T? _strongRef;
-        private DateTime _strongTime;
+        internal long StrongTimestamp
+        {
+            get;
+            private set;
+        }
 
         /// <summary>Initializes the instance with a strong reference to the specified object.</summary>
         /// <param name="obj">The object to wrap.</param>
@@ -18,7 +22,7 @@ namespace MS.Microservice.Core.Microsoft.System
         {
             Debug.Assert(obj != null, "Expected non-null obj");
             _strongRef = obj;
-            _strongTime = DateTime.Now;
+            RefreshTime();
         }
 
         /// <summary>Drops the strong reference to the object, keeping only a weak reference.</summary>
@@ -31,7 +35,7 @@ namespace MS.Microservice.Core.Microsoft.System
             Debug.Assert(_strongRef != null, $"Expected non-null {nameof(_strongRef)} after setting");
             if (_strongRef != null)
             {
-                _strongTime = DateTime.Now;
+                RefreshTime();
             }
         }
 
@@ -41,9 +45,17 @@ namespace MS.Microservice.Core.Microsoft.System
         /// <summary>Gets the wrapped object via its weak reference.</summary>
         private T? WeakTarget => base.Target as T;
 
+        /// <summary>Local wall time when the strong reference was last established.</summary>
         public DateTime StrongTime
         {
-            get => _strongTime;
+            get;
+            private set;
+        }
+
+        private void RefreshTime()
+        {
+            StrongTimestamp = Stopwatch.GetTimestamp();
+            StrongTime = DateTime.Now;
         }
     }
 }

@@ -64,7 +64,7 @@ namespace MS.Microservice.Core.Extension
                     throw new ArgumentNullException(nameof(doAction));
                 }
 
-                ForEachInterator(source, doAction);
+                ForEachIterator(source, doAction);
             }
 
             public IEnumerable<T> Shuffle() => source.ToArray().Shuffle();
@@ -88,29 +88,30 @@ namespace MS.Microservice.Core.Extension
 
         extension<TSource, TResult>(IEnumerable<TSource> source)
         {
-            public TResult[] ToArray(Func<TSource, TResult> conveter)
+            public TResult[] ToArray(Func<TSource, TResult> converter)
             {
-                if (source == null)
-                {
-                    throw new ArgumentNullException(nameof(source));
-                }
+                ArgumentNullException.ThrowIfNull(source);
+                ArgumentNullException.ThrowIfNull(converter);
+                return source.Select(converter).ToArray();
+            }
 
-                if (conveter == null)
-                {
-                    throw new ArgumentNullException(nameof(conveter));
-                }
-
-                return source.Select(conveter).ToArray();
+            // Retain named calls to the original spelling without changing the by-value signature.
+            [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+            public TResult[] ToArray(in Func<TSource, TResult> conveter)
+            {
+                ArgumentNullException.ThrowIfNull(source);
+                ArgumentNullException.ThrowIfNull(conveter);
+                return source.ToArray(converter: conveter);
             }
         }
 
-        private static void ForEachInterator<TSource>(IEnumerable<TSource> source, Action<TSource, int> dpActoin)
+        private static void ForEachIterator<TSource>(IEnumerable<TSource> source, Action<TSource, int> action)
         {
             var index = -1;
             foreach (TSource item in source)
             {
                 index = checked(index + 1);
-                dpActoin(item, index);
+                action(item, index);
             }
         }
 

@@ -125,200 +125,82 @@ namespace MS.Microservice.Core.Extension
 
         extension<T>(IEnumerable<T> target) where T : notnull
         {
+            /// <summary>Ranks all matches by the first reference occurrence. Unmatched items retain their order.</summary>
             public IEnumerable<T> OrderByReference(IEnumerable<T> reference)
-            {
-                var indexMap = reference.Select((item, index) => new { item, index })
-                                        .ToDictionary(x => x.item, x => x.index);
+                => target.OrderByReference(reference, static item => item, static item => item);
 
-                return target.Where(indexMap.ContainsKey)
-                             .OrderBy(item => indexMap[item])
-                             .Concat(target.Where(item => !indexMap.ContainsKey(item)));
-            }
-
+            /// <summary>Matches one target per reference occurrence, then appends unused items in input order.</summary>
             public List<T> SafeOrderByReference(IEnumerable<T> reference)
-            {
-                const int DICTIONARY_THRESHOLD = 100;
-
-                var targetList = target.ToList();
-                var referenceList = reference.ToList();
-
-                if (targetList.Count <= DICTIONARY_THRESHOLD)
-                {
-                    return SafeOrderByReferenceSmall(targetList, referenceList);
-                }
-
-                return SafeOrderByReferenceLarge(targetList, referenceList);
-            }
+                => MatchOccurrences(target, reference, static item => item, static item => item);
         }
 
         extension<TA, TB, TKey>(IEnumerable<TB> target) where TKey : notnull
         {
+            /// <summary>Ranks all matches by the first reference occurrence. Unmatched items retain their order.</summary>
             public IEnumerable<TB> OrderByReference(
                 IEnumerable<TA> reference,
                 Func<TA, TKey> referenceSelector,
                 Func<TB, TKey> targetSelector)
             {
-                var indexMap = reference.Select((item, index) => new { Key = referenceSelector(item), Index = index })
-                                        .Where(x => x.Key != null)
-                                        .ToDictionary(x => x.Key, x => x.Index);
+                var ranks = new Dictionary<TKey, int>();
+                foreach (var item in reference)
+                {
+                    if (referenceSelector(item) is { } key)
+                    {
+                        ranks.TryAdd(key, ranks.Count);
+                    }
+                }
 
-                return target.Where(item => indexMap.ContainsKey(targetSelector(item)))
-                             .OrderBy(item => indexMap[targetSelector(item)])
-                             .Concat(target.Where(item => !indexMap.ContainsKey(targetSelector(item))));
+                return target.OrderBy(item => targetSelector(item) is { } key && ranks.TryGetValue(key, out var rank)
+                    ? rank : int.MaxValue);
             }
 
+            /// <summary>Matches one target per reference occurrence, then appends unused items in input order.</summary>
             public IEnumerable<TB> SafeOrderByReference(
                 IEnumerable<TA> reference,
                 Func<TA, TKey> referenceSelector,
                 Func<TB, TKey> targetSelector)
-            {
-                const int QUEUE_THRESHOLD = 100;
-
-                var targetList = target.ToList();
-                var referenceList = reference.ToList();
-
-                if (targetList.Count <= QUEUE_THRESHOLD)
-                {
-                    return OrderByReferenceSmall(targetList, referenceList, referenceSelector, targetSelector);
-                }
-
-                return OrderByReferenceLarge(targetList, referenceList, referenceSelector, targetSelector);
-            }
+                => MatchOccurrences(target, reference, referenceSelector, targetSelector);
         }
 
-        private static List<T> SafeOrderByReferenceSmall<T>(
-            List<T> target,
-            List<T> reference)
-            where T : notnull
+        private static List<TB> MatchOccurrences<TA, TB, TKey>(
+            IEnumerable<TB> target, IEnumerable<TA> reference,
+            Func<TA, TKey> referenceSelector, Func<TB, TKey> targetSelector) where TKey : notnull
         {
-            var used = new bool[target.Count];
-            var result = new List<T>(target.Count);
-
-            // 线性查找，适合小数据集
-            foreach (var refItem in reference)
+            var items = target.ToList();
+            var positions = new Dictionary<TKey, Queue<int>>();
+            for (int i = 0; i < items.Count; i++)
             {
-                for (int i = 0; i < target.Count; i++)
-                {
-                    if (!used[i] && EqualityComparer<T>.Default.Equals(target[i], refItem))
-                    {
-                        result.Add(target[i]);
-                        used[i] = true;
-                        break;
-                    }
-                }
-            }
-
-            // 添加未匹配的项
-            for (int i = 0; i < target.Count; i++)
-            {
-                if (!used[i])
-                {
-                    result.Add(target[i]);
-                }
-            }
-
-            return result;
-        }
-
-        private static List<T> SafeOrderByReferenceLarge<T>(
-            List<T> target,
-            List<T> reference)
-            where T : notnull
-        {
-            var targetQueues = target.GroupBy(x => x)
-                                    .ToDictionary(g => g.Key, g => new Queue<T>(g));
-
-            var result = new List<T>(target.Count);
-
-            foreach (var refItem in reference)
-            {
-                if (targetQueues.TryGetValue(refItem, out var queue) && queue.Count > 0)
-                {
-                    result.Add(queue.Dequeue());
-                }
-            }
-
-            // 添加剩余未匹配的项
-            foreach (var queue in targetQueues.Values)
-            {
-                while (queue.Count > 0)
-                {
-                    result.Add(queue.Dequeue());
-                }
-            }
-
-            return result;
-        }
-
-        private static List<TB> OrderByReferenceSmall<TB, TA, TKey>(List<TB> target, List<TA> reference, Func<TA, TKey> referenceSelector, Func<TB, TKey> targetSelector) where TKey : notnull
-        {
-            var used = new bool[target.Count];
-            var result = new List<TB>(target.Count);
-
-            // 线性扫描，内存友好
-            foreach (var refItem in reference)
-            {
-                var refKey = referenceSelector(refItem);
-                if (refKey == null)
+                if (targetSelector(items[i]) is not { } key)
                 {
                     continue;
                 }
-
-                for (int i = 0; i < target.Count; i++)
+                if (!positions.TryGetValue(key, out var queue))
                 {
-                    if (!used[i] && EqualityComparer<TKey>.Default.Equals(targetSelector(target[i]), refKey))
-                    {
-                        result.Add(target[i]);
-                        used[i] = true;
-                        break;
-                    }
+                    queue = new Queue<int>();
+                    positions.Add(key, queue);
                 }
+                queue.Enqueue(i);
             }
 
-            // 添加未使用的项
-            for (int i = 0; i < target.Count; i++)
+            var used = new bool[items.Count];
+            var result = new List<TB>(items.Count);
+            foreach (var item in reference)
+            {
+                if (referenceSelector(item) is { } key && positions.TryGetValue(key, out var queue)
+                    && queue.TryDequeue(out var index))
+                {
+                    result.Add(items[index]);
+                    used[index] = true;
+                }
+            }
+            for (int i = 0; i < items.Count; i++)
             {
                 if (!used[i])
                 {
-                    result.Add(target[i]);
+                    result.Add(items[i]);
                 }
             }
-
-            return result;
-        }
-
-        // 大数据集的队列实现
-        private static List<TB> OrderByReferenceLarge<TA, TB, TKey>(
-            List<TB> target,
-            List<TA> reference,
-            Func<TA, TKey> referenceSelector,
-            Func<TB, TKey> targetSelector)
-            where TKey : notnull
-        {
-            var targetQueues = target.GroupBy(targetSelector)
-                                    .ToDictionary(g => g.Key, g => new Queue<TB>(g));
-
-            var result = new List<TB>(target.Count);
-
-            foreach (var refItem in reference)
-            {
-                var refKey = referenceSelector(refItem);
-                if (refKey != null &&
-                    targetQueues.TryGetValue(refKey, out var queue) &&
-                    queue.Count > 0)
-                {
-                    result.Add(queue.Dequeue());
-                }
-            }
-
-            foreach (var queue in targetQueues.Values)
-            {
-                while (queue.Count > 0)
-                {
-                    result.Add(queue.Dequeue());
-                }
-            }
-
             return result;
         }
     }

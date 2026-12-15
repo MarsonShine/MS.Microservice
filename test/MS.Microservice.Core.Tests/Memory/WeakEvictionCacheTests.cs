@@ -11,6 +11,19 @@ public sealed class WeakEvictionCacheTests
     private sealed record Holder(string Name);
 
     [Fact]
+    public void RefreshKeepsLocalWallTimeSeparateFromElapsedTime()
+    {
+        var value = new Holder("live");
+        var reference = new MS.Microservice.Core.Microsoft.System.StrongToWeakReference<Holder>(value);
+        var before = reference.StrongTimestamp;
+        reference.MakeWeak();
+        reference.MakeStrong();
+        Assert.Equal(DateTimeKind.Local, reference.StrongTime.Kind);
+        Assert.InRange(reference.StrongTimestamp, before, System.Diagnostics.Stopwatch.GetTimestamp());
+        GC.KeepAlive(value);
+    }
+
+    [Fact]
     public void Add_ShouldThrow_WhenValueIsNull()
     {
         var cache = new WeakEvictionCache<string, Holder>(TimeSpan.Zero);

@@ -20,6 +20,7 @@
 </ItemGroup>
 <ItemGroup>
 <ProjectReference Include="../../src/MS.Microservice.Core/MS.Microservice.Core.csproj" />
+<ProjectReference Include="../../src/MS.Microservice.Core.Reactive/MS.Microservice.Core.Reactive.csproj" />
 </ItemGroup>
 <ItemGroup>
   <Folder Include="Web\Infrastructure\" />

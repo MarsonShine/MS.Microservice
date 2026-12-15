@@ -30,9 +30,14 @@ namespace MS.Microservice.Core.Functional
             Mobile, Home, Office
         }
 
+        /// <summary>National digits, without the country code. Leading zeros are significant.</summary>
         public struct Number
         {
+            private readonly string? _digits;
 
+            public Number(string digits) => _digits = digits ?? throw new ArgumentNullException(nameof(digits));
+
+            public override readonly string ToString() => _digits ?? string.Empty;
         }
 
         public static Func<CountryCode, Validation<CountryCode>> ValidCountryCode = countryCode =>
@@ -44,10 +49,12 @@ namespace MS.Microservice.Core.Functional
             };
 
         public static Func<Number, Validation<Number>> ValidNumber = number =>
-            number.ToString() switch
-            {
-                _ => Valid(number)
-            };
+        {
+            var digits = number.ToString();
+            return digits.Length > 0 && digits.All(char.IsAsciiDigit)
+                ? Valid(number)
+                : Invalid(new Error("0", "A phone number must contain only ASCII digits and cannot be empty."));
+        };
 
         public static Func<NumberType, Validation<NumberType>> ValidNumberType = numberType =>
             numberType switch
@@ -64,23 +71,19 @@ namespace MS.Microservice.Core.Functional
             .Apply(ValidNumber(number));
     }
 
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static class Demo
     {
-        public static void Run()
+        /// <summary>Legacy demo entry point. Output is opt-in.</summary>
+        public static void Run() => Run(TextWriter.Null);
+
+        public static void Run(TextWriter output)
         {
-            // 1c
-            Func<int, int> mod5 = F.ApplyR<int, int, int>(F.Remainder, 5);
-            Console.WriteLine(mod5(13));   // 3
-            Console.WriteLine(mod5(-13));  // 2
-
-            // 2b / 2c
-            Func<NumberType, Number, CountryCode, PhoneNumber> createPhoneNumber
-                = (type, number, countryCode) => new PhoneNumber(type, countryCode, number);
-
-            var createUk = F.ApplyR<NumberType, Number, CountryCode, PhoneNumber>(createPhoneNumber, new CountryCode("uk"));
-            var createUkMobile = F.ApplyR(createUk, new Number());
-            var p = createUkMobile(NumberType.Mobile);
-            Console.WriteLine(p);
+            ArgumentNullException.ThrowIfNull(output);
+            var mod5 = F.ApplyR<int, int, int>(F.Remainder, 5);
+            output.WriteLine(mod5(13));
+            output.WriteLine(mod5(-13));
+            output.WriteLine(PhoneNumber.Create(NumberType.Mobile, "uk", new Number("07700900000")));
         }
     }
 }

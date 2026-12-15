@@ -20,10 +20,17 @@ public static class IObservableExtensions
             => source.SelectMany((T t) => Observable.FromAsync(() => f(t).Map((Exception ex) => ex, (R r) => F.Exceptional(r))))
                 .Partition();
 
-        public IObservable<(T Previous, T Curent)> PairWithPrevious()
-            => from first in source
-               from second in source.Take(1)
-               select (first, second);
+        /// <summary>Emits consecutive values from one subscription, starting with the second value.</summary>
+        public IObservable<(T Previous, T Current)> PairWithPrevious()
+            => source.Scan((Previous: default(T)!, Current: default(T)!),
+                (pair, current) => (pair.Current, current)).Skip(1);
+    }
+
+    extension<T>((T Previous, T Current) pair)
+    {
+        /// <summary>Source compatibility for the original misspelling. Prefer Current.</summary>
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+        public T Curent => pair.Current;
     }
 
     extension<T>(IObservable<Exceptional<T>> excTs)

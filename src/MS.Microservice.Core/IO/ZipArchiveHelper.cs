@@ -378,9 +378,6 @@ public static class ZipArchiveHelper
                 {
                     throw new IOException("Filesystem links and reparse points are unsupported.");
                 }
-                // 上面方法等价于下面的写法
-                //if(File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
-                //    throw new IOException("Filesystem links and reparse points are unsupported.");
             }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }

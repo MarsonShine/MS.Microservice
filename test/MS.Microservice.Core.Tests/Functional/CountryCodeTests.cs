@@ -82,11 +82,15 @@ namespace MS.Microservice.Core.Tests.Functional
             result.IsValid.Should().BeTrue();
         }
 
-        [Fact]
-        public void ValidNumber_AnyValue_IsValid()
+        [Theory]
+        [InlineData("")]
+        [InlineData(" ")]
+        [InlineData("123abc")]
+        [InlineData("12-34")]
+        public void ValidNumber_RejectsMissingOrNonDigitValues(string digits)
         {
-            var result = PhoneNumber.ValidNumber(new PhoneNumber.Number());
-            result.IsValid.Should().BeTrue();
+            PhoneNumber.ValidNumber(new PhoneNumber.Number(digits)).IsInvalid.Should().BeTrue();
+            PhoneNumber.CreatePhoneNumber(PhoneNumber.NumberType.Mobile, "uk", default).IsInvalid.Should().BeTrue();
         }
 
         [Fact]
@@ -95,9 +99,10 @@ namespace MS.Microservice.Core.Tests.Functional
             var result = PhoneNumber.CreatePhoneNumber(
                 PhoneNumber.NumberType.Mobile,
                 new CountryCode("uk"),
-                new PhoneNumber.Number());
+                new PhoneNumber.Number("01234"));
 
             result.IsValid.Should().BeTrue();
+            result.Valid.Nr.ToString().Should().Be("01234");
             result.Valid.Type.Should().Be(PhoneNumber.NumberType.Mobile);
         }
     }

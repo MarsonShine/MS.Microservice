@@ -13,17 +13,6 @@
 		<ProjectReference Include="../MS.Microservice.Threading/MS.Microservice.Threading.csproj" />
 	</ItemGroup>
 	<ItemGroup>
-		<Compile Remove="Entity\**" />
-		<Compile Remove="EventEntity\**" />
-		<Compile Remove="Repository\**" />
-		<EmbeddedResource Remove="Entity\**" />
-		<EmbeddedResource Remove="EventEntity\**" />
-		<EmbeddedResource Remove="Repository\**" />
-		<None Remove="Entity\**" />
-		<None Remove="EventEntity\**" />
-		<None Remove="Repository\**" />
-	</ItemGroup>
-	<ItemGroup>
 		<PackageReference Include="Microsoft.Extensions.Configuration" />
 		<PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
 	</ItemGroup>

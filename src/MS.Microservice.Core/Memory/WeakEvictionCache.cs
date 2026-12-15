@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MS.Microservice.Core.Microsoft.System;
 
 namespace MS.Microservice.Core.Memory;
@@ -45,7 +46,7 @@ public class WeakEvictionCache<TKey, TValue> where TValue : class
             return;
         }
 
-        var now = DateTime.Now;
+        var now = Stopwatch.GetTimestamp();
         foreach (var (key, reference) in _items)
         {
             if (reference.Target is null)
@@ -53,7 +54,7 @@ public class WeakEvictionCache<TKey, TValue> where TValue : class
                 // Dictionary.Remove preserves active enumerators on the supported .NET runtime.
                 _items.Remove(key);
             }
-            else if (now - reference.StrongTime >= _weakEvictionThreshold)
+            else if (Stopwatch.GetElapsedTime(reference.StrongTimestamp, now) >= _weakEvictionThreshold)
             {
                 reference.MakeWeak();
             }

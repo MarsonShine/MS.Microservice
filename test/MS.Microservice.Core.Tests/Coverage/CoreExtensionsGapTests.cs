@@ -341,12 +341,12 @@ namespace MS.Microservice.Core.Tests.Coverage
         {
             var bytes = Encoding.UTF8.GetBytes("hello");
             var result = Md5.Encrypt((ReadOnlySpan<byte>)bytes.AsSpan());
-            Assert.Equal(47, result.Length);
+            Assert.Equal("5D41402ABC4B2A76B9719D911017C592", result);
         }
         [Fact]
         public void Encrypt_Consistency()
         {
-            Assert.Equal(Md5.Encrypt("abc", Encoding.UTF8), Md5.Encrypt("abc", Encoding.UTF8));
+            Assert.Equal(Md5.Encrypt("你好", Encoding.UTF8), Md5.Encrypt("你好"u8));
         }
     }
 }

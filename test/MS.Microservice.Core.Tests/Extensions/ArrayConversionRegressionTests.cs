@@ -110,7 +110,8 @@ public sealed class ArrayConversionRegressionTests
         Assert.Equal("source", Assert.Throws<ArgumentNullException>(() => missing.ToArray(static value => value)).ParamName);
         var source = new SingleUseEnumerable<int>([1]);
 
-        Assert.Equal("conveter", Assert.Throws<ArgumentNullException>(() => source.ToArray<int, int>(null!)).ParamName);
+        Assert.Equal("converter", Assert.Throws<ArgumentNullException>(() => source.ToArray<int, int>(null!)).ParamName);
+        Assert.Equal("conveter", Assert.Throws<ArgumentNullException>(() => source.ToArray<int, int>(conveter: null!)).ParamName);
         Assert.Equal(0, source.Enumerations);
     }
 
