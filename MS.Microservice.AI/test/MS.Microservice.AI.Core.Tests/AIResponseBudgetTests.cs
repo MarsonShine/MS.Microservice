@@ -13,6 +13,41 @@ public sealed class AIResponseBudgetTests
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(5);
 
     [Fact]
+    public async Task LineReaderHandlesSplitCrLfAndBufferedCancellation()
+    {
+        var first = new string('x', 1023);
+        using var reader = new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(first + "\r\n\r中\n\nend")));
+        var lines = new AIResponseReader.BoundedLineReader(reader, first.Length);
+        Assert.Equal(first, await lines.ReadLineAsync(default));
+        Assert.Equal("", await lines.ReadLineAsync(default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => lines.ReadLineAsync(new CancellationToken(true)).AsTask());
+        Assert.Equal("中", await lines.ReadLineAsync(default));
+        Assert.Equal("", await lines.ReadLineAsync(default));
+        Assert.Equal("end", await lines.ReadLineAsync(default));
+        Assert.Null(await lines.ReadLineAsync(default));
+    }
+
+    [Theory]
+    [InlineData(2049)]
+    [InlineData(2050)]
+    public async Task LineReaderEnforcesCumulativeLimitBeforeReturningPartialData(int length)
+    {
+        var data = new string('a', length);
+        using var reader = new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(data + "\n")));
+        var lines = new AIResponseReader.BoundedLineReader(reader, 2049);
+        if (length == 2049)
+        {
+            Assert.Equal(data, await lines.ReadLineAsync(default));
+            Assert.Null(await lines.ReadLineAsync(default));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<HttpRequestException>(() => lines.ReadLineAsync(default).AsTask());
+            Assert.Equal(HttpRequestError.ConfigurationLimitExceeded, error.HttpRequestError);
+        }
+    }
+
+    [Fact]
     public async Task ConfiguredResponseBudgetRejectsOversizedChatWithoutRetry()
     {
         using var handler = new ResponseHandler(_ => new(HttpStatusCode.OK)

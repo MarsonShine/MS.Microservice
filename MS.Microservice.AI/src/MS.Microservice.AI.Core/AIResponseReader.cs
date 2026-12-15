@@ -34,43 +34,57 @@ internal static class AIResponseReader
 
     internal sealed class BoundedLineReader(StreamReader reader, int maximumCharacters)
     {
-        private readonly char[] _character = new char[1];
+        private readonly char[] _buffer = new char[1024];
+        private int _position;
+        private int _length;
         private bool _skipLineFeed;
 
         public async ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken)
         {
-            var line = new StringBuilder(Math.Min(256, maximumCharacters), maximumCharacters);
-            while (await reader.ReadAsync(_character.AsMemory(), cancellationToken).ConfigureAwait(false) != 0)
+            StringBuilder? partial = null;
+            while (true)
             {
-                var character = _character[0];
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_position == _length)
+                {
+                    _length = await reader.ReadAsync(_buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+                    _position = 0;
+                    if (_length == 0)
+                    {
+                        return partial?.ToString();
+                    }
+                }
+
                 if (_skipLineFeed)
                 {
                     _skipLineFeed = false;
-                    if (character == '\n')
+                    if (_buffer[_position] == '\n')
                     {
+                        _position++;
                         continue;
                     }
                 }
-                if (character == '\r')
-                {
-                    // Return immediately at CR; waiting for a possible LF would delay a complete event.
-                    _skipLineFeed = true;
-                    return line.ToString();
-                }
-                if (character == '\n')
-                {
-                    return line.ToString();
-                }
 
-                if (line.Length == maximumCharacters)
+                var remaining = _buffer.AsSpan(_position, _length - _position);
+                var end = remaining.IndexOfAny('\r', '\n');
+                var count = end < 0 ? remaining.Length : end;
+                if (count > maximumCharacters - (partial?.Length ?? 0))
                 {
                     throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded,
-                                        "The streaming response line exceeds its configured character limit.");
+                        "The streaming response line exceeds its configured character limit.");
                 }
 
-                line.Append(character);
+                _position += count;
+                if (end >= 0)
+                {
+                    // A lone CR ends the event immediately, even when LF is in the next read.
+                    _skipLineFeed = _buffer[_position++] == '\r';
+                    return partial is null ? new string(remaining[..count]) : partial.Append(remaining[..count]).ToString();
+                }
+
+                partial ??= new StringBuilder(count, maximumCharacters);
+                partial.Append(remaining);
             }
-            return line.Length == 0 ? null : line.ToString();
         }
     }
 
