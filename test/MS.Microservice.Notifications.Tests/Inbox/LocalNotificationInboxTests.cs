@@ -155,8 +155,10 @@ public sealed class LocalNotificationInboxTests : IDisposable
         }).ListAsync("owner")).TotalCount);
         await Inbox().PublishAsync("owner", "three", "body");
         await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new() { MaximumScanEntries = 2 }).ListAsync("owner"));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Inbox(options: new() { MaximumPageSize = 2 }).ListAsync("owner", take: 3));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Inbox().ListAsync("owner", skip: -1));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("take", () => Inbox(options: new() { MaximumPageSize = 2 }).ListAsync("owner", take: 3));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("skip", () => Inbox().ListAsync("owner", skip: -1));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("skip",
+            () => Inbox(options: new() { MaximumScanEntries = 2 }).ListAsync("owner", skip: 3));
     }
 
     [Fact]

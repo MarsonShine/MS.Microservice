@@ -14,6 +14,17 @@ namespace MS.Microservice.Reference.Persistence.Tests;
 
 public sealed class ProfilePersistenceTests
 {
+    [Theory]
+    [InlineData(-1, 1, "skip")]
+    [InlineData(0, 0, "take")]
+    [InlineData(0, 201, "take")]
+    public async Task InvalidPageNamesTheRejectedArgument(int skip, int take, string parameter)
+    {
+        await using var context = new SelfManagedReferenceDbContext(new DbContextOptionsBuilder<SelfManagedReferenceDbContext>().Options);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(parameter,
+            () => new ProfileRepository(context).ListAsync(skip, take, default));
+    }
+
     [Fact]
     public async Task BusinessSaveAndPersistentEventLeadToOneAuditEffect()
     {

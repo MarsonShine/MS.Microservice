@@ -14,7 +14,8 @@ public sealed class ProfileRepository(ReferenceDbContext context) : IProfileRepo
         => context.Profiles.Include(x => x.Roles).SingleOrDefaultAsync(x => x.Issuer == issuer && x.Subject == subject, cancellationToken);
     public async Task<IReadOnlyList<UserProfile>> ListAsync(int skip, int take, CancellationToken cancellationToken)
     {
-        if (skip < 0 || take is < 1 or > 200)
+        ArgumentOutOfRangeException.ThrowIfNegative(skip);
+        if (take is < 1 or > 200)
         {
             throw new ArgumentOutOfRangeException(nameof(take));
         }

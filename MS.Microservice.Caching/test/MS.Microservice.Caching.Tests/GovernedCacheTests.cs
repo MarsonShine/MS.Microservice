@@ -143,7 +143,9 @@ public sealed class GovernedCacheTests
         }
 
         Assert.Equal(2, calls);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CachePolicy(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)));
+        Assert.Throws<ArgumentOutOfRangeException>("expiration", () => new CachePolicy(TimeSpan.Zero, TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>("localExpiration", () => new CachePolicy(TimeSpan.FromSeconds(1), TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>("localExpiration", () => new CachePolicy(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)));
         using var other = Services(options => options.ApplicationName = "other");
         Assert.Throws<ArgumentException>(() => other.GetRequiredService<IGovernedCache>().GetOrCreateAsync(key, _ => ValueTask.FromResult(0)));
     }

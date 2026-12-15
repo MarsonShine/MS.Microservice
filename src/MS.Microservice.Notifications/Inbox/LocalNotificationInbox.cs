@@ -77,9 +77,13 @@ public sealed class LocalNotificationInbox
     private async Task<(InboxPage Page, bool HasMore)> ScanPageAsync(string directory, int skip, int take,
         CursorPosition? before, CancellationToken cancellationToken)
     {
-        if (skip < 0 || skip > _options.MaximumScanEntries || take < 1 || take > _options.MaximumPageSize)
+        if (skip < 0 || skip > _options.MaximumScanEntries)
         {
-            throw new ArgumentOutOfRangeException(nameof(take), "Choose a bounded nonnegative offset and positive page size.");
+            throw new ArgumentOutOfRangeException(nameof(skip), "Choose a nonnegative offset within the scan limit.");
+        }
+        if (take < 1 || take > _options.MaximumPageSize)
+        {
+            throw new ArgumentOutOfRangeException(nameof(take), "Choose a positive page size within the page limit.");
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (!Directory.Exists(directory))

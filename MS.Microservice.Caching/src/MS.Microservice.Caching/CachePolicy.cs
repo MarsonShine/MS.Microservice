@@ -8,9 +8,10 @@ public sealed class CachePolicy
     public static CachePolicy Bypass { get; } = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), bypass: true);
     public CachePolicy(TimeSpan expiration, TimeSpan localExpiration, bool bypass = false)
     {
-        if (expiration <= TimeSpan.Zero || localExpiration <= TimeSpan.Zero || localExpiration > expiration)
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(expiration, TimeSpan.Zero);
+        if (localExpiration <= TimeSpan.Zero || localExpiration > expiration)
         {
-            throw new ArgumentOutOfRangeException(nameof(expiration), "Require 0 < local expiration <= shared expiration.");
+            throw new ArgumentOutOfRangeException(nameof(localExpiration), "Require 0 < local expiration <= shared expiration.");
         }
 
         Options = new()
