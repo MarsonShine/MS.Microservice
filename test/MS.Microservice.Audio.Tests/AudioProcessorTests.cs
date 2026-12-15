@@ -1,4 +1,6 @@
-﻿using MS.Microservice.Infrastructure.Common.NAudio;
+﻿using Microsoft.Extensions.Logging;
+using NSubstitute;
+using MS.Microservice.Infrastructure.Common.NAudio;
 using NAudio.Wave;
 using System;
 using System.Collections.Generic;
@@ -98,6 +100,25 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
 
 
         #region CombineAudioFilesAsync 测试
+
+        [Fact]
+        public async Task MismatchedExtensionLogsThroughHostAndUsesDetectedAudio()
+        {
+            var logger = Substitute.For<ILogger<AudioProcessor>>();
+            var mislabeled = Path.Combine(_testDataDirectory, "mislabeled.mp3");
+            File.Copy(Path.Combine(_testDataDirectory, "test1.wav"), mislabeled);
+            var output = Path.Combine(_outputDirectory, "detected.wav");
+
+            await new AudioProcessor(logger).CombineAudioFilesAsync([mislabeled], output);
+
+            using var reader = new WaveFileReader(output);
+            Assert.True(reader.Length > 0);
+            var entry = Assert.Single(logger.ReceivedCalls(), call => call.GetMethodInfo().Name == nameof(ILogger.Log));
+            var arguments = entry.GetArguments();
+            Assert.Equal(LogLevel.Warning, arguments[0]);
+            Assert.Contains(".mp3", arguments[2]!.ToString());
+            Assert.DoesNotContain(mislabeled, arguments[2]!.ToString());
+        }
 
         [Fact]
         public async Task CombineAudioFilesAsync_WithValidWavFiles_ShouldCreateCombinedFile()

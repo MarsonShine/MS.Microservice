@@ -1,4 +1,6 @@
-﻿using NAudio.Lame;
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NAudio.Lame;
 using NAudio.Dmo;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -16,6 +18,17 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
     /// </summary>
     public class AudioProcessor : IAudioProcessor
     {
+        private readonly ILogger<AudioProcessor> _logger;
+
+        public AudioProcessor() : this(NullLogger<AudioProcessor>.Instance)
+        {
+        }
+
+        public AudioProcessor(ILogger<AudioProcessor> logger)
+        {
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
+
         private const int CopyBufferSize = 4096;
         internal const string CombineStagingExtension = ".audio-combine-tmp";
         internal static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
@@ -46,7 +59,7 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             }
 
             // 将文件路径转换为流源
-            var streamSources = files.Select(file => new FileStreamSource(file)).ToArray();
+            var streamSources = files.Select(file => new FileStreamSource(file, _logger)).ToArray();
             if (options.SortByFileName)
             {
                 streamSources = streamSources.OrderBy(s => new FileInfo(s.SourcePath).Name).ToArray();
@@ -487,14 +500,17 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                 get;
             }
 
-            public FileStreamSource(string filePath)
+            private readonly ILogger<AudioProcessor> _logger;
+
+            public FileStreamSource(string filePath, ILogger<AudioProcessor> logger)
             {
                 SourcePath = filePath;
+                _logger = logger;
             }
 
             public IWaveProvider CreateReader()
             {
-                return CreateAudioReader(SourcePath);
+                return CreateAudioReader(SourcePath, _logger);
             }
 
             public void Dispose()
@@ -631,7 +647,7 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             };
         }
 
-        private static IWaveProvider CreateAudioReader(string filePath)
+        private static IWaveProvider CreateAudioReader(string filePath, ILogger<AudioProcessor> logger)
         {
             try
             {
@@ -640,8 +656,8 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                 // 如果格式不匹配,记录警告并使用实际格式
                 if (actualFormat != extensionFormat && extensionFormat != AudioFormat.Auto)
                 {
-                    Console.WriteLine($"警告: 文件 {filePath} 的扩展名为 {Path.GetExtension(filePath)}, " +
-                                     $"但实际格式为 {actualFormat}");
+                    logger.LogWarning("Audio extension {Extension} does not match detected format {ActualFormat}",
+                        Path.GetExtension(filePath), actualFormat);
                 }
                 return CreateAudioReader(filePath, actualFormat);
             }

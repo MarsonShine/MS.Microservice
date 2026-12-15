@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using NSubstitute;
 using SqlSugar;
 
 namespace MS.Microservice.Persistence.SqlSugar.Tests;
@@ -30,6 +32,33 @@ public sealed class ScopedClientTests
             clients.Add(client);
         }
         Assert.Equal(scopeCount, created);
+    }
+
+    [Fact]
+    public void PrintLogReportsOnlyParameterCountToHostLogger()
+    {
+        var logger = Substitute.For<ILogger<SqlSugarClient>>();
+        var services = new ServiceCollection();
+        services.AddSingleton(logger);
+        services.AddSqlSugarClient<SqlSugarClient>(new()
+        {
+            PrintLog = true
+        }, () => new()
+        {
+            ConnectionString = "Data Source=:memory:",
+            DbType = DbType.Sqlite
+        }, configuration => new SqlSugarClient(configuration));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<SqlSugarClient>();
+
+        client.CurrentConnectionConfig.AopEvents.OnLogExecuting("private SQL", [new SugarParameter("name", "private value")]);
+
+        var entry = Assert.Single(logger.ReceivedCalls(), call => call.GetMethodInfo().Name == nameof(ILogger.Log));
+        var arguments = entry.GetArguments();
+        Assert.Equal(LogLevel.Information, arguments[0]);
+        Assert.Contains("1", arguments[2]!.ToString());
+        Assert.DoesNotContain("private", arguments[2]!.ToString());
     }
 
     [Fact]
