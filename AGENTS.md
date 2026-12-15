@@ -1,12 +1,12 @@
 # MS.Microservice Engineering Guide
 
-<!-- harness:managed v2 sha256:42d3afbf18f5cd42f5eccda2780d359e6e568c3437aaa64259a87b2c2ed8d03f -->
+<!-- harness:managed v3 sha256:fe4fd1152324e4d42229614016cc731dd8334cfac522b74c45dc460322fac733 -->
 ## Working Agreement
 
 - Keep one current task per working tree. Give independent concurrent tasks separate Git worktrees and distinct task IDs; a new chat in the same directory shares that directory's changes.
-- Before editing, state the task's in-scope paths, out-of-scope work, and acceptance command.
-- A change outside the declared scope is a scope violation: revert it or split it into a new task.
-- Done means the acceptance command passed and its output is recorded. Code inspection is not evidence.
+- Before editing, identify the requested outcome, affected paths, existing changes and acceptance checks. Keep analysis and review read-only unless the user also requests implementation.
+- Preserve pre-existing and unrelated work. Isolate changes made by this task. If a necessary edit would exceed an explicit boundary or overwrite someone else's work, pause that edit and explain the conflict.
+- Match evidence to the claim. Inspect sources for static facts and exercise observable behavior for runtime claims. Record expected and actual outcomes, required checks and material gaps. A blocked or skipped check has not passed.
 - For a parallel task, keep its ID, status and next action in the worktree-root `HANDOFF.md`. Check that tree with `closeout --worktree-task`. Archive its result before retiring the tree.
 - The integrator owns `docs/status.md` and `docs/tasks/active.md`; single-task work keeps the existing workflow. A small single-task edit may report its acceptance check without a separate task card.
 - Project facts belong in `README.md` and the `## Project` section. Do not copy commands into this block.
@@ -21,7 +21,7 @@ In a parallel task worktree, resume from its root HANDOFF.md. In the integration
 
 ## Task Intent and Scope
 
-分析、审查、总结、提案和等待确认的阶段只读，不创建任务卡、不更新状态、不运行自动修复。按用户指定的检查点停下。实现包含范围内的验证。提交、推送、部署、发布或对外发送需要相应授权。只访问必要的数据，输出与记录中隐去敏感信息。
+分析、审查、总结、提案和等待确认的阶段只读，不创建任务卡、不更新状态、不运行自动修复。按用户指定的检查点停下。实现包含范围内的验证。提交、推送、部署、发布或对外发送需要相应授权。核对已有差异，只处置本任务引入的越界改动。只访问必要的数据，输出与记录中隐去敏感信息。
 
 ## Outcome and Engineering Judgment
 
@@ -30,11 +30,11 @@ In a parallel task worktree, resume from its root HANDOFF.md. In the integration
 ## Architecture Invariants
 
 - Boundaries: shared modules must not depend on Reference, Lab, or concrete User/Order models; Web is the composition root; schema changes go through the explicit DatabaseMigrator, never startup DDL.
-- 保持公共 API 契约。核对源码、二进制和行为兼容性时分别说明证据。
+- 保持公共 API 契约。源码兼容看调用方重新编译，二进制兼容看旧调用产物加载新库或等效的兼容性检查，行为兼容看同一输入下的结果、异常与副作用。只声明实际验证的维度。
 
 ## Implementation
 
-沿用已有模式，按维护成本选择满足完整需求的实现。保持取消、资源释放和失败路径。
+沿用已有模式。按事务边界、失败恢复和独立变化的职责决定是否拆分。保持取消、资源释放和失败路径。
 
 ### C# 控制流排版
 
@@ -54,13 +54,17 @@ In a parallel task worktree, resume from its root HANDOFF.md. In the integration
 
 按行为选择能发现回归的最小充分检查，保留明确测试要求、已有 TDD 和必需门禁。替代检查须在等价条件下证明相同契约。复用结果前确认源码、依赖、配置、产物、运行环境和验收目标仍适用。只补验失效或未覆盖的结论，保留失败输出及原因。
 
+核对拟交付的提交或暂存差异与实际测试输入。未提交文件会改变结果时，隔离验证目标版本或限定结论为当前工作区。使用 `dotnet test --no-build` 前核实源码、目标框架、配置与产物匹配，无法确认时重新构建。
+
+性能优化先约定负载、环境、指标、单位及不能退化的行为。同条件复测基线和候选，保留最佳合格结果。达到目标或预算用尽时报告实测差异和未达项。
+
 按实际覆盖报告。PASS 表示原条件通过，FAIL 表示验收发现不符合，BLOCKED 表示权限或环境阻止验证，PARTIAL 表示只证明了部分目标。区分产品失败与环境受阻，分别列出未通过的必要项，未运行不能算通过。
 
 ## Recovery and Stop Conditions
 
 暂时故障可在预算内重试。确定性失败先改变假设、输入或方法。重复失败且无新证据时停止原尝试，重新评估路径。权限限制和明确禁止的操作不可绕过。技能或依赖缺失时说明影响，继续独立且获授权的部分。证据充分后停止，仍有缺口时明确未完成项及原因。
 
-使用 `dotnet test --no-build` 前核实产物对应当前改动。性能比较保持环境、负载和计量单位可比。完成时简述行为变化、实际验证或复用结果、剩余风险及对初始根因判断的修正。
+完成时简述行为变化、实际验证或复用结果、剩余风险及对初始根因判断的修正。
 
 ## Documentation and Skills
 
@@ -73,5 +77,5 @@ In a parallel task worktree, resume from its root HANDOFF.md. In the integration
 - Stack: .NET 11 (`global.json` 11.0.100); PostgreSQL, RabbitMQ, and Keycloak for local runs.
 - Build: `dotnet restore --configfile nuget.config`, then `dotnet build --no-restore -c Release`.
 - Test: `dotnet test --no-build -c Release`; integration, container, and vulnerability checks are in `.github/workflows/dotnet-ci.yml`.
-- Commands: [README](README.md) and [docs/Getting-Started.md](docs/Getting-Started.md) are authoritative; do not copy them here.
+- See [README](README.md) and [Getting Started](docs/Getting-Started.md) for prerequisites and local workflows. Check the workflow file for the exact CI gates.
 - State: [docs/status.md](docs/status.md); active task: [docs/tasks/active.md](docs/tasks/active.md); harness recovery: [docs/harness.md](docs/harness.md).
