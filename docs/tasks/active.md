@@ -2,7 +2,7 @@
 Status: idle
 Task: none
 
-2026-12-14 [首次 C# 扫描 6 条告警](../validation/T-20261214-CODEQL/summary.md) 已完成本地修复与四套测试。待 GitHub 复扫。
+2026-12-14 [首次 C# 扫描 6 条告警](../validation/T-20261214-CODEQL/summary.md#推送后复核) 均已标为修复。告警 7 的存储路径检查已通过本地回归。API 基线兼容性问题仍待处理。
 
 2026-12-14 [T-20261214-CI 验收](../validation/T-20261214-CI/summary.md) 完成。构建诊断、52 份覆盖率报告和 Dependabot 配置已在本地验证。GitHub C# CodeQL 已启用，6 条开放告警待核实。CI 工件上传和首批更新 PR 待配置进入默认分支后验证。
 
