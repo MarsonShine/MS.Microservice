@@ -4,14 +4,14 @@ namespace MS.Microservice.Infrastructure.Utils;
 
 /// <summary>
 /// MiniExcel-based Excel helper using MiniExcel's built-in POCO mapping.
-/// ֧�� MiniExcelLibs.Attributes.ExcelColumnName ���Խ�������ӳ�䡣
+/// 支持通过 MiniExcelLibs.Attributes.ExcelColumnName 指定列名映射。
 /// </summary>
 public class MiniExcelHelper
 {
     private string? _sheetName;
     private int _sheetIndex = 0;
-    private int _titleRowIndex = 0;   // 0-based: ����������
-    private int _contentRowIndex = 1; // 0-based: ������ʼ������
+    private int _titleRowIndex = 0;   // 标题行索引，从 0 开始
+    private int _contentRowIndex = 1; // 首行数据索引，从 0 开始
 
     public MiniExcelHelper InitSheetIndex(int sheetIndex)
     {
@@ -27,7 +27,7 @@ public class MiniExcelHelper
     }
 
     /// <summary>
-    /// titleRowIndex������������������0-based����contentRowIndex��������ʼ��������0-based��
+    /// 设置标题行和首行数据的索引，两者均从 0 开始。
     /// </summary>
     public MiniExcelHelper InitStartReadRowIndex(int titleRowIndex, int contentRowIndex)
     {
@@ -53,7 +53,7 @@ public class MiniExcelHelper
             throw new ArgumentNullException(nameof(sheetName));
         }
 
-        // ֱ���� MiniExcel ���� POCO/ExcelColumnName д��
+        // MiniExcel 按属性名或 ExcelColumnName 特性写入列名。
         var sheets = new Dictionary<string, object> { [sheetName] = source };
         MiniExcel.SaveAs(destination, sheets);
     }
@@ -70,33 +70,33 @@ public class MiniExcelHelper
         ArgumentNullException.ThrowIfNull(stream);
         if (_titleRowIndex < 0 || _contentRowIndex < 0)
         {
-            throw new InvalidOperationException("���ȵ��� InitStartReadRowIndex ��ʼ�� titleRowIndex �� contentRowIndex��");
+            throw new InvalidOperationException("InitStartReadRowIndex 的 titleRowIndex 和 contentRowIndex 均不能为负数。");
         }
 
         stream = EnsureSeekable(stream);
         stream.Seek(0, SeekOrigin.Begin);
 
-        // ���� Sheet ���ƣ��������ƣ����������
+        // 优先按名称选择工作表，未指定名称时使用索引。
         string? name = _sheetName;
         if (string.IsNullOrEmpty(name) && _sheetIndex != 0)
         {
             var names = MiniExcel.GetSheetNames(stream).ToList();
             if (_sheetIndex < 0 || _sheetIndex >= names.Count)
             {
-                throw new ArgumentOutOfRangeException(nameof(_sheetIndex), "sheetIndex ������Χ��");
+                throw new ArgumentOutOfRangeException("sheetIndex", _sheetIndex, "工作表索引超出范围。");
             }
 
             name = names[_sheetIndex];
             stream.Seek(0, SeekOrigin.Begin);
         }
 
-        // ��ʼ��Ԫ�񣺽�ָ����������Ϊ��ͷ��MiniExcel ��ȡʱ��Ѹ��е���ͷ��
+        // 单元格地址的行号从 1 开始。
         var startCell = $"A{_titleRowIndex + 1}";
 
-        // ʹ�� MiniExcel ���÷���ӳ��ֱ�Ӷ�ȡΪ T
+        // 按标题行映射到模型属性。
         var rows = MiniExcel.Query<T>(stream, sheetName: name, startCell: startCell);
 
-        // ��������ʼ���ڱ�����֮����Ҫ������������
+        // 跳过标题行与首行数据之间的行。
         int extraSkip = Math.Max(_contentRowIndex - (_titleRowIndex + 1), 0);
         if (extraSkip > 0)
         {
