@@ -18,9 +18,15 @@ public sealed class InMemoryEventBus(
         where THandler : IIntegrationEventHandler<TEvent>
         => subscriptions.RemoveSubscription<TEvent, THandler>();
 
+    /// <summary>Blocks until all handlers and the scope finish. Prefer PublishAsync for asynchronous callers.</summary>
     public void Publish(IntegrationEvent @event)
-        // A handler can capture its synchronization context. Keep the synchronous caller's context free of handler continuations.
-        => Task.Run(() => PublishAsync(@event)).GetAwaiter().GetResult();
+    {
+        // Only isolate handlers when a captured context or scheduler could require the blocked caller.
+        var dispatch = SynchronizationContext.Current is null && TaskScheduler.Current == TaskScheduler.Default
+            ? PublishAsync(@event)
+            : Task.Run(() => PublishAsync(@event));
+        dispatch.GetAwaiter().GetResult();
+    }
 
     public async Task PublishAsync(IntegrationEvent @event)
     {
