@@ -2,6 +2,8 @@
 Status: idle
 Task: none
 
+2026-12-15 [清单修复与回归](../validation/T-20261215-FIXES/summary.md) 已完成。C# 大括号和排版诊断恢复为构建门禁。全解 Release 构建无警告或错误，3,951 项通过、0 项失败、160 项跳过。SSE、MD5、旧调用程序和文档站点已做本机验证。
+
 2026-12-14 [首次 C# 扫描 6 条告警](../validation/T-20261214-CODEQL/summary.md#推送后复核) 均已标为修复。告警 7 的存储路径检查已通过本地回归。API 基线兼容性问题仍待处理。
 
 2026-12-14 [T-20261214-CI 验收](../validation/T-20261214-CI/summary.md) 完成。构建诊断、52 份覆盖率报告和 Dependabot 配置已在本地验证。GitHub C# CodeQL 已启用，6 条开放告警待核实。CI 工件上传和首批更新 PR 待配置进入默认分支后验证。

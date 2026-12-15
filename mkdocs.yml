@@ -27,7 +27,9 @@ plugins:
 markdown_extensions:
   - toc:
       permalink: true
-      slugify: !!python/name:pymdownx.slugs.uslugify
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
   - tables
   - footnotes
   - attr_list
