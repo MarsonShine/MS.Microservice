@@ -78,13 +78,19 @@ public sealed class BackgroundPixelsTests
         var statistics = BackgroundPixels.Compose(source, output, mask, [0, 1, 1, 0], 2, default);
         byte[] expected = [0, 128, 255, 128, 128, 128, 255, 128, 0];
         for (var y = 0; y < 3; y++)
-        for (var x = 0; x < 3; x++)
         {
-            var alpha = expected[y * 3 + x];
-            Assert.Equal(alpha, output.GetPixel(x, y).Alpha);
-            Assert.Equal(new SKColor(alpha, alpha, alpha, 255), mask.GetPixel(x, y));
-            if (alpha > 0) Assert.Equal(new SKColor(17, 89, 151, alpha), output.GetPixel(x, y));
+            for (var x = 0; x < 3; x++)
+            {
+                var alpha = expected[y * 3 + x];
+                Assert.Equal(alpha, output.GetPixel(x, y).Alpha);
+                Assert.Equal(new SKColor(alpha, alpha, alpha, 255), mask.GetPixel(x, y));
+                if (alpha > 0)
+                {
+                    Assert.Equal(new SKColor(17, 89, 151, alpha), output.GetPixel(x, y));
+                }
+            }
         }
+
         Assert.Equal(7, statistics.NonTransparent);
         Assert.Equal((255 * 2 + 128 * 5) / (255d * 9), statistics.MeanAlpha, 8);
     }
@@ -117,7 +123,12 @@ public sealed class BackgroundPixelsTests
         using var output = BackgroundPixels.CreateStraightBitmap(width, height);
         BackgroundPixels.Compose(source, output, null, [.5f], 1, default);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) Assert.Equal(128, output.GetPixel(x, y).Alpha);
+        {
+            for (var x = 0; x < width; x++)
+            {
+                Assert.Equal(128, output.GetPixel(x, y).Alpha);
+            }
+        }
     }
 
     [Fact]

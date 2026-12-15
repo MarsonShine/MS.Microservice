@@ -96,7 +96,11 @@ public sealed class FileStorageLifecycleTests : IDisposable
         var tasks = Enumerable.Range(1, 8).Select(async value =>
         {
             using var input = new MemoryStream(Enumerable.Repeat((byte)value, 4096).ToArray());
-            try { await Storage.WriteNewAsync(key, input); return true; }
+            try
+            {
+                await Storage.WriteNewAsync(key, input);
+                return true;
+            }
             catch (IOException) { return false; }
         });
         Assert.Single(await Task.WhenAll(tasks), success => success);
@@ -140,6 +144,8 @@ public sealed class FileStorageLifecycleTests : IDisposable
     {
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.FileStorageLifecycleTests")) + Path.DirectorySeparatorChar;
         if (Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(_root))
+        {
             Directory.Delete(_root, recursive: true);
+        }
     }
 }

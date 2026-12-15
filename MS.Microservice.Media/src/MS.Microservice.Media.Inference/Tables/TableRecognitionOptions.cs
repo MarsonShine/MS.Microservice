@@ -4,7 +4,10 @@ namespace MS.Microservice.Media.Inference.Tables;
 
 public sealed record TableRecognitionOptions
 {
-    public required OcrOptions Ocr { get; init; }
+    public required OcrOptions Ocr
+    {
+        get; init;
+    }
     public int MinimumLineLength { get; init; } = 40;
     public int LineTolerance { get; init; } = 3;
     public double MinimumBoundaryCoverage { get; init; } = 0.9;

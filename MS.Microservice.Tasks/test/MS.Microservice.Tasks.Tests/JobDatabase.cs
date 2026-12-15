@@ -46,8 +46,15 @@ internal sealed class JobDatabase : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (Services is not null) await Services.DisposeAsync();
-        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+        if (Services is not null)
+        {
+            await Services.DisposeAsync();
+        }
+
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
     }
 }
 
@@ -70,6 +77,9 @@ internal sealed class JobTestContext(DbContextOptions<JobTestContext> options) :
 
 internal sealed class BusinessRecord
 {
-    public Guid Id { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
     public string Value { get; set; } = "";
 }

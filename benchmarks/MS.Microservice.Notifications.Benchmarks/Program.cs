@@ -44,7 +44,10 @@ try
     for (int i = 0; i < notifications.Count; i += 2)
     {
         DateTimeOffset timestamp = await inbox.MarkReadAsync(owner, notifications[i].Id);
-        notifications[i] = notifications[i] with { ReadAtUtc = timestamp };
+        notifications[i] = notifications[i] with
+        {
+            ReadAtUtc = timestamp
+        };
     }
     CheckPage("Inbox / half read page 8", 0, 8);
     CheckPage("Inbox / half read deep page", 120, 8);

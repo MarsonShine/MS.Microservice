@@ -255,7 +255,10 @@ public sealed class JobFinalizationTests
 
     private static async Task<JobAttemptToken> ReplaceAttemptAsync(JobDatabase fixture, JobAttemptToken original)
     {
-        var successor = original with { Token = Guid.NewGuid() };
+        var successor = original with
+        {
+            Token = Guid.NewGuid()
+        };
         await using var connection = new SqliteConnection(fixture.ConnectionString);
         await connection.OpenAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
@@ -294,8 +297,16 @@ public sealed class JobFinalizationTests
         var elapsed = Stopwatch.StartNew();
         while (elapsed.Elapsed < Deadline)
         {
-            if (executor is not null) await executor.TickAsync();
-            if ((await store.GetAsync("owner", id))?.State == expected) return;
+            if (executor is not null)
+            {
+                await executor.TickAsync();
+            }
+
+            if ((await store.GetAsync("owner", id))?.State == expected)
+            {
+                return;
+            }
+
             await Task.Delay(10);
         }
         Assert.Equal(expected, (await store.GetAsync("owner", id))?.State);
@@ -313,7 +324,10 @@ public sealed class JobFinalizationTests
             {
                 var count = Interlocked.Increment(ref _count);
                 First.TrySetResult();
-                if (count >= 2) Second.TrySetResult();
+                if (count >= 2)
+                {
+                    Second.TrySetResult();
+                }
             }
             return Task.CompletedTask;
         }

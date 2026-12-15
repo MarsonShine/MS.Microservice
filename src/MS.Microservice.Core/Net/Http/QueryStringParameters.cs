@@ -18,9 +18,16 @@ public static class QueryStringParameters
 
     internal static string BuildUrl(string url, object? body)
     {
-        if (body is null) return url;
+        if (body is null)
+        {
+            return url;
+        }
+
         var parameters = new List<string>();
-        if (Dispatch(body, parameters) == 0) return url;
+        if (Dispatch(body, parameters) == 0)
+        {
+            return url;
+        }
 
         var fragmentIndex = url.IndexOf('#');
         var path = fragmentIndex < 0 ? url : url[..fragmentIndex];
@@ -49,7 +56,11 @@ public static class QueryStringParameters
 
     private static Func<object, ICollection<string>, int> Populator(Type type)
     {
-        if (Populators.TryGetValue(type, out var populator)) return populator;
+        if (Populators.TryGetValue(type, out var populator))
+        {
+            return populator;
+        }
+
         return Populators.GetOrAdd(type, PropertyAccessors.Materializer(type));
     }
 
@@ -58,20 +69,34 @@ public static class QueryStringParameters
         // Dictionary<string, T> 与 Dictionary<string, object?> 是同一泛型实例，值类型字典会落到下面的分支。
         if (dictionary is Dictionary<string, object?> typed)
         {
-            foreach (var (name, value) in typed) AppendValue(name, value, destination);
+            foreach (var (name, value) in typed)
+            {
+                AppendValue(name, value, destination);
+            }
+
             return destination.Count;
         }
 
         foreach (DictionaryEntry entry in dictionary)
+        {
             AppendValue(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? "", entry.Value, destination);
+        }
+
         return destination.Count;
     }
 
     /// <summary>追加单个值；<c>null</c> 与字符串按单值处理，其余可枚举值展开为重复参数名。</summary>
     public static bool AppendValue(string name, object? value, ICollection<string> destination)
     {
-        if (value is null) return false;
-        if (value is IEnumerable values and not string) return AppendMany(name, values, destination);
+        if (value is null)
+        {
+            return false;
+        }
+
+        if (value is IEnumerable values and not string)
+        {
+            return AppendMany(name, values, destination);
+        }
 
         var text = value switch
         {
@@ -88,7 +113,11 @@ public static class QueryStringParameters
     public static bool AppendMany(string name, IEnumerable values, ICollection<string> destination)
     {
         var appended = false;
-        foreach (var value in values) appended |= AppendValue(name, value, destination);
+        foreach (var value in values)
+        {
+            appended |= AppendValue(name, value, destination);
+        }
+
         return appended;
     }
 
@@ -104,8 +133,13 @@ public static class QueryStringParameters
     private static string Escape(string text)
     {
         foreach (var character in text)
+        {
             if (!char.IsAsciiLetterOrDigit(character) && character is not ('-' or '.' or '_' or '~'))
+            {
                 return Uri.EscapeDataString(text);
+            }
+        }
+
         return text;
     }
 }

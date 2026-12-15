@@ -51,7 +51,11 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Repository
             CancellationToken cancellationToken = default)
             where TEvent : class, IEventSourcedEvent
         {
-            if (take is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(take));
+            if (take is < 1 or > 1000)
+            {
+                throw new ArgumentOutOfRangeException(nameof(take));
+            }
+
             var records = EventsAfter(afterGlobalPosition, streamType).OrderBy(x => x.GlobalPosition).Take(take);
             return Map<TEvent>(await records.ToListAsync(cancellationToken));
         }
@@ -133,7 +137,11 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Repository
         private EventEnvelope<TEvent>[] Map<TEvent>(List<EventStoreRecord> records)
             where TEvent : class, IEventSourcedEvent
         {
-            if (records.Count == 0) return [];
+            if (records.Count == 0)
+            {
+                return [];
+            }
+
             var result = new EventEnvelope<TEvent>[records.Count];
             string? previousJson = null;
             EventMetadata? metadata = null;

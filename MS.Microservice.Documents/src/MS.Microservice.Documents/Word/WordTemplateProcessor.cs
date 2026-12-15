@@ -18,13 +18,19 @@ public sealed class WordTemplateProcessor
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(values);
         if (!template.CanRead || !destination.CanWrite || ReferenceEquals(template, destination))
+        {
             throw new ArgumentException("Provide distinct readable input and writable output streams.");
+        }
+
         options ??= new();
         var limits = options.Limits ?? throw new ArgumentException("Limits are required.", nameof(options));
         if (!Enum.IsDefined(options.MissingValue) || limits.MaximumInputBytes < 1 || limits.MaximumOutputBytes < 1
             || limits.MaximumExpandedBytes < 1 || limits.MaximumXmlCharactersPerPart < 1
             || limits.MaximumEntries < 1 || limits.MaximumReplacementCharacters < 1)
+        {
             throw new ArgumentException("Word template limits must be positive and policies valid.", nameof(options));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         var supplied = new Dictionary<string, string?>(values, StringComparer.Ordinal);
         using var edited = new BoundedBuffer(limits.MaximumInputBytes, "DOCX input");
@@ -48,15 +54,26 @@ public sealed class WordTemplateProcessor
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var tag = control.SdtProperties?.GetFirstChild<Tag>()?.Val?.Value;
-                    if (string.IsNullOrEmpty(tag)) continue;
+                    if (string.IsNullOrEmpty(tag))
+                    {
+                        continue;
+                    }
+
                     if (!supplied.TryGetValue(tag, out var text))
                     {
-                        if (options.MissingValue == MissingWordTemplateValue.KeepOriginal) continue;
+                        if (options.MissingValue == MissingWordTemplateValue.KeepOriginal)
+                        {
+                            continue;
+                        }
+
                         throw new KeyNotFoundException($"Missing Word template value: {tag}");
                     }
                     text ??= string.Empty;
                     if (text.Length > limits.MaximumReplacementCharacters - characters)
+                    {
                         throw new InvalidDataException("Word replacement text exceeds the character limit.");
+                    }
+
                     characters += text.Length;
                     XmlConvert.VerifyXmlChars(text);
                     Replace(control, text);
@@ -68,7 +85,10 @@ public sealed class WordTemplateProcessor
         }
         await WordPackage.CheckAsync(edited, limits, cancellationToken).ConfigureAwait(false);
         using (var verified = WordprocessingDocument.Open(edited, false, WordPackage.Settings(limits)))
+        {
             WordPackage.Validate(verified, cancellationToken);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         edited.Position = 0;
         await edited.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
@@ -82,15 +102,27 @@ public sealed class WordTemplateProcessor
         if (properties.ChildElements.Any(child => child is not (RunProperties or SdtId or SdtAlias or Tag
             or SdtPlaceholder or ShowingPlaceholder or TemporarySdt or Lock or SdtContentText or SdtContentRichText
             or DocumentFormat.OpenXml.Office2013.Word.Color or DocumentFormat.OpenXml.Office2013.Word.Appearance)))
+        {
             throw new NotSupportedException("Only unbound plain or rich text controls can be filled.");
+        }
+
         var locking = properties.GetFirstChild<Lock>()?.Val?.Value;
         if (locking == LockingValues.ContentLocked || locking == LockingValues.SdtContentLocked)
+        {
             throw new NotSupportedException("The target content control is locked.");
+        }
+
         if (control.Ancestors<SdtElement>().Any() || control.Descendants<SdtElement>().Any())
+        {
             throw new NotSupportedException("Nested target content controls are not supported.");
+        }
+
         var plain = properties.GetFirstChild<SdtContentText>();
         if (plain is not null && plain.MultiLine?.Value != true && text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        {
             throw new ArgumentException("This plain text control does not allow line breaks.", nameof(text));
+        }
+
         OpenXmlCompositeElement content = control switch
         {
             SdtRun run => run.SdtContentRun ?? throw new InvalidDataException("Missing control content."),
@@ -100,25 +132,51 @@ public sealed class WordTemplateProcessor
         };
         if (content.ChildElements.Any(child => child is not (Run or ParagraphProperties))
             || content.Elements<Run>().Any(run => run.ChildElements.Any(child => child is not (RunProperties or Text or Break or TabChar or CarriageReturn))))
+        {
             throw new NotSupportedException("Target content must contain only ordinary text runs.");
+        }
+
         var first = content.Elements<Run>().FirstOrDefault();
         var replacement = new Run();
         var formatting = first?.RunProperties ?? properties.GetFirstChild<RunProperties>();
-        if (formatting is not null) replacement.Append(formatting.CloneNode(true));
+        if (formatting is not null)
+        {
+            replacement.Append(formatting.CloneNode(true));
+        }
+
         var start = 0;
         for (var index = 0; index <= text.Length; index++)
         {
-            if (index < text.Length && text[index] is not ('\r' or '\n' or '\t')) continue;
-            if (index > start) replacement.Append(new Text(text[start..index]) { Space = SpaceProcessingModeValues.Preserve });
+            if (index < text.Length && text[index] is not ('\r' or '\n' or '\t'))
+            {
+                continue;
+            }
+
+            if (index > start)
+            {
+                replacement.Append(new Text(text[start..index]) { Space = SpaceProcessingModeValues.Preserve });
+            }
+
             if (index < text.Length)
             {
                 replacement.Append(text[index] == '\t' ? new TabChar() : new Break());
-                if (text[index] == '\r' && index + 1 < text.Length && text[index + 1] == '\n') index++;
+                if (text[index] == '\r' && index + 1 < text.Length && text[index + 1] == '\n')
+                {
+                    index++;
+                }
             }
             start = index + 1;
         }
-        if (replacement.ChildElements.All(child => child is RunProperties)) replacement.Append(new Text(string.Empty));
-        foreach (var run in content.Elements<Run>().ToArray()) run.Remove();
+        if (replacement.ChildElements.All(child => child is RunProperties))
+        {
+            replacement.Append(new Text(string.Empty));
+        }
+
+        foreach (var run in content.Elements<Run>().ToArray())
+        {
+            run.Remove();
+        }
+
         content.Append(replacement);
         properties.RemoveAllChildren<ShowingPlaceholder>();
     }

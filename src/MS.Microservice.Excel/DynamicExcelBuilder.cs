@@ -162,9 +162,21 @@ namespace MS.Microservice.Infrastructure.Utils.Excel
             return Task.FromResult(stream.ToArray());
         }
 
-        public IWorkbook Workbook { get { return _workbook; } }
+        public IWorkbook Workbook
+        {
+            get
+            {
+                return _workbook;
+            }
+        }
 
-        public IReadOnlyList<T> Items { get { return _items; } }
+        public IReadOnlyList<T> Items
+        {
+            get
+            {
+                return _items;
+            }
+        }
 
         private readonly record struct ColumnBinding(Func<object, object?> Getter, int ColumnIndex);
     }

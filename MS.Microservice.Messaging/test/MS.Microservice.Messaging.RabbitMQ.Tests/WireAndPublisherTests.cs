@@ -30,9 +30,21 @@ public sealed class WireAndPublisherTests
     public void InvalidMetadataIsRejected(string invalid)
     {
         var encoded = RabbitMqWireCodec.Encode(Message("{}"), 1024);
-        if (invalid == "identity") encoded.Properties.MessageId = "invalid";
-        if (invalid == "version") encoded.Properties.Headers!["ms-contract-version"] = -1;
-        if (invalid == "time") encoded.Properties.Headers!["ms-occurred-at"] = "invalid";
+        if (invalid == "identity")
+        {
+            encoded.Properties.MessageId = "invalid";
+        }
+
+        if (invalid == "version")
+        {
+            encoded.Properties.Headers!["ms-contract-version"] = -1;
+        }
+
+        if (invalid == "time")
+        {
+            encoded.Properties.Headers!["ms-occurred-at"] = "invalid";
+        }
+
         Assert.Throws<MessageContractException>(() => RabbitMqWireCodec.Decode(encoded.Properties, encoded.Body, 1024));
     }
 
@@ -64,8 +76,15 @@ public sealed class WireAndPublisherTests
         };
         Assert.Throws<PermanentMessageException>(() => RabbitMqWireCodec.Encode(oversized, 1024));
         var encoded = RabbitMqWireCodec.Encode(message, 1024);
-        if (field == "correlation") encoded.Properties.CorrelationId = value;
-        else encoded.Properties.Headers![field] = value;
+        if (field == "correlation")
+        {
+            encoded.Properties.CorrelationId = value;
+        }
+        else
+        {
+            encoded.Properties.Headers![field] = value;
+        }
+
         Assert.Throws<MessageContractException>(() => RabbitMqWireCodec.Decode(encoded.Properties, encoded.Body, 1024));
     }
 
@@ -75,7 +94,10 @@ public sealed class WireAndPublisherTests
     public void CorrelationIdAlsoRespectsAmqpUtf8ByteLimit(int characters, bool valid)
     {
         var correlationId = new string('中', characters);
-        var message = Message("{}") with { CorrelationId = correlationId };
+        var message = Message("{}") with
+        {
+            CorrelationId = correlationId
+        };
         if (valid)
         {
             var encoded = RabbitMqWireCodec.Encode(message, 1024);
@@ -95,7 +117,8 @@ public sealed class WireAndPublisherTests
     {
         var message = Message("{}") with
         {
-            CorrelationId = new string('a', 200), TraceParent = new string('中', 128),
+            CorrelationId = new string('a', 200),
+            TraceParent = new string('中', 128),
             TraceState = new string('中', 512)
         };
         var encoded = RabbitMqWireCodec.Encode(message, 1024);
@@ -121,7 +144,11 @@ public sealed class WireAndPublisherTests
     public void WireRequiresRegisteredRoutingKeyByteRange(int characters, int version, bool valid)
     {
         var name = new string('中', characters);
-        var message = Message("{}") with { ContractName = name, ContractVersion = version };
+        var message = Message("{}") with
+        {
+            ContractName = name,
+            ContractVersion = version
+        };
         if (valid)
         {
             var encoded = RabbitMqWireCodec.Encode(message, 1024);
@@ -143,7 +170,10 @@ public sealed class WireAndPublisherTests
     {
         var name = "event." + new string((char)0xd800, 1);
         Assert.Throws<PermanentMessageException>(() => RabbitMqWireCodec.Encode(
-            Message("{}") with { ContractName = name }, 1024));
+            Message("{}") with
+            {
+                ContractName = name
+            }, 1024));
         var encoded = RabbitMqWireCodec.Encode(Message("{}"), 1024);
         encoded.Properties.Headers!["ms-contract-name"] = name;
         Assert.Throws<MessageContractException>(() => RabbitMqWireCodec.Decode(encoded.Properties, encoded.Body, 1024));
@@ -189,8 +219,14 @@ public sealed class WireAndPublisherTests
             Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
             .Returns(_ => ValueTask.FromException(new PublishException(1, returned)));
         await using var transport = new RabbitMqTransport(new(), factory);
-        if (returned) await Assert.ThrowsAsync<PermanentMessageException>(() => transport.SendConfirmedAsync(Message("{}"), default));
-        else await Assert.ThrowsAsync<PublishException>(() => transport.SendConfirmedAsync(Message("{}"), default));
+        if (returned)
+        {
+            await Assert.ThrowsAsync<PermanentMessageException>(() => transport.SendConfirmedAsync(Message("{}"), default));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<PublishException>(() => transport.SendConfirmedAsync(Message("{}"), default));
+        }
     }
 
     [Fact]

@@ -26,19 +26,34 @@ namespace MS.Microservice.Persistence.EFCore.DbContext
         public const string DEFAULT_SCHEMA = "fz_platform_activation";
 
         [NotNull]
-        public DbSet<User>? Users { get; set; }
+        public DbSet<User>? Users
+        {
+            get; set;
+        }
 
         [NotNull]
-        public DbSet<Role>? Roles { get; set; }
+        public DbSet<Role>? Roles
+        {
+            get; set;
+        }
 
         [NotNull]
-        public DbSet<Action>? Actions { get; set; }
+        public DbSet<Action>? Actions
+        {
+            get; set;
+        }
 
         [NotNull]
-        public DbSet<RoleAction>? RoleActions { get; set; }
+        public DbSet<RoleAction>? RoleActions
+        {
+            get; set;
+        }
 
         [NotNull]
-        public DbSet<LogAggregateRoot>? Logs { get; set; }
+        public DbSet<LogAggregateRoot>? Logs
+        {
+            get; set;
+        }
 
         public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
@@ -109,7 +124,10 @@ namespace MS.Microservice.Persistence.EFCore.DbContext
 
         public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
-            if (_platformDbContextOption.EnabledAutoTimeTracker()) this.UpdateAuditTimestamps();
+            if (_platformDbContextOption.EnabledAutoTimeTracker())
+            {
+                this.UpdateAuditTimestamps();
+            }
 
             // Legacy exercises keep their event list in memory. Reliable messaging lessons
             // use the shared component and an independent database; old rows remain untouched.
@@ -137,7 +155,10 @@ namespace MS.Microservice.Persistence.EFCore.DbContext
         public async Task CommitTransactionAsync([NotNull] IDbContextTransaction transaction, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(transaction);
-            if (transaction != _currentTransaction) throw new InvalidOperationException($"Transaction {transaction.TransactionId} is not current");
+            if (transaction != _currentTransaction)
+            {
+                throw new InvalidOperationException($"Transaction {transaction.TransactionId} is not current");
+            }
 
             try
             {

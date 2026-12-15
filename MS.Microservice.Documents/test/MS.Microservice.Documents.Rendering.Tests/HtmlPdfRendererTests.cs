@@ -17,7 +17,12 @@ public sealed class HtmlPdfRendererTests : IDisposable
         ?? (OperatingSystem.IsWindows() && File.Exists("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
             ? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" : null);
     private HtmlPdfRenderer Renderer(string? dotnet = null) => new(new()
-    { ExecutablePath = BrowserPath, Channel = BrowserPath is null ? HtmlBrowserChannel.MicrosoftEdge : null, TemporaryDirectory = _temporary, DotNetHostPath = dotnet ?? "dotnet" });
+    {
+        ExecutablePath = BrowserPath,
+        Channel = BrowserPath is null ? HtmlBrowserChannel.MicrosoftEdge : null,
+        TemporaryDirectory = _temporary,
+        DotNetHostPath = dotnet ?? "dotnet"
+    });
     public HtmlPdfRendererTests() => Directory.CreateDirectory(_temporary);
     public void Dispose() => Directory.Delete(_temporary, recursive: true);
 
@@ -41,7 +46,13 @@ public sealed class HtmlPdfRendererTests : IDisposable
         Assert.Equal(content, asset.Content);
         Assert.Equal(!copyAssetContents, ReferenceEquals(content, asset.Content));
 
-        var limited = options with { Limits = new() { MaximumAssetBytes = content.Length - 1 } };
+        var limited = options with
+        {
+            Limits = new()
+            {
+                MaximumAssetBytes = content.Length - 1
+            }
+        };
         Assert.Throws<InvalidDataException>(() => HtmlPdfRenderer.PrepareRequest("HTML", new(), limited, copyAssetContents));
     }
 
@@ -58,12 +69,19 @@ public sealed class HtmlPdfRendererTests : IDisposable
         if (File.Exists(font))
         {
             assets["font.ttf"] = new("font/ttf", await File.ReadAllBytesAsync(font));
-            assets["report.css"] = assets["report.css"] with { Content = Encoding.UTF8.GetBytes("@font-face{font-family:Report;src:url(font.ttf)}" + Encoding.UTF8.GetString(assets["report.css"].Content)) };
+            assets["report.css"] = assets["report.css"] with
+            {
+                Content = Encoding.UTF8.GetBytes("@font-face{font-family:Report;src:url(font.ttf)}" + Encoding.UTF8.GetString(assets["report.css"].Content))
+            };
         }
         const string html = "<meta charset=utf-8><link rel=stylesheet href=report.css><section><h1>中文 ABC 😀</h1><img src=logo.png width=32 height=16><div class=green></div>第一页</section><section>第二页</section>";
         using var output = new MemoryStream();
         output.Write([9, 8, 7]);
-        var rendering = Renderer().RenderAsync(html, output, new() { Assets = assets, PreferCssPageSize = true });
+        var rendering = Renderer().RenderAsync(html, output, new()
+        {
+            Assets = assets,
+            PreferCssPageSize = true
+        });
         Array.Fill(logo, (byte)0); // Input assets were snapshotted before the asynchronous worker starts.
         var result = await rendering;
         Assert.Equal(2, result.Pages);
@@ -95,7 +113,9 @@ public sealed class HtmlPdfRendererTests : IDisposable
     {
         using var output = new MemoryStream();
         await Renderer().RenderAsync("<img src=asset width=64 height=32>", output, new()
-        { Assets = new Dictionary<string, HtmlPdfAsset> { ["asset"] = new(mime, Image(format)) } });
+        {
+            Assets = new Dictionary<string, HtmlPdfAsset> { ["asset"] = new(mime, Image(format)) }
+        });
         output.Position = 0;
         using var png = new MemoryStream();
         await new PdfProcessor().RenderPageAsync(output, 1, png, dpi: 72);
@@ -110,7 +130,9 @@ public sealed class HtmlPdfRendererTests : IDisposable
         var animated = Convert.FromBase64String("UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAQAAAQAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAAAEAAAEAAGQAAAJWUDhMDwAAAC8BQAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAEAAAEAAGQAAABWUDhMDwAAAC8BQAAABxDR//4HIqL/AQA=");
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<InvalidDataException>(() => Renderer().RenderAsync("<img src=animated>", output, new()
-        { Assets = new Dictionary<string, HtmlPdfAsset> { ["animated"] = new("image/webp", animated) } }));
+        {
+            Assets = new Dictionary<string, HtmlPdfAsset> { ["animated"] = new("image/webp", animated) }
+        }));
         Assert.Empty(output.ToArray());
         Assert.Empty(Directory.GetFileSystemEntries(_temporary));
     }
@@ -154,7 +176,11 @@ public sealed class HtmlPdfRendererTests : IDisposable
         {
             using var output = new MemoryStream();
             var result = await Renderer().RenderAsync(html, output, new()
-            { Assets = new Dictionary<string, HtmlPdfAsset> { ["logo.png"] = new("image/png", Image()) }, WidthMillimeters = 100, HeightMillimeters = 120 });
+            {
+                Assets = new Dictionary<string, HtmlPdfAsset> { ["logo.png"] = new("image/png", Image()) },
+                WidthMillimeters = 100,
+                HeightMillimeters = 120
+            });
             output.Position = 0;
             var text = string.Concat((await new PdfProcessor().ExtractTextAsync(output)).Select(page => page.Text));
             Assert.Contains("ORIGINAL 中文", text, StringComparison.Ordinal);
@@ -196,8 +222,15 @@ public sealed class HtmlPdfRendererTests : IDisposable
         };
         using var output = new MemoryStream();
         var task = Renderer().RenderAsync("中文", output, options);
-        if (variant is "html" or "assetBytes" or "totalAssets" or "assetCount") await Assert.ThrowsAsync<InvalidDataException>(() => task);
-        else await Assert.ThrowsAsync<ArgumentException>(() => task);
+        if (variant is "html" or "assetBytes" or "totalAssets" or "assetCount")
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => task);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => task);
+        }
+
         Assert.Empty(output.ToArray());
         Assert.Empty(Directory.GetFileSystemEntries(_temporary));
     }
@@ -237,9 +270,22 @@ public sealed class HtmlPdfRendererTests : IDisposable
         {
             using var output = new MemoryStream();
             var task = Renderer().RenderAsync(html, output, new()
-            { Limits = new() { MaximumHtmlBytes = Encoding.UTF8.GetByteCount(html), MaximumPdfBytes = (int)baseline.Length + difference } });
-            if (difference == 0) Assert.Equal(baseline.Length, (await task).Bytes);
-            else { await Assert.ThrowsAsync<InvalidDataException>(() => task); Assert.Empty(output.ToArray()); }
+            {
+                Limits = new()
+                {
+                    MaximumHtmlBytes = Encoding.UTF8.GetByteCount(html),
+                    MaximumPdfBytes = (int)baseline.Length + difference
+                }
+            });
+            if (difference == 0)
+            {
+                Assert.Equal(baseline.Length, (await task).Bytes);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => task);
+                Assert.Empty(output.ToArray());
+            }
         }
         Assert.Empty(Directory.GetFileSystemEntries(_temporary));
     }
@@ -249,7 +295,10 @@ public sealed class HtmlPdfRendererTests : IDisposable
     {
         using var cancellation = new CancellationTokenSource();
         using var output = new MemoryStream();
-        var task = Renderer().RenderAsync(Heavy(), output, new() { PreferCssPageSize = true }, cancellation.Token);
+        var task = Renderer().RenderAsync(Heavy(), output, new()
+        {
+            PreferCssPageSize = true
+        }, cancellation.Token);
         await Task.Delay(1500);
         Assert.False(task.IsCompleted);
         Assert.NotEmpty(Directory.GetDirectories(_temporary));
@@ -285,7 +334,10 @@ public sealed class HtmlPdfRendererTests : IDisposable
         var file = Path.Combine(owned, "locked.dat");
         using var locked = new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         using (var timeout = new CancellationTokenSource(80))
+        {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RenderWorkerSupervisor.DeleteOwnedDirectoryAsync(_temporary, owned, timeout.Token));
+        }
+
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var deleting = RenderWorkerSupervisor.DeleteOwnedDirectoryAsync(_temporary, owned, budget.Token);
         await Task.Delay(80);
@@ -382,9 +434,17 @@ public sealed class HtmlPdfRendererTests : IDisposable
     public async Task Render_TimeoutAndCleanupPermissionFailurePreserveBothCausesAndRetainedDirectory()
     {
         using var output = new MemoryStream();
-        var rendering = Renderer().RenderAsync(Heavy(), output, new() { Timeout = TimeSpan.FromSeconds(2), PreferCssPageSize = true });
+        var rendering = Renderer().RenderAsync(Heavy(), output, new()
+        {
+            Timeout = TimeSpan.FromSeconds(2),
+            PreferCssPageSize = true
+        });
         var clock = Stopwatch.StartNew();
-        while (Directory.GetDirectories(_temporary).Length == 0 && clock.Elapsed < TimeSpan.FromSeconds(1)) await Task.Delay(10);
+        while (Directory.GetDirectories(_temporary).Length == 0 && clock.Elapsed < TimeSpan.FromSeconds(1))
+        {
+            await Task.Delay(10);
+        }
+
         var job = Assert.Single(Directory.GetDirectories(_temporary));
         var sentinel = Path.Combine(job, "readonly-test.dat");
         await File.WriteAllTextAsync(sentinel, "Preserve cleanup error");
@@ -409,7 +469,9 @@ public sealed class HtmlPdfRendererTests : IDisposable
     public void Renderer_RejectsUnsupportedOperatingSystemsExplicitly()
     {
         if (!OperatingSystem.IsWindows())
+        {
             Assert.Throws<PlatformNotSupportedException>(() => new HtmlPdfRenderer(new() { Channel = HtmlBrowserChannel.MicrosoftEdge }));
+        }
     }
 
     [WindowsFact]
@@ -432,8 +494,15 @@ public sealed class HtmlPdfRendererTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         using var output = new PartialOutput(cancel ? cancellation : null);
         var task = Renderer().RenderAsync("Output", output, cancellationToken: cancellation.Token);
-        if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
-        else await Assert.ThrowsAsync<IOException>(() => task);
+        if (cancel)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<IOException>(() => task);
+        }
+
         Assert.Equal(5, output.Length);
         Assert.True(output.CanWrite);
         Assert.Empty(Directory.GetFileSystemEntries(_temporary));
@@ -453,7 +522,10 @@ public sealed class HtmlPdfRendererTests : IDisposable
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        try { await process.WaitForExitAsync(timeout.Token); }
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
         finally { if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); } }
         Assert.Equal(64, process.ExitCode);
         Assert.Contains("--html-worker", await error, StringComparison.Ordinal);
@@ -474,7 +546,11 @@ public sealed class HtmlPdfRendererTests : IDisposable
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
             Write(buffer.Span[..5]);
-            if (cancellation is null) throw new IOException("Partial output failure");
+            if (cancellation is null)
+            {
+                throw new IOException("Partial output failure");
+            }
+
             cancellation.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.CompletedTask;
@@ -486,23 +562,47 @@ public sealed class BrowserFactAttribute : FactAttribute
 {
     public BrowserFactAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Windows process-job supervision is required.";
-        else if (HtmlPdfRendererTests.BrowserPath is null) Skip = "Set HTML_RENDERING_BROWSER_PATH to an installed Chromium browser executable.";
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Windows process-job supervision is required.";
+        }
+        else if (HtmlPdfRendererTests.BrowserPath is null)
+        {
+            Skip = "Set HTML_RENDERING_BROWSER_PATH to an installed Chromium browser executable.";
+        }
     }
 }
 public sealed class BrowserTheoryAttribute : TheoryAttribute
 {
     public BrowserTheoryAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Windows process-job supervision is required.";
-        else if (HtmlPdfRendererTests.BrowserPath is null) Skip = "Set HTML_RENDERING_BROWSER_PATH to an installed Chromium browser executable.";
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Windows process-job supervision is required.";
+        }
+        else if (HtmlPdfRendererTests.BrowserPath is null)
+        {
+            Skip = "Set HTML_RENDERING_BROWSER_PATH to an installed Chromium browser executable.";
+        }
     }
 }
 public sealed class WindowsFactAttribute : FactAttribute
 {
-    public WindowsFactAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Windows process-job supervision is required."; }
+    public WindowsFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Windows process-job supervision is required.";
+        }
+    }
 }
 public sealed class WindowsTheoryAttribute : TheoryAttribute
 {
-    public WindowsTheoryAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Windows process-job supervision is required."; }
+    public WindowsTheoryAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Windows process-job supervision is required.";
+        }
+    }
 }

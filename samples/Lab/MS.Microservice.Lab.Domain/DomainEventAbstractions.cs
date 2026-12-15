@@ -6,7 +6,10 @@ namespace MS.Microservice.Domain;
 public interface IHasDomainEvents
 {
     /// <summary>Domain events currently buffered in memory.</summary>
-    IReadOnlyCollection<IDomainEvent> DomainEvents { get; }
+    IReadOnlyCollection<IDomainEvent> DomainEvents
+    {
+        get;
+    }
 
     /// <summary>Clears all buffered domain events after they have been safely handled.</summary>
     void ClearDomainEvents();

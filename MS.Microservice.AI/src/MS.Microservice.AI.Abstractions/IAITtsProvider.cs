@@ -6,7 +6,10 @@ namespace MS.Microservice.AI.Abstractions;
 public interface IAITtsProvider
 {
     /// <summary>The unique provider name.</summary>
-    string Name { get; }
+    string Name
+    {
+        get;
+    }
 
     /// <summary>
     /// Converts text to speech.

@@ -13,10 +13,25 @@ namespace MS.Microservice.Domain.Events
             Description = description;
         }
 
-        public string Name { get; }
-        public LogEventTypeEnum EventType { get; }
-        public string Method { get; }
-        public object Data { get; }
-        public string Description { get; }
+        public string Name
+        {
+            get;
+        }
+        public LogEventTypeEnum EventType
+        {
+            get;
+        }
+        public string Method
+        {
+            get;
+        }
+        public object Data
+        {
+            get;
+        }
+        public string Description
+        {
+            get;
+        }
     }
 }

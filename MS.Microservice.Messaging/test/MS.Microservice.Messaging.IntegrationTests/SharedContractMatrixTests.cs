@@ -58,11 +58,17 @@ public sealed class SharedContractMatrixTests(MessagingRecoveryFixture fixture)
                 return failed is not null;
             });
             using (var scope = host.Services.CreateScope())
+            {
                 Assert.Empty(await scope.ServiceProvider.GetRequiredService<ProbeContext>().Receipts.ToListAsync());
+            }
+
             Assert.Equal(message.Id, failed!.MessageId);
             behavior.FailingId = Guid.Empty;
             using (var scope = host.Services.CreateScope())
+            {
                 Assert.Equal(ReplayResult.Accepted, await scope.ServiceProvider.GetRequiredService<IFailedMessageOperations>().ReplayAsync(failed.FailureId));
+            }
+
             await ProbeHost.WaitForReceiptsAsync(host, 2);
             await fixture.WaitForDrainedAsync(environment, host);
             using var check = host.Services.CreateScope();

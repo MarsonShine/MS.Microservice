@@ -25,7 +25,8 @@ public class RbacAuthorizationHandlerTests
             Task.FromResult<User?>(CreateUser(7, 1, "User/List")));
         foreach (var allowed in new[] { true, false, false, true })
         {
-            var context = CreateContext(); await handler.HandleAsync(context);
+            var context = CreateContext();
+            await handler.HandleAsync(context);
             Assert.Equal(allowed, context.HasSucceeded);
         }
         await users.Received(4).GetUserAsync(7, Arg.Any<CancellationToken>());

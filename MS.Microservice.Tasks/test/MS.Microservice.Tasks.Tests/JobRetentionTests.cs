@@ -71,7 +71,11 @@ public sealed class JobRetentionTests
         await using var scope = fixture.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IJobStore>();
         var retention = scope.ServiceProvider.GetRequiredService<IJobRetentionStore>();
-        for (var index = 0; index < 3; index++) await TerminalAsync(store, "owner", JobState.Failed);
+        for (var index = 0; index < 3; index++)
+        {
+            await TerminalAsync(store, "owner", JobState.Failed);
+        }
+
         fixture.Clock.Advance(TimeSpan.FromTicks(1));
 
         Assert.Equal(2, await retention.PruneAsync("owner", JobState.Failed, fixture.Clock.GetUtcNow(), take: 2));
@@ -169,7 +173,11 @@ public sealed class JobRetentionTests
         await using var scope = fixture.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IJobStore>();
         var retention = scope.ServiceProvider.GetRequiredService<IJobRetentionStore>();
-        for (var index = 0; index < 3; index++) await TerminalAsync(store, "owner", JobState.Succeeded);
+        for (var index = 0; index < 3; index++)
+        {
+            await TerminalAsync(store, "owner", JobState.Succeeded);
+        }
+
         fixture.Clock.Advance(TimeSpan.FromTicks(1));
         using var alreadyCanceled = new CancellationTokenSource();
         alreadyCanceled.Cancel();
@@ -201,11 +209,19 @@ public sealed class JobRetentionTests
 
         Assert.Equal(EntityState.Added, context.Entry(business).State);
         await using (var check = fixture.Services.CreateAsyncScope())
+        {
             Assert.Empty(await check.ServiceProvider.GetRequiredService<JobTestContext>().Business.ToListAsync());
+        }
+
         await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
             await Assert.ThrowsAsync<InvalidOperationException>(() => retention.PruneAsync("owner", JobState.Succeeded, fixture.Clock.GetUtcNow()));
+        }
+
         using (var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+        {
             await Assert.ThrowsAsync<InvalidOperationException>(() => retention.PruneAsync("owner", JobState.Succeeded, fixture.Clock.GetUtcNow()));
+        }
     }
 
     [Fact]
@@ -215,14 +231,23 @@ public sealed class JobRetentionTests
         await using var scope = fixture.Services.CreateAsyncScope();
         var retention = scope.ServiceProvider.GetRequiredService<IJobRetentionStore>();
         foreach (var state in new[] { JobState.Queued, JobState.Running, (JobState)999 })
+        {
             await Assert.ThrowsAnyAsync<ArgumentException>(() => retention.PruneAsync("owner", state, fixture.Clock.GetUtcNow()));
+        }
+
         foreach (var take in new[] { 0, 1001 })
+        {
             await Assert.ThrowsAnyAsync<ArgumentException>(() => retention.PruneAsync("owner", JobState.Failed, fixture.Clock.GetUtcNow(), take));
+        }
+
         await Assert.ThrowsAnyAsync<ArgumentException>(() => retention.PruneAsync("owner", JobState.Failed, fixture.Clock.GetUtcNow().AddTicks(1)));
     }
 
     private static JobSubmission Submission(string scope, Guid? id = null, string value = "payload")
-        => JobSubmission.Create(id ?? Guid.NewGuid(), scope, "retention.test", 1, new { value });
+        => JobSubmission.Create(id ?? Guid.NewGuid(), scope, "retention.test", 1, new
+        {
+            value
+        });
 
     private static async Task<JobExecution> TerminalAsync(IJobStore store, string scope, JobState state, Guid? id = null)
     {
@@ -230,14 +255,21 @@ public sealed class JobRetentionTests
         var execution = Assert.IsType<JobExecution>(await store.TryStartAsync(scope, job.JobId));
         switch (state)
         {
-            case JobState.Succeeded: Assert.True(await store.CompleteAsync(execution.Attempt)); break;
-            case JobState.Failed: Assert.True(await store.FailAsync(execution.Attempt, "test_failure")); break;
-            case JobState.Interrupted: Assert.True(await store.InterruptAsync(execution.Attempt)); break;
+            case JobState.Succeeded:
+                Assert.True(await store.CompleteAsync(execution.Attempt));
+                break;
+            case JobState.Failed:
+                Assert.True(await store.FailAsync(execution.Attempt, "test_failure"));
+                break;
+            case JobState.Interrupted:
+                Assert.True(await store.InterruptAsync(execution.Attempt));
+                break;
             case JobState.Cancelled:
                 Assert.Equal(JobUpdateResult.Applied, await store.CancelAsync(scope, job.JobId));
                 Assert.True(await store.CompleteAsync(execution.Attempt));
                 break;
-            default: throw new ArgumentOutOfRangeException(nameof(state));
+            default:
+                throw new ArgumentOutOfRangeException(nameof(state));
         }
         return execution;
     }
@@ -272,7 +304,10 @@ public sealed class JobRetentionTests
 
     private sealed class CancelAfterDeletion(CancellationTokenSource cancellation) : DbCommandInterceptor
     {
-        public int Deleted { get; private set; }
+        public int Deleted
+        {
+            get; private set;
+        }
         public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             int result, CancellationToken cancellationToken = default)
         {

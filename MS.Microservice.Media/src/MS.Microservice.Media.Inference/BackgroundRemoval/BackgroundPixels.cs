@@ -54,7 +54,11 @@ internal static class BackgroundPixels
     internal static (int NonTransparent, double MeanAlpha) Compose(SKBitmap source, SKBitmap output, SKBitmap? softMask,
         ReadOnlySpan<float> probabilities, int size, CancellationToken token)
     {
-        if (probabilities.Length != size * size) throw new InvalidDataException("The estimated mask shape is invalid.");
+        if (probabilities.Length != size * size)
+        {
+            throw new InvalidDataException("The estimated mask shape is invalid.");
+        }
+
         var visible = 0;
         long alphaSum = 0;
         for (var y = 0; y < source.Height; y++)
@@ -71,7 +75,11 @@ internal static class BackgroundPixels
                 var alpha = (byte)Math.Clamp((int)MathF.Round(pixel.Alpha * probability), 0, 255);
                 output.SetPixel(x, y, pixel.WithAlpha(alpha));
                 softMask?.SetPixel(x, y, new SKColor(alpha, alpha, alpha, 255));
-                if (alpha > 0) visible++;
+                if (alpha > 0)
+                {
+                    visible++;
+                }
+
                 alphaSum += alpha;
             }
         }
@@ -81,7 +89,11 @@ internal static class BackgroundPixels
     internal static SKBitmap CreateStraightBitmap(int width, int height)
     {
         var bitmap = new SKBitmap();
-        if (bitmap.TryAllocPixels(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul))) return bitmap;
+        if (bitmap.TryAllocPixels(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul)))
+        {
+            return bitmap;
+        }
+
         bitmap.Dispose();
         throw new OutOfMemoryException("Cannot allocate background removal output pixels.");
     }

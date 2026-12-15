@@ -18,7 +18,9 @@ public sealed class WordPdfConverterTests : IDisposable
     public void Dispose() => Directory.Delete(_temporary, recursive: true);
     private WordPdfConverter Converter(bool native = true, string? dotnet = null) => new(new()
     {
-        LibreOfficeExecutablePath = native ? OfficePath! : Environment.ProcessPath!, TemporaryDirectory = _temporary, DotNetHostPath = dotnet ?? "dotnet"
+        LibreOfficeExecutablePath = native ? OfficePath! : Environment.ProcessPath!,
+        TemporaryDirectory = _temporary,
+        DotNetHostPath = dotnet ?? "dotnet"
     });
 
     [Fact]
@@ -40,7 +42,13 @@ public sealed class WordPdfConverterTests : IDisposable
         using var input = new ShortReads([9, 8, 7, .. original], 3);
         using var output = new MemoryStream();
         output.Write([6, 5, 4]);
-        var result = await Converter().ConvertAsync(input, output, new() { Limits = new() { MaximumInputBytes = original.Length } });
+        var result = await Converter().ConvertAsync(input, output, new()
+        {
+            Limits = new()
+            {
+                MaximumInputBytes = original.Length
+            }
+        });
         Assert.Equal(2, result.Pages);
         Assert.Equal(output.Length - 3, result.Bytes);
         Assert.Equal(new byte[] { 6, 5, 4 }, output.ToArray()[..3]);
@@ -138,7 +146,10 @@ public sealed class WordPdfConverterTests : IDisposable
         var baseline = RuntimeProcesses();
         using var input = new MemoryStream(WordPdfFixtures.Create(pages: 5000));
         using var output = new MemoryStream();
-        var task = Converter().ConvertAsync(input, output, new() { Timeout = TimeSpan.FromSeconds(10) });
+        var task = Converter().ConvertAsync(input, output, new()
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        });
         var native = await WaitForNativeAsync(task, baseline);
         await Assert.ThrowsAsync<TimeoutException>(() => task);
         Assert.Empty(native.Intersect(RuntimeProcesses()));
@@ -155,8 +166,15 @@ public sealed class WordPdfConverterTests : IDisposable
         using var input = new MemoryStream(WordPdfFixtures.Create(pages: 1));
         using var output = new PartialOutput(cancel ? stopping : null);
         var task = Converter().ConvertAsync(input, output, cancellationToken: stopping.Token);
-        if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
-        else await Assert.ThrowsAsync<IOException>(() => task);
+        if (cancel)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<IOException>(() => task);
+        }
+
         Assert.Equal(5, output.Length);
         Assert.True(input.CanRead);
         Assert.True(output.CanWrite);
@@ -200,8 +218,16 @@ public sealed class WordPdfConverterTests : IDisposable
     {
         using var source = new MemoryStream([1, 2, 3]);
         using var destination = new MemoryStream();
-        if (variant == "input") source.Dispose();
-        if (variant == "output") destination.Dispose();
+        if (variant == "input")
+        {
+            source.Dispose();
+        }
+
+        if (variant == "output")
+        {
+            destination.Dispose();
+        }
+
         var options = variant switch
         {
             "limit" => new WordPdfOptions { Limits = new() { MaximumPages = 10_001 } },
@@ -232,15 +258,21 @@ public sealed class WordPdfConverterTests : IDisposable
         var directory = OfficePath is null ? null : Path.GetDirectoryName(Path.GetFullPath(OfficePath));
         var ids = new HashSet<int>();
         foreach (var process in Process.GetProcesses())
-        using (process)
         {
-            try
+            using (process)
             {
-                if (process.ProcessName.StartsWith("soffice", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(Path.GetDirectoryName(process.MainModule?.FileName), directory, StringComparison.OrdinalIgnoreCase)) ids.Add(process.Id);
+                try
+                {
+                    if (process.ProcessName.StartsWith("soffice", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(Path.GetDirectoryName(process.MainModule?.FileName), directory, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ids.Add(process.Id);
+                    }
+                }
+                catch (Exception error) when (error is Win32Exception or InvalidOperationException) { }
             }
-            catch (Exception error) when (error is Win32Exception or InvalidOperationException) { }
         }
+
         return ids;
     }
 
@@ -251,10 +283,18 @@ public sealed class WordPdfConverterTests : IDisposable
         {
             var native = RuntimeProcesses();
             native.ExceptWith(baseline);
-            if (native.Count > 0) return native;
+            if (native.Count > 0)
+            {
+                return native;
+            }
+
             await Task.Delay(25);
         }
-        if (task.IsCompleted) await task;
+        if (task.IsCompleted)
+        {
+            await task;
+        }
+
         throw new InvalidOperationException("LibreOffice did not start within the test observation budget.");
     }
 
@@ -262,12 +302,18 @@ public sealed class WordPdfConverterTests : IDisposable
     {
         private int _position = prefix;
         private bool _disposed;
-        public int BytesRead { get; private set; }
+        public int BytesRead
+        {
+            get; private set;
+        }
         public override bool CanRead => !_disposed;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -275,10 +321,18 @@ public sealed class WordPdfConverterTests : IDisposable
             bytes.AsMemory(_position, count).CopyTo(buffer);
             _position += count;
             BytesRead += count;
-            if (count > 0) cancellation?.Cancel();
+            if (count > 0)
+            {
+                cancellation?.Cancel();
+            }
+
             return ValueTask.FromResult(count);
         }
-        protected override void Dispose(bool disposing) { _disposed = true; base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            _disposed = true;
+            base.Dispose(disposing);
+        }
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override void Flush() => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
@@ -291,7 +345,11 @@ public sealed class WordPdfConverterTests : IDisposable
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
             Write(buffer.Span[..5]);
-            if (cancellation is null) throw new IOException("Partial output failure");
+            if (cancellation is null)
+            {
+                throw new IOException("Partial output failure");
+            }
+
             cancellation.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.CompletedTask;
@@ -303,15 +361,27 @@ public sealed class LibreOfficeFactAttribute : FactAttribute
 {
     public LibreOfficeFactAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Windows process-job supervision is required.";
-        else if (WordPdfConverterTests.OfficePath is not { } path || !File.Exists(path)) Skip = "Set LIBREOFFICE_TEST_PATH to an installed LibreOffice soffice.com executable.";
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Windows process-job supervision is required.";
+        }
+        else if (WordPdfConverterTests.OfficePath is not { } path || !File.Exists(path))
+        {
+            Skip = "Set LIBREOFFICE_TEST_PATH to an installed LibreOffice soffice.com executable.";
+        }
     }
 }
 public sealed class LibreOfficeTheoryAttribute : TheoryAttribute
 {
     public LibreOfficeTheoryAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Windows process-job supervision is required.";
-        else if (WordPdfConverterTests.OfficePath is not { } path || !File.Exists(path)) Skip = "Set LIBREOFFICE_TEST_PATH to an installed LibreOffice soffice.com executable.";
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Windows process-job supervision is required.";
+        }
+        else if (WordPdfConverterTests.OfficePath is not { } path || !File.Exists(path))
+        {
+            Skip = "Set LIBREOFFICE_TEST_PATH to an installed LibreOffice soffice.com executable.";
+        }
     }
 }

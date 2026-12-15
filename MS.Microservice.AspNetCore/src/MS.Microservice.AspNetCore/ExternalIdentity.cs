@@ -24,7 +24,9 @@ public sealed class ExternalIdentityOptions
         ValidateJwt(development);
         if (string.IsNullOrWhiteSpace(PermissionClaimType) || string.IsNullOrWhiteSpace(ManagePermission)
             || string.IsNullOrWhiteSpace(OperationsPermission))
+        {
             throw new ArgumentException(InvalidConfiguration);
+        }
     }
 
     internal void ValidateJwt(bool development)
@@ -33,7 +35,9 @@ public sealed class ExternalIdentityOptions
             || (authority.Scheme != "https" && !(development && authority.Scheme == "http"))
             || string.IsNullOrWhiteSpace(Audience) || string.IsNullOrWhiteSpace(SubjectClaimType)
             || string.IsNullOrWhiteSpace(RoleClaimType))
+        {
             throw new ArgumentException(InvalidConfiguration);
+        }
     }
 }
 
@@ -57,8 +61,13 @@ public static partial class ExternalIdentityExtensions
             options.IncludeErrorDetails = environment.IsDevelopment();
             options.TokenValidationParameters = new TokenValidationParameters
             {
-                ValidateIssuer = true, ValidateAudience = true, ValidateLifetime = true, RequireSignedTokens = true, ValidateIssuerSigningKey = true,
-                NameClaimType = identity.SubjectClaimType, RoleClaimType = identity.RoleClaimType,
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                RequireSignedTokens = true,
+                ValidateIssuerSigningKey = true,
+                NameClaimType = identity.SubjectClaimType,
+                RoleClaimType = identity.RoleClaimType,
                 ClockSkew = TimeSpan.FromMinutes(1)
             };
         });
@@ -93,7 +102,10 @@ public static partial class ExternalIdentityExtensions
 
     public static bool HasPermission(ClaimsPrincipal user, string claimType, string permission)
     {
-        if (string.IsNullOrEmpty(permission)) return false;
+        if (string.IsNullOrEmpty(permission))
+        {
+            return false;
+        }
 
         foreach (var claim in user.FindAll(claimType))
         {
@@ -102,8 +114,16 @@ public static partial class ExternalIdentityExtensions
             {
                 var separator = remaining.IndexOf(' ');
                 var scope = separator < 0 ? remaining : remaining[..separator];
-                if (!scope.IsEmpty && scope.Equals(permission, StringComparison.Ordinal)) return true;
-                if (separator < 0) break;
+                if (!scope.IsEmpty && scope.Equals(permission, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (separator < 0)
+                {
+                    break;
+                }
+
                 remaining = remaining[(separator + 1)..];
             }
         }

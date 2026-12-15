@@ -21,7 +21,10 @@ internal static class InfrastructureCases
         var client = new LogHttpClient(logger, http);
         foreach (int repeats in new[] { 1, 8192 })
         {
-            var payload = new { Message = string.Concat(Enumerable.Repeat("A中&", repeats)) };
+            var payload = new
+            {
+                Message = string.Concat(Enumerable.Repeat("A中&", repeats))
+            };
             int expectedLength = JsonSerializer.SerializeToUtf8Bytes(payload, client.JsonSerializerOptions).Length;
             Bench.Measure($"POST JSON {expectedLength} bytes", repeats == 1 ? 512 : 32,
                 () => client.PostAsync<int>("data", payload).GetAwaiter().GetResult(),
@@ -35,7 +38,10 @@ internal static class InfrastructureCases
     private sealed class SinkHandler : HttpMessageHandler
     {
         private static readonly byte[] Response = "1"u8.ToArray();
-        public long? Length { get; private set; }
+        public long? Length
+        {
+            get; private set;
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

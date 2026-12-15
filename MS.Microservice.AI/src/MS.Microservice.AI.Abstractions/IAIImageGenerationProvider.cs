@@ -6,7 +6,10 @@ namespace MS.Microservice.AI.Abstractions;
 public interface IAIImageGenerationProvider
 {
     /// <summary>The unique provider name.</summary>
-    string Name { get; }
+    string Name
+    {
+        get;
+    }
 
     /// <summary>
     /// Generates images from a text prompt.

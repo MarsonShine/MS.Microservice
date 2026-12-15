@@ -28,7 +28,13 @@ internal sealed class DocumentIndexJobHandler(DemoFileStore files, IServiceProvi
         var projection = services.GetService<LabSearchProjection>();
         var result = $"search:{payload.DocumentId}:{payload.Version}";
         var document = new SearchDocument(context.Scope, payload.DocumentId, payload.Version, payload.FileName, payload.LogicalPath);
-        var sourceIdentity = JsonSerializer.Serialize(new { payload.FileKey, payload.FileName, payload.LogicalPath, payload.UseOcr });
+        var sourceIdentity = JsonSerializer.Serialize(new
+        {
+            payload.FileKey,
+            payload.FileName,
+            payload.LogicalPath,
+            payload.UseOcr
+        });
         if (catalog is not null)
         {
             if (TaskCenterDemo.Scope(payload.Owner) != context.Scope)
@@ -48,7 +54,11 @@ internal sealed class DocumentIndexJobHandler(DemoFileStore files, IServiceProvi
         var storage = files.ForOwner(payload.Owner);
         var metadata = await storage.GetMetadataAsync(payload.FileKey, cancellationToken)
             ?? throw new FileNotFoundException("索引源文件已删除。");
-        if (metadata.Length > ToolDemoFiles.MaximumFileBytes) throw new InvalidDataException("索引源文件最多 20 MiB。");
+        if (metadata.Length > ToolDemoFiles.MaximumFileBytes)
+        {
+            throw new InvalidDataException("索引源文件最多 20 MiB。");
+        }
+
         await context.ReportProgressAsync(5, "读取文件");
         await using var source = await storage.OpenReadAsync(payload.FileKey, cancellationToken);
         var bytes = await ToolDemoFiles.ReadBoundedAsync(source, ToolDemoFiles.MaximumFileBytes, cancellationToken);
@@ -70,11 +80,24 @@ internal sealed class DocumentIndexJobHandler(DemoFileStore files, IServiceProvi
             ".txt" or ".md" or ".json" or ".csv" => await ReadTextAsync(input, cancellationToken),
             _ => throw new NotSupportedException("不支持此索引源文件格式。")
         };
-        if (string.IsNullOrWhiteSpace(text)) throw new InvalidDataException("未提取到正文；扫描 PDF 可启用 useOcr。状态失败时不会发布空正文索引。");
-        if (text.Length > MaximumTextCharacters) throw new InvalidDataException("提取正文最多 200 万字符。");
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new InvalidDataException("未提取到正文；扫描 PDF 可启用 useOcr。状态失败时不会发布空正文索引。");
+        }
+
+        if (text.Length > MaximumTextCharacters)
+        {
+            throw new InvalidDataException("提取正文最多 200 万字符。");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         await context.ReportProgressAsync(90, "发布索引");
-        var change = SearchChange.Upsert(document with { Content = text, LengthBytes = bytes.Length, ModifiedAtUtc = metadata.LastModifiedUtc });
+        var change = SearchChange.Upsert(document with
+        {
+            Content = text,
+            LengthBytes = bytes.Length,
+            ModifiedAtUtc = metadata.LastModifiedUtc
+        });
         if (catalog is not null)
         {
             var recorded = await catalog.RecordAsync(change, payload.FileKey, sourceIdentity, cancellationToken);
@@ -105,12 +128,17 @@ internal sealed class DocumentIndexJobHandler(DemoFileStore files, IServiceProvi
 
     private async Task<string> ExtractPdfAsync(MemoryStream input, bool useOcr, JobExecutionContext context, CancellationToken token)
     {
-        var options = new PdfOptions { Limits = new()
+        var options = new PdfOptions
         {
-            MaximumInputBytes = ToolDemoFiles.MaximumFileBytes, MaximumPages = 50,
-            MaximumRasterDimension = 4096, MaximumRasterPixels = 4_000_000,
-            MaximumOutputBytes = 8_000_000
-        } };
+            Limits = new()
+            {
+                MaximumInputBytes = ToolDemoFiles.MaximumFileBytes,
+                MaximumPages = 50,
+                MaximumRasterDimension = 4096,
+                MaximumRasterPixels = 4_000_000,
+                MaximumOutputBytes = 8_000_000
+            }
+        };
         var processor = new PdfProcessor();
         var pages = await processor.ExtractTextAsync(input, options, token);
         var text = new StringBuilder();
@@ -126,7 +154,10 @@ internal sealed class DocumentIndexJobHandler(DemoFileStore files, IServiceProvi
                 pageText = await RecognizeAsync(image, token);
             }
             if ((long)text.Length + pageText.Length + 1 > MaximumTextCharacters)
+            {
                 throw new InvalidDataException("提取正文最多 200 万字符。");
+            }
+
             text.AppendLine(pageText);
             await context.ReportProgressAsync(20 + 60 * page.PageNumber / Math.Max(pages.Count, 1), "提取 PDF 正文");
         }

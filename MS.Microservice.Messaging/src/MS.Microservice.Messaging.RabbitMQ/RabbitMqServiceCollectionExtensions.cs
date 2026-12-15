@@ -9,7 +9,10 @@ public static class RabbitMqServiceCollectionExtensions
     {
         options.Validate();
         if (services.Any(x => x.ServiceType == typeof(IMessageTransport)))
+        {
             throw new InvalidOperationException("A message transport is already registered.");
+        }
+
         services.AddSingleton(options);
         services.AddSingleton<IConnectionFactory>(_ => options.CreateConnectionFactory());
         services.AddSingleton<RabbitMqTransport>();

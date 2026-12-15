@@ -81,18 +81,27 @@ public sealed class AIChatQuestionModelClientTests
         {
             await client.ReviewAsync(new QuestionReviewRequest
             {
-                Blueprint = TestData.Blueprint(), Context = TestData.Context(), Prompt = prompt,
-                ResponseType = typeof(QuestionEvaluation), Candidate = candidate,
-                Validation = QuestionValidationResult.Success, Rubric = new ShortAnswerDefinition().Rubric
+                Blueprint = TestData.Blueprint(),
+                Context = TestData.Context(),
+                Prompt = prompt,
+                ResponseType = typeof(QuestionEvaluation),
+                Candidate = candidate,
+                Validation = QuestionValidationResult.Success,
+                Rubric = new ShortAnswerDefinition().Rubric
             }, CancellationToken.None);
         }
         else
         {
             await client.RepairAsync(new QuestionRepairRequest
             {
-                Blueprint = TestData.Blueprint(), Context = TestData.Context(), Prompt = prompt,
-                ResponseType = typeof(ShortAnswerCandidate), Candidate = candidate,
-                Issues = [], AllowedFields = ["stem"], RepairAttempt = 1
+                Blueprint = TestData.Blueprint(),
+                Context = TestData.Context(),
+                Prompt = prompt,
+                ResponseType = typeof(ShortAnswerCandidate),
+                Candidate = candidate,
+                Issues = [],
+                AllowedFields = ["stem"],
+                RepairAttempt = 1
             }, CancellationToken.None);
         }
 

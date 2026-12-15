@@ -57,7 +57,8 @@ namespace MS.Microservice.Core.Tests.Extensions
             });
             Assert.Equal(new List<string> { "a", "b", "c" }, items);
             Assert.Equal(new List<int> { 0, 1, 2 }, indices);
-        }        [Fact]
+        }
+        [Fact]
         public void Shuffle_ReturnsSameElements()
         {
             // Use IList<T>.Shuffle() from ICollectionExtensions to avoid ambiguity
@@ -122,8 +123,14 @@ namespace MS.Microservice.Core.Tests.Extensions
 
         private class TreeNode
         {
-            public string Name { get; }
-            public List<TreeNode>? Children { get; }
+            public string Name
+            {
+                get;
+            }
+            public List<TreeNode>? Children
+            {
+                get;
+            }
 
             public TreeNode(string name, List<TreeNode>? children)
             {

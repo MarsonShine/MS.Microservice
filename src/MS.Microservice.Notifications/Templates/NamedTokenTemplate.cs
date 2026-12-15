@@ -66,13 +66,20 @@ public static class NamedTokenTemplate
         {
             if (character == '.')
             {
-                if (atStart) return false;
+                if (atStart)
+                {
+                    return false;
+                }
+
                 atStart = true;
             }
             else
             {
                 if (!(char.IsAsciiLetter(character) || character == '_' || !atStart && char.IsAsciiDigit(character)))
+                {
                     return false;
+                }
+
                 atStart = false;
             }
         }

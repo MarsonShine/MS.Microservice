@@ -139,7 +139,10 @@ namespace MS.Microservice.Core.Tests.Functional
             {
                 attempts++;
                 if (attempts < 3)
+                {
                     throw new InvalidOperationException("fail");
+                }
+
                 return Task.FromResult(42);
             });
             Assert.Equal(42, result);

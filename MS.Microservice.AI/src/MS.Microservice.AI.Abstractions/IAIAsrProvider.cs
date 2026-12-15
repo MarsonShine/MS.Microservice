@@ -6,7 +6,10 @@ namespace MS.Microservice.AI.Abstractions;
 public interface IAIAsrProvider
 {
     /// <summary>The unique provider name.</summary>
-    string Name { get; }
+    string Name
+    {
+        get;
+    }
 
     /// <summary>
     /// Transcribes audio to text.

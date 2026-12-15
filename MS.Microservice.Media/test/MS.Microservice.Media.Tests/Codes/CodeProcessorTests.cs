@@ -20,7 +20,12 @@ public sealed class CodeProcessorTests
     [InlineData(CodeFormat.Pdf417, "PDF417-123")]
     public async Task GeneratesAndRecognizesRealCodes(CodeFormat format, string text)
     {
-        using var image = await Generate(text, new() { Format = format, Width = 512, Height = 256 });
+        using var image = await Generate(text, new()
+        {
+            Format = format,
+            Width = 512,
+            Height = 256
+        });
         var decoded = Assert.Single(await _processor.DecodeAsync(image));
         if (format == CodeFormat.UpcA)
         {
@@ -43,26 +48,43 @@ public sealed class CodeProcessorTests
     [InlineData(QrErrorCorrection.High)]
     public async Task QrErrorCorrectionLevelsProduceReadableCrispPng(QrErrorCorrection correction)
     {
-        using var image = await Generate("QR-123", new() { Width = 256, Height = 256, QrErrorCorrection = correction, Margin = 4 });
+        using var image = await Generate("QR-123", new()
+        {
+            Width = 256,
+            Height = 256,
+            QrErrorCorrection = correction,
+            Margin = 4
+        });
         var bytes = image.ToArray();
         Assert.True(bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }));
         using var bitmap = SKBitmap.Decode(bytes);
         Assert.Equal(256, bitmap.Width);
         Assert.Equal(256, bitmap.Height);
         for (var y = 0; y < bitmap.Height; y++)
-        for (var x = 0; x < bitmap.Width; x++)
-            Assert.Contains(bitmap.GetPixel(x, y), new[] { SKColors.Black, SKColors.White });
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                Assert.Contains(bitmap.GetPixel(x, y), new[] { SKColors.Black, SKColors.White });
+            }
+        }
+
         Assert.Equal("QR-123", Assert.Single(await _processor.DecodeAsync(image)).Text);
     }
 
     [Fact]
     public async Task EanWriterCanCalculateMissingCheckDigitAndRejectWrongCheckDigit()
     {
-        using var image = await Generate("590123412345", new() { Format = CodeFormat.Ean13 });
+        using var image = await Generate("590123412345", new()
+        {
+            Format = CodeFormat.Ean13
+        });
         Assert.Equal("5901234123457", Assert.Single(await _processor.DecodeAsync(image)).Text);
         using var output = new MemoryStream();
         await Assert.ThrowsAnyAsync<ArgumentException>(() => _processor.GenerateAsync("5901234123458", output,
-            new() { Format = CodeFormat.Ean13 }));
+            new()
+            {
+                Format = CodeFormat.Ean13
+            }));
         Assert.Empty(output.ToArray());
     }
 
@@ -95,7 +117,10 @@ public sealed class CodeProcessorTests
             using var output = new MemoryStream();
             output.WriteByte(99);
             var error = await Assert.ThrowsAsync<ArgumentException>(() => _processor.GenerateAsync(text, output,
-                new() { Format = format }));
+                new()
+                {
+                    Format = format
+                }));
             Assert.Equal("text", error.ParamName);
             Assert.Equal(new byte[] { 99 }, output.ToArray());
             Assert.Equal(1, output.Position);
@@ -117,11 +142,17 @@ public sealed class CodeProcessorTests
     [Fact]
     public async Task UnicodeLengthLimitCountsUtf16UnitsAndAcceptsAnExactSurrogatePairBoundary()
     {
-        using var generated = await Generate("🙂", new() { MaximumTextCharacters = 2 });
+        using var generated = await Generate("🙂", new()
+        {
+            MaximumTextCharacters = 2
+        });
         Assert.Equal("🙂", Assert.Single(await _processor.DecodeAsync(generated)).Text);
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<ArgumentException>(() => _processor.GenerateAsync("🙂", output,
-            new() { MaximumTextCharacters = 1 }));
+            new()
+            {
+                MaximumTextCharacters = 1
+            }));
         Assert.Empty(output.ToArray());
     }
 
@@ -134,7 +165,12 @@ public sealed class CodeProcessorTests
     {
         using var output = new MemoryStream();
         await Assert.ThrowsAnyAsync<ArgumentException>(() => _processor.GenerateAsync("CODE-123", output,
-            new() { Format = format, Width = 1, Height = 1 }));
+            new()
+            {
+                Format = format,
+                Width = 1,
+                Height = 1
+            }));
         Assert.Empty(output.ToArray());
     }
 
@@ -162,11 +198,17 @@ public sealed class CodeProcessorTests
         using var white = Image(64, 64, SKColors.White);
         Assert.Empty(await _processor.DecodeAsync(white));
         using var qr = await Generate("QR-only");
-        Assert.Empty(await _processor.DecodeAsync(qr, new() { Formats = [CodeFormat.Ean13] }));
+        Assert.Empty(await _processor.DecodeAsync(qr, new()
+        {
+            Formats = [CodeFormat.Ean13]
+        }));
         qr.Position = 0;
         await Assert.ThrowsAsync<ArgumentException>(() => _processor.DecodeAsync(qr, new() { Formats = [] }));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _processor.DecodeAsync(qr,
-            new() { Formats = [(CodeFormat)999] }));
+            new()
+            {
+                Formats = [(CodeFormat)999]
+            }));
     }
 
     [Fact]
@@ -186,7 +228,10 @@ public sealed class CodeProcessorTests
             canvas.DrawImage(secondImage, 320, 10, new SKSamplingOptions(SKFilterMode.Nearest));
         }
         using var input = Encode(combined);
-        var results = await _processor.DecodeAsync(input, new() { Formats = [CodeFormat.Qr] });
+        var results = await _processor.DecodeAsync(input, new()
+        {
+            Formats = [CodeFormat.Qr]
+        });
         Assert.Equal(new[] { "first", "second" }, results.Select(result => result.Text).Order());
     }
 
@@ -208,7 +253,12 @@ public sealed class CodeProcessorTests
     [InlineData(CodeFormat.Pdf417, 270)]
     public async Task RecognizesRotatedInputAndReturnsPointsInsideTheDisplayedImage(CodeFormat format, int rotation)
     {
-        using var generated = await Generate("ROTATED-123", new() { Format = format, Width = 512, Height = 200 });
+        using var generated = await Generate("ROTATED-123", new()
+        {
+            Format = format,
+            Width = 512,
+            Height = 200
+        });
         using var original = SKBitmap.Decode(generated.ToArray());
         var bounds = ContentBounds(original);
         (int Left, int Top, int Right, int Bottom) expected = rotation switch
@@ -220,9 +270,15 @@ public sealed class CodeProcessorTests
             _ => (bounds.Top, original.Width - 1 - bounds.Right, bounds.Bottom, original.Width - 1 - bounds.Left)
         };
         using var rotated = new MemoryStream();
-        var result = await new ImageProcessor().ProcessAsync(generated, rotated, new() { RotationDegrees = rotation });
+        var result = await new ImageProcessor().ProcessAsync(generated, rotated, new()
+        {
+            RotationDegrees = rotation
+        });
         rotated.Position = 0;
-        var decoded = Assert.Single(await _processor.DecodeAsync(rotated, new() { Formats = [format] }));
+        var decoded = Assert.Single(await _processor.DecodeAsync(rotated, new()
+        {
+            Formats = [format]
+        }));
         Assert.Equal("ROTATED-123", decoded.Text);
         Assert.All(decoded.Points, point =>
         {
@@ -231,9 +287,11 @@ public sealed class CodeProcessorTests
             Assert.InRange(point.X, expected.Left - 2, expected.Right + 2);
             Assert.InRange(point.Y, expected.Top - 2, expected.Bottom + 2);
             if (format is CodeFormat.Code128 or CodeFormat.Code39)
+            {
                 Assert.InRange(rotation is 90 or 270 ? point.X : point.Y,
-                    (rotation is 90 or 270 ? result.Width : result.Height) / 2f - 1,
-                    (rotation is 90 or 270 ? result.Width : result.Height) / 2f + 1);
+                                (rotation is 90 or 270 ? result.Width : result.Height) / 2f - 1,
+                                (rotation is 90 or 270 ? result.Width : result.Height) / 2f + 1);
+            }
         });
     }
 
@@ -243,14 +301,25 @@ public sealed class CodeProcessorTests
     [InlineData("123456789012345678901", 320, 180)]
     public async Task DefaultDataMatrixQuietZoneWorksAcrossPayloadsSizesAndQuarterTurns(string text, int width, int height)
     {
-        using var generated = await Generate(text, new() { Format = CodeFormat.DataMatrix, Width = width, Height = height });
+        using var generated = await Generate(text, new()
+        {
+            Format = CodeFormat.DataMatrix,
+            Width = width,
+            Height = height
+        });
         foreach (var rotation in new[] { 0, 90, 180, 270 })
         {
             generated.Position = 0;
             using var rotated = new MemoryStream();
-            var size = await new ImageProcessor().ProcessAsync(generated, rotated, new() { RotationDegrees = rotation });
+            var size = await new ImageProcessor().ProcessAsync(generated, rotated, new()
+            {
+                RotationDegrees = rotation
+            });
             rotated.Position = 0;
-            var code = Assert.Single(await _processor.DecodeAsync(rotated, new() { Formats = [CodeFormat.DataMatrix] }));
+            var code = Assert.Single(await _processor.DecodeAsync(rotated, new()
+            {
+                Formats = [CodeFormat.DataMatrix]
+            }));
             Assert.Equal(text, code.Text);
             Assert.All(code.Points, point =>
             {
@@ -264,29 +333,59 @@ public sealed class CodeProcessorTests
     public async Task ExplicitZeroDataMatrixMarginRetainsCallerChoiceEvenWhenItImpairsDetection()
     {
         using var generated = await Generate("ROTATED-123",
-            new() { Format = CodeFormat.DataMatrix, Width = 512, Height = 200, Margin = 0 });
-        Assert.Empty(await _processor.DecodeAsync(generated, new() { Formats = [CodeFormat.DataMatrix] }));
+            new()
+            {
+                Format = CodeFormat.DataMatrix,
+                Width = 512,
+                Height = 200,
+                Margin = 0
+            });
+        Assert.Empty(await _processor.DecodeAsync(generated, new()
+        {
+            Formats = [CodeFormat.DataMatrix]
+        }));
     }
 
     [Fact]
     public async Task DisablingAutoRotationDoesNotAllowAnImplicitOneDReaderRotation()
     {
-        using var generated = await Generate("NO-ROTATION", new() { Format = CodeFormat.Code128, Width = 512, Height = 200 });
+        using var generated = await Generate("NO-ROTATION", new()
+        {
+            Format = CodeFormat.Code128,
+            Width = 512,
+            Height = 200
+        });
         using var rotated = new MemoryStream();
-        await new ImageProcessor().ProcessAsync(generated, rotated, new() { RotationDegrees = 90 });
+        await new ImageProcessor().ProcessAsync(generated, rotated, new()
+        {
+            RotationDegrees = 90
+        });
         rotated.Position = 0;
         Assert.Empty(await _processor.DecodeAsync(rotated,
-            new() { Formats = [CodeFormat.Code128], AutoRotate = false, TryHarder = true }));
+            new()
+            {
+                Formats = [CodeFormat.Code128],
+                AutoRotate = false,
+                TryHarder = true
+            }));
     }
 
     [Fact]
     public async Task ExifRotatedBarcodePointsUseTheDisplayedNonSquareFrame()
     {
-        using var generated = await Generate("EXIF-CODE128", new() { Format = CodeFormat.Code128, Width = 512, Height = 200 });
+        using var generated = await Generate("EXIF-CODE128", new()
+        {
+            Format = CodeFormat.Code128,
+            Width = 512,
+            Height = 200
+        });
         using var bitmap = SKBitmap.Decode(generated);
         using var jpeg = Encode(bitmap, SKEncodedImageFormat.Jpeg);
         using var input = new MemoryStream(WithExif(jpeg.ToArray(), 6));
-        var decoded = Assert.Single(await _processor.DecodeAsync(input, new() { Formats = [CodeFormat.Code128] }));
+        var decoded = Assert.Single(await _processor.DecodeAsync(input, new()
+        {
+            Formats = [CodeFormat.Code128]
+        }));
         Assert.Equal("EXIF-CODE128", decoded.Text);
         Assert.All(decoded.Points, point =>
         {
@@ -317,14 +416,26 @@ public sealed class CodeProcessorTests
     [Fact]
     public async Task ExifOrientationAndTransparentBackgroundUseSharedImageDecoder()
     {
-        using var generated = await Generate("EXIF-123", new() { Width = 256, Height = 256 });
+        using var generated = await Generate("EXIF-123", new()
+        {
+            Width = 256,
+            Height = 256
+        });
         using var bitmap = SKBitmap.Decode(generated);
         using var jpeg = Encode(bitmap, SKEncodedImageFormat.Jpeg);
         using var oriented = new MemoryStream(WithExif(jpeg.ToArray(), 6));
         Assert.Equal("EXIF-123", Assert.Single(await _processor.DecodeAsync(oriented)).Text);
         for (var y = 0; y < bitmap.Height; y++)
-        for (var x = 0; x < bitmap.Width; x++)
-            if (bitmap.GetPixel(x, y) == SKColors.White) bitmap.SetPixel(x, y, SKColors.Transparent);
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.GetPixel(x, y) == SKColors.White)
+                {
+                    bitmap.SetPixel(x, y, SKColors.Transparent);
+                }
+            }
+        }
+
         using var transparent = Encode(bitmap);
         Assert.Equal("EXIF-123", Assert.Single(await _processor.DecodeAsync(transparent)).Text);
     }
@@ -335,8 +446,13 @@ public sealed class CodeProcessorTests
         using var generated = await Generate("inverted");
         using var bitmap = SKBitmap.Decode(generated);
         for (var y = 0; y < bitmap.Height; y++)
-        for (var x = 0; x < bitmap.Width; x++)
-            bitmap.SetPixel(x, y, bitmap.GetPixel(x, y) == SKColors.White ? SKColors.Black : SKColors.White);
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                bitmap.SetPixel(x, y, bitmap.GetPixel(x, y) == SKColors.White ? SKColors.Black : SKColors.White);
+            }
+        }
+
         using var inverted = Encode(bitmap);
         Assert.Equal("inverted", Assert.Single(await _processor.DecodeAsync(inverted)).Text);
     }
@@ -347,16 +463,35 @@ public sealed class CodeProcessorTests
         using var generated = await Generate("limits");
         var bytes = generated.ToArray();
         var limits = new ImageLimits { MaximumDimension = 256, MaximumPixels = 256 * 256, MaximumEncodedBytes = bytes.Length };
-        Assert.Single(await _processor.DecodeAsync(generated, new() { Limits = limits }));
+        Assert.Single(await _processor.DecodeAsync(generated, new()
+        {
+            Limits = limits
+        }));
         using var tooManyPixels = new MemoryStream(bytes);
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.DecodeAsync(tooManyPixels,
-            new() { Limits = limits with { MaximumPixels = 256 * 256 - 1 } }));
+            new()
+            {
+                Limits = limits with
+                {
+                    MaximumPixels = 256 * 256 - 1
+                }
+            }));
         using var tooManyBytes = new MemoryStream(bytes);
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.DecodeAsync(tooManyBytes,
-            new() { Limits = limits with { MaximumEncodedBytes = bytes.Length - 1 } }));
+            new()
+            {
+                Limits = limits with
+                {
+                    MaximumEncodedBytes = bytes.Length - 1
+                }
+            }));
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.GenerateAsync("limits", output,
-            new() { Width = 257, Limits = limits }));
+            new()
+            {
+                Width = 257,
+                Limits = limits
+            }));
         Assert.Empty(output.ToArray());
     }
 
@@ -428,12 +563,19 @@ public sealed class CodeProcessorTests
         var right = 0;
         var bottom = 0;
         for (var y = 0; y < bitmap.Height; y++)
-        for (var x = 0; x < bitmap.Width; x++)
-            if (bitmap.GetPixel(x, y) == SKColors.Black)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
             {
-                left = Math.Min(left, x); top = Math.Min(top, y);
-                right = Math.Max(right, x); bottom = Math.Max(bottom, y);
+                if (bitmap.GetPixel(x, y) == SKColors.Black)
+                {
+                    left = Math.Min(left, x);
+                    top = Math.Min(top, y);
+                    right = Math.Max(right, x);
+                    bottom = Math.Max(bottom, y);
+                }
             }
+        }
+
         return (left, top, right, bottom);
     }
 

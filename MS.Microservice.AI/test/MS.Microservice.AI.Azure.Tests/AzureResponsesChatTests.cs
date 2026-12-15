@@ -91,7 +91,9 @@ public sealed class AzureResponsesChatTests
         var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest());
         var chunks = new List<AIChatStreamChunk>();
         await foreach (var chunk in stream)
+        {
             chunks.Add(chunk);
+        }
 
         Assert.Equal(2, chunks.Count);
         Assert.Equal("partial", chunks[0].DeltaText);
@@ -144,7 +146,10 @@ public sealed class AzureResponsesChatTests
         using var services = BuildServices(handler);
 
         var error = await Assert.ThrowsAsync<AIProviderException>(async () =>
-            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest() with { ResponseFormat = AIChatResponseFormat.JsonObject }));
+            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest() with
+            {
+                ResponseFormat = AIChatResponseFormat.JsonObject
+            }));
 
         Assert.Equal(AIErrorCodes.UnsupportedResponseFormat, error.ErrorCode);
         Assert.Equal(1, handler.Calls);
@@ -188,7 +193,10 @@ public sealed class AzureResponsesChatTests
 
     private sealed class RecordingHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
-        public int Calls { get; private set; }
+        public int Calls
+        {
+            get; private set;
+        }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

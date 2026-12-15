@@ -51,7 +51,11 @@ public static class PlatformConsumer
         }
         verified.Add("reactive.observable-partition");
 #endif
-        foreach (var check in verified) Console.WriteLine("Passed: " + check);
+        foreach (var check in verified)
+        {
+            Console.WriteLine("Passed: " + check);
+        }
+
         return verified;
     }
 

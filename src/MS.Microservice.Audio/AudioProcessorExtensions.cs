@@ -74,7 +74,10 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                 // Task.WhenAll reports faults ahead of canceled items; retain that legacy contract.
                 var failure = results.FirstOrDefault(result => result.Error is not null and not OperationCanceledException)
                     ?? results.FirstOrDefault(result => !result.IsSuccess);
-                if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure.Error!).Throw();
+                if (failure is not null)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure.Error!).Throw();
+                }
             }
             /// <summary>
             /// 从内存中的音频数据创建音频文件
@@ -174,7 +177,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                 try
                 {
                     if (!File.Exists(filePath))
+                    {
                         return false;
+                    }
 
                     var fileInfo = GetExistingAudioFileInfo(filePath);
 
@@ -196,7 +201,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         public static AudioFileInfo GetAudioFileInfo(string filePath)
         {
             if (!File.Exists(filePath))
+            {
                 throw new FileNotFoundException($"文件不存在: {filePath}");
+            }
 
             return GetExistingAudioFileInfo(filePath);
         }
@@ -205,7 +212,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         {
             var format = AudioFileFormatDetector.GetFormatFromExtension(filePath);
             if (format is not (AudioFormat.Wav or AudioFormat.Mp3))
+            {
                 return GetGenericAudioFileInfo(filePath);
+            }
 
             using var stream = File.OpenRead(filePath);
             return GetWavOrMp3Info(stream, format, filePath);
@@ -217,7 +226,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         public static AudioFileInfo GetAudioStreamInfo(Stream audioStream)
         {
             if (audioStream == null)
+            {
                 throw new ArgumentNullException(nameof(audioStream));
+            }
 
             var originalPosition = audioStream.Position;
             try
@@ -292,7 +303,11 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             {
                 if (File.Exists(tempFile))
                 {
-                    try { File.Delete(tempFile); } catch { }
+                    try
+                    {
+                        File.Delete(tempFile);
+                    }
+                    catch { }
                 }
             }
         }
@@ -304,11 +319,26 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
     public class AudioFileInfo
     {
         public string FilePath { get; set; } = string.Empty;
-        public TimeSpan Duration { get; set; }
-        public int SampleRate { get; set; }
-        public int Channels { get; set; }
-        public int BitsPerSample { get; set; }
-        public long FileSize { get; set; }
+        public TimeSpan Duration
+        {
+            get; set;
+        }
+        public int SampleRate
+        {
+            get; set;
+        }
+        public int Channels
+        {
+            get; set;
+        }
+        public int BitsPerSample
+        {
+            get; set;
+        }
+        public long FileSize
+        {
+            get; set;
+        }
 
         public override string ToString()
         {

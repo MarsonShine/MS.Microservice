@@ -33,7 +33,9 @@ public sealed class LocalNotificationInbox
         _time = timeProvider ?? TimeProvider.System;
         if (_options.MaximumNotificationBytes < 1 || _options.MaximumScanEntries < 1
             || _options.MaximumScanBytes < 1 || _options.MaximumPageSize < 1)
+        {
             throw new ArgumentException("Inbox budgets must be positive.", nameof(options));
+        }
     }
 
     public async Task<InboxNotification> PublishAsync(string owner, string subject, string body, string? actionPath = null,
@@ -44,7 +46,11 @@ public sealed class LocalNotificationInbox
         cancellationToken.ThrowIfCancellationRequested();
         var notification = new InboxNotification(StoredFileKey.Create(".json"), _time.GetUtcNow().ToUniversalTime(), subject, body, actionPath);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(notification, InboxJsonContext.Default.InboxNotification);
-        if (bytes.Length > _options.MaximumNotificationBytes) throw new InvalidDataException("The notification exceeds its encoded byte budget.");
+        if (bytes.Length > _options.MaximumNotificationBytes)
+        {
+            throw new InvalidDataException("The notification exceeds its encoded byte budget.");
+        }
+
         using var content = new MemoryStream(bytes, writable: false);
         await new LocalFileStorage(directory).WriteNewAsync(notification.Id, content, cancellationToken).ConfigureAwait(false);
         return notification;
@@ -104,7 +110,10 @@ public sealed class LocalNotificationInbox
                 throw new InvalidDataException("The stored notification contains JSON null.");
             }
             if (notification.Id != key || notification.CreatedAtUtc.Offset != TimeSpan.Zero || notification.ReadAtUtc is not null)
+            {
                 throw new InvalidDataException("Stored notification identity or timestamps are invalid.");
+            }
+
             ValidateContent(notification.Subject, notification.Body, notification.ActionPath);
             var receipt = await ReadReceiptAsync(Path.Combine(directory, ReceiptKey(key)), buffer,
                 _options.MaximumScanBytes - totalBytes, cancellationToken).ConfigureAwait(false);
@@ -112,7 +121,10 @@ public sealed class LocalNotificationInbox
             total++;
             if (receipt.Time is { } readAt)
             {
-                notification = notification with { ReadAtUtc = readAt };
+                notification = notification with
+                {
+                    ReadAtUtc = readAt
+                };
             }
             else
             {
@@ -148,7 +160,10 @@ public sealed class LocalNotificationInbox
         ValidateNotificationKey(id);
         cancellationToken.ThrowIfCancellationRequested();
         if (await storage.GetMetadataAsync(id, cancellationToken).ConfigureAwait(false) is null)
+        {
             throw new FileNotFoundException("The notification does not exist for this owner.", id);
+        }
+
         var receiptKey = ReceiptKey(id);
         var path = Path.Combine(directory, receiptKey);
         var buffer = new ArrayBufferWriter<byte>();
@@ -159,7 +174,11 @@ public sealed class LocalNotificationInbox
         }
         var time = _time.GetUtcNow().ToUniversalTime();
         var bytes = JsonSerializer.SerializeToUtf8Bytes(time, InboxJsonContext.Default.DateTimeOffset);
-        if (bytes.Length > _options.MaximumNotificationBytes) throw new InvalidDataException("The read receipt exceeds its encoded byte budget.");
+        if (bytes.Length > _options.MaximumNotificationBytes)
+        {
+            throw new InvalidDataException("The read receipt exceeds its encoded byte budget.");
+        }
+
         using var content = new MemoryStream(bytes, writable: false);
         try
         {
@@ -228,14 +247,21 @@ public sealed class LocalNotificationInbox
     private string OwnerDirectory(string owner)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
-        if (owner.Length > 256) throw new ArgumentException("The owner identifier is too long.", nameof(owner));
+        if (owner.Length > 256)
+        {
+            throw new ArgumentException("The owner identifier is too long.", nameof(owner));
+        }
+
         return Path.Combine(_directory, Convert.ToHexStringLower(SHA256.HashData(StrictUtf8.GetBytes(owner))));
     }
 
     private static void ValidateNotificationKey(string id)
     {
         StoredFileKey.Validate(id);
-        if (!id.EndsWith(".json", StringComparison.Ordinal)) throw new ArgumentException("Use a notification JSON key.", nameof(id));
+        if (!id.EndsWith(".json", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Use a notification JSON key.", nameof(id));
+        }
     }
 
     private readonly record struct CursorPosition(DateTimeOffset CreatedAtUtc, string Id);
@@ -270,10 +296,16 @@ public sealed class LocalNotificationInbox
         if (subject.Length > 200 || body.Length > 16_000 || subject.Any(char.IsControl)
             || actionPath is not null && (actionPath.Length > 2048 || !actionPath.StartsWith('/')
                 || actionPath.StartsWith("//", StringComparison.Ordinal) || actionPath.Contains('\\') || actionPath.Any(char.IsControl)))
+        {
             throw new ArgumentException("Use a bounded plain-text subject/body and optional application-absolute action path.");
+        }
+
         StrictUtf8.GetByteCount(subject);
         StrictUtf8.GetByteCount(body);
-        if (actionPath is not null) StrictUtf8.GetByteCount(actionPath);
+        if (actionPath is not null)
+        {
+            StrictUtf8.GetByteCount(actionPath);
+        }
     }
 }
 

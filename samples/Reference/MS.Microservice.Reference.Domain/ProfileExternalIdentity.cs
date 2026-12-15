@@ -6,8 +6,14 @@ namespace MS.Microservice.Reference.Domain;
 [ValueObject(nameof(Issuer), nameof(Subject))]
 internal sealed partial class ProfileExternalIdentity
 {
-    public string Issuer { get; }
-    public string Subject { get; }
+    public string Issuer
+    {
+        get;
+    }
+    public string Subject
+    {
+        get;
+    }
 
     internal static ProfileExternalIdentity Require(string issuer, string subject)
     {

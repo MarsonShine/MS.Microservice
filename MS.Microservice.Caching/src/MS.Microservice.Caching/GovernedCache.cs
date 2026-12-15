@@ -51,7 +51,10 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
         _application = options.ApplicationName;
         _defaultPolicy = new(TimeSpan.FromSeconds(options.ExpirationSeconds), TimeSpan.FromSeconds(options.LocalExpirationSeconds));
         if (options.MaximumConcurrentLoads is < 1 or > 10000 || options.MaximumPayloadBytes < 1)
+        {
             throw new ArgumentOutOfRangeException(nameof(options));
+        }
+
         _loadBudget = new(options.MaximumConcurrentLoads);
         _backend = options.Enabled ? backend ?? throw new ArgumentNullException(nameof(backend)) : null;
     }
@@ -107,8 +110,14 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
     public ValueTask<T> GetOrCreateAsync<T, TState>(CacheKey<T> key, TState state,
         Func<TState, CancellationToken, ValueTask<T>> factory, CancellationToken cancellationToken = default)
     {
-        CheckKey(key); ArgumentNullException.ThrowIfNull(factory); cancellationToken.ThrowIfCancellationRequested();
-        if (_backend is null || key.Policy.IsBypassed) return factory(state, cancellationToken);
+        CheckKey(key);
+        ArgumentNullException.ThrowIfNull(factory);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_backend is null || key.Policy.IsBypassed)
+        {
+            return factory(state, cancellationToken);
+        }
+
         Requests.Add(1, new KeyValuePair<string, object?>("region", key.Region));
         var load = new LoadState<T, TState>(this, key.Region, state, factory);
         var stored = _backend.GetOrCreateAsync(key.Value, load, static (value, token) => Load(value, token), key.Policy.Options,
@@ -117,13 +126,15 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
     }
     public ValueTask SetAsync<T>(CacheKey<T> key, T value, CancellationToken cancellationToken = default)
     {
-        CheckKey(key); cancellationToken.ThrowIfCancellationRequested();
+        CheckKey(key);
+        cancellationToken.ThrowIfCancellationRequested();
         return _backend is null || key.Policy.IsBypassed ? ValueTask.CompletedTask
             : _backend.SetAsync(key.Value, CachePayload<T>.Encode(value), key.Policy.Options, cancellationToken: cancellationToken);
     }
     public ValueTask RemoveAsync<T>(CacheKey<T> key, CancellationToken cancellationToken = default)
     {
-        CheckKey(key); cancellationToken.ThrowIfCancellationRequested();
+        CheckKey(key);
+        cancellationToken.ThrowIfCancellationRequested();
         return _backend?.RemoveAsync(key.Value, cancellationToken) ?? ValueTask.CompletedTask;
     }
     private static async ValueTask<T> Load<T, TState>(LoadState<T, TState> load, CancellationToken token)
@@ -155,7 +166,10 @@ public sealed class GovernedCache : IGovernedCache, IDisposable
     private void CheckKey<T>(CacheKey<T> key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        if (key.Owner != _application) throw new ArgumentException("Cache keys belong to their configured application.", nameof(key));
+        if (key.Owner != _application)
+        {
+            throw new ArgumentException("Cache keys belong to their configured application.", nameof(key));
+        }
     }
     private static void ValidateName(string value, string parameter)
     {

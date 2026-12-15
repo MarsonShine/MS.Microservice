@@ -8,7 +8,10 @@
         readonly List<T>? tail;
 
         // the empty list
-        internal List() { isEmpty = true; }
+        internal List()
+        {
+            isEmpty = true;
+        }
 
         // the non empty list
         internal List(T head, List<T> tail)
@@ -40,7 +43,9 @@
         private IEnumerable<List<T>> NonEmptyNodes()
         {
             for (var node = this; !node.isEmpty; node = node.tail!)
+            {
                 yield return node;
+            }
         }
 
         public override string ToString() => Match(
@@ -130,7 +135,9 @@
             foreach (var item in source)
             {
                 if (!predicate(item))
+                {
                     yield break;
+                }
 
                 yield return item;
             }
@@ -142,14 +149,18 @@
             while (enumerator.MoveNext())
             {
                 if (predicate(enumerator.Current))
+                {
                     continue;
+                }
 
                 yield return enumerator.Current;
                 break;
             }
 
             while (enumerator.MoveNext())
+            {
                 yield return enumerator.Current;
+            }
         }
 
         static List<T> concat<T>(List<T> l, List<T> r) => l.Match(

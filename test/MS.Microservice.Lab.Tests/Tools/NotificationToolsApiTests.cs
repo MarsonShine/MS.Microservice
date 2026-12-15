@@ -16,7 +16,11 @@ public sealed class NotificationToolsApiTests
         const string endpoint = "/api/lab/tools/notifications/inbox";
         async Task<InboxNotification> Publish(string subject)
         {
-            using var response = await host.Client.PostAsJsonAsync(endpoint, new { subject, body = "message" });
+            using var response = await host.Client.PostAsJsonAsync(endpoint, new
+            {
+                subject,
+                body = "message"
+            });
             return await Json<InboxNotification>(response, HttpStatusCode.Created);
         }
 
@@ -58,10 +62,20 @@ public sealed class NotificationToolsApiTests
     {
         using var host = new ToolDemoTestHost();
         using var rendered = await host.Client.PostAsJsonAsync("/api/lab/tools/notifications/templates/render",
-            new { template = "Hello {{Name}}!", values = new Dictionary<string, string> { ["Name"] = "<Alice>" }, htmlEncodeValues = true });
+            new
+            {
+                template = "Hello {{Name}}!",
+                values = new Dictionary<string, string> { ["Name"] = "<Alice>" },
+                htmlEncodeValues = true
+            });
         Assert.Equal("Hello &lt;Alice&gt;!", (await Json<TemplateRenderResult>(rendered)).Text);
         using var published = await host.Client.PostAsJsonAsync("/api/lab/tools/notifications/inbox",
-            new { subject = "处理完成", body = "下载结果已生成。", actionPath = "/tools/results" });
+            new
+            {
+                subject = "处理完成",
+                body = "下载结果已生成。",
+                actionPath = "/tools/results"
+            });
         var message = await Json<InboxNotification>(published, HttpStatusCode.Created);
         using var listed = await host.Client.GetAsync("/api/lab/tools/notifications/inbox?skip=0&take=20");
         var before = await Json<InboxPage>(listed);
@@ -100,7 +114,8 @@ public sealed class NotificationToolsApiTests
         using var host = new ToolDemoTestHost();
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/notifications/templates/render", new
         {
-            template = "Hello {{Name}}!", values = new Dictionary<string, string> { ["name"] = "Alice" }
+            template = "Hello {{Name}}!",
+            values = new Dictionary<string, string> { ["name"] = "Alice" }
         });
 
         await Status(response, HttpStatusCode.BadRequest);
@@ -111,13 +126,24 @@ public sealed class NotificationToolsApiTests
     {
         using var host = new ToolDemoTestHost(new Dictionary<string, string?>
         {
-            ["ToolDemos:Smtp:Enabled"] = "false", ["ToolDemos:Sms:Enabled"] = "false"
+            ["ToolDemos:Smtp:Enabled"] = "false",
+            ["ToolDemos:Sms:Enabled"] = "false"
         });
         using var email = await host.Client.PostAsJsonAsync("/api/lab/tools/notifications/email",
-            new { to = new[] { "recipient@example.invalid" }, subject = "演示", textBody = "未配置时不会发送。" });
+            new
+            {
+                to = new[] { "recipient@example.invalid" },
+                subject = "演示",
+                textBody = "未配置时不会发送。"
+            });
         await Status(email, HttpStatusCode.ServiceUnavailable);
         using var sms = await host.Client.PostAsJsonAsync("/api/lab/tools/notifications/sms",
-            new { phoneNumber = "13900000000", signName = "演示签名", templateCode = "SMS_123456" });
+            new
+            {
+                phoneNumber = "13900000000",
+                signName = "演示签名",
+                templateCode = "SMS_123456"
+            });
         await Status(sms, HttpStatusCode.ServiceUnavailable);
     }
 
@@ -129,16 +155,25 @@ public sealed class NotificationToolsApiTests
     {
         var configuration = new Dictionary<string, string?>
         {
-            ["ToolDemos:Smtp:Host"] = "127.0.0.1", ["ToolDemos:Smtp:Port"] = "2525",
-            ["ToolDemos:Smtp:TlsMode"] = "RequireStartTls", ["ToolDemos:Smtp:FromAddress"] = "sender@example.invalid",
-            ["ToolDemos:Smtp:UserName"] = "test-user", ["ToolDemos:Smtp:Password"] = "test-password"
+            ["ToolDemos:Smtp:Host"] = "127.0.0.1",
+            ["ToolDemos:Smtp:Port"] = "2525",
+            ["ToolDemos:Smtp:TlsMode"] = "RequireStartTls",
+            ["ToolDemos:Smtp:FromAddress"] = "sender@example.invalid",
+            ["ToolDemos:Smtp:UserName"] = "test-user",
+            ["ToolDemos:Smtp:Password"] = "test-password"
         };
-        if (enabled is not null) configuration["ToolDemos:Smtp:Enabled"] = enabled;
+        if (enabled is not null)
+        {
+            configuration["ToolDemos:Smtp:Enabled"] = enabled;
+        }
+
         using var host = new ToolDemoTestHost(configuration);
         // Header rejection happens before SmtpEmailSender creates a client or opens any connection.
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/notifications/email", new
         {
-            to = new[] { "invalid\r\nrecipient@example.invalid" }, subject = "Demo", textBody = "No message is sent."
+            to = new[] { "invalid\r\nrecipient@example.invalid" },
+            subject = "Demo",
+            textBody = "No message is sent."
         });
 
         await Status(response, expected);
@@ -153,14 +188,21 @@ public sealed class NotificationToolsApiTests
     {
         var configuration = new Dictionary<string, string?>
         {
-            ["ToolDemos:Sms:AccessKeyId"] = "local-test-key", ["ToolDemos:Sms:AccessKeySecret"] = "local-test-secret"
+            ["ToolDemos:Sms:AccessKeyId"] = "local-test-key",
+            ["ToolDemos:Sms:AccessKeySecret"] = "local-test-secret"
         };
-        if (enabled is not null) configuration["ToolDemos:Sms:Enabled"] = enabled;
+        if (enabled is not null)
+        {
+            configuration["ToolDemos:Sms:Enabled"] = enabled;
+        }
+
         using var host = new ToolDemoTestHost(configuration);
         // The invalid code is rejected by AliyunSmsSender before its first SDK send call.
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/notifications/sms", new
         {
-            phoneNumber = "13900000000", signName = "Demo", templateCode = "NOT_A_TEMPLATE"
+            phoneNumber = "13900000000",
+            signName = "Demo",
+            templateCode = "NOT_A_TEMPLATE"
         });
 
         await Status(response, expected);

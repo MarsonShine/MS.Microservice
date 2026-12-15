@@ -63,7 +63,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             var streams = inputStreams.ToArray();
 
             if (streams.Length == 0)
+            {
                 throw new ArgumentException("输入流列表不能为空", nameof(inputStreams));
+            }
 
             // 将流转换为流源
             var streamSources = streams.Select(stream => new StreamSource(stream)).ToArray();
@@ -80,7 +82,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             var streams = inputStreams.ToArray();
 
             if (streams.Length == 0)
+            {
                 throw new ArgumentException("输入流列表不能为空", nameof(inputStreams));
+            }
 
             var outputStream = new MemoryStream();
 
@@ -116,7 +120,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             var audioDataArray = inputAudioData.ToArray();
 
             if (audioDataArray.Length == 0)
+            {
                 throw new ArgumentException("输入音频数据列表不能为空", nameof(inputAudioData));
+            }
 
             // 将字节数组转换为流源
             var streamSources = audioDataArray.Select(data => new StreamSource(new MemoryStream(data))).ToArray();
@@ -133,7 +139,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             var audioDataArray = inputAudioData.ToArray();
 
             if (audioDataArray.Length == 0)
+            {
                 throw new ArgumentException("输入音频数据列表不能为空", nameof(inputAudioData));
+            }
 
             var outputStream = new MemoryStream();
 
@@ -164,7 +172,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             var files = inputFiles.ToArray();
 
             if (files.Length == 0)
+            {
                 throw new ArgumentException("输入文件列表不能为空", nameof(inputFiles));
+            }
 
             ValidateInputFiles(files);
             EnsureOutputDirectory(outputFile);
@@ -208,7 +218,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         public async ValueTask ConvertAudioFormatAsync(string inputFile, string outputFile, AudioConvertOptions options)
         {
             if (!File.Exists(inputFile))
+            {
                 throw new FileNotFoundException($"输入文件不存在: {inputFile}");
+            }
 
             EnsureOutputDirectory(outputFile);
 
@@ -243,7 +255,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             options ??= new AudioConvertOptions();
 
             if (!File.Exists(inputFile))
+            {
                 throw new FileNotFoundException($"输入文件不存在: {inputFile}");
+            }
 
             EnsureOutputDirectory(outputFile);
 
@@ -261,7 +275,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
 
                 var stereoProvider = ConvertToStereo(reader);
                 if (stereoProvider.WaveFormat.SampleRate != options.TargetFormat.SampleRate)
+                {
                     stereoProvider = new WdlResamplingSampleProvider(stereoProvider, options.TargetFormat.SampleRate);
+                }
 
                 switch (outputFormat)
                 {
@@ -454,7 +470,10 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// </summary>
         private interface IAudioSource : IDisposable
         {
-            string SourcePath { get; }
+            string SourcePath
+            {
+                get;
+            }
             IWaveProvider CreateReader();
         }
 
@@ -463,7 +482,10 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// </summary>
         private class FileStreamSource : IAudioSource
         {
-            public string SourcePath { get; }
+            public string SourcePath
+            {
+                get;
+            }
 
             public FileStreamSource(string filePath)
             {
@@ -516,13 +538,18 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             public override bool CanSeek => inner.CanSeek;
             public override bool CanWrite => inner.CanWrite;
             public override long Length => inner.Length;
-            public override long Position { get => inner.Position; set => inner.Position = value; }
+            public override long Position
+            {
+                get => inner.Position; set => inner.Position = value;
+            }
             public override void Flush() => inner.Flush();
             public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
             public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
             public override void SetLength(long value) => inner.SetLength(value);
             public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
-            protected override void Dispose(bool disposing) { /* Do not dispose inner stream */ }
+            protected override void Dispose(bool disposing)
+            { /* Do not dispose inner stream */
+            }
         }
 
         #endregion
@@ -556,7 +583,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             foreach (var file in files)
             {
                 if (!File.Exists(file))
+                {
                     throw new FileNotFoundException($"输入文件不存在: {file}");
+                }
             }
         }
 
@@ -677,9 +706,13 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                 while ((samplesRead = sampleProvider.Read(samples, 0, samplesPerRead)) > 0)
                 {
                     if (BitConverter.IsLittleEndian)
+                    {
                         waveWriter.Write(bytes, 0, samplesRead * sizeof(float));
+                    }
                     else
+                    {
                         waveWriter.WriteSamples(samples, 0, samplesRead);
+                    }
                 }
             }
             finally
@@ -730,7 +763,10 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         private static bool CanCopyStereoInput(string inputFile, AudioFormat outputFormat, AudioConvertOptions options)
         {
             if (AudioFileFormatDetector.GetFormatFromExtension(inputFile) != outputFormat)
+            {
                 return false;
+            }
+
             if (outputFormat == AudioFormat.Wav)
             {
                 // AudioFileReader 提供解码后的浮点格式，直拷前还需核对 WAV 头中的原始编码。
@@ -746,25 +782,36 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             using var input = File.OpenRead(inputFile);
             var header = new byte[10];
             if (input.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length)
+            {
                 return false;
+            }
 
             long frameOffset = 0;
             if (header.AsSpan(0, 3).SequenceEqual("ID3"u8))
             {
                 // ID3v2 用每字节的低七位记录标签长度，直接跳过封面等标签数据。
                 if (header[3] is < 2 or > 4)
+                {
                     return false;
+                }
+
                 int tagSize = 0;
                 foreach (byte part in header.AsSpan(6, 4))
                 {
-                    if (part >= 0x80) return false;
+                    if (part >= 0x80)
+                    {
+                        return false;
+                    }
+
                     tagSize = (tagSize << 7) | part;
                 }
                 bool hasFooter = header[3] == 4 && (header[5] & 0x10) != 0;
                 frameOffset = header.Length + tagSize + (hasFooter ? 10 : 0);
                 input.Position = frameOffset;
                 if (input.ReadAtLeast(header.AsSpan(0, 4), 4, throwOnEndOfStream: false) < 4)
+                {
                     return false;
+                }
             }
 
             // 只让帧解析器看指定位置的四个字节，避免在其他容器的内部搜索到同步字。
@@ -855,7 +902,11 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             {
                 if (File.Exists(_tempFile))
                 {
-                    try { File.Delete(_tempFile); } catch { }
+                    try
+                    {
+                        File.Delete(_tempFile);
+                    }
+                    catch { }
                 }
             }
         }

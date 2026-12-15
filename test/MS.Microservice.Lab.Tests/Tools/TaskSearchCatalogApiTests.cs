@@ -118,7 +118,12 @@ public sealed class TaskSearchCatalogApiTests
     }
 
     private static IndexDocumentRequest Request(DemoStoredFile file, string documentId)
-        => new() { FileKey = file.Key, DocumentId = documentId, FileName = file.OriginalFileName! };
+        => new()
+        {
+            FileKey = file.Key,
+            DocumentId = documentId,
+            FileName = file.OriginalFileName!
+        };
 
     private static async Task<Guid> IndexAsync(ToolDemoTestHost host, DemoStoredFile file, string documentId)
     {

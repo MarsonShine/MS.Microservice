@@ -23,7 +23,10 @@ namespace MS.Microservice.Persistence.SqlSugar.DbContext
         }
 
         [NotNull]
-        public ISqlSugarClient Db { get; }
+        public ISqlSugarClient Db
+        {
+            get;
+        }
 
         public async Task<bool> AnyAsync(Expression<Func<TEntity, bool>> where)
         {

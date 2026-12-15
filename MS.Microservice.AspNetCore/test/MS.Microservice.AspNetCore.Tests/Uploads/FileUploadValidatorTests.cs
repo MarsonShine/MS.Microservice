@@ -203,9 +203,18 @@ public sealed class FileUploadValidatorTests
         public long Length => content.Length;
         public string Name => "file";
         public string FileName => fileName;
-        public Action? AfterRead { get; init; }
-        public bool FailRead { get; init; }
-        public TrackingReadStream? OpenedStream { get; private set; }
+        public Action? AfterRead
+        {
+            get; init;
+        }
+        public bool FailRead
+        {
+            get; init;
+        }
+        public TrackingReadStream? OpenedStream
+        {
+            get; private set;
+        }
 
         public Stream OpenReadStream() => OpenedStream = new TrackingReadStream(content, chunkSize, AfterRead, FailRead);
         public void CopyTo(Stream target) => throw new NotSupportedException();
@@ -216,8 +225,14 @@ public sealed class FileUploadValidatorTests
         : MemoryStream(content, writable: false)
     {
         public override bool CanSeek => false;
-        public int BytesRead { get; private set; }
-        public bool IsDisposed { get; private set; }
+        public int BytesRead
+        {
+            get; private set;
+        }
+        public bool IsDisposed
+        {
+            get; private set;
+        }
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {

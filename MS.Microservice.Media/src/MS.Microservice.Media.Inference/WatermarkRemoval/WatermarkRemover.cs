@@ -16,7 +16,11 @@ public sealed class WatermarkRemover : IAsyncDisposable
     private bool _disposed;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    private WatermarkRemover(WatermarkRemovalOptions options, MiganInpainter repair) { _options = options; _repair = repair; }
+    private WatermarkRemover(WatermarkRemovalOptions options, MiganInpainter repair)
+    {
+        _options = options;
+        _repair = repair;
+    }
 
     public static async Task<WatermarkRemover> CreateAsync(WatermarkRemovalOptions options, CancellationToken cancellationToken = default)
     {
@@ -27,7 +31,10 @@ public sealed class WatermarkRemover : IAsyncDisposable
         var normalized = options with
         {
             TemporaryDirectory = Path.GetFullPath(options.TemporaryDirectory),
-            Detector = options.Detector is { } detector ? detector with { ModelPath = Path.GetFullPath(detector.ModelPath) } : null
+            Detector = options.Detector is { } detector ? detector with
+            {
+                ModelPath = Path.GetFullPath(detector.ModelPath)
+            } : null
         };
         return new WatermarkRemover(normalized, await MiganInpainter.CreateAsync(options.Repair, cancellationToken).ConfigureAwait(false));
     }
@@ -44,21 +51,36 @@ public sealed class WatermarkRemover : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeRequested) != 0, this);
             if (mode == WatermarkRemovalMode.Automatic && _options.Detector is null)
+            {
                 throw new InvalidOperationException("Automatic removal requires a configured local Python detector and verified model; choose Manual with a binary mask to use manual repair.");
+            }
+
             workspace = new RemovalWorkspace(_options.TemporaryDirectory);
             var limits = _options.Repair.Limits;
             await RemovalWorkspace.SnapshotAsync(inputImage, workspace.ImagePath, limits.MaximumEncodedBytes, cancellationToken).ConfigureAwait(false);
             WatermarkDetectionResult? detection = null;
             if (mode == WatermarkRemovalMode.Manual)
+            {
                 await RemovalWorkspace.SnapshotAsync(manualMask!, workspace.MaskPath, limits.MaximumEncodedBytes, cancellationToken).ConfigureAwait(false);
-            else detection = await DetectAsync(workspace, _options.Detector!, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                detection = await DetectAsync(workspace, _options.Detector!, cancellationToken).ConfigureAwait(false);
+            }
+
             if (new FileInfo(workspace.MaskPath).Length > limits.MaximumEncodedBytes)
+            {
                 throw new InvalidDataException("The generated mask exceeds the configured encoded mask byte limit.");
+            }
+
             await using var image = File.OpenRead(workspace.ImagePath);
             await using var mask = File.OpenRead(workspace.MaskPath);
             var result = await _repair.InpaintAsync(image, mask, outputPng, cancellationToken).ConfigureAwait(false);
             if (detection is not null && (detection.Width != result.Width || detection.Height != result.Height || detection.SelectedPixelCount != result.SelectedPixelCount))
+            {
                 throw new InvalidDataException("Detector metadata does not match the normalized image and binary mask.");
+            }
+
             mask.Position = 0;
             await mask.CopyToAsync(outputMask, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
@@ -69,7 +91,10 @@ public sealed class WatermarkRemover : IAsyncDisposable
         catch { failed = true; throw; }
         finally
         {
-            try { workspace?.Delete(); }
+            try
+            {
+                workspace?.Delete();
+            }
             catch when (failed) { }
             finally { _gate.Release(); }
         }
@@ -78,7 +103,11 @@ public sealed class WatermarkRemover : IAsyncDisposable
     private async Task<WatermarkDetectionResult> DetectAsync(RemovalWorkspace workspace, PythonWatermarkDetectorOptions detector, CancellationToken cancellationToken)
     {
         var script = Path.Combine(AppContext.BaseDirectory, "media-inference", "watermark_detector.py");
-        if (!File.Exists(script)) throw new FileNotFoundException("The packaged watermark detector worker is missing from the application output.", script);
+        if (!File.Exists(script))
+        {
+            throw new FileNotFoundException("The packaged watermark detector worker is missing from the application output.", script);
+        }
+
         var limits = _options.Repair.Limits;
         var json = await new MediaProcessRunner(detector.Timeout).RunAsync(detector.PythonExecutablePath,
         [script, "--input", workspace.ImagePath, "--mask-output", workspace.MaskPath, "--model", detector.ModelPath,
@@ -91,7 +120,10 @@ public sealed class WatermarkRemover : IAsyncDisposable
             || result.SelectedPixelCount < 0 || result.SelectedPixelCount > (long)result.Width * result.Height
             || !double.IsFinite(result.MaximumProbability) || !double.IsFinite(result.MeanProbability)
             || result.MaximumProbability is < 0 or > 1 || result.MeanProbability is < 0 or > 1)
+        {
             throw new InvalidDataException("The detector returned invalid model, profile, dimensions or uncalibrated probability metadata.");
+        }
+
         return result;
     }
 
@@ -101,12 +133,20 @@ public sealed class WatermarkRemover : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(imageOutput);
         ArgumentNullException.ThrowIfNull(maskOutput);
         if (!Enum.IsDefined(mode) || mode == WatermarkRemovalMode.Manual && manualMask is null || mode == WatermarkRemovalMode.Automatic && manualMask is not null)
+        {
             throw new ArgumentException("Choose Automatic without a mask, or Manual with a binary mask.");
+        }
+
         Stream[] streams = manualMask is null ? [input, imageOutput, maskOutput] : [input, imageOutput, maskOutput, manualMask];
         if (streams.Distinct(ReferenceEqualityComparer.Instance).Count() != streams.Length)
+        {
             throw new ArgumentException("Input, outputs and manual mask must be distinct streams.");
+        }
+
         if (!input.CanRead || manualMask is { CanRead: false } || !imageOutput.CanWrite || !maskOutput.CanWrite)
+        {
             throw new ArgumentException("Inputs must be readable and outputs writable.");
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -115,7 +155,11 @@ public sealed class WatermarkRemover : IAsyncDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
             await _repair.DisposeAsync().ConfigureAwait(false);
         }

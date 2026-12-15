@@ -9,14 +9,27 @@ public sealed class CachePolicy
     public CachePolicy(TimeSpan expiration, TimeSpan localExpiration, bool bypass = false)
     {
         if (expiration <= TimeSpan.Zero || localExpiration <= TimeSpan.Zero || localExpiration > expiration)
+        {
             throw new ArgumentOutOfRangeException(nameof(expiration), "Require 0 < local expiration <= shared expiration.");
-        Options = new() { Expiration = expiration, LocalCacheExpiration = localExpiration };
+        }
+
+        Options = new()
+        {
+            Expiration = expiration,
+            LocalCacheExpiration = localExpiration
+        };
         IsBypassed = bypass;
     }
     public TimeSpan Expiration => Options.Expiration!.Value;
     public TimeSpan LocalExpiration => Options.LocalCacheExpiration!.Value;
-    public bool IsBypassed { get; }
-    internal HybridCacheEntryOptions Options { get; }
+    public bool IsBypassed
+    {
+        get;
+    }
+    internal HybridCacheEntryOptions Options
+    {
+        get;
+    }
 }
 
 public sealed class CachingOptions
@@ -34,9 +47,26 @@ public sealed class CachingOptions
 public sealed class CacheKey<T>
 {
     internal CacheKey(string owner, string value, string region, CachePolicy policy)
-    { Owner = owner; Value = value; Region = region; Policy = policy; }
-    public string Value { get; }
-    public string Region { get; }
-    public CachePolicy Policy { get; }
-    internal string Owner { get; }
+    {
+        Owner = owner;
+        Value = value;
+        Region = region;
+        Policy = policy;
+    }
+    public string Value
+    {
+        get;
+    }
+    public string Region
+    {
+        get;
+    }
+    public CachePolicy Policy
+    {
+        get;
+    }
+    internal string Owner
+    {
+        get;
+    }
 }

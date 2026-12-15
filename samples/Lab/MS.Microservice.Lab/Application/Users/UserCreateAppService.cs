@@ -43,7 +43,11 @@ namespace MS.Microservice.Lab.Application.Users
             var validation = new UserRoleCatalogValidation(request, _userDomainService);
             var valid = await Validator.TryValidateObjectAsync(validation, new ValidationContext(validation),
                 validationResults: null, cancellationToken);
-            if (validation.LookupError is { } error) return F.Left(error);
+            if (validation.LookupError is { } error)
+            {
+                return F.Left(error);
+            }
+
             return valid ? F.Right(request) : F.Left(UserRoleCatalogValidation.InvalidRoles());
         }
     }
@@ -56,7 +60,10 @@ namespace MS.Microservice.Lab.Application.Users
 
         internal static Error InvalidRoles() => Error.Validation("角色校验失败", [RoleErrorDetail]);
 
-        internal Error? LookupError { get; private set; }
+        internal Error? LookupError
+        {
+            get; private set;
+        }
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
             => throw new InvalidOperationException("Role catalog validation requires asynchronous execution.");
@@ -72,7 +79,9 @@ namespace MS.Microservice.Lab.Application.Users
                 yield break;
             }
             if (request.EnsureRolesExist(lookup.Right).IsNone)
+            {
                 yield return new ValidationResult(RoleErrorDetail, [nameof(UserCreatedCommand.Roles)]);
+            }
         }
     }
 }

@@ -9,15 +9,30 @@ public abstract class Specification<T> : ISpecification<T>
     private readonly List<IIncludeExpression> _includes = [];
     private readonly List<OrderExpression<T>> _orderExpressions = [];
 
-    public Expression<Func<T, bool>>? Criteria { get; private set; }
+    public Expression<Func<T, bool>>? Criteria
+    {
+        get; private set;
+    }
     public IReadOnlyList<IIncludeExpression> Includes => _includes.AsReadOnly();
     public IReadOnlyList<OrderExpression<T>> OrderExpressions => _orderExpressions.AsReadOnly();
 
-    public int? Take { get; private set; }
-    public int? Skip { get; private set; }
-    public bool IsPagingEnabled { get; private set; }
+    public int? Take
+    {
+        get; private set;
+    }
+    public int? Skip
+    {
+        get; private set;
+    }
+    public bool IsPagingEnabled
+    {
+        get; private set;
+    }
 
-    public bool IgnoreQueryFilters { get; private set; }
+    public bool IgnoreQueryFilters
+    {
+        get; private set;
+    }
 
     protected void Where(Expression<Func<T, bool>> criteria)
         => Criteria = Criteria is null ? criteria : ExpressionCombiner.AndAlso(Criteria, criteria);
@@ -46,13 +61,29 @@ public abstract class Specification<T> : ISpecification<T>
     #endregion
 
     protected void OrderBy(Expression<Func<T, object>> keySelector)
-        => _orderExpressions.Add(new() { KeySelector = keySelector, OrderType = OrderType.OrderBy });
+        => _orderExpressions.Add(new()
+        {
+            KeySelector = keySelector,
+            OrderType = OrderType.OrderBy
+        });
     protected void OrderByDescending(Expression<Func<T, object>> keySelector)
-        => _orderExpressions.Add(new() { KeySelector = keySelector, OrderType = OrderType.OrderByDescending });
+        => _orderExpressions.Add(new()
+        {
+            KeySelector = keySelector,
+            OrderType = OrderType.OrderByDescending
+        });
     protected void ThenBy(Expression<Func<T, object>> keySelector)
-        => _orderExpressions.Add(new() { KeySelector = keySelector, OrderType = OrderType.ThenBy });
+        => _orderExpressions.Add(new()
+        {
+            KeySelector = keySelector,
+            OrderType = OrderType.ThenBy
+        });
     protected void ThenByDescending(Expression<Func<T, object>> keySelector)
-        => _orderExpressions.Add(new() { KeySelector = keySelector, OrderType = OrderType.ThenByDescending });
+        => _orderExpressions.Add(new()
+        {
+            KeySelector = keySelector,
+            OrderType = OrderType.ThenByDescending
+        });
 
     protected void ApplyPaging(int skip, int take)
     {
@@ -66,7 +97,10 @@ public abstract class Specification<T> : ISpecification<T>
 
 public abstract class Specification<T, TResult> : Specification<T>, ISpecification<T, TResult>
 {
-    public Expression<Func<T, TResult>>? Selector { get; private set; }
+    public Expression<Func<T, TResult>>? Selector
+    {
+        get; private set;
+    }
 
     protected void Select(Expression<Func<T, TResult>> selector) => Selector = selector;
 }

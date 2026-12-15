@@ -167,7 +167,10 @@ public sealed class OpenAIChatProviderTests
                 }
                 """));
         var provider = CreateProvider(handler);
-        var request = CreateRequest() with { ResponseFormat = AIChatResponseFormat.JsonObject };
+        var request = CreateRequest() with
+        {
+            ResponseFormat = AIChatResponseFormat.JsonObject
+        };
 
         Func<Task> action = async () =>
             await provider.GetResponseAsync(CreateResolvedModel(), request);
@@ -350,7 +353,10 @@ public sealed class OpenAIChatProviderTests
         var chunks = new List<AIChatStreamChunk>();
         await Assert.ThrowsAsync<AIProviderException>(async () =>
         {
-            await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest())) chunks.Add(chunk);
+            await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+            {
+                chunks.Add(chunk);
+            }
         });
         Assert.DoesNotContain(chunks, chunk => chunk.IsFinal);
         Assert.Single(handler.Requests);
@@ -364,7 +370,11 @@ public sealed class OpenAIChatProviderTests
     {
         var provider = CreateProvider(new SequenceHttpMessageHandler(_ => CreateSseResponse(body)));
         var chunks = new List<AIChatStreamChunk>();
-        await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest())) chunks.Add(chunk);
+        await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+        {
+            chunks.Add(chunk);
+        }
+
         Assert.True(chunks.Last().IsFinal);
     }
 
@@ -378,15 +388,28 @@ public sealed class OpenAIChatProviderTests
         var handler = new SequenceHttpMessageHandler(_ => new(HttpStatusCode.OK) { Content = new StreamContent(stalled) });
         var provider = CreateProvider(handler);
         using var cancellation = new CancellationTokenSource();
-        var model = CreateResolvedModel() with { Timeout = TimeSpan.FromMilliseconds(callerCancels ? 10000 : 200) };
+        var model = CreateResolvedModel() with
+        {
+            Timeout = TimeSpan.FromMilliseconds(callerCancels ? 10000 : 200)
+        };
         var enumeration = provider.StreamAsync(model, CreateRequest(), cancellation.Token).GetAsyncEnumerator();
         await using (enumeration)
         {
             var call = enumeration.MoveNextAsync().AsTask();
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            if (callerCancels) cancellation.Cancel();
-            if (callerCancels) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-            else await Assert.ThrowsAsync<AITimeoutException>(() => call);
+            if (callerCancels)
+            {
+                cancellation.Cancel();
+            }
+
+            if (callerCancels)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<AITimeoutException>(() => call);
+            }
         }
         Assert.True(stalled.Disposed);
         Assert.Single(handler.Requests);
@@ -394,14 +417,21 @@ public sealed class OpenAIChatProviderTests
 
     private sealed class StalledStream(TaskCompletionSource started) : MemoryStream
     {
-        public bool Disposed { get; private set; }
+        public bool Disposed
+        {
+            get; private set;
+        }
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             started.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;
         }
-        protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
     }
     private static AIChatRequest CreateRequest()
     {

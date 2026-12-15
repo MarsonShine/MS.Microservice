@@ -78,7 +78,16 @@ internal sealed class AzureUsageCaptureHandler(IOptions<AIOptions> options) : De
 
 internal sealed class AzureHttpObservation
 {
-    public int? Status { get; set; }
-    public string? RequestId { get; set; }
-    public JsonElement? Usage { get; set; }
+    public int? Status
+    {
+        get; set;
+    }
+    public string? RequestId
+    {
+        get; set;
+    }
+    public JsonElement? Usage
+    {
+        get; set;
+    }
 }

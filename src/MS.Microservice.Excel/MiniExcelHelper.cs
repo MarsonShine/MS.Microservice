@@ -48,7 +48,10 @@ public class MiniExcelHelper
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
-        if (string.IsNullOrWhiteSpace(sheetName)) throw new ArgumentNullException(nameof(sheetName));
+        if (string.IsNullOrWhiteSpace(sheetName))
+        {
+            throw new ArgumentNullException(nameof(sheetName));
+        }
 
         // ֱ���� MiniExcel ���� POCO/ExcelColumnName д��
         var sheets = new Dictionary<string, object> { [sheetName] = source };
@@ -66,7 +69,9 @@ public class MiniExcelHelper
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (_titleRowIndex < 0 || _contentRowIndex < 0)
+        {
             throw new InvalidOperationException("���ȵ��� InitStartReadRowIndex ��ʼ�� titleRowIndex �� contentRowIndex��");
+        }
 
         stream = EnsureSeekable(stream);
         stream.Seek(0, SeekOrigin.Begin);
@@ -77,7 +82,10 @@ public class MiniExcelHelper
         {
             var names = MiniExcel.GetSheetNames(stream).ToList();
             if (_sheetIndex < 0 || _sheetIndex >= names.Count)
+            {
                 throw new ArgumentOutOfRangeException(nameof(_sheetIndex), "sheetIndex ������Χ��");
+            }
+
             name = names[_sheetIndex];
             stream.Seek(0, SeekOrigin.Begin);
         }
@@ -90,14 +98,21 @@ public class MiniExcelHelper
 
         // ��������ʼ���ڱ�����֮����Ҫ������������
         int extraSkip = Math.Max(_contentRowIndex - (_titleRowIndex + 1), 0);
-        if (extraSkip > 0) rows = rows.Skip(extraSkip);
+        if (extraSkip > 0)
+        {
+            rows = rows.Skip(extraSkip);
+        }
 
         return rows.ToList();
     }
 
     private static Stream EnsureSeekable(Stream stream)
     {
-        if (stream.CanSeek) return stream;
+        if (stream.CanSeek)
+        {
+            return stream;
+        }
+
         var ms = new MemoryStream();
         stream.CopyTo(ms);
         ms.Position = 0;

@@ -8,7 +8,10 @@ internal sealed class LeaseGuard : IAsyncDisposable
     private readonly CancellationTokenSource _work;
     private readonly Task _renewal;
     public CancellationToken Token => _work.Token;
-    public bool Lost { get; private set; }
+    public bool Lost
+    {
+        get; private set;
+    }
 
     public LeaseGuard(Func<CancellationToken, Task<bool>> renew, TimeSpan lease, TimeSpan timeout,
         TimeProvider clock, CancellationToken cancellationToken)

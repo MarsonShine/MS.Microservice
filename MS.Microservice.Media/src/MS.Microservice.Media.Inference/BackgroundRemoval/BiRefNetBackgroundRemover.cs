@@ -17,7 +17,11 @@ public sealed class BiRefNetBackgroundRemover : IAsyncDisposable
     private int _disposeRequested;
     private bool _disposed;
 
-    private BiRefNetBackgroundRemover(InferenceSession session, ImageLimits limits) { _session = session; _limits = limits; }
+    private BiRefNetBackgroundRemover(InferenceSession session, ImageLimits limits)
+    {
+        _session = session;
+        _limits = limits;
+    }
 
     public static async Task<BiRefNetBackgroundRemover> CreateAsync(BiRefNetBackgroundRemovalOptions options, CancellationToken cancellationToken = default)
     {
@@ -27,8 +31,11 @@ public sealed class BiRefNetBackgroundRemover : IAsyncDisposable
         var bytes = await VerifiedOnnxModel.ReadAsync(options.ModelPath, ModelBytes, ModelSha256, cancellationToken).ConfigureAwait(false);
         using var settings = new SessionOptions
         {
-            IntraOpNumThreads = options.CpuThreads, InterOpNumThreads = 1, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
-            EnableCpuMemArena = false, EnableMemoryPattern = false
+            IntraOpNumThreads = options.CpuThreads,
+            InterOpNumThreads = 1,
+            ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
+            EnableCpuMemArena = false,
+            EnableMemoryPattern = false
         };
         var session = await Task.Run(() => new InferenceSession(bytes, settings), cancellationToken).ConfigureAwait(false);
         try
@@ -37,8 +44,13 @@ public sealed class BiRefNetBackgroundRemover : IAsyncDisposable
             if (session.InputMetadata.Count != 1 || session.OutputMetadata.Count != 1
                 || !session.InputMetadata.TryGetValue("input_image", out var input) || !FloatShape(input, 3)
                 || !session.OutputMetadata.TryGetValue("output_image", out var output) || !FloatShape(output, 1))
+            {
                 throw new InvalidDataException("The supported model requires fixed float NCHW 1024 RGB input and single-channel mask logits.");
-            return new(session, options.Limits with { });
+            }
+
+            return new(session, options.Limits with
+            {
+            });
         }
         catch { session.Dispose(); throw; }
     }
@@ -57,7 +69,10 @@ public sealed class BiRefNetBackgroundRemover : IAsyncDisposable
             using var run = new RunOptions();
             using var cancellation = cancellationToken.Register(static state => ((RunOptions)state!).Terminate = true, run);
             IDisposableReadOnlyCollection<OrtValue> values;
-            try { values = await Task.Run(() => _session.Run(run, ["input_image"], [input], ["output_image"])).ConfigureAwait(false); }
+            try
+            {
+                values = await Task.Run(() => _session.Run(run, ["input_image"], [input], ["output_image"])).ConfigureAwait(false);
+            }
             catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
             using (values)
             {
@@ -65,7 +80,10 @@ public sealed class BiRefNetBackgroundRemover : IAsyncDisposable
                 var value = values.Single();
                 var shape = value.GetTensorTypeAndShape();
                 if (shape.ElementDataType != TensorElementType.Float || !shape.Shape.SequenceEqual(new long[] { 1, 1, ModelSize, ModelSize }))
+                {
                     throw new InvalidDataException("The model returned an unexpected mask tensor.");
+                }
+
                 var probabilities = value.GetTensorMutableDataAsSpan<float>();
                 BackgroundPixels.ApplySigmoid(probabilities, ModelSize, cancellationToken);
                 using var output = BackgroundPixels.CreateStraightBitmap(source.Width, source.Height);
@@ -73,7 +91,10 @@ public sealed class BiRefNetBackgroundRemover : IAsyncDisposable
                 var statistics = BackgroundPixels.Compose(source, output, mask, probabilities, ModelSize, cancellationToken);
                 await ImageCodec.EncodeAsync(output, transparentPng, ImageOutputFormat.Png, 100, new(255, 255, 255), cancellationToken).ConfigureAwait(false);
                 if (mask is not null)
+                {
                     await ImageCodec.EncodeAsync(mask, softMaskPng!, ImageOutputFormat.Png, 100, new(255, 255, 255), cancellationToken).ConfigureAwait(false);
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
                 return new(source.Width, source.Height, statistics.NonTransparent, statistics.MeanAlpha, ModelId);
             }
@@ -87,14 +108,23 @@ public sealed class BiRefNetBackgroundRemover : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(output);
         if (ReferenceEquals(input, output) || ReferenceEquals(input, mask) || ReferenceEquals(output, mask)
             || !input.CanRead || !output.CanWrite || mask is { CanWrite: false })
+        {
             throw new ArgumentException("Use distinct readable input and writable output streams.");
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
         Interlocked.Exchange(ref _disposeRequested, 1);
         await _gate.WaitAsync().ConfigureAwait(false);
-        try { if (!_disposed) { _disposed = true; _session.Dispose(); } }
+        try
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                _session.Dispose();
+            }
+        }
         finally { _gate.Release(); }
     }
 

@@ -18,7 +18,10 @@ public sealed class TemplateRenderRequest
     [Required]
     public Dictionary<string, string?> Values { get; set; } = new() { ["Name"] = "张三" };
     /// <summary>是否编码替换值以用于 HTML 文本节点，默认 false。</summary>
-    public bool HtmlEncodeValues { get; set; }
+    public bool HtmlEncodeValues
+    {
+        get; set;
+    }
 }
 
 public sealed class DemoEmailRequest
@@ -37,10 +40,16 @@ public sealed class DemoEmailRequest
     public string Subject { get; set; } = "工具演示通知";
     /// <summary>纯文本正文，最多 16,000 字符；至少提供一种正文。</summary>
     [StringLength(16_000)]
-    public string? TextBody { get; set; }
+    public string? TextBody
+    {
+        get; set;
+    }
     /// <summary>HTML 正文，最多 64,000 字符；模板和 HTML 的可信性由调用者负责。</summary>
     [StringLength(64_000)]
-    public string? HtmlBody { get; set; }
+    public string? HtmlBody
+    {
+        get; set;
+    }
 }
 
 public sealed class DemoSmsRequest
@@ -55,10 +64,16 @@ public sealed class DemoSmsRequest
     [Required, StringLength(128)]
     public string TemplateCode { get; set; } = "";
     /// <summary>按审核模板提供字符串变量；最多 32 项，验证码应保留前导零。</summary>
-    public Dictionary<string, string>? TemplateParameters { get; set; }
+    public Dictionary<string, string>? TemplateParameters
+    {
+        get; set;
+    }
     /// <summary>可选业务关联标识，最多 256 字符，不是幂等键。</summary>
     [StringLength(256)]
-    public string? OutId { get; set; }
+    public string? OutId
+    {
+        get; set;
+    }
 }
 
 public sealed class InboxPublishRequest
@@ -71,7 +86,10 @@ public sealed class InboxPublishRequest
     public string Body { get; set; } = "你的演示结果已生成。";
     /// <summary>可选站内路径，以 / 开始，最多 2048 字符。</summary>
     [StringLength(2048)]
-    public string? ActionPath { get; set; }
+    public string? ActionPath
+    {
+        get; set;
+    }
 }
 
 public sealed record TemplateRenderResult(string Text);
@@ -93,8 +111,14 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
     {
         _ = Owner;
         if (request.Values.Count > 32 || request.Values.Any(pair => pair.Key.Length > 64 || pair.Value?.Length > 2048))
+        {
             throw new ArgumentException("模板变量数量、名称或值超过演示限制。");
-        try { return Ok(new TemplateRenderResult(NamedTokenTemplate.Render(request.Template, request.Values, request.HtmlEncodeValues))); }
+        }
+
+        try
+        {
+            return Ok(new TemplateRenderResult(NamedTokenTemplate.Render(request.Template, request.Values, request.HtmlEncodeValues)));
+        }
         catch (KeyNotFoundException) { return BadRequest(new ProblemDetails { Status = 400, Title = "模板缺少需要的变量。" }); }
     }
 
@@ -110,13 +134,19 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
         _ = Owner;
         var (sender, from) = Smtp();
         if (request.To.Concat(request.Cc).Concat(request.Bcc).Any(address => address is null || address.Length > 320))
+        {
             throw new ArgumentException("收件人邮箱最多 320 字符。");
+        }
+
         var receipt = await sender.SendAsync(new EmailMessage
         {
-            From = from, To = request.To.Select(address => new EmailAddress(address)).ToArray(),
+            From = from,
+            To = request.To.Select(address => new EmailAddress(address)).ToArray(),
             Cc = request.Cc.Select(address => new EmailAddress(address)).ToArray(),
             Bcc = request.Bcc.Select(address => new EmailAddress(address)).ToArray(),
-            Subject = request.Subject, TextBody = request.TextBody, HtmlBody = request.HtmlBody
+            Subject = request.Subject,
+            TextBody = request.TextBody,
+            HtmlBody = request.HtmlBody
         }, Token);
         return Ok(receipt);
     }
@@ -137,13 +167,17 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
         try
         {
             return Ok(await sender.SendAsync(new(request.PhoneNumber, request.SignName, request.TemplateCode)
-                { TemplateParameters = request.TemplateParameters, OutId = request.OutId }));
+            {
+                TemplateParameters = request.TemplateParameters,
+                OutId = request.OutId
+            }));
         }
         catch (SmsRejectedException error)
         {
             return UnprocessableEntity(new ProblemDetails
             {
-                Status = 422, Title = "短信服务商拒绝请求。",
+                Status = 422,
+                Title = "短信服务商拒绝请求。",
                 Extensions = { ["code"] = error.Code, ["requestId"] = error.RequestId }
             });
         }
@@ -192,7 +226,10 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> MarkRead(string id)
     {
-        try { return Ok(new InboxReadResult(id, await Inbox().MarkReadAsync(Owner, id, Token))); }
+        try
+        {
+            return Ok(new InboxReadResult(id, await Inbox().MarkReadAsync(Owner, id, Token)));
+        }
         catch (FileNotFoundException) { return NotFound(); }
     }
 
@@ -207,11 +244,17 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
             var options = section.Get<SmtpEmailOptions>();
             var from = section["FromAddress"];
             if (options is null || section.GetValue<bool?>("Enabled") != true || string.IsNullOrWhiteSpace(from)
-                || from.Length > 320 || !new EmailAddressAttribute().IsValid(from)) throw new ArgumentException();
+                || from.Length > 320 || !new EmailAddressAttribute().IsValid(from))
+            {
+                throw new ArgumentException();
+            }
+
             return (new(options), new(from, section["FromDisplayName"]));
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
-        { throw new ToolDependencyException(key); }
+        {
+            throw new ToolDependencyException(key);
+        }
     }
 
     private AliyunSmsSender Sms()
@@ -221,10 +264,16 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
         {
             var section = configuration.GetSection(key);
             var options = section.Get<AliyunSmsOptions>();
-            if (options is null || section.GetValue<bool?>("Enabled") != true) throw new ArgumentException();
+            if (options is null || section.GetValue<bool?>("Enabled") != true)
+            {
+                throw new ArgumentException();
+            }
+
             return new(options);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
-        { throw new ToolDependencyException(key); }
+        {
+            throw new ToolDependencyException(key);
+        }
     }
 }

@@ -30,7 +30,10 @@ public sealed class DefaultAIProviderFactoryTests
             Name = name;
         }
 
-        public string Name { get; }
+        public string Name
+        {
+            get;
+        }
 
         public ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
         {

@@ -155,12 +155,16 @@ public sealed partial class NetworkShareAccessor : IDisposable
     public void Dispose()
     {
         if (_disposed)
+        {
             return;
+        }
 
         _disposed = true;
 
         if (!_didConnect)
+        {
             return;
+        }
 
         lock (ConnectLock)
         {
@@ -207,7 +211,9 @@ public sealed partial class NetworkShareAccessor : IDisposable
 
             int errorCode = _platform.UseConnection(networkName, userName, password);
             if (errorCode == 0)
+            {
                 return;
+            }
 
             lastError = errorCode;
 
@@ -248,7 +254,9 @@ public sealed partial class NetworkShareAccessor : IDisposable
             }
 
             if (allDisconnected)
+            {
                 break;
+            }
 
             _platform.Sleep(TimeSpan.FromMilliseconds(200));
         }
@@ -309,14 +317,18 @@ public sealed partial class NetworkShareAccessor : IDisposable
                 out int connectResult);
 
             if (result == 0)
+            {
                 return 0;
+            }
 
             return result == ERROR_EXTENDED_ERROR ? connectResult : result;
         }
         finally
         {
             if (remoteNamePtr != IntPtr.Zero)
+            {
                 Marshal.FreeHGlobal(remoteNamePtr);
+            }
         }
     }
 

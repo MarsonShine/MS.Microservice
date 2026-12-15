@@ -30,7 +30,8 @@ internal static class TaskCenterDemo
         services.AddDbContext<LabTasksDbContext>(options => options.UseSqlite(
             new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
             {
-                DataSource = Path.Combine(taskDirectory, "tasks.db"), Pooling = false
+                DataSource = Path.Combine(taskDirectory, "tasks.db"),
+                Pooling = false
             }.ToString()));
         services.AddEfCoreJobStore<LabTasksDbContext>();
         var csvDirectory = PrivateDirectory(environment, configuration, "DataTransferDirectory", ".tools/data-transfer");
@@ -95,7 +96,10 @@ internal static class TaskCenterDemo
             ?? Path.Combine(environment.ContentRootPath, "wwwroot")));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (directory.Equals(webRoot, comparison) || directory.StartsWith(webRoot + Path.DirectorySeparatorChar, comparison))
+        {
             throw new ToolDependencyException("ToolDemos:" + name + "（必须位于 webroot 之外）");
+        }
+
         return directory;
     }
 }

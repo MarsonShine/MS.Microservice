@@ -8,7 +8,11 @@ public static class SensitiveLogExtensions
     /// <summary>Projects a flat DTO before submitting structured values to any ILogger backend.</summary>
     public static void LogSensitive<T>(this ILogger logger, LogLevel level, string eventName, T value) where T : class
     {
-        if (!logger.IsEnabled(level)) return;
+        if (!logger.IsEnabled(level))
+        {
+            return;
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(eventName);
         var fields = SensitiveValues.Project(value);
         logger.Log(level, new EventId(5100, eventName), new ProtectedState(eventName, fields), null,

@@ -284,11 +284,20 @@ public sealed class ReferenceHostTests
         using var first = await PostKeyedAsync(fixture.Client, request, "same-key");
         using var duplicate = await PostKeyedAsync(fixture.Client, request, "same-key");
         using var invalid = await PostKeyedAsync(fixture.Client,
-            request with { Subject = "disabled-two" }, "bad,key");
+            request with
+            {
+                Subject = "disabled-two"
+            }, "bad,key");
         using var multiple = await PostKeyedAsync(fixture.Client,
-            request with { Subject = "disabled-three" }, "one", "two");
+            request with
+            {
+                Subject = "disabled-three"
+            }, "one", "two");
         using var unkeyed = await fixture.Client.PostAsJsonAsync("/api/v1/profiles",
-            request with { Subject = "disabled-four" });
+            request with
+            {
+                Subject = "disabled-four"
+            });
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
@@ -428,7 +437,11 @@ public sealed class ReferenceHostTests
             {
                 Content = new StringContent(json, Encoding.Unicode, "application/json")
             };
-            if (key is not null) request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+            if (key is not null)
+            {
+                request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+            }
+
             return await fixture.Client.SendAsync(request);
         }
     }
@@ -494,7 +507,10 @@ public sealed class ReferenceHostTests
         using var utf16Replay = await fixture.Client.SendAsync(utf16Request);
         using var otherRoute = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles", profile, key);
         using var changed = await PostKeyedAsync(fixture.Client,
-            profile with { DisplayName = "second" }, key);
+            profile with
+            {
+                DisplayName = "second"
+            }, key);
 
         foreach (var response in new[] { replay, utf16Replay, otherRoute, changed })
         {
@@ -563,7 +579,10 @@ public sealed class ReferenceHostTests
         var order = new CreateOrder("SKU-42", 2);
 
         using var first = await PostKeyedOrderAsync(fixture.Client, order, "first-order-key");
-        using var changed = await PostKeyedOrderAsync(fixture.Client, order with { Quantity = 3 }, "first-order-key");
+        using var changed = await PostKeyedOrderAsync(fixture.Client, order with
+        {
+            Quantity = 3
+        }, "first-order-key");
         using var separate = await PostKeyedOrderAsync(fixture.Client, order, "second-order-key");
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
@@ -676,7 +695,10 @@ public sealed class ReferenceHostTests
             using var request = new HttpRequestMessage(HttpMethod.Post,
                 "/api/operations/messages/failures/missing/replay");
             if (keys.Length != 0)
+            {
                 Assert.True(request.Headers.TryAddWithoutValidation("Idempotency-Key", keys));
+            }
+
             using var response = await fixture.Client.SendAsync(request);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
@@ -711,7 +733,10 @@ public sealed class ReferenceHostTests
 
         using var first = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles", request, "shared-key");
         using var second = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles/alternate",
-            request with { Subject = "mvc-second" }, "shared-key");
+            request with
+            {
+                Subject = "mvc-second"
+            }, "shared-key");
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, second.StatusCode);
@@ -835,9 +860,15 @@ public sealed class ReferenceHostTests
 
         using var invalid = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles/plain", request, "bad,key");
         using var multiple = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles/plain",
-            request with { Subject = "mvc-plain-two" }, "one", "two");
+            request with
+            {
+                Subject = "mvc-plain-two"
+            }, "one", "two");
         using var valid = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles/plain",
-            request with { Subject = "mvc-plain-three" }, "safe-key");
+            request with
+            {
+                Subject = "mvc-plain-three"
+            }, "safe-key");
 
         Assert.Equal(HttpStatusCode.Created, invalid.StatusCode);
         Assert.Equal(HttpStatusCode.Created, multiple.StatusCode);
@@ -873,9 +904,15 @@ public sealed class ReferenceHostTests
 
         using var unkeyed = await fixture.Client.PostAsJsonAsync("/test/mvc/profiles", request);
         using var invalid = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles",
-            request with { Subject = "mvc-invalid" }, "bad,key");
+            request with
+            {
+                Subject = "mvc-invalid"
+            }, "bad,key");
         using var multiple = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles",
-            request with { Subject = "mvc-multiple" }, "one", "two");
+            request with
+            {
+                Subject = "mvc-multiple"
+            }, "one", "two");
 
         Assert.Equal(HttpStatusCode.Created, unkeyed.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
@@ -893,9 +930,16 @@ public sealed class ReferenceHostTests
 
         using var rejected = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles", invalidRequest, "mvc-key");
         using var created = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles",
-            invalidRequest with { Roles = ["reader"] }, "mvc-key");
+            invalidRequest with
+            {
+                Roles = ["reader"]
+            }, "mvc-key");
         using var changed = await PostKeyedToAsync(fixture.Client, "/test/mvc/profiles",
-            invalidRequest with { Roles = ["reader"], DisplayName = "changed" }, "mvc-key");
+            invalidRequest with
+            {
+                Roles = ["reader"],
+                DisplayName = "changed"
+            }, "mvc-key");
 
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -954,7 +998,10 @@ public sealed class ReferenceHostTests
         var request = new CreateProfile("https://issuer.example", "keyed-subject", "first", ["reader"]);
 
         using var created = await PostKeyedAsync(fixture.Client, request, "create-123");
-        using var conflict = await PostKeyedAsync(fixture.Client, request with { DisplayName = "changed" }, "create-123");
+        using var conflict = await PostKeyedAsync(fixture.Client, request with
+        {
+            DisplayName = "changed"
+        }, "create-123");
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
@@ -972,7 +1019,10 @@ public sealed class ReferenceHostTests
         using var first = await PostKeyedAsync(fixture.Client, firstRequest, "shared-key");
         fixture.Authenticate("profiles.manage", "second-admin");
         using var second = await PostKeyedAsync(fixture.Client,
-            firstRequest with { Subject = "second-subject" }, "shared-key");
+            firstRequest with
+            {
+                Subject = "second-subject"
+            }, "shared-key");
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, second.StatusCode);
@@ -1041,9 +1091,15 @@ public sealed class ReferenceHostTests
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal((0, 0, 0), await fixture.CountWritesAsync());
 
-        using var created = await PostKeyedAsync(fixture.Client, request with { Roles = ["reader"] }, "reusable-key");
+        using var created = await PostKeyedAsync(fixture.Client, request with
+        {
+            Roles = ["reader"]
+        }, "reusable-key");
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        using var duplicate = await PostKeyedAsync(fixture.Client, request with { Roles = ["reader"] }, "new-key");
+        using var duplicate = await PostKeyedAsync(fixture.Client, request with
+        {
+            Roles = ["reader"]
+        }, "new-key");
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal((1, 1, 1), await fixture.CountWritesAsync());
     }
@@ -1134,7 +1190,10 @@ public sealed class ReferenceHostTests
         race.Winner = async () =>
         {
             using var winner = await PostKeyedAsync(fixture.Client,
-                differentRequest ? request with { DisplayName = "winner" } : request, "create-123");
+                differentRequest ? request with
+                {
+                    DisplayName = "winner"
+                } : request, "create-123");
             Assert.Equal(HttpStatusCode.Created, winner.StatusCode);
             winnerBody = await winner.Content.ReadAsByteArrayAsync();
             winnerLocation = winner.Headers.Location;
@@ -1521,7 +1580,10 @@ public sealed class ReferenceHostTests
 
     private sealed class ClaimRace
     {
-        internal Func<Task>? Winner { get; set; }
+        internal Func<Task>? Winner
+        {
+            get; set;
+        }
         internal int Triggered;
     }
 
@@ -1532,7 +1594,10 @@ public sealed class ReferenceHostTests
             CancellationToken cancellationToken = default)
         {
             if (Interlocked.Exchange(ref race.Triggered, 1) == 0)
+            {
                 await (race.Winner ?? throw new InvalidOperationException("The winner request was not configured."))();
+            }
+
             return await inner.ExecuteAsync(operation, cancellationToken);
         }
     }
@@ -1562,9 +1627,15 @@ public sealed class ReferenceHostTests
             var builder = Builder();
             builder.Configuration["Http:ApiVersioning:Enabled"] = apiVersioning.ToString();
             foreach (var entry in authenticationOverrides ?? new Dictionary<string, string?>())
+            {
                 builder.Configuration["Authentication:" + entry.Key] = entry.Value;
+            }
+
             if (httpIdempotencyEnabled is { } enabled)
+            {
                 builder.Configuration["Http:Idempotency:Enabled"] = enabled.ToString();
+            }
+
             if (apiPermitLimit is { } limit)
             {
                 builder.Configuration["Http:RateLimiting:Enabled"] = "true";
@@ -1583,7 +1654,10 @@ public sealed class ReferenceHostTests
                     && descriptor.ImplementationType?.Namespace?.StartsWith("MS.Microservice.Messaging", StringComparison.Ordinal) == true
                 || descriptor.ServiceType.IsGenericType && descriptor.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration", StringComparison.Ordinal)
                     && descriptor.ServiceType.GenericTypeArguments.Contains(typeof(SelfManagedReferenceDbContext))).ToArray())
+            {
                 builder.Services.Remove(descriptor);
+            }
+
             builder.Services.RemoveAll<DbContextOptions<SelfManagedReferenceDbContext>>();
             builder.Services.RemoveAll<SelfManagedReferenceDbContext>();
             builder.Services.AddDbContext<SelfManagedReferenceDbContext>(options => options.UseSqlite(connection));
@@ -1609,7 +1683,11 @@ public sealed class ReferenceHostTests
                 brokerConnection.CreateChannelAsync(Arg.Any<CreateChannelOptions>(), Arg.Any<CancellationToken>()).Returns(channel);
                 brokerFactory.CreateConnectionAsync(Arg.Any<CancellationToken>()).Returns(brokerConnection);
             }
-            else brokerFactory.CreateConnectionAsync(Arg.Any<CancellationToken>()).Returns(Task.FromException<IConnection>(new IOException("offline")));
+            else
+            {
+                brokerFactory.CreateConnectionAsync(Arg.Any<CancellationToken>()).Returns(Task.FromException<IConnection>(new IOException("offline")));
+            }
+
             builder.Services.AddSingleton(brokerFactory);
             if (mvcEndpoints)
             {
@@ -1619,7 +1697,11 @@ public sealed class ReferenceHostTests
             configureServices?.Invoke(builder.Services);
             var app = builder.Build();
             ReferenceHost.MapApplication(app);
-            if (mvcEndpoints) app.MapControllers();
+            if (mvcEndpoints)
+            {
+                app.MapControllers();
+            }
+
             await using (var scope = app.Services.CreateAsyncScope())
             {
                 var context = scope.ServiceProvider.GetRequiredService<SelfManagedReferenceDbContext>();
@@ -1630,7 +1712,9 @@ public sealed class ReferenceHostTests
                     await context.Database.ExecuteSqlRawAsync(history.GetCreateIfNotExistsScript());
                     foreach (var migration in context.Database.GetMigrations().Where(migration =>
                         !onlyIdempotencyMigrationPending || !migration.EndsWith("_AddHttpIdempotency", StringComparison.Ordinal)))
+                    {
                         await context.Database.ExecuteSqlRawAsync(history.GetInsertScript(new HistoryRow(migration, "10.0.6")));
+                    }
                 }
             }
             await app.StartAsync();
@@ -1640,7 +1724,11 @@ public sealed class ReferenceHostTests
         public void Authenticate(string scope, string subject = "test-admin", string? tokenId = null)
         {
             var claims = new List<Claim> { new("sub", subject), new("scope", scope) };
-            if (tokenId is not null) claims.Add(new("jti", tokenId));
+            if (tokenId is not null)
+            {
+                claims.Add(new("jti", tokenId));
+            }
+
             AuthenticateClaims(claims);
         }
 

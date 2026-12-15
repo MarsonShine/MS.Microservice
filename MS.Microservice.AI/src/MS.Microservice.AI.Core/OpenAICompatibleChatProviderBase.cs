@@ -49,13 +49,25 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         _concurrencyGate = concurrency.GetRequired(Name);
     }
 
-    public abstract string Name { get; }
+    public abstract string Name
+    {
+        get;
+    }
 
-    protected abstract string HttpClientName { get; }
+    protected abstract string HttpClientName
+    {
+        get;
+    }
 
-    protected abstract string DefaultBaseAddress { get; }
+    protected abstract string DefaultBaseAddress
+    {
+        get;
+    }
 
-    protected TimeProvider TimeProvider { get; }
+    protected TimeProvider TimeProvider
+    {
+        get;
+    }
 
     protected virtual string RelativeChatCompletionsPath => "chat/completions";
 
@@ -132,12 +144,19 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             while (true)
             {
                 bool next;
-                try { next = await parser.MoveNextAsync().ConfigureAwait(false); }
+                try
+                {
+                    next = await parser.MoveNextAsync().ConfigureAwait(false);
+                }
                 catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
                 {
                     throw StreamTimeout(model, request, exception);
                 }
-                if (!next) break;
+                if (!next)
+                {
+                    break;
+                }
+
                 yield return parser.Current;
             }
             completed = true;
@@ -146,7 +165,11 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         finally
         {
             stream?.Response.Dispose();
-            if (!completed) activity?.SetStatus(ActivityStatusCode.Error);
+            if (!completed)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error);
+            }
+
             ChatCompleted(_logger, Name, TimeProvider.GetElapsedTime(startedAt).TotalMilliseconds, model.Model);
         }
     }
@@ -313,7 +336,10 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         while (true)
         {
             string? line;
-            try { line = await lines.ReadLineAsync(cancellationToken).ConfigureAwait(false); }
+            try
+            {
+                line = await lines.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            }
             catch (HttpRequestException exception) when (exception.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
             {
                 throw AIResponseReader.LimitExceeded(Name, AICapability.Chat, model, request.RequestId,
@@ -373,9 +399,11 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         }
 
         if (!sawDone && string.IsNullOrWhiteSpace(finishReason))
+        {
             throw new AIProviderException($"AI provider '{Name}' stream ended before a completion marker.",
-                AIErrorCodes.ResponseInvalid, provider: Name, model: model.Model, scenario: model.Scenario,
-                requestId: request.RequestId, providerRequestId: providerRequestId);
+                        AIErrorCodes.ResponseInvalid, provider: Name, model: model.Model, scenario: model.Scenario,
+                        requestId: request.RequestId, providerRequestId: providerRequestId);
+        }
 
         yield return new AIChatStreamChunk
         {
@@ -447,25 +475,46 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         public List<OpenAICompatibleChatMessage> Messages { get; init; } = [];
 
         [JsonPropertyName("temperature")]
-        public double? Temperature { get; init; }
+        public double? Temperature
+        {
+            get; init;
+        }
 
         [JsonPropertyName("top_p")]
-        public double? TopP { get; init; }
+        public double? TopP
+        {
+            get; init;
+        }
 
         [JsonPropertyName("max_tokens")]
-        public int? MaxTokens { get; set; }
+        public int? MaxTokens
+        {
+            get; set;
+        }
 
         [JsonPropertyName("max_completion_tokens")]
-        public int? MaxCompletionTokens { get; set; }
+        public int? MaxCompletionTokens
+        {
+            get; set;
+        }
 
         [JsonPropertyName("stream")]
-        public bool Stream { get; init; }
+        public bool Stream
+        {
+            get; init;
+        }
 
         [JsonPropertyName("stream_options")]
-        public OpenAICompatibleStreamOptions? StreamOptions { get; init; }
+        public OpenAICompatibleStreamOptions? StreamOptions
+        {
+            get; init;
+        }
 
         [JsonPropertyName("response_format")]
-        public OpenAICompatibleResponseFormat? ResponseFormat { get; init; }
+        public OpenAICompatibleResponseFormat? ResponseFormat
+        {
+            get; init;
+        }
     }
 
     protected sealed class OpenAICompatibleResponseFormat
@@ -474,7 +523,10 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         public string Type { get; init; } = string.Empty;
 
         [JsonPropertyName("json_schema")]
-        public OpenAICompatibleJsonSchema? JsonSchema { get; init; }
+        public OpenAICompatibleJsonSchema? JsonSchema
+        {
+            get; init;
+        }
     }
 
     protected sealed class OpenAICompatibleJsonSchema
@@ -483,10 +535,16 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         public string Name { get; init; } = string.Empty;
 
         [JsonPropertyName("strict")]
-        public bool Strict { get; init; }
+        public bool Strict
+        {
+            get; init;
+        }
 
         [JsonPropertyName("schema")]
-        public JsonElement Schema { get; init; }
+        public JsonElement Schema
+        {
+            get; init;
+        }
     }
 
     protected sealed class OpenAICompatibleChatMessage
@@ -501,64 +559,106 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
     protected sealed class OpenAICompatibleStreamOptions
     {
         [JsonPropertyName("include_usage")]
-        public bool IncludeUsage { get; init; }
+        public bool IncludeUsage
+        {
+            get; init;
+        }
     }
 
     private sealed class OpenAICompatibleChatCompletionEnvelope
     {
         [JsonPropertyName("error")]
-        public JsonElement Error { get; init; }
+        public JsonElement Error
+        {
+            get; init;
+        }
 
         [JsonPropertyName("id")]
-        public string? Id { get; init; }
+        public string? Id
+        {
+            get; init;
+        }
 
         [JsonPropertyName("model")]
-        public string? Model { get; init; }
+        public string? Model
+        {
+            get; init;
+        }
 
         [JsonPropertyName("choices")]
         public List<OpenAICompatibleChoice?>? Choices { get; init; } = [];
 
         [JsonPropertyName("usage")]
-        public OpenAICompatibleUsage? Usage { get; init; }
+        public OpenAICompatibleUsage? Usage
+        {
+            get; init;
+        }
     }
 
     private sealed class OpenAICompatibleChoice
     {
         [JsonPropertyName("error")]
-        public JsonElement Error { get; init; }
+        public JsonElement Error
+        {
+            get; init;
+        }
 
         [JsonPropertyName("message")]
-        public OpenAICompatibleResponseMessage? Message { get; init; }
+        public OpenAICompatibleResponseMessage? Message
+        {
+            get; init;
+        }
 
         [JsonPropertyName("delta")]
-        public OpenAICompatibleResponseDelta? Delta { get; init; }
+        public OpenAICompatibleResponseDelta? Delta
+        {
+            get; init;
+        }
 
         [JsonPropertyName("finish_reason")]
-        public string? FinishReason { get; init; }
+        public string? FinishReason
+        {
+            get; init;
+        }
     }
 
     private sealed class OpenAICompatibleResponseMessage
     {
         [JsonPropertyName("content")]
-        public string? Content { get; init; }
+        public string? Content
+        {
+            get; init;
+        }
     }
 
     private sealed class OpenAICompatibleResponseDelta
     {
         [JsonPropertyName("content")]
-        public string? Content { get; init; }
+        public string? Content
+        {
+            get; init;
+        }
     }
 
     private sealed class OpenAICompatibleUsage
     {
         [JsonPropertyName("prompt_tokens")]
-        public int PromptTokens { get; init; }
+        public int PromptTokens
+        {
+            get; init;
+        }
 
         [JsonPropertyName("completion_tokens")]
-        public int CompletionTokens { get; init; }
+        public int CompletionTokens
+        {
+            get; init;
+        }
 
         [JsonPropertyName("total_tokens")]
-        public int TotalTokens { get; init; }
+        public int TotalTokens
+        {
+            get; init;
+        }
     }
 
 }

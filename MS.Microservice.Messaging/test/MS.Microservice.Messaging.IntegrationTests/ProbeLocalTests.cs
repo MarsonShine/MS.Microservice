@@ -24,9 +24,12 @@ public sealed class ProbeLocalTests
         services.AddSelfManagedMessaging<SelfProbeContext>(ProbeHost.Topology());
         await using var provider = services.BuildServiceProvider();
         using (var scope = provider.CreateScope())
+        {
             await scope.ServiceProvider.GetRequiredService<SelfProbeContext>().Database.EnsureCreatedAsync();
+        }
+
         var result = await provider.GetRequiredService<IMessageReceiver>().ReceiveAsync(
-            ProbeHost.Topology().Registry.Serialize(message), "primary", default);
+                    ProbeHost.Topology().Registry.Serialize(message), "primary", default);
         Assert.Equal(fail ? DeliveryResult.Reject : DeliveryResult.Acknowledge, result);
         using var check = provider.CreateScope();
         Assert.Equal(fail ? 0 : 1, await check.ServiceProvider.GetRequiredService<ProbeContext>().Receipts.CountAsync());

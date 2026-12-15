@@ -7,13 +7,22 @@ namespace MS.Microservice.Core.Tests.Domain
     {
         private class TestDomainEvent : IDomainEvent
         {
-            public string Message { get; }
-            public TestDomainEvent(string message) { Message = message; }
+            public string Message
+            {
+                get;
+            }
+            public TestDomainEvent(string message)
+            {
+                Message = message;
+            }
         }
 
         private class ConcreteEntity : Entity<int>
         {
-            public ConcreteEntity(int id) { Id = id; }
+            public ConcreteEntity(int id)
+            {
+                Id = id;
+            }
         }
 
         [Fact]

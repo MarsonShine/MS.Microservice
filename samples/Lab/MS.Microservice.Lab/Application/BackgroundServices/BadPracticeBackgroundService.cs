@@ -25,7 +25,10 @@ namespace MS.Microservice.Lab.Application.BackgroundServices
             _logger = logger;
         }
 
-        public IServiceProvider Services { get; }
+        public IServiceProvider Services
+        {
+            get;
+        }
 
         public override Task StartAsync(CancellationToken cancellationToken)
         {

@@ -14,14 +14,27 @@ public static class MvcOptionsExtensions
         ArgumentNullException.ThrowIfNull(configureModels);
 
         var setting = configuration["ApiEncryptOptions:IsEnabled"];
-        if (setting is null) return mvc;
+        if (setting is null)
+        {
+            return mvc;
+        }
+
         if (!bool.TryParse(setting, out var enabled))
+        {
             throw new ArgumentException("ApiEncryptOptions:IsEnabled must be true or false.");
-        if (!enabled) return mvc;
+        }
+
+        if (!enabled)
+        {
+            return mvc;
+        }
 
         var privateKey = configuration["ApiEncryptOptions:PrivateKey"];
         if (string.IsNullOrWhiteSpace(privateKey))
+        {
             throw new ArgumentException("ApiEncryptOptions:PrivateKey is required when encrypted binding is enabled.");
+        }
+
         ValidatePrivateKey(privateKey);
 
         var modelTypes = new ApiEncryptedModelTypes();
@@ -48,7 +61,9 @@ public static class MvcOptionsExtensions
             using var rsa = RSA.Create();
             rsa.ImportPkcs8PrivateKey(key, out var consumed);
             if (consumed != key.Length || rsa.KeySize < 2048)
+            {
                 throw new CryptographicException("RSA key is incomplete or smaller than 2048 bits.");
+            }
         }
         catch (CryptographicException exception)
         {

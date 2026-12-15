@@ -33,7 +33,10 @@ namespace MS.WebHttpClient
             {
                 using var message = await GetAsyncCore(client, api, body, cancellationToken).ConfigureAwait(false);
                 if (!message.IsSuccessStatusCode || message.Content.Headers.ContentType?.MediaType != "application/json")
+                {
                     return default!;
+                }
+
                 try
                 {
                     return (await message.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken).ConfigureAwait(false))!;

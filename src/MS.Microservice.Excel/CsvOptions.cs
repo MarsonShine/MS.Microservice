@@ -22,7 +22,10 @@ public sealed record CsvOptions
     internal void Validate()
     {
         if (Delimiter is '"' or '\r' or '\n' or '\0' or '\uFEFF' || char.IsSurrogate(Delimiter))
+        {
             throw new ArgumentException("The delimiter cannot be a quote, newline, NUL, BOM or surrogate.", nameof(Delimiter));
+        }
+
         if (NewLine is not (CrLf or Lf or Cr))
         {
             throw new ArgumentException("The output newline must be CRLF, LF or CR.", nameof(NewLine));

@@ -57,7 +57,11 @@ public static class PropertyAccessors
     {
         ArgumentNullException.ThrowIfNull(type);
         var strategy = active;
-        if (Cache.TryGetValue((strategy, type), out var accessors)) return accessors;
+        if (Cache.TryGetValue((strategy, type), out var accessors))
+        {
+            return accessors;
+        }
+
         return Cache.GetOrAdd((strategy, type), static key => key.Strategy.CreateAccessors(key.Type));
     }
 
@@ -66,7 +70,11 @@ public static class PropertyAccessors
     {
         ArgumentNullException.ThrowIfNull(type);
         var strategy = active;
-        if (PopulateCache.TryGetValue((strategy, type), out var populate)) return populate;
+        if (PopulateCache.TryGetValue((strategy, type), out var populate))
+        {
+            return populate;
+        }
+
         return PopulateCache.GetOrAdd((strategy, type), static key => key.Strategy.CompilePopulate(key.Type));
     }
 
@@ -75,7 +83,11 @@ public static class PropertyAccessors
     {
         ArgumentNullException.ThrowIfNull(type);
         var strategy = active;
-        if (FactoryCache.TryGetValue((strategy, type), out var factory)) return factory;
+        if (FactoryCache.TryGetValue((strategy, type), out var factory))
+        {
+            return factory;
+        }
+
         return FactoryCache.GetOrAdd((strategy, type), static key => key.Strategy.CompileFactory(key.Type));
     }
 }

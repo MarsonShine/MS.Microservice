@@ -29,12 +29,19 @@ public partial class ExcelHelper
         var meta = GetOrCreateTypeMeta(typeof(T));
         await using var records = CsvHelper.ReadAsync(source, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
         if (!await records.MoveNextAsync().ConfigureAwait(false))
+        {
             throw new InvalidDataException("CSV 必须包含表头。");
+        }
+
         var headers = records.Current.Fields;
         var map = headers.Select(name => meta.NameToSlotIndex.TryGetValue(name.Trim(), out var index) ? index : -1).ToArray();
         var errors = ValidateReportColumns(meta, map, map.Length, "CSV", 0);
         var rows = new List<ExcelImportRow<T>>();
-        if (errors.Count != 0) return new(rows.AsReadOnly(), errors.AsReadOnly());
+        if (errors.Count != 0)
+        {
+            return new(rows.AsReadOnly(), errors.AsReadOnly());
+        }
+
         List<ValidationResult>? validationResults = validateAnnotations ? [] : null;
 
         while (await records.MoveNextAsync().ConfigureAwait(false))
@@ -42,23 +49,35 @@ public partial class ExcelHelper
             cancellationToken.ThrowIfCancellationRequested();
             var record = records.Current;
             if (record.RowNumber - 1 > maximumRows || record.RowNumber > int.MaxValue)
+            {
                 throw new InvalidDataException("CSV 数据记录数超过 maximumRows。");
+            }
+
             if (record.Fields.Count != headers.Count)
+            {
                 throw new CsvFormatException("字段数必须与表头一致。", record.RowNumber,
-                    Math.Min(record.Fields.Count, headers.Count) + 1);
+                                Math.Min(record.Fields.Count, headers.Count) + 1);
+            }
+
             var rowIndex = (int)record.RowNumber - 1;
             var value = (T)meta.Factory();
             var errorCount = errors.Count;
             for (var column = 0; column < map.Length; column++)
             {
-                if (map[column] < 0) continue;
+                if (map[column] < 0)
+                {
+                    continue;
+                }
+
                 var slot = meta.Slots[map[column]];
                 var text = record.Fields[column];
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     if (slot.Required)
+                    {
                         errors.Add(CreateTableImportError("CSV", ExcelImportErrorKind.Required, rowIndex, column,
-                            slot, "必填值不能为空。", text));
+                                                slot, "必填值不能为空。", text));
+                    }
                 }
                 else if (TryConvertValue(text, slot.TargetTypeCode, slot.TargetType, out var converted))
                 {
@@ -66,16 +85,31 @@ public partial class ExcelHelper
                     slot.Setter(value!, converted);
                 }
                 else
+                {
                     errors.Add(CreateTableImportError("CSV", ExcelImportErrorKind.Conversion, rowIndex, column,
-                        slot, $"无法转换为 {slot.TargetType.Name}。", text));
+                                        slot, $"无法转换为 {slot.TargetType.Name}。", text));
+                }
             }
-            if (errors.Count != errorCount) continue;
+            if (errors.Count != errorCount)
+            {
+                continue;
+            }
+
             if (validateRow is not null)
+            {
                 ValidateBusinessRow(value, validateRow, meta, map, map.Length, rowIndex, "CSV", errors, cancellationToken);
+            }
+
             if (validationResults is not null)
+            {
                 await ValidateAnnotationsRowAsync(value, services, validationResults, meta, map, map.Length, rowIndex, "CSV", errors, cancellationToken)
-                    .ConfigureAwait(false);
-            if (errors.Count == errorCount) rows.Add(new((int)record.RowNumber, value));
+                                .ConfigureAwait(false);
+            }
+
+            if (errors.Count == errorCount)
+            {
+                rows.Add(new((int)record.RowNumber, value));
+            }
         }
         cancellationToken.ThrowIfCancellationRequested();
         return new(rows.AsReadOnly(), errors.AsReadOnly());
@@ -96,7 +130,11 @@ public partial class ExcelHelper
         {
             // WriteAsync finishes the yielded row before asking this private iterator for the next one.
             var fields = new string?[meta.Slots.Length];
-            for (int i = 0; i < fields.Length; i++) fields[i] = meta.Slots[i].ColumnName;
+            for (int i = 0; i < fields.Length; i++)
+            {
+                fields[i] = meta.Slots[i].ColumnName;
+            }
+
             yield return fields;
             foreach (var row in source)
             {

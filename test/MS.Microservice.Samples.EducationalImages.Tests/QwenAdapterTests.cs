@@ -5,8 +5,10 @@ using MS.Microservice.Samples.EducationalImages.Models;
 using MS.Microservice.Samples.EducationalImages.Qwen;
 
 namespace MS.Microservice.Samples.EducationalImages.Tests;
+
 public sealed class QwenAdapterTests
-{    [Fact]
+{
+    [Fact]
     public async Task QwenReferenceImageEditAdapter_ShouldMapRequestCorrectly()
     {
         QwenImageReferenceEditRequest? capturedRequest = null;
@@ -15,7 +17,8 @@ public sealed class QwenAdapterTests
             capturedRequest = request;
             return new AIImageResponse
             {
-                Provider = "Qwen", Model = "qwen-image-edit-plus",
+                Provider = "Qwen",
+                Model = "qwen-image-edit-plus",
                 Images = [new AIImageData { Url = "https://example.com/edited.png" }]
             };
         });
@@ -52,7 +55,7 @@ public sealed class QwenAdapterTests
 
     private sealed class FakeQwenReferenceEditClient : IQwenImageReferenceEditClient
     {
-    private readonly Func<QwenImageReferenceEditRequest, AIImageResponse> _handler;
+        private readonly Func<QwenImageReferenceEditRequest, AIImageResponse> _handler;
 
         public FakeQwenReferenceEditClient(Func<QwenImageReferenceEditRequest, AIImageResponse> handler)
         {

@@ -15,10 +15,16 @@ public class SceneGroup
     public List<string> CharacterNames { get; set; } = [];
 
     /// <summary>Shared setting description (e.g., "school hallway", "classroom circle").</summary>
-    public string? SharedSetting { get; set; }
+    public string? SharedSetting
+    {
+        get; set;
+    }
 
     /// <summary>How characters should look (consistent across group members).</summary>
-    public string? CharacterStyleHint { get; set; }
+    public string? CharacterStyleHint
+    {
+        get; set;
+    }
 
     /// <summary>Builds a compact context string for injection into prompt input.</summary>
     public string BuildContextInjection()
@@ -26,16 +32,24 @@ public class SceneGroup
         var parts = new List<string>();
 
         if (!string.IsNullOrWhiteSpace(SharedSetting))
+        {
             parts.Add($"Scene: {SharedSetting}");
+        }
 
         if (CharacterNames.Count > 0)
+        {
             parts.Add($"Characters present: {string.Join(", ", CharacterNames)}");
+        }
 
         if (!string.IsNullOrWhiteSpace(CharacterStyleHint))
+        {
             parts.Add($"Character appearance: {CharacterStyleHint}");
+        }
 
         if (GroupType != "standalone")
+        {
             parts.Add($"This is part of a {GroupType.Replace('_', ' ')}");
+        }
 
         return parts.Count > 0 ? $"({string.Join(". ", parts)}.)" : string.Empty;
     }
@@ -53,13 +67,19 @@ public class SceneGroup
         };
 
         if (!string.IsNullOrWhiteSpace(SharedSetting))
+        {
             parts.Add($"- Identical scene setting: {SharedSetting}");
+        }
 
         if (CharacterNames.Count > 0)
+        {
             parts.Add($"- Same characters in same positions: {string.Join(", ", CharacterNames)}");
+        }
 
         if (!string.IsNullOrWhiteSpace(CharacterStyleHint))
+        {
             parts.Add($"- Identical character appearances: {CharacterStyleHint}");
+        }
 
         parts.Add("- Same classroom/setting layout, same furniture positions, same props");
         parts.Add("- Same clothing, same hairstyles, same facial features, same body proportions");

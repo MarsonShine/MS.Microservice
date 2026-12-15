@@ -49,13 +49,18 @@ public sealed class QueryStringStrategyParityTests
                 PropertyAccessors.Use(strategy);
                 var observed = new List<string>();
                 foreach (var (_, body, _) in Cases)
+                {
                     observed.Add(await SendAsync(body));
+                }
+
                 results[label] = [.. observed];
             }
 
             Assert.Equal(results["IL"], results["Expression"]);
             for (var i = 0; i < Cases.Length; i++)
+            {
                 Assert.EndsWith(Cases[i].Expected, results["IL"][i], StringComparison.Ordinal);
+            }
         }
         finally
         {
@@ -147,7 +152,10 @@ public sealed class QueryStringStrategyParityTests
 
     private sealed class RecordingHandler : HttpMessageHandler
     {
-        public string? Uri { get; private set; }
+        public string? Uri
+        {
+            get; private set;
+        }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
         {
@@ -158,48 +166,90 @@ public sealed class QueryStringStrategyParityTests
 
     private sealed class ScalarPayload
     {
-        public int Id { get; set; }
-        public string? Name { get; set; }
+        public int Id
+        {
+            get; set;
+        }
+        public string? Name
+        {
+            get; set;
+        }
     }
 
     private sealed class ValuePayload
     {
-        public decimal Amount { get; set; }
-        public DateTime At { get; set; }
-        public bool Flag { get; set; }
+        public decimal Amount
+        {
+            get; set;
+        }
+        public DateTime At
+        {
+            get; set;
+        }
+        public bool Flag
+        {
+            get; set;
+        }
     }
 
     private sealed class CollectionPayload
     {
-        public string[]? Tags { get; set; }
-        public List<int>? Ids { get; set; }
-        public string[]? Matrix { get; set; }
+        public string[]? Tags
+        {
+            get; set;
+        }
+        public List<int>? Ids
+        {
+            get; set;
+        }
+        public string[]? Matrix
+        {
+            get; set;
+        }
     }
 
     private sealed class ArrayPayload<T>
     {
-        public T[]? Values { get; set; }
+        public T[]? Values
+        {
+            get; set;
+        }
     }
 
     private sealed class MatrixPayload
     {
-        public int[,]? Values { get; set; }
+        public int[,]? Values
+        {
+            get; set;
+        }
     }
 
     private sealed class NonZeroBasedArrayPayload
     {
-        public Array? Values { get; set; }
+        public Array? Values
+        {
+            get; set;
+        }
     }
 
     private sealed class EnumPayload
     {
-        public Status? Status { get; set; }
-        public Status Mode { get; set; }
+        public Status? Status
+        {
+            get; set;
+        }
+        public Status Mode
+        {
+            get; set;
+        }
     }
 
     private sealed class OpaquePayload
     {
-        private int Hidden { get; set; }
+        private int Hidden
+        {
+            get; set;
+        }
         public int this[int index] => index;
     }
 
@@ -210,8 +260,14 @@ public sealed class QueryStringStrategyParityTests
 
     private sealed class WritablePayload
     {
-        public string? ReadWrite { get; set; }
-        public string? InitOnly { get; init; }
+        public string? ReadWrite
+        {
+            get; set;
+        }
+        public string? InitOnly
+        {
+            get; init;
+        }
         public string ReadOnly => "fixed";
     }
 

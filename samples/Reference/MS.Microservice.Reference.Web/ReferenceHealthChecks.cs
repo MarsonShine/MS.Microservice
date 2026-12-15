@@ -14,7 +14,10 @@ internal sealed class ReferenceDurableStorageHealthCheck(
         await database.Profiles.AsNoTracking().AnyAsync(cancellationToken);
         if ((await database.Database.GetPendingMigrationsAsync(cancellationToken))
             .Any(migration => idempotency.Enabled || !IsIdempotencyMigration(migration)))
+        {
             return HealthCheckResult.Unhealthy("pending_migrations");
+        }
+
         await storage.CheckAsync(cancellationToken);
         return HealthCheckResult.Healthy();
     }

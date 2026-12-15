@@ -6,7 +6,10 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace MS.Microservice.Idempotency.EFCore;
 
-public enum IdempotencyLookupKind { Missing, Replay, DifferentRequest }
+public enum IdempotencyLookupKind
+{
+    Missing, Replay, DifferentRequest
+}
 
 public readonly record struct IdempotencyLookup(IdempotencyLookupKind Kind, IdempotencyResponse? Response);
 
@@ -14,14 +17,18 @@ public readonly record struct IdempotencyLookup(IdempotencyLookupKind Kind, Idem
 public sealed class IdempotencyMissing
 {
     internal static IdempotencyMissing Instance { get; } = new();
-    private IdempotencyMissing() { }
+    private IdempotencyMissing()
+    {
+    }
 }
 
 /// <summary>The key belongs to a request with a different representation.</summary>
 public sealed class IdempotencyDifferentRequest
 {
     internal static IdempotencyDifferentRequest Instance { get; } = new();
-    private IdempotencyDifferentRequest() { }
+    private IdempotencyDifferentRequest()
+    {
+    }
 }
 
 /// <summary>A missing key, a replayable response, or a key used for a different request.</summary>
@@ -64,14 +71,20 @@ public sealed class EfCoreIdempotencyStore<TContext>(TContext context, TimeProvi
             return EF.CompileAsyncQuery(Lookup);
         })!;
         var record = await query(context, request.ScopeHash, request.KeyHash, request.RequestHash, cancellationToken);
-        if (record is null) return IdempotencyMissing.Instance;
+        if (record is null)
+        {
+            return IdempotencyMissing.Instance;
+        }
         // A database collation may consider two distinct hash strings equal.
         if (!string.Equals(record.RequestHash, request.RequestHash, StringComparison.Ordinal))
         {
             return IdempotencyDifferentRequest.Instance;
         }
         if (record.CompletedAtUtcTicks is null || record.StatusCode is null || record.Body is null)
+        {
             throw new InvalidOperationException("A committed idempotency record has no completed response.");
+        }
+
         return new IdempotencyResponse(record.StatusCode.Value, record.ContentType, record.Body, record.Location);
     }
 
@@ -91,9 +104,15 @@ public sealed class EfCoreIdempotencyStore<TContext>(TContext context, TimeProvi
         ArgumentNullException.ThrowIfNull(operation);
         EnsureModel();
         if (context.Database.CurrentTransaction is null)
+        {
             throw new InvalidOperationException("An existing caller-owned DbContext transaction is required.");
+        }
+
         if (retention < TimeSpan.FromMinutes(1) || retention > TimeSpan.FromDays(30))
+        {
             throw new ArgumentOutOfRangeException(nameof(retention), "Retention must be between one minute and 30 days.");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var record = new IdempotencyRecord
@@ -139,6 +158,8 @@ public sealed class EfCoreIdempotencyStore<TContext>(TContext context, TimeProvi
     private void EnsureModel()
     {
         if (context.Model.FindEntityType(typeof(IdempotencyRecord)) is null)
+        {
             throw new InvalidOperationException("Call AddHttpIdempotency in the business DbContext model.");
+        }
     }
 }

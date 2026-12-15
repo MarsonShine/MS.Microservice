@@ -15,7 +15,9 @@ internal static class QwenImageEditHelper
     {
         const string prefix = "Use the SOURCE IMAGE as the base canvas.";
         if (prompt.StartsWith(prefix, StringComparison.Ordinal))
+        {
             return prompt;
+        }
 
         return string.Join(" ",
         [
@@ -35,7 +37,9 @@ internal static class QwenImageEditHelper
     {
         // Already in Qwen format, keep as-is
         if (size.Contains('*') || size is "1K" or "2K" or "4:3" or "16:9")
+        {
             return size;
+        }
 
         return size.Replace('x', '*').Replace('X', '*');
     }

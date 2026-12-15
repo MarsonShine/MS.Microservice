@@ -42,8 +42,12 @@ public sealed class ImageProcessorTests
         using var actual = SKBitmap.Decode(output);
 
         for (var y = 0; y < 2; y++)
-        for (var x = 0; x < 3; x++)
-            Assert.Equal(Colors[(vertical ? 1 - y : y) * 3 + (horizontal ? 2 - x : x)], actual.GetPixel(x, y));
+        {
+            for (var x = 0; x < 3; x++)
+            {
+                Assert.Equal(Colors[(vertical ? 1 - y : y) * 3 + (horizontal ? 2 - x : x)], actual.GetPixel(x, y));
+            }
+        }
     }
 
     [Fact]
@@ -52,8 +56,11 @@ public sealed class ImageProcessorTests
         var bytes = CreateImage(3, 2, (x, y) => Colors[y * 3 + x]);
         using var output = await Process(bytes, new ImageProcessingOptions
         {
-            Crop = new(1, 0, 2, 2), RotationDegrees = 90, FlipHorizontal = true,
-            Resize = new(2, 2), ResizeMode = ImageResizeMode.Stretch
+            Crop = new(1, 0, 2, 2),
+            RotationDegrees = 90,
+            FlipHorizontal = true,
+            Resize = new(2, 2),
+            ResizeMode = ImageResizeMode.Stretch
         });
         using var actual = SKBitmap.Decode(output);
 
@@ -109,7 +116,10 @@ public sealed class ImageProcessorTests
             Assert.InRange(pixel.Green, (byte)0, (byte)4);
             Assert.InRange(pixel.Blue, (byte)123, (byte)132);
         }
-        else Assert.Equal(128, pixel.Alpha);
+        else
+        {
+            Assert.Equal(128, pixel.Alpha);
+        }
     }
 
     [Fact]
@@ -144,9 +154,14 @@ public sealed class ImageProcessorTests
         using var oriented = SKBitmap.Decode(output);
         int[] indices = origin switch
         {
-            2 => [2, 1, 0, 5, 4, 3], 3 => [5, 4, 3, 2, 1, 0], 4 => [3, 4, 5, 0, 1, 2],
-            5 => [0, 3, 1, 4, 2, 5], 6 => [3, 0, 4, 1, 5, 2], 7 => [5, 2, 4, 1, 3, 0],
-            8 => [2, 5, 1, 4, 0, 3], _ => [0, 1, 2, 3, 4, 5]
+            2 => [2, 1, 0, 5, 4, 3],
+            3 => [5, 4, 3, 2, 1, 0],
+            4 => [3, 4, 5, 0, 1, 2],
+            5 => [0, 3, 1, 4, 2, 5],
+            6 => [3, 0, 4, 1, 5, 2],
+            7 => [5, 2, 4, 1, 3, 0],
+            8 => [2, 5, 1, 4, 0, 3],
+            _ => [0, 1, 2, 3, 4, 5]
         };
         Assert.Equal(origin >= 5 ? 2 : 3, oriented.Width);
         Assert.Equal(origin >= 5 ? 3 : 2, oriented.Height);
@@ -250,7 +265,10 @@ public sealed class ImageProcessorTests
             AfterRead = duringRead ? cancellation.Cancel : null
         };
         using var output = new MemoryStream();
-        if (!duringRead) cancellation.Cancel();
+        if (!duringRead)
+        {
+            cancellation.Cancel();
+        }
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _processor.ProcessAsync(
             input, output, cancellationToken: cancellation.Token));
@@ -316,7 +334,13 @@ public sealed class ImageProcessorTests
     {
         using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) bitmap.SetPixel(x, y, color(x, y));
+        {
+            for (var x = 0; x < width; x++)
+            {
+                bitmap.SetPixel(x, y, color(x, y));
+            }
+        }
+
         using var image = SKImage.FromBitmap(bitmap);
         using var encoded = image.Encode(format, 100);
         return encoded.ToArray();
@@ -343,12 +367,18 @@ public sealed class ImageProcessorTests
     private sealed class ChunkedReadStream(byte[] bytes) : Stream
     {
         private readonly MemoryStream _inner = new(bytes);
-        public Action? AfterRead { get; init; }
+        public Action? AfterRead
+        {
+            get; init;
+        }
         public override bool CanRead => _inner.CanRead;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, Math.Min(count, 3));
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -364,7 +394,11 @@ public sealed class ImageProcessorTests
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _inner.Dispose();
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
             base.Dispose(disposing);
         }
     }

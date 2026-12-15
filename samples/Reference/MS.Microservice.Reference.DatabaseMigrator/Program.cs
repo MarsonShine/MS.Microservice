@@ -39,10 +39,16 @@ public static class Program
     {
         var connection = Environment.GetEnvironmentVariable("ConnectionStrings__ReferenceDatabase");
         if ((command.Apply || command.NativeDiff) && string.IsNullOrWhiteSpace(connection))
+        {
             throw new ArgumentException("Applying migrations requires ConnectionStrings__ReferenceDatabase.");
+        }
+
         var brokerConnection = Environment.GetEnvironmentVariable("Messaging__RabbitMQ__ConnectionString");
         if (command.ProvisionBroker && string.IsNullOrWhiteSpace(brokerConnection))
+        {
             throw new ArgumentException("Provisioning requires Messaging__RabbitMQ__ConnectionString.");
+        }
+
         var broker = new RabbitMqOptions
         {
             ConnectionString = brokerConnection ?? "amqp://localhost",
@@ -63,7 +69,9 @@ public static class Program
                 var settings = new WolverineMessagingOptions
                 {
                     ConnectionString = connection ?? "Host=localhost;Database=ms_reference_wolverine;Username=migrator",
-                    BrokerConnectionString = broker.ConnectionString, Exchange = broker.Exchange, QueuePrefix = broker.QueuePrefix
+                    BrokerConnectionString = broker.ConnectionString,
+                    Exchange = broker.Exchange,
+                    QueuePrefix = broker.QueuePrefix
                 };
                 nativeHost = Host.CreateDefaultBuilder()
                     .ConfigureLogging(logging => logging.ClearProviders().AddSimpleConsole())
@@ -75,7 +83,10 @@ public static class Program
                     .UseWolverine(options =>
                     {
                         WolverineMessagingExtensions.ConfigureWolverineMessaging<WolverineReferenceDbContext>(options, ReferenceMessages.Topology(), settings);
-                        if (command.Apply) options.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
+                        if (command.Apply)
+                        {
+                            options.AutoBuildMessageStorageOnStartup = AutoCreate.CreateOrUpdate;
+                        }
                     }).Build();
                 var runtime = nativeHost.Services.GetRequiredService<IWolverineRuntime>();
                 var nativeDatabase = (IDatabase)runtime.Storage;
@@ -86,20 +97,35 @@ public static class Program
                     await using var writer = new StreamWriter(nativeScript, false, new UTF8Encoding(false));
                     migration.WriteAllUpdates(writer, nativeDatabase.Migrator, AutoCreate.CreateOrUpdate);
                 }
-                else await nativeDatabase.WriteCreationScriptToFileAsync(nativeScript, cancellationToken);
+                else
+                {
+                    await nativeDatabase.WriteCreationScriptToFileAsync(nativeScript, cancellationToken);
+                }
+
                 files.Add(nativeScript);
-                if (command.Apply) await runtime.Storage.Admin.MigrateAsync();
+                if (command.Apply)
+                {
+                    await runtime.Storage.Admin.MigrateAsync();
+                }
             }
             var script = database.GetService<IMigrator>().GenerateScript(Migration.InitialDatabase, null, MigrationsSqlGenerationOptions.Idempotent);
             var businessScript = Path.Combine(output, $"{command.Provider.ToLowerInvariant()}-business.sql");
             await File.WriteAllTextAsync(businessScript, script, new UTF8Encoding(false), cancellationToken);
             files.Add(businessScript);
-            if (command.Apply) await database.Database.MigrateAsync(cancellationToken);
+            if (command.Apply)
+            {
+                await database.Database.MigrateAsync(cancellationToken);
+            }
+
             if (command.ProvisionBroker)
+            {
                 await new RabbitMqTopologyProvisioner(broker, ReferenceMessages.Topology(), broker.CreateConnectionFactory()).ProvisionAsync(cancellationToken);
+            }
+
             var manifest = new
             {
-                formatVersion = 1, provider = command.Provider,
+                formatVersion = 1,
+                provider = command.Provider,
                 targetMigration = database.Database.GetMigrations().LastOrDefault(),
                 nativeScriptKind = command.Provider == "Wolverine" ? (command.NativeDiff ? "database-diff" : "creation; use --diff for an existing deployment") : null,
                 files = files.Select(path => new { name = Path.GetFileName(path), sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) })
@@ -117,7 +143,10 @@ public sealed record MigrationCommand(string Provider, string OutputDirectory, b
     private static string Value(string[] args, ref int index)
     {
         if (++index >= args.Length || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
+        {
             throw new ArgumentException("A command option requires a value.");
+        }
+
         return args[index];
     }
 
@@ -132,19 +161,36 @@ public sealed record MigrationCommand(string Provider, string OutputDirectory, b
         {
             switch (args[index])
             {
-                case "--provider": provider = Value(args, ref index); break;
-                case "--output": output = Value(args, ref index); break;
-                case "--diff": diff = true; break;
-                case "--apply": apply = true; break;
-                case "--provision-broker": provision = true; break;
-                default: throw new ArgumentException("Usage: --provider SelfManaged|Wolverine --output <directory> [--apply] [--provision-broker]");
+                case "--provider":
+                    provider = Value(args, ref index);
+                    break;
+                case "--output":
+                    output = Value(args, ref index);
+                    break;
+                case "--diff":
+                    diff = true;
+                    break;
+                case "--apply":
+                    apply = true;
+                    break;
+                case "--provision-broker":
+                    provision = true;
+                    break;
+                default:
+                    throw new ArgumentException("Usage: --provider SelfManaged|Wolverine --output <directory> [--apply] [--provision-broker]");
             }
         }
         provider = provider.ToLowerInvariant() switch
         {
-            "selfmanaged" => "SelfManaged", "wolverine" => "Wolverine", _ => throw new ArgumentException("Unknown messaging provider.")
+            "selfmanaged" => "SelfManaged",
+            "wolverine" => "Wolverine",
+            _ => throw new ArgumentException("Unknown messaging provider.")
         };
-        if (diff && provider != "Wolverine") throw new ArgumentException("--diff applies only to native Wolverine schema.");
+        if (diff && provider != "Wolverine")
+        {
+            throw new ArgumentException("--diff applies only to native Wolverine schema.");
+        }
+
         return new(provider, output, apply, provision, diff);
     }
 }

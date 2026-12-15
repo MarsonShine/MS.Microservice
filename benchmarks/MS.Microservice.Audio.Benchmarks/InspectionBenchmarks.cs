@@ -12,7 +12,10 @@ internal static class InspectionBenchmarks
         try
         {
             using (var writer = new WaveFileWriter(wav, new WaveFormat(8000, 16, 1)))
+            {
                 writer.Write(new byte[16_000], 0, 16_000);
+            }
+
             var fileSize = new FileInfo(wav).Length;
             File.WriteAllBytes(unknown, new byte[8192]);
             var processor = new AudioProcessor();
@@ -46,7 +49,12 @@ internal static class InspectionBenchmarks
         void RunRound()
         {
             for (var i = 0; i < iterations; i++)
-                if (!inspect()) throw new InvalidDataException(name);
+            {
+                if (!inspect())
+                {
+                    throw new InvalidDataException(name);
+                }
+            }
         }
 
         RunRound();

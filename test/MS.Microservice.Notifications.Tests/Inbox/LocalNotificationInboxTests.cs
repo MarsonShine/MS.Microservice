@@ -63,7 +63,10 @@ public sealed class LocalNotificationInboxTests : IDisposable
         var oldest = await Inbox().PublishAsync("owner", "oldest", new string('x', 9000));
         var latest = await Inbox(now: Now.AddMinutes(1)).PublishAsync("owner", "latest", "short");
         await Inbox().MarkReadAsync("owner", oldest.Id);
-        var inbox = Inbox(options: new() { MaximumScanEntries = int.MaxValue });
+        var inbox = Inbox(options: new()
+        {
+            MaximumScanEntries = int.MaxValue
+        });
         var top = await inbox.ListAsync("owner", take: 1);
         Assert.Equal(latest, Assert.Single(top.Items));
         Assert.Equal((2, 1), (top.TotalCount, top.UnreadCount));
@@ -110,7 +113,10 @@ public sealed class LocalNotificationInboxTests : IDisposable
         var sample = await Inbox().PublishAsync("sample", "subject", "body");
         var length = JsonSerializer.SerializeToUtf8Bytes(sample).Length;
         var directory = Path.Combine(_root, "exact");
-        var limited = Inbox(directory, new() { MaximumNotificationBytes = length });
+        var limited = Inbox(directory, new()
+        {
+            MaximumNotificationBytes = length
+        });
         await limited.PublishAsync("owner", "subject", "body");
         await Assert.ThrowsAsync<InvalidDataException>(() => limited.PublishAsync("owner", "subject!", "body"));
         Assert.Equal(1, (await limited.ListAsync("owner")).TotalCount);
@@ -129,7 +135,10 @@ public sealed class LocalNotificationInboxTests : IDisposable
             await File.ReadAllBytesAsync(Path.Combine(directory, message.Id[..32] + ".read")));
         var second = await Inbox(now: Now.AddSeconds(1)).PublishAsync("owner", "second", "short");
         var length = Directory.GetFiles(OwnerDirectory()).Sum(path => new FileInfo(path).Length);
-        var page = await Inbox(options: new() { MaximumScanBytes = length }).ListAsync("owner");
+        var page = await Inbox(options: new()
+        {
+            MaximumScanBytes = length
+        }).ListAsync("owner");
         Assert.Equal((2, 1), (page.TotalCount, page.UnreadCount));
         Assert.Equal(new[] { second, message with { ReadAtUtc = readAt } }, page.Items);
         await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new() { MaximumScanBytes = length - 1 }).ListAsync("owner"));
@@ -140,7 +149,10 @@ public sealed class LocalNotificationInboxTests : IDisposable
     {
         await Inbox().PublishAsync("owner", "one", "body");
         await Inbox().PublishAsync("owner", "two", "body");
-        Assert.Equal(2, (await Inbox(options: new() { MaximumScanEntries = 2 }).ListAsync("owner")).TotalCount);
+        Assert.Equal(2, (await Inbox(options: new()
+        {
+            MaximumScanEntries = 2
+        }).ListAsync("owner")).TotalCount);
         await Inbox().PublishAsync("owner", "three", "body");
         await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new() { MaximumScanEntries = 2 }).ListAsync("owner"));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Inbox(options: new() { MaximumPageSize = 2 }).ListAsync("owner", take: 3));
@@ -185,7 +197,10 @@ public sealed class LocalNotificationInboxTests : IDisposable
     public async Task OwnerIdentifiersAreOpaqueAndNeverUsedAsPathsOrNormalizedTogether()
     {
         foreach (var owner in new[] { "../outside", "OWNER", "owner", " owner ", "é", "e\u0301" })
+        {
             await Inbox().PublishAsync(owner, owner, "body");
+        }
+
         Assert.Equal(6, Directory.GetDirectories(_root).Length);
         Assert.Equal("../outside", Assert.Single((await Inbox().ListAsync("../outside")).Items).Subject);
         Assert.Equal("owner", Assert.Single((await Inbox().ListAsync("owner")).Items).Subject);
@@ -282,17 +297,26 @@ public sealed class LocalNotificationInboxTests : IDisposable
             await Assert.ThrowsAsync<ArgumentException>(() => Inbox().ListByCursorAsync("owner", invalid));
         }
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Inbox().ListByCursorAsync("owner", first.NextCursor, take: 0));
-        await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new() { MaximumScanEntries = 1 })
+        await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new()
+        {
+            MaximumScanEntries = 1
+        })
             .ListByCursorAsync("owner", first.NextCursor));
         long totalBytes = Directory.EnumerateFiles(OwnerDirectory()).Sum(file => new FileInfo(file).Length);
-        await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new() { MaximumScanBytes = totalBytes - 1 })
+        await Assert.ThrowsAsync<InvalidDataException>(() => Inbox(options: new()
+        {
+            MaximumScanBytes = totalBytes - 1
+        })
             .ListByCursorAsync("owner", first.NextCursor));
         await File.WriteAllTextAsync(Path.Combine(OwnerDirectory(), first.Items[0].Id), "corrupt");
         await Assert.ThrowsAsync<JsonException>(() => Inbox().ListByCursorAsync("owner", first.NextCursor));
     }
 
     private string OwnerDirectory() => Assert.Single(Directory.GetDirectories(_root));
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
     private sealed class UnexpectedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => throw new InvalidOperationException("Only an unpublished receipt needs a time.");
@@ -302,6 +326,8 @@ public sealed class LocalNotificationInboxTests : IDisposable
     {
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.LocalNotificationInboxTests")) + Path.DirectorySeparatorChar;
         if (Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(_root))
+        {
             Directory.Delete(_root, recursive: true);
+        }
     }
 }

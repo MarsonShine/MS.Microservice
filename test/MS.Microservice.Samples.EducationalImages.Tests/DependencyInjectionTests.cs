@@ -151,8 +151,14 @@ public sealed class DependencyInjectionTests
 
     private sealed class FakeChatClient : IAIChatClient
     {
-        public string? LastModel { get; private set; }
-        public string? LastScenario { get; private set; }
+        public string? LastModel
+        {
+            get; private set;
+        }
+        public string? LastScenario
+        {
+            get; private set;
+        }
 
         public ValueTask<AIChatResponse> GetResponseAsync(
             AIChatRequest request, CancellationToken cancellationToken = default)

@@ -18,7 +18,8 @@ namespace MS.Microservice.Core.Tests.Reflection
         {
             TypeHelper.GetDefaultValue(typeof(string)).Should().BeNull();
             TypeHelper.GetDefaultValue(typeof(object)).Should().BeNull();
-        }        [Fact]
+        }
+        [Fact]
         public void IsDefaultValue_Null_ReturnsTrue()
         {
             TypeHelper.IsDefaultValue(null!).Should().BeTrue();
@@ -68,7 +69,9 @@ namespace MS.Microservice.Core.Tests.Reflection
 
         private class SampleClass
         {
-            public void DoWork() { }
+            public void DoWork()
+            {
+            }
         }
     }
 }

@@ -281,7 +281,10 @@ public sealed class OrderReadModelProjectorPersistenceTests
                 Assert.Equal(1, model.Version);
                 Assert.Equal(0m, model.TotalAmount);
             }
-            else Assert.Null(model);
+            else
+            {
+                Assert.Null(model);
+            }
         }
         if (pretracked)
         {
@@ -294,7 +297,10 @@ public sealed class OrderReadModelProjectorPersistenceTests
             Assert.Equal(1, trackedCheckpoint!.LastGlobalPosition);
             Assert.Equal(EntityState.Unchanged, database.Context.Entry(trackedCheckpoint).State);
         }
-        else Assert.Empty(database.Context.ChangeTracker.Entries());
+        else
+        {
+            Assert.Empty(database.Context.ChangeTracker.Entries());
+        }
 
         Assert.Equal(2, await projector.ProjectAsync());
         await using var resultContext = database.OpenContext();
@@ -377,7 +383,10 @@ public sealed class OrderReadModelProjectorPersistenceTests
             Assert.Same(transaction, database.Context.Database.CurrentTransaction);
         }
         using (var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+        {
             await Assert.ThrowsAsync<InvalidOperationException>(() => database.Projector.ProjectAsync());
+        }
+
         Assert.Empty(await database.Context.OrderReadModels.AsNoTracking().ToListAsync());
         Assert.Empty(await database.Context.ProjectionCheckpoints.AsNoTracking().ToListAsync());
     }
@@ -398,7 +407,10 @@ public sealed class OrderReadModelProjectorPersistenceTests
     private sealed class CheckpointProbe(IProjectionCheckpointStore inner) : IProjectionCheckpointStore
     {
         public List<long> Positions { get; } = [];
-        public bool FailNextStore { get; set; }
+        public bool FailNextStore
+        {
+            get; set;
+        }
         public IOException Failure { get; } = new("Checkpoint persistence reply failed before transaction commit.");
         public Task<long> GetLastPositionAsync(string projectionName, CancellationToken cancellationToken = default)
             => inner.GetLastPositionAsync(projectionName, cancellationToken);
@@ -406,7 +418,11 @@ public sealed class OrderReadModelProjectorPersistenceTests
         {
             await inner.StoreAsync(projectionName, lastGlobalPosition, cancellationToken);
             Positions.Add(lastGlobalPosition);
-            if (FailNextStore) { FailNextStore = false; throw Failure; }
+            if (FailNextStore)
+            {
+                FailNextStore = false;
+                throw Failure;
+            }
         }
     }
 
@@ -462,7 +478,10 @@ public sealed class OrderReadModelProjectorPersistenceTests
         private long _position;
         private readonly Dictionary<Guid, int> _versions = [];
         public EventStoreDbContext Context { get; private set; } = null!;
-        public SystemTextJsonEventSerializer Serializer { get; } = new(new EventTypeRegistry()
+        public SystemTextJsonEventSerializer Serializer
+        {
+            get;
+        } = new(new EventTypeRegistry()
             .Register<OrderCreated>().Register<OrderItemAdded>().Register<OrderItemRemoved>()
             .Register<OrderConfirmed>().Register<OrderCancelled>());
         public PostgresEventStore Events => new(Context, Serializer);
@@ -492,20 +511,32 @@ public sealed class OrderReadModelProjectorPersistenceTests
                 _versions[item.OrderId] = version;
                 records.Add(new()
                 {
-                    GlobalPosition = ++_position, EventId = Guid.NewGuid(),
-                    StreamId = OrderAggregate.GetStreamId(item.OrderId), StreamType = streamType,
-                    Version = version, EventType = serialized.EventType, Payload = serialized.Payload,
-                    Metadata = serialized.Metadata, CreatedAt = DateTimeOffset.UtcNow
+                    GlobalPosition = ++_position,
+                    EventId = Guid.NewGuid(),
+                    StreamId = OrderAggregate.GetStreamId(item.OrderId),
+                    StreamType = streamType,
+                    Version = version,
+                    EventType = serialized.EventType,
+                    Payload = serialized.Payload,
+                    Metadata = serialized.Metadata,
+                    CreatedAt = DateTimeOffset.UtcNow
                 });
             }
             Context.EventStore.AddRange(records);
             await Context.SaveChangesAsync();
-            foreach (var record in records) Context.Entry(record).State = EntityState.Detached;
+            foreach (var record in records)
+            {
+                Context.Entry(record).State = EntityState.Detached;
+            }
         }
 
         public async ValueTask DisposeAsync()
         {
-            if (Context is not null) await Context.DisposeAsync();
+            if (Context is not null)
+            {
+                await Context.DisposeAsync();
+            }
+
             await _connection.DisposeAsync();
         }
     }

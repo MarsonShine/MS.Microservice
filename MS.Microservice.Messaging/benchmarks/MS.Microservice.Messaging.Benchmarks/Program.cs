@@ -21,12 +21,19 @@ foreach (var size in new[] { 1, 2, 8 })
         .Select(index => MessageSubscription.For<Changed, Handler>($"consumer-{index}"));
     var topology = new MessageTopology([MessageContract.For<Changed>("changed")], subscriptions);
     Measure($"{size} subscription(s), first", topology, "consumer-0");
-    if (size > 1) Measure($"{size} subscription(s), last", topology, $"consumer-{size - 1}");
+    if (size > 1)
+    {
+        Measure($"{size} subscription(s), last", topology, $"consumer-{size - 1}");
+    }
 }
 
 static void Measure(string name, MessageTopology topology, string consumer)
 {
-    for (var i = 0; i < iterations / 10; i++) topology.Subscription(consumer);
+    for (var i = 0; i < iterations / 10; i++)
+    {
+        topology.Subscription(consumer);
+    }
+
     var times = new double[rounds];
     var allocations = new double[rounds];
     var checksum = 0;
@@ -37,7 +44,11 @@ static void Measure(string name, MessageTopology topology, string consumer)
         GC.Collect();
         var before = GC.GetAllocatedBytesForCurrentThread();
         var start = Stopwatch.GetTimestamp();
-        for (var i = 0; i < iterations; i++) checksum += topology.Subscription(consumer).Consumer.Length;
+        for (var i = 0; i < iterations; i++)
+        {
+            checksum += topology.Subscription(consumer).Consumer.Length;
+        }
+
         times[round] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / iterations;
         allocations[round] = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
     }

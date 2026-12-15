@@ -2,6 +2,9 @@
 {
     public interface ICreator<TId>
     {
-        TId CreatorId { get; }
+        TId CreatorId
+        {
+            get;
+        }
     }
 }

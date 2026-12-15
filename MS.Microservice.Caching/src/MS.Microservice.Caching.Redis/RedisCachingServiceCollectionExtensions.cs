@@ -17,21 +17,33 @@ public static class RedisCachingServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configureRedis);
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IGovernedCache)))
+        {
             throw new InvalidOperationException("Register governed caching once per host.");
+        }
 
         var caching = new CachingOptions();
         configureCaching?.Invoke(caching);
         if (!caching.Enabled)
+        {
             return services.AddGovernedCaching(options => Copy(caching, options), serialization);
+        }
+
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IDistributedCache)))
+        {
             throw new InvalidOperationException("A distributed cache is already registered. Use AddGovernedCaching with that backend, or register this Redis adapter once.");
+        }
 
         var redis = new RedisCacheOptions { InstanceName = "cache:" };
         configureRedis(redis);
         if (redis.ConnectionMultiplexerFactory is not null)
+        {
             throw new ArgumentException("RedisCache owns and disposes its connection. Configure endpoints instead of a connection factory.", nameof(configureRedis));
+        }
+
         if (string.IsNullOrWhiteSpace(redis.InstanceName) || redis.InstanceName.Length > 128)
+        {
             throw new ArgumentException("Redis InstanceName must contain 1 to 128 characters.", nameof(configureRedis));
+        }
 
         ConfigurationOptions connection;
         try
@@ -39,7 +51,9 @@ public static class RedisCachingServiceCollectionExtensions
             connection = redis.ConfigurationOptions?.Clone()
                 ?? ConfigurationOptions.Parse(redis.Configuration ?? string.Empty);
             if (connection.EndPoints.Count == 0)
+            {
                 throw new ArgumentException();
+            }
         }
         catch (ArgumentException)
         {

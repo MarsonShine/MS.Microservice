@@ -28,11 +28,14 @@ public sealed class InvalidMessageTests(MessagingRecoveryFixture fixture)
             var frameId = defect == "identity" ? Guid.NewGuid() : message.Id;
             var properties = new BasicProperties
             {
-                MessageId = frameId.ToString("N"), ContentType = "application/json", Type = $"probe.changed.v{version}",
+                MessageId = frameId.ToString("N"),
+                ContentType = "application/json",
+                Type = $"probe.changed.v{version}",
                 Persistent = true,
                 Headers = new Dictionary<string, object?>
                 {
-                    ["ms-contract-name"] = "probe.changed", ["ms-contract-version"] = version,
+                    ["ms-contract-name"] = "probe.changed",
+                    ["ms-contract-version"] = version,
                     ["ms-occurred-at"] = message.OccurredAtUtc.ToString("O", CultureInfo.InvariantCulture)
                 }
             };

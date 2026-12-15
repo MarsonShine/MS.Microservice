@@ -2,7 +2,10 @@ namespace MS.Microservice.Lab.Infrastructure.Dapper
 {
     public sealed class ConnectionString : IEquatable<ConnectionString>
     {
-        public string Value { get; }
+        public string Value
+        {
+            get;
+        }
 
         public ConnectionString(string value)
         {

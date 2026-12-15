@@ -7,7 +7,9 @@ public static class PromptNormalizer
         foreach (var value in values)
         {
             if (!string.IsNullOrWhiteSpace(value))
+            {
                 return value.Trim().TrimEnd('.');
+            }
         }
         return string.Empty;
     }
@@ -16,11 +18,15 @@ public static class PromptNormalizer
     {
         var normalized = NormalizeValue(sceneSetting);
         if (string.IsNullOrWhiteSpace(normalized))
+        {
             return string.Empty;
+        }
 
         // Alphabet cards use plain backgrounds for letter clarity
         if (contentType == Models.WordImageCardType.Alphabet)
+        {
             return string.Empty;
+        }
 
         // Only filter truly problematic scene descriptions
         var lower = normalized.ToLowerInvariant();
@@ -38,9 +44,15 @@ public static class PromptNormalizer
 
     public static void AddDistinct(List<string> list, string value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
         if (!list.Any(item => string.Equals(item.Trim(), value.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
             list.Add(value.Trim());
+        }
     }
 
     public static void NormalizeList(List<string> list, int maxCount)
@@ -57,9 +69,13 @@ public static class PromptNormalizer
 
     public static bool ContainsAny(IEnumerable<string>? values, params string[] keywords)
     {
-        if (values == null) return false;
+        if (values == null)
+        {
+            return false;
+        }
+
         return values.Any(value =>
-            keywords.Any(keyword =>
-                value.Contains(keyword, StringComparison.OrdinalIgnoreCase)));
+                    keywords.Any(keyword =>
+                        value.Contains(keyword, StringComparison.OrdinalIgnoreCase)));
     }
 }

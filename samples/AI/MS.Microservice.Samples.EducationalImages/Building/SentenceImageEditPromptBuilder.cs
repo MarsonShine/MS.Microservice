@@ -51,7 +51,9 @@ public static class SentenceImageEditPromptBuilder
     {
         var cleaned = Clean(value);
         if (string.IsNullOrWhiteSpace(cleaned))
+        {
             return string.Empty;
+        }
 
         var transport = NormalizeTransportFragment(cleaned);
         return RemoveArticles(transport);
@@ -62,28 +64,36 @@ public static class SentenceImageEditPromptBuilder
         var cleaned = RemoveArticles(value);
         if (cleaned.Equals("walking on foot", StringComparison.OrdinalIgnoreCase) ||
             cleaned.Equals("on foot", StringComparison.OrdinalIgnoreCase))
+        {
             return "walking";
+        }
 
         var ridingMatch = Regex.Match(
             cleaned,
             @"^(riding|taking|driving|using)\s+(in|on)?\s*(bus|car|bike|bicycle|taxi|train|subway|metro|plane|ship|boat)$",
             RegexOptions.IgnoreCase);
         if (ridingMatch.Success)
+        {
             return ridingMatch.Groups[3].Value.ToLowerInvariant();
+        }
 
         var byMatch = Regex.Match(
             cleaned,
             @"^(going|coming|traveling|travelling)\s+by\s+(bus|car|bike|bicycle|taxi|train|subway|metro|plane|ship|boat)$",
             RegexOptions.IgnoreCase);
         if (byMatch.Success)
+        {
             return byMatch.Groups[2].Value.ToLowerInvariant();
+        }
 
         var directByMatch = Regex.Match(
             cleaned,
             @"^by\s+(bus|car|bike|bicycle|taxi|train|subway|metro|plane|ship|boat)$",
             RegexOptions.IgnoreCase);
         if (directByMatch.Success)
+        {
             return directByMatch.Groups[1].Value.ToLowerInvariant();
+        }
 
         return cleaned;
     }
@@ -96,7 +106,9 @@ public static class SentenceImageEditPromptBuilder
     private static string Clean(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
+        {
             return string.Empty;
+        }
 
         var cleaned = string.Join(' ', value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
         return cleaned.Trim().TrimEnd('.', ';', ':');

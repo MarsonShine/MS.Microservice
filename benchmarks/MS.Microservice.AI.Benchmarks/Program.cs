@@ -55,7 +55,10 @@ foreach (var count in new[] { 1, 16, 128 })
 
 void Measure<T>(string name, Func<T> resolve, int calls = iterations)
 {
-    for (var i = 0; i < calls / 10; i++) _ = resolve();
+    for (var i = 0; i < calls / 10; i++)
+    {
+        _ = resolve();
+    }
 
     var times = new double[rounds];
     var allocations = new double[rounds];
@@ -66,7 +69,11 @@ void Measure<T>(string name, Func<T> resolve, int calls = iterations)
         GC.Collect();
         var before = GC.GetAllocatedBytesForCurrentThread();
         var start = Stopwatch.GetTimestamp();
-        for (var i = 0; i < calls; i++) GC.KeepAlive(resolve());
+        for (var i = 0; i < calls; i++)
+        {
+            GC.KeepAlive(resolve());
+        }
+
         times[round] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / calls;
         allocations[round] = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / calls;
     }

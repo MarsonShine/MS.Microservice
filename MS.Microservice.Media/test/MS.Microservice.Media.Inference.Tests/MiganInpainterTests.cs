@@ -21,8 +21,13 @@ public sealed class MiganInpainterTests
         var known = InpaintingPixels.CreateKnownMask(edits, width, height, default);
 
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
-            Assert.Equal(Math.Abs(x - pointX) <= 3 && Math.Abs(y - pointY) <= 3 ? 0 : 255, known[y * width + x]);
+        {
+            for (var x = 0; x < width; x++)
+            {
+                Assert.Equal(Math.Abs(x - pointX) <= 3 && Math.Abs(y - pointY) <= 3 ? 0 : 255, known[y * width + x]);
+            }
+        }
+
         Assert.Equal(1, edits.Count(value => value == 1));
     }
 
@@ -47,13 +52,20 @@ public sealed class MiganInpainterTests
             var edits = Enumerable.Range(0, width * height).Select(_ => (byte)(random.Next(6) == 0 ? 1 : 0)).ToArray();
             var known = InpaintingPixels.CreateKnownMask(edits, width, height, default);
             for (var y = 0; y < height; y++)
-            for (var x = 0; x < width; x++)
             {
-                var selectedInRange = false;
-                for (var yy = Math.Max(0, y - 3); yy <= Math.Min(height - 1, y + 3); yy++)
-                for (var xx = Math.Max(0, x - 3); xx <= Math.Min(width - 1, x + 3); xx++)
-                    selectedInRange |= edits[yy * width + xx] != 0;
-                Assert.Equal(selectedInRange ? 0 : 255, known[y * width + x]);
+                for (var x = 0; x < width; x++)
+                {
+                    var selectedInRange = false;
+                    for (var yy = Math.Max(0, y - 3); yy <= Math.Min(height - 1, y + 3); yy++)
+                    {
+                        for (var xx = Math.Max(0, x - 3); xx <= Math.Min(width - 1, x + 3); xx++)
+                        {
+                            selectedInRange |= edits[yy * width + xx] != 0;
+                        }
+                    }
+
+                    Assert.Equal(selectedInRange ? 0 : 255, known[y * width + x]);
+                }
             }
         }
     }
@@ -106,7 +118,10 @@ public sealed class MiganInpainterTests
         for (var i = 0; i < before.Length; i++)
         {
             Assert.Equal(before[i].Alpha, after[i].Alpha);
-            if (edits[i] == 0) Assert.Equal(before[i], after[i]);
+            if (edits[i] == 0)
+            {
+                Assert.Equal(before[i], after[i]);
+            }
         }
     }
 
@@ -144,7 +159,11 @@ public sealed class MiganInpainterTests
             await Assert.ThrowsAsync<FileNotFoundException>(() => MiganInpainter.CreateAsync(new() { ModelPath = path }));
             await File.WriteAllBytesAsync(path, [1, 2, 3]);
             await Assert.ThrowsAsync<InvalidDataException>(() => MiganInpainter.CreateAsync(new() { ModelPath = path }));
-            using (var file = File.OpenWrite(path)) file.SetLength(MiganInpainter.ModelBytes);
+            using (var file = File.OpenWrite(path))
+            {
+                file.SetLength(MiganInpainter.ModelBytes);
+            }
+
             await Assert.ThrowsAsync<InvalidDataException>(() => MiganInpainter.CreateAsync(new() { ModelPath = path }));
             using var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             Assert.Equal(MiganInpainter.ModelBytes, exclusive.Length);
@@ -175,8 +194,16 @@ public sealed class MiganInpainterTests
         Assert.Equal(MiganInpainter.ModelId, result.ModelId);
         Assert.InRange(result.EditedPixelCount, 1, result.SelectedPixelCount);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
-            if (!Select(x, y)) Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+        {
+            for (var x = 0; x < width; x++)
+            {
+                if (!Select(x, y))
+                {
+                    Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+                }
+            }
+        }
+
         Assert.True(input.CanRead && mask.CanRead && output.CanWrite);
     }
 
@@ -194,11 +221,15 @@ public sealed class MiganInpainterTests
         output.Position = 0;
         using var actual = SKBitmap.Decode(output.ToArray());
         for (var y = 0; y < 48; y++)
-        for (var x = 0; x < 64; x++)
         {
-            Assert.Equal(baseline.GetPixel(x, y).Alpha, actual.GetPixel(x, y).Alpha);
-            if (!(x is >= 24 and <= 32 && y is >= 18 and <= 27))
-                Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+            for (var x = 0; x < 64; x++)
+            {
+                Assert.Equal(baseline.GetPixel(x, y).Alpha, actual.GetPixel(x, y).Alpha);
+                if (!(x is >= 24 and <= 32 && y is >= 18 and <= 27))
+                {
+                    Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+                }
+            }
         }
     }
 
@@ -227,8 +258,15 @@ public sealed class MiganInpainterTests
         Assert.Equal(baseline.Height, result.Height);
         Assert.Equal(1, result.SelectedPixelCount);
         for (var y = 0; y < baseline.Height; y++)
-        for (var x = 0; x < baseline.Width; x++)
-            if (x != 1 || y != 1) Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+        {
+            for (var x = 0; x < baseline.Width; x++)
+            {
+                if (x != 1 || y != 1)
+                {
+                    Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+                }
+            }
+        }
     }
 
     [ModelFact]
@@ -393,14 +431,21 @@ public sealed class MiganInpainterTests
     private static Task<MiganInpainter> LoadModel(ImageLimits? limits = null) => MiganInpainter.CreateAsync(new()
     {
         ModelPath = Environment.GetEnvironmentVariable(ModelFactAttribute.Variable)!,
-        CpuThreads = 2, Limits = limits ?? new ImageLimits { MaximumPixels = 1_000_000 }
+        CpuThreads = 2,
+        Limits = limits ?? new ImageLimits { MaximumPixels = 1_000_000 }
     });
 
     private static SKBitmap Bitmap(int width, int height, Func<int, int, SKColor> color)
     {
         var image = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) image.SetPixel(x, y, color(x, y));
+        {
+            for (var x = 0; x < width; x++)
+            {
+                image.SetPixel(x, y, color(x, y));
+            }
+        }
+
         return image;
     }
 
@@ -447,7 +492,10 @@ public sealed class ModelFactAttribute : FactAttribute
     internal const string Variable = "MS_MEDIA_MIGAN_MODEL";
     public ModelFactAttribute()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable))) Skip = $"Set {Variable} to a verified local MI-GAN pipeline to run actual model integration.";
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)))
+        {
+            Skip = $"Set {Variable} to a verified local MI-GAN pipeline to run actual model integration.";
+        }
     }
 }
 
@@ -455,6 +503,9 @@ public sealed class ModelTheoryAttribute : TheoryAttribute
 {
     public ModelTheoryAttribute()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ModelFactAttribute.Variable))) Skip = $"Set {ModelFactAttribute.Variable} to run actual model integration.";
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ModelFactAttribute.Variable)))
+        {
+            Skip = $"Set {ModelFactAttribute.Variable} to run actual model integration.";
+        }
     }
 }

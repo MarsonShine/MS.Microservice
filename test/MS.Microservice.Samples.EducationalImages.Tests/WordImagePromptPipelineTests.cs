@@ -204,7 +204,10 @@ public sealed class WordImagePromptPipelineTests
             where T : class
         {
             if (typeof(T) == typeof(WordImageVisualPlan) && visualPlan is not null)
+            {
                 return Task.FromResult(visualPlan as T);
+            }
+
             return Task.FromResult<T?>(null);
         }
 

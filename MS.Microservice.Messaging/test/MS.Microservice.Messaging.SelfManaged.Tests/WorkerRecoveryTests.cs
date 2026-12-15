@@ -63,7 +63,10 @@ public sealed class WorkerRecoveryTests
         public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (level == LogLevel.Warning) Warning.TrySetResult();
+            if (level == LogLevel.Warning)
+            {
+                Warning.TrySetResult();
+            }
         }
     }
 }

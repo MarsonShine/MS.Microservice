@@ -8,7 +8,11 @@ internal static class HttpIdempotencyEndpointExtensions
     {
         route.Finally(endpoint =>
         {
-            if (!endpoint.ApplicationServices.GetRequiredService<ReferenceIdempotencyOptions>().Enabled) return;
+            if (!endpoint.ApplicationServices.GetRequiredService<ReferenceIdempotencyOptions>().Enabled)
+            {
+                return;
+            }
+
             var next = endpoint.RequestDelegate ?? throw new InvalidOperationException("The endpoint has no request delegate.");
             endpoint.RequestDelegate = async http =>
             {

@@ -33,9 +33,14 @@ public sealed class VideoEditingTests : IDisposable
         var output = Path.Combine(_root, "edited.mp4");
         var result = await new VideoProcessor().ProcessAsync(input, output, new VideoEditOptions
         {
-            Start = TimeSpan.FromSeconds(.12), Duration = TimeSpan.FromSeconds(.24),
-            Crop = new(1, 1, 50, 30), RotationDegrees = 90, FlipHorizontal = true, FlipVertical = true,
-            Resize = new(40, 40), ResizeMode = ImageResizeMode.Contain
+            Start = TimeSpan.FromSeconds(.12),
+            Duration = TimeSpan.FromSeconds(.24),
+            Crop = new(1, 1, 50, 30),
+            RotationDegrees = 90,
+            FlipHorizontal = true,
+            FlipVertical = true,
+            Resize = new(40, 40),
+            ResizeMode = ImageResizeMode.Contain
         });
         Assert.Equal((24, 40), (result.Width, result.Height));
         Assert.InRange(result.Duration!.Value.TotalSeconds, .20, .40);
@@ -121,9 +126,12 @@ public sealed class VideoEditingTests : IDisposable
             new() { Speed = (VideoEncodingSpeed)99 }, new() { MaximumPixels = 0 }
         ];
         foreach (var options in invalid)
+        {
             await Assert.ThrowsAsync<ArgumentException>(() => processor.ProcessAsync("input.mp4", output, options));
+        }
+
         await Assert.ThrowsAsync<InvalidDataException>(() => processor.ProcessAsync("input.mp4", output,
-            new VideoEditOptions { Resize = new(0, 1) }));
+                    new VideoEditOptions { Resize = new(0, 1) }));
         await Assert.ThrowsAsync<NotSupportedException>(() => processor.ProcessAsync("input.mp4", Path.Combine(_root, "out.unknown")));
         Assert.False(Directory.Exists(_root));
     }
@@ -147,7 +155,9 @@ public sealed class VideoEditingTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => processor.ProcessAsync("input.mp4",
             Path.Combine(_root, "padded.mp4"), new VideoEditOptions
             {
-                Resize = new(width, height), MaximumDimension = maximumDimension, MaximumPixels = maximumPixels
+                Resize = new(width, height),
+                MaximumDimension = maximumDimension,
+                MaximumPixels = maximumPixels
             }));
         Assert.False(Directory.Exists(_root));
     }
@@ -161,7 +171,9 @@ public sealed class VideoEditingTests : IDisposable
         await Assert.ThrowsAsync<FileNotFoundException>(() => new VideoProcessor().ProcessAsync(
             Path.Combine(_root, "missing.mp4"), Path.Combine(_root, "out.mp4"), new VideoEditOptions
             {
-                Resize = new(width, height), MaximumDimension = 100, MaximumPixels = 10_000
+                Resize = new(width, height),
+                MaximumDimension = 100,
+                MaximumPixels = 10_000
             }));
         Assert.False(Directory.Exists(_root));
     }
@@ -171,9 +183,17 @@ public sealed class VideoEditingTests : IDisposable
         Directory.CreateDirectory(_root);
         var input = Path.Combine(_root, "input.mp4");
         var arguments = new List<string> { "-v", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc=size=80x60:rate=25" };
-        if (withAudio) arguments.AddRange(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"]);
+        if (withAudio)
+        {
+            arguments.AddRange(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"]);
+        }
+
         arguments.AddRange(["-t", "0.6", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
-        if (withAudio) arguments.AddRange(["-c:a", "aac"]);
+        if (withAudio)
+        {
+            arguments.AddRange(["-c:a", "aac"]);
+        }
+
         arguments.Add(input);
         await new MediaProcessRunner(TimeSpan.FromSeconds(30)).RunAsync("ffmpeg", arguments, default);
         return input;
@@ -186,7 +206,9 @@ public sealed class VideoEditingTests : IDisposable
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.VideoEditingTests"))
             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(_root))
+        {
             Directory.Delete(_root, recursive: true);
+        }
     }
 }
 
@@ -195,6 +217,8 @@ public sealed class FfmpegTheoryAttribute : TheoryAttribute
     public FfmpegTheoryAttribute()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("RUN_MEDIA_FFMPEG_TESTS"), "true", StringComparison.OrdinalIgnoreCase))
+        {
             Skip = "Set RUN_MEDIA_FFMPEG_TESTS=true with ffmpeg/ffprobe installed to run real media integration tests.";
+        }
     }
 }

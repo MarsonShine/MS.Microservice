@@ -22,7 +22,11 @@ public sealed class AudioResourceOwnershipTests : IDisposable
         var path = Path.Combine(_directory, name);
         if (Path.GetExtension(path) == ".Mp3")
         {
-            if (!OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
             using var writer = new LameMP3FileWriter(path, Format, LAMEPreset.STANDARD);
             var pcm = new byte[Format.AverageBytesPerSecond];
             writer.Write(pcm, 0, pcm.Length);
@@ -72,7 +76,10 @@ public sealed class AudioResourceOwnershipTests : IDisposable
         var input = CreateWav("input.wav");
         var output = Path.Combine(_directory, "output.wav");
 
-        await _processor.ConvertAudioFormatAsync(input, output, new() { TargetFormat = Format });
+        await _processor.ConvertAudioFormatAsync(input, output, new()
+        {
+            TargetFormat = Format
+        });
 
         AssertExclusiveAccess(input);
         using var result = new WaveFileReader(output);
@@ -88,7 +95,10 @@ public sealed class AudioResourceOwnershipTests : IDisposable
         using var lockedOutput = new FileStream(output, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
 
         await Assert.ThrowsAnyAsync<IOException>(() =>
-            _processor.ConvertAudioFormatAsync(input, output, new() { TargetFormat = Format }).AsTask());
+            _processor.ConvertAudioFormatAsync(input, output, new()
+            {
+                TargetFormat = Format
+            }).AsTask());
 
         AssertExclusiveAccess(input);
     }
@@ -101,7 +111,10 @@ public sealed class AudioResourceOwnershipTests : IDisposable
         using var lockedInput = new FileStream(second, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
         await Assert.ThrowsAnyAsync<IOException>(() => _processor.MixAudioFilesAsync(
-            [first, second], Path.Combine(_directory, "mixed.wav"), new() { TargetFormat = Format }).AsTask());
+            [first, second], Path.Combine(_directory, "mixed.wav"), new()
+            {
+                TargetFormat = Format
+            }).AsTask());
 
         AssertExclusiveAccess(first);
     }
@@ -198,7 +211,10 @@ public sealed class AudioResourceOwnershipTests : IDisposable
         var parent = Path.GetFullPath(Parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var directory = Path.GetFullPath(_directory);
         if (!directory.StartsWith(parent, StringComparison.OrdinalIgnoreCase))
+        {
             throw new InvalidOperationException("The test directory must be within its temporary parent.");
+        }
+
         Directory.Delete(directory, recursive: true);
     }
 }

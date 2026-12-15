@@ -26,7 +26,9 @@ public static class VisualPlanSceneSimplifier
     public static void Simplify(WordImageInput input, WordImageVisualPlan plan)
     {
         if (input.ContentType is not (WordImageCardType.Sentence or WordImageCardType.Phrase))
+        {
             return;
+        }
 
         var text = input.TargetText ?? string.Empty;
         var mentionsClassroom = SentenceSemanticAnalyzer.MentionsClassroom(text);
@@ -91,13 +93,19 @@ public static class VisualPlanSceneSimplifier
     private static string? SimplifySupportingVisual(string? supportingVisual, string text, bool mentionsClassroom)
     {
         if (string.IsNullOrWhiteSpace(supportingVisual))
+        {
             return supportingVisual;
+        }
 
         if (!mentionsClassroom && ContainsAny(supportingVisual, ClassroomCueKeywords))
+        {
             return string.Empty;
+        }
 
         if (ContainsAny(supportingVisual, ClutterCueKeywords) && !TextMentionsAny(text, supportingVisual))
+        {
             return string.Empty;
+        }
 
         return supportingVisual.Trim();
     }

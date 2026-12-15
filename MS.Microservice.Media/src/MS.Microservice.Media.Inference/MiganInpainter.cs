@@ -17,7 +17,11 @@ public sealed class MiganInpainter : IAsyncDisposable
     private bool _disposed;
     private int _disposeRequested;
 
-    private MiganInpainter(InferenceSession session, ImageLimits limits) { _session = session; _limits = limits; }
+    private MiganInpainter(InferenceSession session, ImageLimits limits)
+    {
+        _session = session;
+        _limits = limits;
+    }
 
     /// <summary>Loads a verified model snapshot. Performs no network requests or automatic downloads.</summary>
     public static async Task<MiganInpainter> CreateAsync(MiganInpaintingOptions options, CancellationToken cancellationToken = default)
@@ -28,7 +32,9 @@ public sealed class MiganInpainter : IAsyncDisposable
         var model = await ReadVerifiedModelAsync(options.ModelPath, cancellationToken).ConfigureAwait(false);
         using var sessionOptions = new SessionOptions
         {
-            IntraOpNumThreads = options.CpuThreads, InterOpNumThreads = 1, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
+            IntraOpNumThreads = options.CpuThreads,
+            InterOpNumThreads = 1,
+            ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
         };
         var session = await Task.Run(() => new InferenceSession(model, sessionOptions), cancellationToken).ConfigureAwait(false);
         try
@@ -51,9 +57,15 @@ public sealed class MiganInpainter : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(grayscaleMask);
         ArgumentNullException.ThrowIfNull(outputPng);
         if (ReferenceEquals(inputImage, grayscaleMask) || ReferenceEquals(inputImage, outputPng) || ReferenceEquals(grayscaleMask, outputPng))
+        {
             throw new ArgumentException("Input image, mask and output must be distinct streams.");
+        }
+
         if (!inputImage.CanRead || !grayscaleMask.CanRead || !outputPng.CanWrite)
+        {
             throw new ArgumentException("Image and mask must be readable and output writable.");
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -62,12 +74,18 @@ public sealed class MiganInpainter : IAsyncDisposable
             byte[] edits;
             int selected;
             using (var mask = await ImageCodec.DecodeAsync(grayscaleMask, _limits, cancellationToken).ConfigureAwait(false))
+            {
                 (edits, selected) = InpaintingPixels.ReadMask(mask, image.Width, image.Height, cancellationToken);
+            }
+
             var edited = 0;
             if (selected > 0)
             {
                 if (image.Width < 3 || image.Height < 3)
+                {
                     throw new ArgumentException("Nonempty MI-GAN repair requires width and height of at least 3 for reflection padding.");
+                }
+
                 var rgb = InpaintingPixels.CreateRgb(image, cancellationToken);
                 var known = InpaintingPixels.CreateKnownMask(edits, image.Width, image.Height, cancellationToken);
                 using var imageValue = OrtValue.CreateTensorValueFromMemory(rgb, [1, 3, image.Height, image.Width]);
@@ -80,7 +98,10 @@ public sealed class MiganInpainter : IAsyncDisposable
                 var result = results.Single();
                 var shape = result.GetTensorTypeAndShape();
                 if (shape.ElementDataType != TensorElementType.UInt8 || !shape.Shape.SequenceEqual(new long[] { 1, 3, image.Height, image.Width }))
+                {
                     throw new InvalidDataException("The model returned an unexpected NCHW shape.");
+                }
+
                 edited = InpaintingPixels.Compose(image, edits, result.GetTensorDataAsSpan<byte>(), cancellationToken);
             }
             await ImageCodec.EncodeAsync(image, outputPng, ImageOutputFormat.Png, 100, new ImageColor(255, 255, 255), cancellationToken).ConfigureAwait(false);
@@ -96,7 +117,11 @@ public sealed class MiganInpainter : IAsyncDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
             _session.Dispose();
         }
@@ -107,12 +132,19 @@ public sealed class MiganInpainter : IAsyncDisposable
     internal static async Task<byte[]> ReadVerifiedModelAsync(string path, CancellationToken cancellationToken)
     {
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        if (file.Length != ModelBytes) throw new InvalidDataException("The model size does not match the supported MI-GAN pipeline.");
+        if (file.Length != ModelBytes)
+        {
+            throw new InvalidDataException("The model size does not match the supported MI-GAN pipeline.");
+        }
+
         var bytes = new byte[ModelBytes];
         await file.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (file.Length != ModelBytes || Convert.ToHexString(SHA256.HashData(bytes)) != ModelSha256)
+        {
             throw new InvalidDataException("The model SHA-256 does not match the supported MI-GAN pipeline.");
+        }
+
         return bytes;
     }
 
@@ -121,7 +153,9 @@ public sealed class MiganInpainter : IAsyncDisposable
         if (session.InputMetadata.Count != 2 || session.OutputMetadata.Count != 1
             || !session.InputMetadata.TryGetValue("image", out var image) || !session.InputMetadata.TryGetValue("mask", out var mask)
             || !session.OutputMetadata.TryGetValue("result", out var result) || !IsTensor(image, 3) || !IsTensor(mask, 1) || !IsTensor(result, 3))
+        {
             throw new InvalidDataException("Expected uint8 NCHW image/mask inputs and one result output with dynamic spatial dimensions.");
+        }
 
         static bool IsTensor(NodeMetadata value, int channels) => value.IsTensor && value.ElementType == typeof(byte)
             && value.Dimensions.SequenceEqual(new[] { -1, channels, -1, -1 });

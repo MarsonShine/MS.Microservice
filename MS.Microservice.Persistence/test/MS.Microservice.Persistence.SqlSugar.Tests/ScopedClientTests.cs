@@ -14,7 +14,9 @@ public sealed class ScopedClientTests
         var services = new ServiceCollection();
         services.AddSqlSugarClient<SqlSugarClient>(new(), () => new()
         {
-            ConnectionString = "Data Source=:memory:", DbType = DbType.Sqlite, IsAutoCloseConnection = true
+            ConnectionString = "Data Source=:memory:",
+            DbType = DbType.Sqlite,
+            IsAutoCloseConnection = true
         }, configuration => { created++; return new SqlSugarClient(configuration); });
         Assert.Equal(0, created);
         using var provider = services.BuildServiceProvider();

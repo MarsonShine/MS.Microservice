@@ -15,20 +15,30 @@ namespace MS.Microservice.Domain
         public override bool Equals([AllowNull] object obj)
         {
             if (obj == null || obj is not Entity)
+            {
                 return false;
+            }
 
             if (Object.ReferenceEquals(this, obj))
+            {
                 return true;
+            }
 
             if (this.GetType() != obj.GetType())
+            {
                 return false;
+            }
 
             var item = (EntityBase<TId>)obj;
 
             if (item.IsTransient() || this.IsTransient())
+            {
                 return false;
+            }
             else
+            {
                 return EntityEquals(item);
+            }
         }
 
         public override int GetHashCode()
@@ -48,9 +58,13 @@ namespace MS.Microservice.Domain
         public static bool operator ==(EntityBase<TId>? left, EntityBase<TId>? right)
         {
             if (Equals(left, null))
+            {
                 return Equals(right, null);
+            }
             else
+            {
                 return left.Equals(right);
+            }
         }
 
         public static bool operator !=(EntityBase<TId>? left, EntityBase<TId>? right)

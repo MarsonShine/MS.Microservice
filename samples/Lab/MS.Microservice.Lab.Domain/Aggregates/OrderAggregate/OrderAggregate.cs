@@ -200,12 +200,18 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
             {
                 if (!state.Lines.TryGetValue(removed.ProductId, out var currentLine))
                 {
-                    return state with { Version = state.Version + 1 };
+                    return state with
+                    {
+                        Version = state.Version + 1
+                    };
                 }
 
                 var remainingQuantity = currentLine.Quantity - removed.Quantity;
                 var lines = remainingQuantity > 0
-                    ? state.Lines.SetItem(removed.ProductId, currentLine with { Quantity = remainingQuantity })
+                    ? state.Lines.SetItem(removed.ProductId, currentLine with
+                    {
+                        Quantity = remainingQuantity
+                    })
                     : state.Lines.Remove(removed.ProductId);
 
                 return state with
@@ -217,10 +223,18 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
             }
 
             public OrderState Apply(OrderState state, OrderConfirmed confirmed)
-                => state with { IsConfirmed = true, Version = state.Version + 1 };
+                => state with
+                {
+                    IsConfirmed = true,
+                    Version = state.Version + 1
+                };
 
             public OrderState Apply(OrderState state, OrderCancelled cancelled)
-                => state with { IsCancelled = true, Version = state.Version + 1 };
+                => state with
+                {
+                    IsCancelled = true,
+                    Version = state.Version + 1
+                };
 
             private static decimal CalculateTotal(ImmutableDictionary<string, OrderLineState> lines)
                 => lines.Values.Sum(line => line.Amount);

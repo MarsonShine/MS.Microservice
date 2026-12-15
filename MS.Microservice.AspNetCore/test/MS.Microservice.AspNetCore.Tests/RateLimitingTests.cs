@@ -56,7 +56,9 @@ public sealed class RateLimitingTests
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
                 RateLimitPartition.GetFixedWindowLimiter("global", _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 1, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                    PermitLimit = 1,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
                 })));
         await using var app = builder.Build();
         app.UsePlatformHttp();

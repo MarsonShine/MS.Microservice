@@ -12,13 +12,19 @@ using global::Wolverine.Runtime;
 
 namespace MS.Microservice.Messaging.IntegrationTests;
 
-public enum ProbeKind { Normal, Nested, Empty }
+public enum ProbeKind
+{
+    Normal, Nested, Empty
+}
 public sealed record ProbeDetail(string Text, int Number);
 public sealed record ProbeEvent(Guid Id, DateTimeOffset OccurredAtUtc, string Title, decimal Amount,
     ProbeKind Kind, ProbeDetail? Detail, IReadOnlyList<string?> Labels, Guid FollowUpId, int Depth = 0) : IIntegrationEvent;
 public sealed class ProbeReceipt
 {
-    public Guid MessageId { get; set; }
+    public Guid MessageId
+    {
+        get; set;
+    }
     public string Consumer { get; set; } = "";
     public string Payload { get; set; } = "";
 }
@@ -33,17 +39,34 @@ public abstract class ProbeContext(DbContextOptions options) : DbContext(options
 }
 public sealed class SelfProbeContext(DbContextOptions<SelfProbeContext> options) : ProbeContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder model) { base.OnModelCreating(model); model.AddSelfManagedMessaging(); }
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        base.OnModelCreating(model);
+        model.AddSelfManagedMessaging();
+    }
 }
 public sealed class NativeProbeContext(DbContextOptions<NativeProbeContext> options) : ProbeContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder model) { base.OnModelCreating(model); model.MapWolverineEnvelopeStorage("wolverine"); }
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        base.OnModelCreating(model);
+        model.MapWolverineEnvelopeStorage("wolverine");
+    }
 }
 public sealed class ProbeBehavior
 {
-    public Guid FailingId { get; set; }
-    public bool EmitFollowUp { get; set; }
-    public int TransientFailures { get; set; }
+    public Guid FailingId
+    {
+        get; set;
+    }
+    public bool EmitFollowUp
+    {
+        get; set;
+    }
+    public int TransientFailures
+    {
+        get; set;
+    }
     public int Attempts;
 }
 public sealed class ProbeHandler(ProbeContext context, MessageContractRegistry registry,
@@ -51,13 +74,32 @@ public sealed class ProbeHandler(ProbeContext context, MessageContractRegistry r
 {
     public async Task HandleAsync(ProbeEvent message, MessageContext metadata, CancellationToken token)
     {
-        context.Receipts.Add(new() { MessageId = message.Id, Consumer = metadata.Consumer, Payload = registry.Serialize(message).Payload });
+        context.Receipts.Add(new()
+        {
+            MessageId = message.Id,
+            Consumer = metadata.Consumer,
+            Payload = registry.Serialize(message).Payload
+        });
         if (message.Depth == 0 && behavior.EmitFollowUp)
-            await publisher.EnqueueAsync(message with { Id = message.FollowUpId, Depth = 1 }, token);
+        {
+            await publisher.EnqueueAsync(message with
+            {
+                Id = message.FollowUpId,
+                Depth = 1
+            }, token);
+        }
+
         if (message.Id == behavior.FailingId)
         {
-            if (behavior.TransientFailures == 0) throw new PermanentMessageException("probe_poison");
-            if (Interlocked.Increment(ref behavior.Attempts) <= behavior.TransientFailures) throw new InvalidOperationException("probe_transient");
+            if (behavior.TransientFailures == 0)
+            {
+                throw new PermanentMessageException("probe_poison");
+            }
+
+            if (Interlocked.Increment(ref behavior.Attempts) <= behavior.TransientFailures)
+            {
+                throw new InvalidOperationException("probe_transient");
+            }
         }
     }
 }
@@ -92,8 +134,11 @@ internal static class ProbeHost
         {
             builder.UseWolverineMessaging<NativeProbeContext>(topology, new()
             {
-                ConnectionString = environment.ConnectionString, BrokerConnectionString = environment.BrokerConnectionString,
-                Exchange = environment.Prefix, QueuePrefix = environment.Prefix, MaxRetryAttempts = 2
+                ConnectionString = environment.ConnectionString,
+                BrokerConnectionString = environment.BrokerConnectionString,
+                Exchange = environment.Prefix,
+                QueuePrefix = environment.Prefix,
+                MaxRetryAttempts = 2
             });
             builder.ConfigureServices(services => services.AddScoped<ProbeContext>(provider => provider.GetRequiredService<NativeProbeContext>()));
         }
@@ -127,7 +172,9 @@ internal static class ProbeHost
         await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteAsync(async token =>
         {
             foreach (var message in messages)
+            {
                 await scope.ServiceProvider.GetRequiredService<IIntegrationEventPublisher>().EnqueueAsync(message, token);
+            }
         });
     }
 
@@ -138,7 +185,12 @@ internal static class ProbeHost
     });
 
     public static ProbeEvent Message(int variant = 0) => new(Guid.NewGuid(), DateTimeOffset.UtcNow.AddTicks(7),
-        variant switch { 1 => "", 2 => "标点：%&? café", _ => "中文构造器属性" },
+        variant switch
+        {
+            1 => "",
+            2 => "标点：%&? café",
+            _ => "中文构造器属性"
+        },
         variant == 1 ? 0 : -1234.5678m, variant == 2 ? ProbeKind.Nested : ProbeKind.Normal,
         variant == 1 ? null : new("嵌套", int.MaxValue), ["中文", null, ""], Guid.NewGuid());
 

@@ -21,7 +21,10 @@ public sealed class ToolInferenceRuntime(IConfiguration configuration) : IAsyncD
     {
         var path = configuration["ToolDemos:" + name];
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || !File.Exists(path))
+        {
             throw new ToolDependencyException("ToolDemos:" + name);
+        }
+
         return path;
     }
 
@@ -29,31 +32,68 @@ public sealed class ToolInferenceRuntime(IConfiguration configuration) : IAsyncD
     {
         var directory = configuration["ToolDemos:OcrModelDirectory"];
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
+        {
             throw new ToolDependencyException("ToolDemos:OcrModelDirectory");
-        return new() { PythonExecutablePath = RequiredFile("PythonExecutablePath"), ModelDirectory = directory, CpuThreads = Math.Min(2, Environment.ProcessorCount), Limits = ImageLimits };
+        }
+
+        return new()
+        {
+            PythonExecutablePath = RequiredFile("PythonExecutablePath"),
+            ModelDirectory = directory,
+            CpuThreads = Math.Min(2, Environment.ProcessorCount),
+            Limits = ImageLimits
+        };
     }
 
     public Task<MiganInpainter> RepairAsync(CancellationToken token) => GetRepairAsync(token);
     private async Task<MiganInpainter> GetRepairAsync(CancellationToken token) => _repair ??= await MiganInpainter.CreateAsync(
-        new() { ModelPath = RequiredFile("MiganModelPath"), CpuThreads = Math.Min(2, Environment.ProcessorCount), Limits = ImageLimits }, token);
+        new()
+        {
+            ModelPath = RequiredFile("MiganModelPath"),
+            CpuThreads = Math.Min(2, Environment.ProcessorCount),
+            Limits = ImageLimits
+        }, token);
 
     public async Task<WatermarkRemover> AutomaticAsync(CancellationToken token) => _automatic ??= await WatermarkRemover.CreateAsync(new()
     {
-        Repair = new() { ModelPath = RequiredFile("MiganModelPath"), CpuThreads = Math.Min(2, Environment.ProcessorCount), Limits = ImageLimits },
-        Detector = new() { PythonExecutablePath = RequiredFile("PythonExecutablePath"), ModelPath = RequiredFile("WatermarkDetectorModelPath"), CpuThreads = Math.Min(2, Environment.ProcessorCount) }
+        Repair = new()
+        {
+            ModelPath = RequiredFile("MiganModelPath"),
+            CpuThreads = Math.Min(2, Environment.ProcessorCount),
+            Limits = ImageLimits
+        },
+        Detector = new()
+        {
+            PythonExecutablePath = RequiredFile("PythonExecutablePath"),
+            ModelPath = RequiredFile("WatermarkDetectorModelPath"),
+            CpuThreads = Math.Min(2, Environment.ProcessorCount)
+        }
     }, token);
 
     public async Task<Swin2SrUpscaler> UpscalerAsync(CancellationToken token) => _upscaler ??= await Swin2SrUpscaler.CreateAsync(
-        new() { ModelPath = RequiredFile("SuperResolutionModelPath"), CpuThreads = Math.Min(2, Environment.ProcessorCount), Limits = ImageLimits }, token);
+        new()
+        {
+            ModelPath = RequiredFile("SuperResolutionModelPath"),
+            CpuThreads = Math.Min(2, Environment.ProcessorCount),
+            Limits = ImageLimits
+        }, token);
 
     public async Task<BiRefNetBackgroundRemover> BackgroundAsync(CancellationToken token) => _background ??= await BiRefNetBackgroundRemover.CreateAsync(
-        new() { ModelPath = RequiredFile("BackgroundRemovalModelPath"), Limits = ImageLimits }, token);
+        new()
+        {
+            ModelPath = RequiredFile("BackgroundRemovalModelPath"),
+            Limits = ImageLimits
+        }, token);
 
     public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken token)
     {
         // All inference demos share one gate, including separate requests and different model types.
         await _gate.WaitAsync(token);
-        try { ObjectDisposedException.ThrowIf(_disposed, this); return await action(token); }
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return await action(token);
+        }
         finally { _gate.Release(); }
     }
 
@@ -62,14 +102,30 @@ public sealed class ToolInferenceRuntime(IConfiguration configuration) : IAsyncD
         await _gate.WaitAsync();
         try
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
             var failures = new List<Exception>();
             IAsyncDisposable?[] models = [_repair, _automatic, _upscaler, _background];
             foreach (var model in models)
+            {
                 if (model is not null)
-                    try { await model.DisposeAsync(); } catch (Exception error) { failures.Add(error); }
-            if (failures.Count != 0) throw new AggregateException("媒体推理会话释放失败。", failures);
+                {
+                    try
+                    {
+                        await model.DisposeAsync();
+                    }
+                    catch (Exception error) { failures.Add(error); }
+                }
+            }
+
+            if (failures.Count != 0)
+            {
+                throw new AggregateException("媒体推理会话释放失败。", failures);
+            }
         }
         finally { _gate.Release(); }
     }

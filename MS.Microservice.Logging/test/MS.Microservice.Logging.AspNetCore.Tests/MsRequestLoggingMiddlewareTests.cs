@@ -196,16 +196,27 @@ public sealed class MsRequestLoggingMiddlewareTests
             seenContext = RequestLogScope.Current;
             context.Response.StatusCode = StatusCodes.Status206PartialContent;
             cancellation.Cancel();
-            if (throwsCancellation) throw expected;
+            if (throwsCancellation)
+            {
+                throw expected;
+            }
+
             return Task.CompletedTask;
         }, logger);
         var httpContext = new DefaultHttpContext { RequestAborted = cancellation.Token };
-        if (responseStarted) httpContext.Features.Set<IHttpResponseFeature>(new StartedResponseFeature());
+        if (responseStarted)
+        {
+            httpContext.Features.Set<IHttpResponseFeature>(new StartedResponseFeature());
+        }
 
         if (throwsCancellation)
+        {
             Assert.Same(expected, await Assert.ThrowsAsync<OperationCanceledException>(() => middleware.InvokeAsync(httpContext)));
+        }
         else
+        {
             await middleware.InvokeAsync(httpContext);
+        }
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(5002, entry.EventId.Id);
@@ -242,7 +253,11 @@ public sealed class MsRequestLoggingMiddlewareTests
         var logger = new TestLogger<MsRequestLoggingMiddleware>(LogLevel.Warning);
         var middleware = CreateMiddleware(_ =>
         {
-            if (canceled) cancellation.Cancel();
+            if (canceled)
+            {
+                cancellation.Cancel();
+            }
+
             return Task.CompletedTask;
         }, logger);
 
@@ -268,8 +283,16 @@ public sealed class MsRequestLoggingMiddlewareTests
         };
         var middleware = CreateMiddleware(_ =>
         {
-            if (outcome != "failed") cancellation.Cancel();
-            if (expected is not null) throw expected;
+            if (outcome != "failed")
+            {
+                cancellation.Cancel();
+            }
+
+            if (expected is not null)
+            {
+                throw expected;
+            }
+
             return Task.CompletedTask;
         }, logger, emitCompletionLog: false);
 
@@ -322,7 +345,10 @@ public sealed class MsRequestLoggingMiddlewareTests
 
     private sealed class CountingResponseFeature : HttpResponseFeature, IHttpResponseFeature
     {
-        public int StatusReads { get; private set; }
+        public int StatusReads
+        {
+            get; private set;
+        }
 
         int IHttpResponseFeature.StatusCode
         {

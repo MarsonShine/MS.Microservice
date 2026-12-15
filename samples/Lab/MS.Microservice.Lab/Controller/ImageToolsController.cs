@@ -61,8 +61,16 @@ public sealed class ImageToolsController(ToolDemoFiles files, IConfiguration con
 
     private static WatermarkOptions Options(WatermarkDemoForm form, ImageOutputFormat format, int quality) => new()
     {
-        Format = format, Quality = quality, Anchor = form.Anchor, MarginX = form.MarginX, MarginY = form.MarginY,
-        Opacity = form.Opacity, RotationDegrees = form.WatermarkAngle, Tile = form.Tile, TileGap = form.TileGap,
-        MaximumTiles = 1000, Limits = MediaToolParameters.Limits
+        Format = format,
+        Quality = quality,
+        Anchor = form.Anchor,
+        MarginX = form.MarginX,
+        MarginY = form.MarginY,
+        Opacity = form.Opacity,
+        RotationDegrees = form.WatermarkAngle,
+        Tile = form.Tile,
+        TileGap = form.TileGap,
+        MaximumTiles = 1000,
+        Limits = MediaToolParameters.Limits
     };
 }

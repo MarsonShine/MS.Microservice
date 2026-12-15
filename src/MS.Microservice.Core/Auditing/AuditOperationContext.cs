@@ -17,19 +17,32 @@ public sealed class AuditOperationContext
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private int _depth;
     private int _sequence;
-    public AuditOperationInfo? Current { get; private set; }
+    public AuditOperationInfo? Current
+    {
+        get; private set;
+    }
 
     public IDisposable Begin(string scope, string actor, string name, Guid? operationId = null, string? correlationId = null)
     {
         Validate(scope, 256, nameof(scope));
         Validate(actor, 255, nameof(actor));
         Validate(name, 128, nameof(name));
-        if (correlationId is not null) Validate(correlationId, 256, nameof(correlationId));
-        if (operationId == Guid.Empty) throw new ArgumentException("Operation identity must not be empty.", nameof(operationId));
+        if (correlationId is not null)
+        {
+            Validate(correlationId, 256, nameof(correlationId));
+        }
+
+        if (operationId == Guid.Empty)
+        {
+            throw new ArgumentException("Operation identity must not be empty.", nameof(operationId));
+        }
+
         if (Current is { } current)
         {
             if (current.Scope != scope || current.Actor != actor || operationId is { } id && id != current.Id)
+            {
                 throw new InvalidOperationException("Nested auditing cannot switch operation identity.");
+            }
         }
         else
         {
@@ -45,7 +58,11 @@ public sealed class AuditOperationContext
     private static void Validate(string value, int maximum, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, name);
-        if (value.Length > maximum) throw new ArgumentOutOfRangeException(name);
+        if (value.Length > maximum)
+        {
+            throw new ArgumentOutOfRangeException(name);
+        }
+
         _ = Utf8.GetByteCount(value);
     }
     private sealed class Lease(AuditOperationContext owner, int depth) : IDisposable
@@ -53,10 +70,21 @@ public sealed class AuditOperationContext
         private bool _disposed;
         public void Dispose()
         {
-            if (_disposed) return;
-            if (owner._depth != depth) throw new InvalidOperationException("Dispose audit scopes in reverse order.");
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (owner._depth != depth)
+            {
+                throw new InvalidOperationException("Dispose audit scopes in reverse order.");
+            }
+
             _disposed = true;
-            if (--owner._depth == 0) owner.Current = null;
+            if (--owner._depth == 0)
+            {
+                owner.Current = null;
+            }
         }
     }
 }

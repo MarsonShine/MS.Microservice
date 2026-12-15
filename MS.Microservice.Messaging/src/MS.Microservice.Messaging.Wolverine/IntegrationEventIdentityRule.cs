@@ -7,9 +7,17 @@ public sealed class IntegrationEventIdentityRule(MessageContractRegistry registr
 {
     public void Modify(Envelope envelope)
     {
-        if (envelope.Message is not IIntegrationEvent message) return;
+        if (envelope.Message is not IIntegrationEvent message)
+        {
+            return;
+        }
+
         var contract = registry.Get(message.GetType());
-        if (message.Id == Guid.Empty) throw new MessageContractException("An integration event must have a stable Id.");
+        if (message.Id == Guid.Empty)
+        {
+            throw new MessageContractException("An integration event must have a stable Id.");
+        }
+
         envelope.Id = message.Id;
         envelope.MessageType = MessageRoutingKey.Format(contract.Name, contract.Version);
         envelope.Headers["ms-contract-name"] = contract.Name;

@@ -41,17 +41,25 @@ public sealed class JobStoreTests
         Assert.Equal("original.png", JsonDocument.Parse(created.PayloadJson).RootElement.GetProperty("file").GetString());
         Assert.Equal(EntityState.Added, context.Entry(business).State);
         await using (var readScope = fixture.Services.CreateAsyncScope())
+        {
             Assert.Empty(await readScope.ServiceProvider.GetRequiredService<JobTestContext>().Business.ToListAsync());
+        }
 
         fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal(created, await store.SubmitAsync(submission));
         await Assert.ThrowsAsync<JobSubmissionConflictException>(() => store.SubmitAsync(
-            JobSubmission.Create(submission.JobId, submission.Scope, "image.resize", 1, new { file = "other.png" })));
+            JobSubmission.Create(submission.JobId, submission.Scope, "image.resize", 1, new
+            {
+                file = "other.png"
+            })));
         Assert.Null(await store.GetAsync("owner", created.JobId));
         Assert.Empty(await store.ListAsync("other-owner"));
         Assert.Equal(JobUpdateResult.NotFound, await store.CancelAsync("other-owner", created.JobId));
         Assert.Equal(JobUpdateResult.NotFound, await store.RetryAsync("other-owner", created.JobId));
-        var other = await store.SubmitAsync(JobSubmission.Create(created.JobId, "owner", "image.resize", 1, new { file = "other.png" }));
+        var other = await store.SubmitAsync(JobSubmission.Create(created.JobId, "owner", "image.resize", 1, new
+        {
+            file = "other.png"
+        }));
         Assert.Equal("owner", other.Scope);
         Assert.Single(await store.ListAsync("Owner"));
     }
@@ -60,8 +68,14 @@ public sealed class JobStoreTests
     public async Task Staging_ParticipatesInBusinessCommitAndRollback_WithoutSavingOrOwningTheTransaction()
     {
         await using var fixture = await JobDatabase.CreateAsync();
-        var rolledBack = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new { report = 1 });
-        var committed = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new { report = 2 });
+        var rolledBack = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new
+        {
+            report = 1
+        });
+        var committed = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new
+        {
+            report = 2
+        });
         await using (var scope = fixture.Services.CreateAsyncScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<JobTestContext>();
@@ -101,15 +115,24 @@ public sealed class JobStoreTests
         await using var fixture = await JobDatabase.CreateAsync();
         await using var scope = fixture.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IJobStore>();
-        var submission = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new { report = 1 }, maximumAttempts: 2);
+        var submission = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new
+        {
+            report = 1
+        }, maximumAttempts: 2);
         await store.SubmitAsync(submission);
         var first = Assert.IsType<JobExecution>(await store.TryStartAsync("owner", submission.JobId));
         Assert.Null(await store.TryStartAsync("owner", submission.JobId));
         Assert.Equal(JobUpdateResult.Rejected, await store.RetryAsync("owner", submission.JobId));
         Assert.True(await store.ReportProgressAsync(first.Attempt, 40, "rendering"));
         Assert.False(await store.ReportProgressAsync(first.Attempt, 20));
-        Assert.False(await store.ReportProgressAsync(first.Attempt with { Token = Guid.NewGuid() }, 50));
-        Assert.False(await store.CompleteAsync(first.Attempt with { Scope = "other-owner" }));
+        Assert.False(await store.ReportProgressAsync(first.Attempt with
+        {
+            Token = Guid.NewGuid()
+        }, 50));
+        Assert.False(await store.CompleteAsync(first.Attempt with
+        {
+            Scope = "other-owner"
+        }));
         Assert.True(await store.FailAsync(first.Attempt, "renderer_failed"));
         Assert.Equal(JobUpdateResult.Applied, await store.RetryAsync("owner", submission.JobId));
 
@@ -143,7 +166,10 @@ public sealed class JobStoreTests
         await using var fixture = await JobDatabase.CreateAsync(interceptors: [queries]);
         await using var scope = fixture.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IJobStore>();
-        var submission = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new { report = 1 });
+        var submission = JobSubmission.Create(Guid.NewGuid(), "owner", "report.export", 1, new
+        {
+            report = 1
+        });
         await store.SubmitAsync(submission);
         var execution = Assert.IsType<JobExecution>(await store.TryStartAsync(submission.Scope, submission.JobId));
 
@@ -176,7 +202,9 @@ public sealed class JobStoreTests
         await using var fixture = await JobDatabase.CreateAsync();
         await using var scope = fixture.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IJobStore>();
-        var queued = await store.SubmitAsync(JobSubmission.Create(Guid.NewGuid(), "owner", "image.resize", 1, new { }));
+        var queued = await store.SubmitAsync(JobSubmission.Create(Guid.NewGuid(), "owner", "image.resize", 1, new
+        {
+        }));
         Assert.Equal(JobUpdateResult.Applied, await store.CancelAsync("owner", queued.JobId));
         var queuedCancellation = Assert.IsType<JobSnapshot>(await store.GetAsync("owner", queued.JobId));
         Assert.Equal(JobState.Cancelled, queuedCancellation.State);
@@ -220,7 +248,10 @@ public sealed class JobStoreTests
     {
         await using var fixture = await JobDatabase.CreateAsync();
         var due = fixture.Clock.GetUtcNow().AddMinutes(5).ToOffset(TimeSpan.FromHours(8));
-        var submission = JobSubmission.Create(Guid.NewGuid(), "owner", "index.document", 1, new { version = 7 },
+        var submission = JobSubmission.Create(Guid.NewGuid(), "owner", "index.document", 1, new
+        {
+            version = 7
+        },
             queue: "index", notBeforeUtc: due);
         await using (var scope = fixture.Services.CreateAsyncScope())
         {

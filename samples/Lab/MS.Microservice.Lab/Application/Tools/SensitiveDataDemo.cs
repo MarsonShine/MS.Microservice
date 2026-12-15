@@ -19,7 +19,10 @@ internal sealed class SensitiveDemoContext(DbContextOptions<SensitiveDemoContext
 }
 internal sealed class SensitiveDemoEntity
 {
-    public Guid Id { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
     public string Scope { get; set; } = "";
     public string Name { get; set; } = "";
     [Sensitive(SensitiveKind.Phone)] public string Phone { get; set; } = "";
@@ -34,10 +37,16 @@ internal static class SensitiveDataDemo
         var webRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot")));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (directory.Equals(webRoot, comparison) || directory.StartsWith(webRoot + Path.DirectorySeparatorChar, comparison))
+        {
             throw new InvalidOperationException("Sensitive data demo storage must be outside webroot.");
+        }
+
         Directory.CreateDirectory(directory);
         services.AddDbContext<SensitiveDemoContext>(options => options.UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
-        { DataSource = Path.Combine(directory, "records.db"), Pooling = false }.ToString()));
+        {
+            DataSource = Path.Combine(directory, "records.db"),
+            Pooling = false
+        }.ToString()));
         services.AddHostedService<SensitiveDemoInitializer>();
         return services;
     }

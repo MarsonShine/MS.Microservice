@@ -2,7 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MS.Microservice.Messaging.SelfManaged;
 
-internal enum InboxAcquisition { Acquired, AlreadyProcessed, Busy, DeadLettered }
+internal enum InboxAcquisition
+{
+    Acquired, AlreadyProcessed, Busy, DeadLettered
+}
 internal sealed record InboxClaim(InboxAcquisition Result, InboxEntry Entry);
 
 internal sealed class InboxStore<TContext>(TContext context, SelfManagedOptions options, TimeProvider clock)
@@ -14,7 +17,11 @@ internal sealed class InboxStore<TContext>(TContext context, SelfManagedOptions 
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(consumer);
-        if (consumer.Length > 200 || token == Guid.Empty) throw new ArgumentException("Invalid consumer or claim token.");
+        if (consumer.Length > 200 || token == Guid.Empty)
+        {
+            throw new ArgumentException("Invalid consumer or claim token.");
+        }
+
         MessageMetadataLimits.Validate(message.CorrelationId, message.TraceParent, message.TraceState);
         var now = clock.GetUtcNow().UtcDateTime;
         var entry = await FindAsync(message.Id, consumer, cancellationToken);
@@ -22,12 +29,20 @@ internal sealed class InboxStore<TContext>(TContext context, SelfManagedOptions 
         {
             entry = new InboxEntry
             {
-                MessageId = message.Id, Consumer = consumer, ContractName = message.ContractName,
-                ContractVersion = message.ContractVersion, OccurredAtUtc = message.OccurredAtUtc.UtcDateTime,
-                Payload = message.Payload, CorrelationId = message.CorrelationId,
-                TraceParent = message.TraceParent, TraceState = message.TraceState,
-                State = InboxState.Processing, LockToken = token, LockedUntilUtc = now + options.ProcessingLease,
-                ReceivedAtUtc = now, NextAttemptAtUtc = now
+                MessageId = message.Id,
+                Consumer = consumer,
+                ContractName = message.ContractName,
+                ContractVersion = message.ContractVersion,
+                OccurredAtUtc = message.OccurredAtUtc.UtcDateTime,
+                Payload = message.Payload,
+                CorrelationId = message.CorrelationId,
+                TraceParent = message.TraceParent,
+                TraceState = message.TraceState,
+                State = InboxState.Processing,
+                LockToken = token,
+                LockedUntilUtc = now + options.ProcessingLease,
+                ReceivedAtUtc = now,
+                NextAttemptAtUtc = now
             };
             context.Add(entry);
             try
@@ -41,15 +56,28 @@ internal sealed class InboxStore<TContext>(TContext context, SelfManagedOptions 
                 context.Entry(entry).State = EntityState.Detached;
                 // Only a concurrent insertion of this receipt is recoverable here.
                 entry = await FindAsync(message.Id, consumer, cancellationToken);
-                if (entry is null) throw;
+                if (entry is null)
+                {
+                    throw;
+                }
             }
         }
 
         if (entry.ContractName != message.ContractName || entry.ContractVersion != message.ContractVersion
             || entry.Payload != message.Payload)
+        {
             throw new MessageContractException("A received message Id identifies conflicting content.");
-        if (entry.State == InboxState.Processed) return new(InboxAcquisition.AlreadyProcessed, entry);
-        if (entry.State == InboxState.DeadLettered) return new(InboxAcquisition.DeadLettered, entry);
+        }
+
+        if (entry.State == InboxState.Processed)
+        {
+            return new(InboxAcquisition.AlreadyProcessed, entry);
+        }
+
+        if (entry.State == InboxState.DeadLettered)
+        {
+            return new(InboxAcquisition.DeadLettered, entry);
+        }
 
         var count = await Entries.Where(x => x.MessageId == message.Id && x.Consumer == consumer
                 && ((x.State == InboxState.Processing && x.LockedUntilUtc <= now)
@@ -58,7 +86,11 @@ internal sealed class InboxStore<TContext>(TContext context, SelfManagedOptions 
                 .SetProperty(x => x.State, InboxState.Processing)
                 .SetProperty(x => x.LockToken, token)
                 .SetProperty(x => x.LockedUntilUtc, now + options.ProcessingLease), cancellationToken);
-        if (count == 0) return new(InboxAcquisition.Busy, entry);
+        if (count == 0)
+        {
+            return new(InboxAcquisition.Busy, entry);
+        }
+
         entry.State = InboxState.Processing;
         entry.LockToken = token;
         entry.LockedUntilUtc = now + options.ProcessingLease;
@@ -82,7 +114,10 @@ internal sealed class InboxStore<TContext>(TContext context, SelfManagedOptions 
     public async Task<bool> CompleteAsync(Guid id, string consumer, Guid token, CancellationToken cancellationToken)
     {
         if (context.Database.CurrentTransaction is null)
+        {
             throw new InvalidOperationException("Inbox completion must participate in the business transaction.");
+        }
+
         var now = clock.GetUtcNow().UtcDateTime;
         return await Owned(id, consumer, token, now).ExecuteUpdateAsync(setters => setters
             .SetProperty(x => x.State, InboxState.Processed)

@@ -103,27 +103,60 @@ public sealed class LabCsvDatabase(DbContextOptions<LabCsvDatabase> options) : D
 public sealed class CsvImportRun
 {
     public string Scope { get; set; } = "";
-    public Guid JobId { get; set; }
-    public int Written { get; set; }
-    public int Rejected { get; set; }
+    public Guid JobId
+    {
+        get; set;
+    }
+    public int Written
+    {
+        get; set;
+    }
+    public int Rejected
+    {
+        get; set;
+    }
 }
 
 public sealed class ImportedCsvRow
 {
     public string Scope { get; set; } = "";
-    public Guid JobId { get; set; }
-    public long RowNumber { get; set; }
-    public int ProductId { get; set; }
+    public Guid JobId
+    {
+        get; set;
+    }
+    public long RowNumber
+    {
+        get; set;
+    }
+    public int ProductId
+    {
+        get; set;
+    }
     public string Name { get; set; } = "";
-    public int Quantity { get; set; }
-    public decimal UnitPrice { get; set; }
+    public int Quantity
+    {
+        get; set;
+    }
+    public decimal UnitPrice
+    {
+        get; set;
+    }
 }
 
 public sealed class CsvJobArtifact
 {
-    public long Id { get; set; }
+    public long Id
+    {
+        get; set;
+    }
     public string Scope { get; set; } = "";
-    public Guid JobId { get; set; }
-    public int Attempt { get; set; }
+    public Guid JobId
+    {
+        get; set;
+    }
+    public int Attempt
+    {
+        get; set;
+    }
     public string FileKey { get; set; } = "";
 }

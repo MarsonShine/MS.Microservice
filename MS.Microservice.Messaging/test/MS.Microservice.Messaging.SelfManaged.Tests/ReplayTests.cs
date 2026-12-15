@@ -113,7 +113,10 @@ public sealed class ReplayTests
 
     private sealed class BeforeUpdate : DbCommandInterceptor
     {
-        internal Func<Task>? Action { get; set; }
+        internal Func<Task>? Action
+        {
+            get; set;
+        }
 
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
@@ -145,9 +148,14 @@ public sealed class ReplayTests
         const string consumer = "audit:%消息";
         var incoming = new InboxEntry
         {
-            MessageId = message.Id, ContractName = message.ContractName, ContractVersion = message.ContractVersion,
-            Consumer = consumer, State = InboxState.DeadLettered, ReceivedAtUtc = time.AddHours(-1),
-            CompletedAtUtc = time, ErrorCode = "handler"
+            MessageId = message.Id,
+            ContractName = message.ContractName,
+            ContractVersion = message.ContractVersion,
+            Consumer = consumer,
+            State = InboxState.DeadLettered,
+            ReceivedAtUtc = time.AddHours(-1),
+            CompletedAtUtc = time,
+            ErrorCode = "handler"
         };
         context.AddRange(outgoing, incoming);
         await context.SaveChangesAsync();

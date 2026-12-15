@@ -3,8 +3,14 @@ namespace MS.Microservice.Messaging;
 public sealed class MessageTopology
 {
     private readonly Dictionary<string, MessageSubscription> _byConsumer = new(StringComparer.Ordinal);
-    public MessageContractRegistry Registry { get; }
-    public IReadOnlyList<MessageSubscription> Subscriptions { get; }
+    public MessageContractRegistry Registry
+    {
+        get;
+    }
+    public IReadOnlyList<MessageSubscription> Subscriptions
+    {
+        get;
+    }
 
     public MessageTopology(IEnumerable<MessageContract> contracts, IEnumerable<MessageSubscription> subscriptions)
     {
@@ -15,7 +21,9 @@ public sealed class MessageTopology
             Registry.Get(subscription.MessageType);
             ArgumentException.ThrowIfNullOrWhiteSpace(subscription.Consumer);
             if (subscription.Consumer.Length > 200 || !_byConsumer.TryAdd(subscription.Consumer, subscription))
+            {
                 throw new ArgumentException("Consumer names must be unique and at most 200 characters.");
+            }
         }
         Subscriptions = Array.AsReadOnly(entries);
     }

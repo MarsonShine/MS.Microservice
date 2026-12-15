@@ -206,7 +206,9 @@ public sealed class LabSearchCatalog
 
     private static string ConnectionString(string path, bool create) => new SqliteConnectionStringBuilder
     {
-        DataSource = Path.GetFullPath(path), Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite, Pooling = false
+        DataSource = Path.GetFullPath(path),
+        Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+        Pooling = false
     }.ToString();
 
     private static Task<CurrentRevision?> CurrentAsync(Database database, string scope, string documentId, CancellationToken token)
@@ -228,18 +230,48 @@ public sealed class LabSearchCatalog
 
     internal sealed class Revision
     {
-        public long Sequence { get; set; }
+        public long Sequence
+        {
+            get; set;
+        }
         public string Scope { get; set; } = "";
         public string DocumentId { get; set; } = "";
-        public long Version { get; set; }
-        public bool IsCurrent { get; set; }
-        public string? FileKey { get; set; }
-        public string? Source { get; set; }
-        public string? FileName { get; set; }
-        public string? Path { get; set; }
-        public string? Content { get; set; }
-        public long LengthBytes { get; set; }
-        public long? ModifiedAtTicks { get; set; }
+        public long Version
+        {
+            get; set;
+        }
+        public bool IsCurrent
+        {
+            get; set;
+        }
+        public string? FileKey
+        {
+            get; set;
+        }
+        public string? Source
+        {
+            get; set;
+        }
+        public string? FileName
+        {
+            get; set;
+        }
+        public string? Path
+        {
+            get; set;
+        }
+        public string? Content
+        {
+            get; set;
+        }
+        public long LengthBytes
+        {
+            get; set;
+        }
+        public long? ModifiedAtTicks
+        {
+            get; set;
+        }
 
         internal SearchChange ToChange() => FileName is null ? SearchChange.Delete(Scope, DocumentId, Version)
             : SearchChange.Upsert(new(Scope, DocumentId, Version, FileName, Path!, Content!, LengthBytes,
@@ -247,20 +279,39 @@ public sealed class LabSearchCatalog
 
         internal static Revision From(SearchChange change, CatalogRevisionSource source) => new()
         {
-            Scope = change.Scope, DocumentId = change.DocumentId, Version = change.Version, IsCurrent = true,
-            FileKey = source.FileKey, Source = source.Source, FileName = change.Document?.FileName, Path = change.Document?.Path,
-            Content = change.Document?.Content, LengthBytes = change.Document?.LengthBytes ?? 0,
+            Scope = change.Scope,
+            DocumentId = change.DocumentId,
+            Version = change.Version,
+            IsCurrent = true,
+            FileKey = source.FileKey,
+            Source = source.Source,
+            FileName = change.Document?.FileName,
+            Path = change.Document?.Path,
+            Content = change.Document?.Content,
+            LengthBytes = change.Document?.LengthBytes ?? 0,
             ModifiedAtTicks = change.Document?.ModifiedAtUtc?.UtcTicks
         };
     }
 
     internal sealed class IndexState
     {
-        public int Id { get; set; }
+        public int Id
+        {
+            get; set;
+        }
         public string Generation { get; set; } = "";
-        public long Checkpoint { get; set; }
-        public string? PreviousGeneration { get; set; }
-        public long PreviousCheckpoint { get; set; }
+        public long Checkpoint
+        {
+            get; set;
+        }
+        public string? PreviousGeneration
+        {
+            get; set;
+        }
+        public long PreviousCheckpoint
+        {
+            get; set;
+        }
     }
 
     private sealed class RevokedFile

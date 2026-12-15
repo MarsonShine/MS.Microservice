@@ -10,9 +10,15 @@ public sealed class ApiDecryptModelBinderProvider(ApiEncryptedModelTypes modelTy
         ArgumentNullException.ThrowIfNull(context);
         var modelType = context.Metadata.ModelType;
         if (modelTypes.TryGet(modelType, out var typeInfo))
+        {
             return new ApiDecryptModelBinder(typeInfo, privateKey);
+        }
+
         if (typeof(IApiEncrypt).IsAssignableFrom(modelType))
+        {
             throw new InvalidOperationException($"Register JsonTypeInfo for encrypted model {modelType.FullName}.");
+        }
+
         return null;
     }
 }

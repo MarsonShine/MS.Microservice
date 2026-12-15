@@ -13,14 +13,23 @@ public sealed partial class VideoProcessor
         cancellationToken.ThrowIfCancellationRequested();
         options ??= new VideoConcatenationOptions();
         if (options.MaximumInputs < 1 || options.FrameRate is { } requested && !ValidConcatenationRate(requested))
+        {
             throw new ArgumentException("Choose a positive input limit and frame rate from 0 (exclusive) to 240.", nameof(options));
+        }
+
         var count = inputFiles.Count;
         if (count < 1 || count > options.MaximumInputs)
+        {
             throw new ArgumentException("Choose a bounded nonempty input list.", nameof(inputFiles));
+        }
+
         var limits = new VideoEditOptions
         {
-            Resize = options.Canvas, MaximumDimension = options.MaximumDimension, MaximumPixels = options.MaximumPixels,
-            ConstantRateFactor = options.ConstantRateFactor, Speed = options.Speed
+            Resize = options.Canvas,
+            MaximumDimension = options.MaximumDimension,
+            MaximumPixels = options.MaximumPixels,
+            ConstantRateFactor = options.ConstantRateFactor,
+            Speed = options.Speed
         };
         ValidateEditOptions(limits);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputFile);
@@ -31,22 +40,33 @@ public sealed partial class VideoProcessor
             ArgumentException.ThrowIfNullOrWhiteSpace(inputFiles[index], nameof(inputFiles));
             paths[index] = Path.GetFullPath(inputFiles[index]);
             if (paths[index].Equals(target, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
                 throw new ArgumentException("Output must differ from every input file.", nameof(outputFile));
+            }
         }
         var (_, output, extension) = ValidateAssetPaths(paths[0], target);
         if (extension is not (".mp4" or ".mkv" or ".webm"))
+        {
             throw new NotSupportedException("Video concatenation outputs MP4, MKV or WebM.");
+        }
+
         var sources = new VideoInfo[paths.Length];
         for (var index = 0; index < paths.Length; index++)
         {
             sources[index] = await ProbeAsync(paths[index], cancellationToken).ConfigureAwait(false);
             CheckVideoDimensions(sources[index].Width, sources[index].Height, limits);
             if (sources[index].Duration is not { } duration || duration <= TimeSpan.Zero)
+            {
                 throw new NotSupportedException("Every concatenated segment needs a known positive container duration.");
+            }
         }
         var fps = options.FrameRate ?? sources[0].FrameRate
             ?? throw new NotSupportedException("The first frame rate is unknown; provide an explicit output frame rate.");
-        if (!ValidConcatenationRate(fps)) throw new ArgumentException("The output frame rate must be finite and between 0 (exclusive) and 240.");
+        if (!ValidConcatenationRate(fps))
+        {
+            throw new ArgumentException("The output frame rate must be finite and between 0 (exclusive) and 240.");
+        }
+
         var canvas = options.Canvas ?? new ImageSize(sources[0].Width, sources[0].Height);
         long paddedWidth = (long)canvas.Width + canvas.Width % 2;
         long paddedHeight = (long)canvas.Height + canvas.Height % 2;
@@ -68,22 +88,37 @@ public sealed partial class VideoProcessor
                 $"fps={rate},tpad=stop_mode=clone:stop_duration={time},trim=duration={time}," +
                 $"setpts=PTS-STARTPTS,format=yuv420p[v{label}]");
             labels.Add($"[v{label}]");
-            if (!withAudio) continue;
+            if (!withAudio)
+            {
+                continue;
+            }
+
             filters.Add(sources[index].HasAudio
-                ? $"[{label}:a:0]asetpts=PTS-STARTPTS,aresample=48000," +
-                    $"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo," +
-                    $"apad=whole_dur={time},atrim=duration={time},asetpts=PTS-STARTPTS[a{label}]"
-                : $"anullsrc=r=48000:cl=stereo,atrim=duration={time},asetpts=PTS-STARTPTS[a{label}]");
+                            ? $"[{label}:a:0]asetpts=PTS-STARTPTS,aresample=48000," +
+                                $"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo," +
+                                $"apad=whole_dur={time},atrim=duration={time},asetpts=PTS-STARTPTS[a{label}]"
+                            : $"anullsrc=r=48000:cl=stereo,atrim=duration={time},asetpts=PTS-STARTPTS[a{label}]");
             labels.Add($"[a{label}]");
         }
         filters.Add(string.Concat(labels) + $"concat=n={paths.Length.ToString(CultureInfo.InvariantCulture)}:v=1:a={(withAudio ? 1 : 0)}[joinedVideo]" +
             (withAudio ? "[audio]" : ""));
         filters.Add($"[joinedVideo]{ClearAppliedRotationFilter}[video]");
         var arguments = new List<string> { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-filter_complex_threads", "1" };
-        foreach (var path in paths) arguments.AddRange(["-threads", "1", "-i", path]);
+        foreach (var path in paths)
+        {
+            arguments.AddRange(["-threads", "1", "-i", path]);
+        }
+
         arguments.AddRange(["-filter_complex", string.Join(';', filters), "-map", "[video]"]);
-        if (withAudio) arguments.AddRange(["-map", "[audio]", "-ar", "48000", "-ac", "2"]);
-        else arguments.Add("-an");
+        if (withAudio)
+        {
+            arguments.AddRange(["-map", "[audio]", "-ar", "48000", "-ac", "2"]);
+        }
+        else
+        {
+            arguments.Add("-an");
+        }
+
         arguments.AddRange(["-metadata:s:v:0", "rotate=0", "-pix_fmt", "yuv420p", "-r", rate, "-fps_mode", "cfr"]);
         AddVideoEncodingArguments(arguments, extension, options.ConstantRateFactor, options.Speed);
         return await PublishFileAsync(output, extension, async temporary =>
@@ -92,12 +127,17 @@ public sealed partial class VideoProcessor
             await _runner.RunAsync(_options.FfmpegPath, arguments, cancellationToken).ConfigureAwait(false);
             var result = await ProbeAsync(temporary, cancellationToken).ConfigureAwait(false);
             if (result.Width != canvas.Width || result.Height != canvas.Height || result.HasAudio != withAudio || result.RotationDegrees != 0)
+            {
                 throw new InvalidDataException("The concatenated output does not match its normalized canvas/audio contract.");
+            }
+
             if (withAudio)
             {
                 var audio = await ProbeAudioAssetAsync(temporary, 0, true, cancellationToken).ConfigureAwait(false);
                 if (audio.SampleRate != 48_000 || audio.Channels != 2)
+                {
                     throw new InvalidDataException("The concatenated audio was not normalized to 48 kHz stereo.");
+                }
             }
             return result;
         }, cancellationToken).ConfigureAwait(false);
@@ -109,7 +149,10 @@ public sealed partial class VideoProcessor
     {
         var seconds = Math.Ceiling(duration.TotalSeconds * rate) / rate;
         if (!double.IsFinite(seconds) || seconds > TimeSpan.MaxValue.TotalSeconds)
+        {
             throw new NotSupportedException("The segment duration cannot be represented on the requested frame grid.");
+        }
+
         return TimeSpan.FromSeconds(seconds);
     }
 }

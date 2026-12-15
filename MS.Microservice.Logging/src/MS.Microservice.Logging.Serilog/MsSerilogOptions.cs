@@ -16,5 +16,8 @@ public sealed class MsSerilogOptions
 
     public bool UseConsoleSink { get; set; } = true;
 
-    public Action<IServiceProvider, LoggerConfiguration>? ConfigureLogger { get; set; }
+    public Action<IServiceProvider, LoggerConfiguration>? ConfigureLogger
+    {
+        get; set;
+    }
 }

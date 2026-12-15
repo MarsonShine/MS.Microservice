@@ -46,7 +46,10 @@ public sealed class ProfilePersistenceTests
         Assert.Equal(DeliveryResult.Acknowledge, await receiver.ReceiveAsync(message, "profile-audit", default));
         var sameEffect = (UserProfileChangedV1)ReferenceMessages.Topology().Registry.Deserialize(message);
         Assert.Equal(DeliveryResult.Acknowledge, await receiver.ReceiveAsync(
-            ReferenceMessages.Topology().Registry.Serialize(sameEffect with { Id = Guid.NewGuid() }), "profile-audit", default));
+            ReferenceMessages.Topology().Registry.Serialize(sameEffect with
+            {
+                Id = Guid.NewGuid()
+            }), "profile-audit", default));
         await using var check = provider.CreateAsyncScope();
         var database = check.ServiceProvider.GetRequiredService<SelfManagedReferenceDbContext>();
         Assert.Equal("中文", (await database.Profiles.SingleAsync()).DisplayName);

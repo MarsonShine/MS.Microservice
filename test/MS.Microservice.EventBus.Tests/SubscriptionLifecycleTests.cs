@@ -98,8 +98,14 @@ public sealed class SubscriptionLifecycleTests
         }
     }
 
-    private static class Sales { internal sealed class Changed : IntegrationEvent; }
-    private static class Stock { internal sealed class Changed : IntegrationEvent; }
+    private static class Sales
+    {
+        internal sealed class Changed : IntegrationEvent;
+    }
+    private static class Stock
+    {
+        internal sealed class Changed : IntegrationEvent;
+    }
 
     private sealed class Handler<T> : IIntegrationEventHandler<T> where T : IntegrationEvent
     {

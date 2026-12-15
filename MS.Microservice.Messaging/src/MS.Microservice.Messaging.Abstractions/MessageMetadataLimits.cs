@@ -16,14 +16,29 @@ public static class MessageMetadataLimits
     public static bool AreValid(string? correlationId, string? traceParent, string? traceState)
     {
         if (correlationId?.Length > CorrelationIdMaxLength || traceParent?.Length > TraceParentMaxLength
-            || traceState?.Length > TraceStateMaxLength) return false;
+            || traceState?.Length > TraceStateMaxLength)
+        {
+            return false;
+        }
+
         try
         {
             // CorrelationId is an AMQP short string and must also fit its UTF-8 byte limit.
             if (correlationId is not null && Utf8.GetByteCount(correlationId) > CorrelationIdMaxUtf8Bytes)
+            {
                 return false;
-            if (traceParent is not null && !Utf16.IsValid(traceParent)) return false;
-            if (traceState is not null && !Utf16.IsValid(traceState)) return false;
+            }
+
+            if (traceParent is not null && !Utf16.IsValid(traceParent))
+            {
+                return false;
+            }
+
+            if (traceState is not null && !Utf16.IsValid(traceState))
+            {
+                return false;
+            }
+
             return true;
         }
         catch (EncoderFallbackException) { return false; }
@@ -32,6 +47,8 @@ public static class MessageMetadataLimits
     public static void Validate(string? correlationId, string? traceParent, string? traceState)
     {
         if (!AreValid(correlationId, traceParent, traceState))
+        {
             throw new MessageContractException("Invalid message metadata length or encoding.");
+        }
     }
 }

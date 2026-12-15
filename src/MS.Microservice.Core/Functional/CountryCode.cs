@@ -25,7 +25,10 @@ namespace MS.Microservice.Core.Functional
         public override string ToString()
             => $"{Type}: +{CountryCode} {Nr}";
 
-        public enum NumberType { Mobile, Home, Office }
+        public enum NumberType
+        {
+            Mobile, Home, Office
+        }
 
         public struct Number
         {

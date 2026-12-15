@@ -13,7 +13,11 @@ public class SqlSugarSerializeServiceTests
     public void SerializeObject_ShouldReturnJsonString()
     {
         var service = new SqlSugarSerializeService(JsonOptions);
-        var obj = new { Name = "test", Value = 42 };
+        var obj = new
+        {
+            Name = "test",
+            Value = 42
+        };
 
         var result = service.SerializeObject(obj);
 
@@ -74,13 +78,19 @@ public class SqlSugarSerializeServiceTests
     public class TestDto
     {
         public string Name { get; set; } = string.Empty;
-        public int Value { get; set; }
+        public int Value
+        {
+            get; set;
+        }
     }
 
     public class CompatibilityDto
     {
         public string DisplayName { get; set; } = string.Empty;
-        public CompatibilityState State { get; set; }
+        public CompatibilityState State
+        {
+            get; set;
+        }
     }
 
     public enum CompatibilityState

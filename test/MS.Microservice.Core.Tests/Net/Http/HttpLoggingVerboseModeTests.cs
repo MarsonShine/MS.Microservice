@@ -31,7 +31,10 @@ public sealed class HttpLoggingVerboseModeTests
             {
                 Assert.Same(requestContent, message.Content);
                 Assert.Equal(body, await message.Content!.ReadAsStringAsync(token));
-                return new(HttpStatusCode.OK) { Content = responseContent };
+                return new(HttpStatusCode.OK)
+                {
+                    Content = responseContent
+                };
             })
         });
 
@@ -56,7 +59,11 @@ public sealed class HttpLoggingVerboseModeTests
         response.Dispose();
         Assert.True(requestContent.Disposed);
         Assert.True(responseContent.Disposed);
-        foreach (var entry in logger.Entries) Assert.Equal(entry.Message, entry.Render());
+        foreach (var entry in logger.Entries)
+        {
+            Assert.Equal(entry.Message, entry.Render());
+        }
+
         Assert.Equal(1, requestContent.Serializations);
         Assert.Equal(1, responseContent.Serializations);
     }
@@ -86,7 +93,11 @@ public sealed class HttpLoggingVerboseModeTests
         var logger = new CapturingLogger<LoggingHttpClientHandler>();
         var broken = new BrokenContent();
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.test");
-        if (requestBody) request.Content = broken;
+        if (requestBody)
+        {
+            request.Content = broken;
+        }
+
         using var client = new HttpMessageInvoker(new LoggingHttpClientHandler(logger)
         {
             InnerHandler = new CallbackHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -139,7 +150,11 @@ public sealed class HttpLoggingVerboseModeTests
 
     private sealed class BrokenContent : HttpContent
     {
-        protected override bool TryComputeLength(out long length) { length = 0; return false; }
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
             => Task.FromException(new IOException("body failed"));
     }

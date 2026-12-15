@@ -256,7 +256,8 @@ public sealed class PlanGeneratorClientTests
             capturedUserMessage = req.Messages[1].Content;
             return new AIChatResponse
             {
-                Provider = "test", Model = "test",
+                Provider = "test",
+                Model = "test",
                 Text = "<Output>{}</Output>"
             };
         });
@@ -369,7 +370,10 @@ public sealed class PlanGeneratorClientTests
         private readonly Exception? _exception;
         private readonly Func<AIChatRequest, CancellationToken, AIChatResponse>? _factory;
 
-        public AIChatRequest? LastRequest { get; private set; }
+        public AIChatRequest? LastRequest
+        {
+            get; private set;
+        }
 
         public FakeChatClient(string staticResponse)
         {
@@ -392,10 +396,14 @@ public sealed class PlanGeneratorClientTests
             LastRequest = request;
 
             if (_exception is not null)
+            {
                 throw _exception;
+            }
 
             if (_factory is not null)
+            {
                 return ValueTask.FromResult(_factory(request, cancellationToken));
+            }
 
             return ValueTask.FromResult(new AIChatResponse
             {

@@ -7,10 +7,16 @@ public sealed class AIRateLimitingOptions
     public const string SectionName = "RateLimiting";
 
     /// <summary>Whether the built-in fixed-window limiter is enabled.</summary>
-    public bool Enabled { get; set; }
+    public bool Enabled
+    {
+        get; set;
+    }
 
     /// <summary>Maximum requests per provider/model window. <c>null</c> means no built-in limit.</summary>
-    public int? RequestsPerWindow { get; set; }
+    public int? RequestsPerWindow
+    {
+        get; set;
+    }
 
     /// <summary>Window duration in seconds.</summary>
     public int WindowSeconds { get; set; } = 60;
@@ -23,7 +29,10 @@ public sealed class AICircuitBreakerOptions
     public const string SectionName = "CircuitBreaker";
 
     /// <summary>Whether the built-in in-memory circuit breaker is enabled.</summary>
-    public bool Enabled { get; set; }
+    public bool Enabled
+    {
+        get; set;
+    }
 
     /// <summary>Consecutive failure threshold before opening the circuit.</summary>
     public int FailureThreshold { get; set; } = 5;
@@ -42,7 +51,10 @@ public sealed class AILogSanitizerOptions
     public string RedactionText { get; set; } = "[REDACTED]";
 
     /// <summary>Case-insensitive field names that should be redacted in metadata and simple text payloads.</summary>
-    public ISet<string> SensitiveFields { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    public ISet<string> SensitiveFields
+    {
+        get;
+    } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "api_key",
         "apikey",

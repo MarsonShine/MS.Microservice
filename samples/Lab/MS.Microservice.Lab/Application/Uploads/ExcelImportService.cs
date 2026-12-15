@@ -65,9 +65,15 @@ public sealed class ExcelImportService : IExcelImportService
     private sealed class ExcelBookClassificationRow
     {
         [ExcelColumn("BOOKID")]
-        public int BookId { get; set; }
+        public int BookId
+        {
+            get; set;
+        }
 
         [ExcelColumn("分类")]
-        public string? Classification { get; set; }
+        public string? Classification
+        {
+            get; set;
+        }
     }
 }

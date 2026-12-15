@@ -38,7 +38,10 @@ public sealed class CoravelTaskCenterTests
         await probe.For("coravel").CleanupEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         using var completion = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while ((await store.GetAsync("owner", job.JobId, completion.Token))!.State == JobState.Running)
+        {
             await Task.Delay(10, completion.Token);
+        }
+
         await host.StopAsync();
         var completed = Assert.IsType<JobSnapshot>(await store.GetAsync("owner", job.JobId));
         Assert.Equal(JobState.Succeeded, completed.State);

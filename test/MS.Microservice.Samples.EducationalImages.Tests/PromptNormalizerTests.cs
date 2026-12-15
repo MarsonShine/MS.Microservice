@@ -59,9 +59,13 @@ public sealed class PromptNormalizerTests
     {
         var result = PromptNormalizer.NormalizeSceneSetting(scene, WordImageCardType.Sentence);
         if (shouldBeEmpty)
+        {
             result.Should().BeEmpty();
+        }
         else
+        {
             result.Should().NotBeEmpty();
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════

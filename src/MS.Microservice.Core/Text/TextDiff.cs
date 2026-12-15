@@ -27,39 +27,63 @@ public static class TextDiff
         var prefix = 0;
         while (prefix < leftLines.Count && prefix < rightLines.Count
             && original.AsSpan(leftLines[prefix]).SequenceEqual(updated.AsSpan(rightLines[prefix])))
+        {
             prefix++;
+        }
 
         var suffix = 0;
         while (suffix < leftLines.Count - prefix && suffix < rightLines.Count - prefix
             && original.AsSpan(leftLines[^(suffix + 1)]).SequenceEqual(updated.AsSpan(rightLines[^(suffix + 1)])))
+        {
             suffix++;
+        }
 
         var leftCount = leftLines.Count - prefix - suffix;
         var rightCount = rightLines.Count - prefix - suffix;
         if (2L * leftCount * rightCount > maximumComparisonWork)
+        {
             throw new ArgumentException("The line comparison exceeds the configured work limit.", nameof(maximumComparisonWork));
+        }
 
         var result = new List<TextDiffLine>(Math.Max(leftLines.Count, rightLines.Count));
         for (var index = 0; index < prefix; index++)
+        {
             result.Add(new(TextDiffKind.Unchanged, original[leftLines[index]]));
+        }
 
         if (leftCount == 0 || rightCount == 0)
         {
             for (var i = 0; i < leftCount; i++)
+            {
                 result.Add(new(TextDiffKind.Removed, original[leftLines[prefix + i]]));
+            }
+
             for (var i = 0; i < rightCount; i++)
+            {
                 result.Add(new(TextDiffKind.Added, updated[rightLines[prefix + i]]));
+            }
         }
         else
         {
             var left = new string[leftCount];
             var right = new string[rightCount];
-            for (var i = 0; i < left.Length; i++) left[i] = original[leftLines[prefix + i]];
-            for (var i = 0; i < right.Length; i++) right[i] = updated[rightLines[prefix + i]];
+            for (var i = 0; i < left.Length; i++)
+            {
+                left[i] = original[leftLines[prefix + i]];
+            }
+
+            for (var i = 0; i < right.Length; i++)
+            {
+                right[i] = updated[rightLines[prefix + i]];
+            }
+
             AppendChanges(left, right, result);
         }
         for (var index = leftLines.Count - suffix; index < leftLines.Count; index++)
+        {
             result.Add(new(TextDiffKind.Unchanged, original[leftLines[index]]));
+        }
+
         return result;
     }
 
@@ -74,14 +98,20 @@ public static class TextDiff
             if (aCount == 0)
             {
                 for (var index = bStart; index < bStart + bCount; index++)
+                {
                     result.Add(new(TextDiffKind.Added, right[index]));
+                }
+
                 return;
             }
 
             if (bCount == 0)
             {
                 for (var index = aStart; index < aStart + aCount; index++)
+                {
                     result.Add(new(TextDiffKind.Removed, left[index]));
+                }
+
                 return;
             }
 
@@ -89,9 +119,15 @@ public static class TextDiff
             {
                 var match = Array.IndexOf(right, left[aStart], bStart, bCount);
                 if (match < 0)
+                {
                     result.Add(new(TextDiffKind.Removed, left[aStart]));
+                }
+
                 for (var index = bStart; index < bStart + bCount; index++)
+                {
                     result.Add(new(index == match ? TextDiffKind.Unchanged : TextDiffKind.Added, right[index]));
+                }
+
                 return;
             }
 
@@ -147,7 +183,11 @@ public static class TextDiff
                 break;
             }
             var end = start + offset + 1;
-            if (text[end - 1] == '\r' && end < text.Length && text[end] == '\n') end++;
+            if (text[end - 1] == '\r' && end < text.Length && text[end] == '\n')
+            {
+                end++;
+            }
+
             lines.Add(start..end);
             start = end;
         }

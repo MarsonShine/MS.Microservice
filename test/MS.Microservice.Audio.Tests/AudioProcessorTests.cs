@@ -217,9 +217,14 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
             var first = Path.Combine(_testDataDirectory, "left-right.wav");
             var second = Path.Combine(_testDataDirectory, "shorter.wav");
             using (var writer = new WaveFileWriter(first, format))
+            {
                 writer.WriteSamples([0.75f, -0.5f, 0.25f, -0.125f, -0.25f, 0.5f], 0, 6);
+            }
+
             using (var writer = new WaveFileWriter(second, format))
+            {
                 writer.WriteSamples([0.75f, -0.75f], 0, 2);
+            }
 
             var output = Path.Combine(_outputDirectory, "exact-mix.wav");
             await _audioProcessor.MixAudioFilesAsync([first, second], output,
@@ -889,17 +894,27 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
         [InlineData(false, 48000)]
         public async Task EncodingRegression_Mp3PreservesOneSecondMonoToneInBothChannels(bool mix, int outputRate)
         {
-            if (!OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
             var input = Path.Combine(_testDataDirectory, "mono.wav");
             var output = Path.Combine(_outputDirectory, "tone.mp3");
 
             if (mix)
+            {
                 await _audioProcessor.MixAudioFilesAsync([input], output);
+            }
             else if (outputRate == 44100)
+            {
                 await _audioProcessor.ConvertMonoToStereoAsync(input, output);
+            }
             else
+            {
                 await _audioProcessor.ConvertMonoToStereoAsync(input, output,
-                    new AudioConvertOptions { TargetFormat = new WaveFormat(outputRate, 16, 2) });
+                                new AudioConvertOptions { TargetFormat = new WaveFormat(outputRate, 16, 2) });
+            }
 
             AssertMp3Tone(output, outputRate);
         }
@@ -907,7 +922,11 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
         [Fact]
         public async Task EncodingRegression_MatchingStereoFormatStillEncodesTheRequestedMp3()
         {
-            if (!OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
             var input = CreateFloatStereoWav();
             var output = Path.Combine(_outputDirectory, "encoded.mp3");
 
@@ -949,15 +968,18 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
         {
             var input = CreateFloatStereoWav();
             using (var stream = File.Open(input, FileMode.Open, FileAccess.ReadWrite))
-            using (var writer = new BinaryWriter(stream))
             {
-                stream.Position = stream.Length;
-                writer.Write("JUNK"u8);
-                writer.Write(4);
-                writer.Write("mark"u8);
-                stream.Position = 4;
-                writer.Write(checked((uint)(stream.Length - 8)));
+                using (var writer = new BinaryWriter(stream))
+                {
+                    stream.Position = stream.Length;
+                    writer.Write("JUNK"u8);
+                    writer.Write(4);
+                    writer.Write("mark"u8);
+                    stream.Position = 4;
+                    writer.Write(checked((uint)(stream.Length - 8)));
+                }
             }
+
             var output = Path.Combine(_outputDirectory, "with-chunk.wav");
 
             await _audioProcessor.ConvertMonoToStereoAsync(input, output,
@@ -998,7 +1020,11 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
                 float peak = 0;
                 for (int i = sampleRate / 4 * 2 + channel; i < samples.Length; i += 2)
                 {
-                    if (samples[i - 2] <= 0 && samples[i] > 0) crossings++;
+                    if (samples[i - 2] <= 0 && samples[i] > 0)
+                    {
+                        crossings++;
+                    }
+
                     peak = Math.Max(peak, Math.Abs(samples[i]));
                 }
                 Assert.InRange(crossings, 108, 112);
@@ -1012,11 +1038,20 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
         [InlineData(true, true)]
         public async Task EncodingRegression_MatchingStereoMp3PreservesTaggedFileUnlessPresetChanges(bool leadingTag, bool changePreset)
         {
-            if (!OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
             var input = Path.Combine(_testDataDirectory, "tagged.mp3");
             using (var source = new WaveFileReader(Path.Combine(_testDataDirectory, "stereo.wav")))
-            using (var encoder = new global::NAudio.Lame.LameMP3FileWriter(input, source.WaveFormat, global::NAudio.Lame.LAMEPreset.STANDARD))
-                source.CopyTo(encoder);
+            {
+                using (var encoder = new global::NAudio.Lame.LameMP3FileWriter(input, source.WaveFormat, global::NAudio.Lame.LAMEPreset.STANDARD))
+                {
+                    source.CopyTo(encoder);
+                }
+            }
+
             if (leadingTag)
             {
                 var audio = await File.ReadAllBytesAsync(input);
@@ -1028,13 +1063,22 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
             var tag = new byte[128];
             "TAGfixture title"u8.CopyTo(tag);
             using (var append = File.Open(input, FileMode.Append, FileAccess.Write))
+            {
                 append.Write(tag);
+            }
+
             using (var stream = File.OpenRead(input))
+            {
                 Assert.Equal(leadingTag, Id3v2Tag.ReadTag(stream) is not null);
+            }
 
             var output = Path.Combine(_outputDirectory, "out.mp3");
             var options = new AudioConvertOptions { TargetFormat = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2) };
-            if (changePreset) options.Mp3Preset = global::NAudio.Lame.LAMEPreset.INSANE;
+            if (changePreset)
+            {
+                options.Mp3Preset = global::NAudio.Lame.LAMEPreset.INSANE;
+            }
+
             await _audioProcessor.ConvertMonoToStereoAsync(input, output, options);
 
             var original = await File.ReadAllBytesAsync(input);
@@ -1052,7 +1096,11 @@ namespace MS.Microservice.Infrastructure.Tests.Common.NAudio
         [Fact]
         public async Task EncodingRegression_Mp3ExtensionOnStereoWavStillRequiresEncoding()
         {
-            if (!OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
             var input = Path.Combine(_testDataDirectory, "misnamed.mp3");
             File.Move(CreateFloatStereoWav(), input);
             var output = Path.Combine(_outputDirectory, "encoded.mp3");

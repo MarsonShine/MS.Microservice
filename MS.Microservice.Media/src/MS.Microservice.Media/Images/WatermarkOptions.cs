@@ -13,8 +13,14 @@ public record WatermarkPlacement
     public int MarginX { get; init; } = 16;
     public int MarginY { get; init; } = 16;
     public double Opacity { get; init; } = 0.35;
-    public float RotationDegrees { get; init; }
-    public bool Tile { get; init; }
+    public float RotationDegrees
+    {
+        get; init;
+    }
+    public bool Tile
+    {
+        get; init;
+    }
     public int TileGap { get; init; } = 32;
     public int MaximumTiles { get; init; } = 10_000;
     public ImageLimits Limits { get; init; } = new();
@@ -29,7 +35,10 @@ public sealed record WatermarkOptions : WatermarkPlacement
 
 public sealed record TextWatermark(string Text)
 {
-    public string? FontFile { get; init; }
+    public string? FontFile
+    {
+        get; init;
+    }
     public float FontSize { get; init; } = 32;
     public ImageColor Color { get; init; } = new(255, 255, 255);
 }

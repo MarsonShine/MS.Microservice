@@ -30,7 +30,10 @@ internal sealed class ToolDemoTestHost : IDisposable
 {
     private readonly WebApplication _app;
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "ms-tool-api-tests-" + Guid.NewGuid().ToString("N"));
-    public HttpClient Client { get; }
+    public HttpClient Client
+    {
+        get;
+    }
     public IServiceProvider Services => _app.Services;
 
     public ToolDemoTestHost(IDictionary<string, string?>? configuration = null, bool includeLab = true, bool includeTaskCenter = false,
@@ -40,7 +43,9 @@ internal sealed class ToolDemoTestHost : IDisposable
         Directory.CreateDirectory(Root);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
-            ContentRootPath = Root, EnvironmentName = "Lab", ApplicationName = typeof(ToolDemoFiles).Assembly.GetName().Name
+            ContentRootPath = Root,
+            EnvironmentName = "Lab",
+            ApplicationName = typeof(ToolDemoFiles).Assembly.GetName().Name
         });
         builder.WebHost.UseTestServer();
         builder.Configuration.Sources.Clear();
@@ -56,9 +61,21 @@ internal sealed class ToolDemoTestHost : IDisposable
         builder.Services.AddToolDemoApi();
         builder.Services.AddGovernedCaching();
         builder.Services.AddSingleton<CacheDemo>();
-        if (includeAuditing) builder.Services.AddAuditDemo(builder.Environment, builder.Configuration);
-        if (includeSensitiveData) builder.Services.AddSensitiveDataDemo(builder.Environment);
-        if (includeTaskCenter) builder.Services.AddTaskCenterDemo(builder.Environment, builder.Configuration);
+        if (includeAuditing)
+        {
+            builder.Services.AddAuditDemo(builder.Environment, builder.Configuration);
+        }
+
+        if (includeSensitiveData)
+        {
+            builder.Services.AddSensitiveDataDemo(builder.Environment);
+        }
+
+        if (includeTaskCenter)
+        {
+            builder.Services.AddTaskCenterDemo(builder.Environment, builder.Configuration);
+        }
+
         var tenantNotesEnabled = TenantNotesLab.Add(builder, includeLab);
         configureServices?.Invoke(builder.Services);
         builder.Services.AddAuthentication("ToolDemoTest").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("ToolDemoTest", _ => { });
@@ -110,7 +127,11 @@ internal sealed class ToolDemoTestHost : IDisposable
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var user = Request.Headers["X-Test-User"].ToString();
-            if (string.IsNullOrEmpty(user)) return Task.FromResult(AuthenticateResult.NoResult());
+            if (string.IsNullOrEmpty(user))
+            {
+                return Task.FromResult(AuthenticateResult.NoResult());
+            }
+
             var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user)], Scheme.Name);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
         }

@@ -27,18 +27,22 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         AuditCollectionOptions? limits = null, TimeProvider? clock = null) : base(options)
     {
         _operation = operation ?? throw new ArgumentNullException(nameof(operation));
-        _limits = limits ?? new(); _clock = clock ?? TimeProvider.System;
+        _limits = limits ?? new();
+        _clock = clock ?? TimeProvider.System;
         if (_limits.MaximumRecordBytes is < 64 or > 1_048_576 || _limits.MaximumRecordsPerSave is < 1 or > 10_000
             || _limits.MaximumBatchBytes < _limits.MaximumRecordBytes)
-            throw new ArgumentOutOfRangeException(nameof(limits));
-        ChangeTracker.Tracked += (_, args) =>
         {
-            _knownOriginals.Remove(args.Entry.Entity);
-            if (AuditingEnabled && args.FromQuery && Plan.TryGetValue(args.Entry.Metadata, out var rule))
-            {
-                _knownOriginals.Add(args.Entry.Entity, rule.Fields);
-            }
-        };
+            throw new ArgumentOutOfRangeException(nameof(limits));
+        }
+
+        ChangeTracker.Tracked += (_, args) =>
+                {
+                    _knownOriginals.Remove(args.Entry.Entity);
+                    if (AuditingEnabled && args.FromQuery && Plan.TryGetValue(args.Entry.Metadata, out var rule))
+                    {
+                        _knownOriginals.Add(args.Entry.Entity, rule.Fields);
+                    }
+                };
         ChangeTracker.StateChanged += (_, args) =>
         {
             // A manual, unaudited save accepts a snapshot without checking which columns were written.
@@ -54,22 +58,44 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        if (!AuditingEnabled) return base.SaveChanges(acceptAllChangesOnSuccess);
+        if (!AuditingEnabled)
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
         using var save = Prepare(acceptAllChangesOnSuccess, CancellationToken.None);
-        try { var result = base.SaveChanges(acceptAllChangesOnSuccess); save.Accept(); return result; }
+        try
+        {
+            var result = base.SaveChanges(acceptAllChangesOnSuccess);
+            save.Accept();
+            return result;
+        }
         catch { save.RemovePending(); throw; }
     }
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        if (!AuditingEnabled) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (!AuditingEnabled)
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
         using var save = Prepare(acceptAllChangesOnSuccess, cancellationToken);
-        try { var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken); save.Accept(); return result; }
+        try
+        {
+            var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            save.Accept();
+            return result;
+        }
         catch { save.RemovePending(); throw; }
     }
 
     private SaveBatch Prepare(bool acceptChanges, CancellationToken token)
     {
-        if (_saving) throw new InvalidOperationException("An audited context cannot save recursively or concurrently.");
+        if (_saving)
+        {
+            throw new InvalidOperationException("An audited context cannot save recursively or concurrently.");
+        }
+
         _saving = true;
         var batch = new SaveBatch(this, ChangeTracker.AutoDetectChangesEnabled);
         ArrayBufferWriter<byte>? buffer = null;
@@ -77,7 +103,11 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         try
         {
             token.ThrowIfCancellationRequested();
-            if (batch.DetectChanges) ChangeTracker.DetectChanges();
+            if (batch.DetectChanges)
+            {
+                ChangeTracker.DetectChanges();
+            }
+
             ChangeTracker.AutoDetectChangesEnabled = false;
             var operation = _operation.Current;
             string? scopeHash = null;
@@ -89,7 +119,11 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
             {
                 token.ThrowIfCancellationRequested();
                 if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)
-                    || !plan.TryGetValue(entry.Metadata, out var rule)) continue;
+                    || !plan.TryGetValue(entry.Metadata, out var rule))
+                {
+                    continue;
+                }
+
                 var known = _knownOriginals.TryGetValue(entry.Entity, out var originals) ? originals : [];
                 if (acceptChanges)
                 {
@@ -104,13 +138,36 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
                     var value = entry.Property(property.Name);
                     return value.IsModified && (!rule.HasOriginal(known, property) || !Equals(value.OriginalValue, value.CurrentValue));
                 }).ToArray();
-                if (fields.Length == 0) continue;
-                if (!acceptChanges) throw new InvalidOperationException("Audited writes require acceptAllChangesOnSuccess=true.");
+                if (fields.Length == 0)
+                {
+                    continue;
+                }
+
+                if (!acceptChanges)
+                {
+                    throw new InvalidOperationException("Audited writes require acceptAllChangesOnSuccess=true.");
+                }
+
                 if (!Database.IsRelational() || Database.AutoTransactionBehavior == AutoTransactionBehavior.Never)
+                {
                     throw new InvalidOperationException("Auditing requires a relational provider with transactional saving enabled.");
-                if (operation is null) throw new InvalidOperationException("Begin an audit operation before saving audited changes.");
-                if (Model.FindEntityType(typeof(AuditRecord)) is null) throw new InvalidOperationException("Call AddAuditRecords in the host model.");
-                if (sequence == 0) { sequence = _operation.NextSaveSequence(); scopeHash = AuditRecord.HashScope(operation.Scope); }
+                }
+
+                if (operation is null)
+                {
+                    throw new InvalidOperationException("Begin an audit operation before saving audited changes.");
+                }
+
+                if (Model.FindEntityType(typeof(AuditRecord)) is null)
+                {
+                    throw new InvalidOperationException("Call AddAuditRecords in the host model.");
+                }
+
+                if (sequence == 0)
+                {
+                    sequence = _operation.NextSaveSequence();
+                    scopeHash = AuditRecord.HashScope(operation.Scope);
+                }
                 var resourceId = ResourceId(entry, rule.Keys);
                 buffer ??= new ArrayBufferWriter<byte>();
                 writer ??= new Utf8JsonWriter(buffer);
@@ -123,11 +180,19 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
                 var json = Encoding.UTF8.GetString(buffer.WrittenSpan);
                 buffer.ResetWrittenCount();
                 writer.Reset();
-                var kind = entry.State switch { EntityState.Added => AuditChangeKind.Created,
-                    EntityState.Deleted => AuditChangeKind.Deleted, _ => AuditChangeKind.Updated };
+                var kind = entry.State switch
+                {
+                    EntityState.Added => AuditChangeKind.Created,
+                    EntityState.Deleted => AuditChangeKind.Deleted,
+                    _ => AuditChangeKind.Updated
+                };
                 batch.Records.Add(new(operation, scopeHash!, sequence, rule.Resource, resourceId, kind, occurred, json));
             }
-            if (batch.Records.Count > 0) Set<AuditRecord>().AddRange(batch.Records);
+            if (batch.Records.Count > 0)
+            {
+                Set<AuditRecord>().AddRange(batch.Records);
+            }
+
             return batch;
         }
         catch
@@ -149,10 +214,15 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         {
             var value = entry.Property(property.Name);
             var oldKnown = entry.State != EntityState.Added && rule.HasOriginal(known, property);
-            writer.WriteStartObject(); writer.WriteString("field", property.Name);
+            writer.WriteStartObject();
+            writer.WriteString("field", property.Name);
             writer.WriteBoolean("beforeKnown", oldKnown);
             SensitiveKind? kind = rule.Protection is not null && rule.Protection.TryGetValue(property, out var classified) ? classified : null;
-            if (kind is not null) writer.WriteString("protection", kind == SensitiveKind.Secret ? "ChangedOnly" : "Masked");
+            if (kind is not null)
+            {
+                writer.WriteString("protection", kind == SensitiveKind.Secret ? "ChangedOnly" : "Masked");
+            }
+
             if (kind != SensitiveKind.Secret)
             {
                 if (oldKnown)
@@ -161,11 +231,16 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
                     AuditScalarJson.Write(writer, kind is { } beforeKind ? SensitiveValues.Protect((string?)value.OriginalValue, beforeKind) : value.OriginalValue, _limits.MaximumRecordBytes);
                 }
                 if (entry.State != EntityState.Deleted)
-                { writer.WritePropertyName("after"); AuditScalarJson.Write(writer, kind is { } afterKind ? SensitiveValues.Protect((string?)value.CurrentValue, afterKind) : value.CurrentValue, _limits.MaximumRecordBytes); }
+                {
+                    writer.WritePropertyName("after");
+                    AuditScalarJson.Write(writer, kind is { } afterKind ? SensitiveValues.Protect((string?)value.CurrentValue, afterKind) : value.CurrentValue, _limits.MaximumRecordBytes);
+                }
             }
             writer.WriteEndObject();
             if (writer.BytesCommitted + writer.BytesPending > _limits.MaximumRecordBytes)
+            {
                 throw new InvalidOperationException("An audit record exceeds the byte budget.");
+            }
         }
         writer.WriteEndArray();
         writer.Flush();
@@ -179,20 +254,34 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
     {
         var values = keys.Select(property => entry.Property(property.Name)).ToArray();
         if (values.Any(property => property.IsTemporary || property.CurrentValue is null))
+        {
             throw new InvalidOperationException("Audit resource keys must be known before saving; generated temporary keys are unsupported.");
+        }
+
         string result;
-        if (values.Length == 1) result = Convert.ToString(values[0].CurrentValue, CultureInfo.InvariantCulture)!;
+        if (values.Length == 1)
+        {
+            result = Convert.ToString(values[0].CurrentValue, CultureInfo.InvariantCulture)!;
+        }
         else
         {
             var buffer = new ArrayBufferWriter<byte>();
             using var writer = new Utf8JsonWriter(buffer);
             writer.WriteStartObject();
             foreach (var value in values)
-            { writer.WritePropertyName(value.Metadata.Name); AuditScalarJson.Write(writer, value.CurrentValue, 1024); }
-            writer.WriteEndObject(); writer.Flush(); result = Encoding.UTF8.GetString(buffer.WrittenSpan);
+            {
+                writer.WritePropertyName(value.Metadata.Name);
+                AuditScalarJson.Write(writer, value.CurrentValue, 1024);
+            }
+            writer.WriteEndObject();
+            writer.Flush();
+            result = Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
         if (string.IsNullOrWhiteSpace(result) || result.Length > 256)
+        {
             throw new InvalidOperationException("Audit resource identity must contain 1–256 characters.");
+        }
+
         _ = new UTF8Encoding(false, true).GetByteCount(result);
         return result;
     }
@@ -202,22 +291,43 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         var result = new Dictionary<IEntityType, Rule>();
         foreach (var type in model.GetEntityTypes())
         {
-            if (type.FindAnnotation(AuditModelExtensions.FieldsAnnotation)?.Value is not string names) continue;
-            if (type.ClrType == typeof(AuditRecord)) throw new InvalidOperationException("Audit records cannot audit themselves.");
+            if (type.FindAnnotation(AuditModelExtensions.FieldsAnnotation)?.Value is not string names)
+            {
+                continue;
+            }
+
+            if (type.ClrType == typeof(AuditRecord))
+            {
+                throw new InvalidOperationException("Audit records cannot audit themselves.");
+            }
+
             var fields = names.Split('|').Select(name => type.FindProperty(name)
-                ?? throw new InvalidOperationException("Audit selection must reference mapped scalar properties: " + name)).ToArray();
+                            ?? throw new InvalidOperationException("Audit selection must reference mapped scalar properties: " + name)).ToArray();
             var keys = type.FindPrimaryKey()?.Properties.ToArray() ?? throw new InvalidOperationException("Audited entities require a primary key.");
             if (keys.Any(key => key.PropertyInfo is { } member && SensitiveValues.ClassificationOf(member) is not null))
+            {
                 throw new InvalidOperationException("Audited resource keys must be unclassified opaque identifiers; sensitive keys are unsupported.");
+            }
+
             if (fields.Any(property => !AuditScalarJson.Supports(property.ClrType) || property.ValueGenerated != ValueGenerated.Never)
-                || keys.Any(property => !AuditScalarJson.Supports(property.ClrType)))
+                            || keys.Any(property => !AuditScalarJson.Supports(property.ClrType)))
+            {
                 throw new InvalidOperationException("Audit fields must be supported, non-generated scalar properties.");
+            }
+
             Dictionary<IProperty, SensitiveKind>? protection = null;
             foreach (var field in fields)
             {
-                if (field.PropertyInfo is not { } member || SensitiveValues.ClassificationOf(member) is not { } kind) continue;
+                if (field.PropertyInfo is not { } member || SensitiveValues.ClassificationOf(member) is not { } kind)
+                {
+                    continue;
+                }
+
                 if (kind != SensitiveKind.Secret && field.ClrType != typeof(string))
+                {
                     throw new InvalidOperationException("Phone and email classifications require string audit properties.");
+                }
+
                 (protection ??= new()).Add(field, kind);
             }
             result.Add(type, new((string)type.FindAnnotation(AuditModelExtensions.ResourceAnnotation)!.Value!, fields, keys, protection));
@@ -261,7 +371,10 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         internal void Accept()
         {
             if (Records.Any(record => owner.Entry(record).State == EntityState.Added))
+            {
                 throw new InvalidOperationException("Save suppression is incompatible with collected audit records.");
+            }
+
             foreach (var (entity, fields) in _acceptedFields)
             {
                 owner._knownOriginals.AddOrUpdate(entity, fields);
@@ -270,8 +383,17 @@ public abstract class AuditedDbContext : Microsoft.EntityFrameworkCore.DbContext
         internal void RemovePending()
         {
             foreach (var record in Records)
-                if (owner.Entry(record).State == EntityState.Added) owner.Entry(record).State = EntityState.Detached;
+            {
+                if (owner.Entry(record).State == EntityState.Added)
+                {
+                    owner.Entry(record).State = EntityState.Detached;
+                }
+            }
         }
-        public void Dispose() { owner.ChangeTracker.AutoDetectChangesEnabled = DetectChanges; owner._saving = false; }
+        public void Dispose()
+        {
+            owner.ChangeTracker.AutoDetectChangesEnabled = DetectChanges;
+            owner._saving = false;
+        }
     }
 }

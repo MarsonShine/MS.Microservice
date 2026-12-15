@@ -13,7 +13,9 @@ namespace MS.Microservice.Persistence.SqlSugar.Converters
         {
             string value;
             if (columnValue == null)
+            {
                 return new SugarParameter("@" + columnIndex, null);
+            }
 
             if (columnValue.GetType() == typeof(string))
             {
@@ -28,7 +30,10 @@ namespace MS.Microservice.Persistence.SqlSugar.Converters
         {
             var value = dataRecord.GetValue(dataRecordIndex);
             if (value == DBNull.Value)
+            {
                 return default!;
+            }
+
             return SerializeService.DeserializeObject<T>(value.ToString()!);
         }
     }

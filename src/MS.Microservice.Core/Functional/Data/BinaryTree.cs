@@ -12,8 +12,14 @@
 
     internal class Branch<T> : Tree<T>
     {
-        public Tree<T> Left { get; }
-        public Tree<T> Right { get; }
+        public Tree<T> Left
+        {
+            get;
+        }
+        public Tree<T> Right
+        {
+            get;
+        }
 
         public Branch(Tree<T> Left, Tree<T> Right)
         {
@@ -29,7 +35,10 @@
 
     internal class Leaf<T> : Tree<T>
     {
-        public T Value { get; }
+        public T Value
+        {
+            get;
+        }
         public Leaf(T Value) => this.Value = Value;
         public override string ToString() => Value!.ToString()!;
 

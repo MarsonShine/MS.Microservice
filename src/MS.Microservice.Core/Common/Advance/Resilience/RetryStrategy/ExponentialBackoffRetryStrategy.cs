@@ -30,7 +30,10 @@ namespace MS.Microservice.Core.Common.Advance.Resilience.RetryStrategy
                 : _baseDelay.TotalMilliseconds * Math.Pow(_multiplier, context.Attempt - 1);
             // Apply the cap before converting: FromMilliseconds cannot represent an overflowing exponent.
             if (finiteMultiplier && milliseconds >= _maxDelay.TotalMilliseconds)
+            {
                 return _maxDelay;
+            }
+
             var delay = TimeSpan.FromMilliseconds(milliseconds);
 
             return delay > _maxDelay ? _maxDelay : delay;

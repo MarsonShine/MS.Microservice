@@ -19,7 +19,10 @@ public sealed class AIResponseBudgetTests
         {
             Content = new StringContent(ChatJson.Replace("ok", new string('x', 256), StringComparison.Ordinal))
         });
-        using var services = CreateContainer(handler, new() { ["MaxResponseBytes"] = "128" });
+        using var services = CreateContainer(handler, new()
+        {
+            ["MaxResponseBytes"] = "128"
+        });
         var client = services.GetRequiredService<IAIChatClient>();
 
         var error = await Assert.ThrowsAsync<AIProviderException>(() => client.GetResponseAsync(ChatRequest()).AsTask());
@@ -40,11 +43,22 @@ public sealed class AIResponseBudgetTests
             : Encoding.UTF8.GetBytes(ChatJson.Replace("ok", new string('x', 256), StringComparison.Ordinal));
         using var source = new ForwardOnlyStream(bytes);
         var content = new StreamContent(source, 16);
-        if (underreportedLength) content.Headers.ContentLength = 1;
-        if (prebuffered) await content.LoadIntoBufferAsync();
+        if (underreportedLength)
+        {
+            content.Headers.ContentLength = 1;
+        }
+
+        if (prebuffered)
+        {
+            await content.LoadIntoBufferAsync();
+        }
+
         using var response = new TrackedResponse(HttpStatusCode.OK, content);
         using var handler = new ResponseHandler(call => call == 1 ? response : SpeechResponse());
-        using var services = CreateContainer(handler, new() { ["MaxResponseBytes"] = "128" });
+        using var services = CreateContainer(handler, new()
+        {
+            ["MaxResponseBytes"] = "128"
+        });
         using var deadline = new CancellationTokenSource(TestTimeout);
 
         var error = await Assert.ThrowsAsync<AIProviderException>(() => Invoke(services, capability, deadline.Token));
@@ -53,7 +67,11 @@ public sealed class AIResponseBudgetTests
         Assert.Equal(1, handler.Calls);
         Assert.True(response.Disposed);
         Assert.True(source.Disposed);
-        if (!prebuffered) Assert.True(source.BytesRead < bytes.Length, "The reader must stop before consuming the whole oversized body.");
+        if (!prebuffered)
+        {
+            Assert.True(source.BytesRead < bytes.Length, "The reader must stop before consuming the whole oversized body.");
+        }
+
         await Invoke(services, "tts", deadline.Token);
         Assert.Equal(2, handler.Calls);
     }
@@ -68,13 +86,18 @@ public sealed class AIResponseBudgetTests
         using var source = new ForwardOnlyStream(Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"" + new string('x', 256) + "\"}}"));
         var content = new StreamContent(source, 16);
         content.Headers.ContentLength = 1;
-        if (prebuffered) await content.LoadIntoBufferAsync();
+        if (prebuffered)
+        {
+            await content.LoadIntoBufferAsync();
+        }
+
         using var response = new TrackedResponse(status, content);
         response.Headers.RetryAfter = new(TimeSpan.Zero);
         using var handler = new ResponseHandler(call => call == 1 ? response : SpeechResponse());
         using var services = CreateContainer(handler, new()
         {
-            ["MaxResponseBytes"] = "4096", ["MaxErrorResponseBytes"] = "64"
+            ["MaxResponseBytes"] = "4096",
+            ["MaxErrorResponseBytes"] = "64"
         });
         using var deadline = new CancellationTokenSource(TestTimeout);
 
@@ -96,11 +119,21 @@ public sealed class AIResponseBudgetTests
             using var source = new ForwardOnlyStream(bytes, segmentSize: 1);
             using var response = new TrackedResponse(HttpStatusCode.OK, new StreamContent(source));
             using var handler = new ResponseHandler(_ => response);
-            using var services = CreateContainer(handler, new() { ["MaxResponseBytes"] = budget.ToString() });
+            using var services = CreateContainer(handler, new()
+            {
+                ["MaxResponseBytes"] = budget.ToString()
+            });
             var request = services.GetRequiredService<IAIChatClient>().GetResponseAsync(ChatRequest()).AsTask();
 
-            if (budget == bytes.Length) Assert.Equal("你好🙂", (await request).Text);
-            else Assert.Equal(AIErrorCodes.ResponseInvalid, (await Assert.ThrowsAsync<AIProviderException>(() => request)).ErrorCode);
+            if (budget == bytes.Length)
+            {
+                Assert.Equal("你好🙂", (await request).Text);
+            }
+            else
+            {
+                Assert.Equal(AIErrorCodes.ResponseInvalid, (await Assert.ThrowsAsync<AIProviderException>(() => request)).ErrorCode);
+            }
+
             Assert.Equal(1, handler.Calls);
             Assert.True(response.Disposed);
         }
@@ -119,11 +152,15 @@ public sealed class AIResponseBudgetTests
         using var handler = new ResponseHandler(_ => response);
         using var services = CreateContainer(handler, new()
         {
-            ["MaxResponseBytes"] = "8", ["MaxStreamLineCharacters"] = line.Length.ToString()
+            ["MaxResponseBytes"] = "8",
+            ["MaxStreamLineCharacters"] = line.Length.ToString()
         });
 
         var chunks = new List<AIChatStreamChunk>();
-        await foreach (var chunk in services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest())) chunks.Add(chunk);
+        await foreach (var chunk in services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest()))
+        {
+            chunks.Add(chunk);
+        }
 
         Assert.Equal(2, chunks.Count);
         Assert.Equal("你好🙂", chunks[0].DeltaText);
@@ -142,7 +179,10 @@ public sealed class AIResponseBudgetTests
         using var source = new ForwardOnlyStream(Encoding.UTF8.GetBytes(line));
         using var response = new TrackedResponse(HttpStatusCode.OK, new StreamContent(source));
         using var handler = new ResponseHandler(call => call == 1 ? response : SpeechResponse());
-        using var services = CreateContainer(handler, new() { ["MaxStreamLineCharacters"] = "128" });
+        using var services = CreateContainer(handler, new()
+        {
+            ["MaxStreamLineCharacters"] = "128"
+        });
         using var deadline = new CancellationTokenSource(TestTimeout);
 
         var error = await Assert.ThrowsAsync<AIProviderException>(() => Invoke(services, "stream", deadline.Token));
@@ -160,7 +200,10 @@ public sealed class AIResponseBudgetTests
         var body = line + "\n:" + new string('x', line.Length) + "\n";
         using var response = new TrackedResponse(HttpStatusCode.OK, new StringContent(body));
         using var handler = new ResponseHandler(call => call == 1 ? response : SpeechResponse());
-        using var services = CreateContainer(handler, new() { ["MaxStreamLineCharacters"] = line.Length.ToString() });
+        using var services = CreateContainer(handler, new()
+        {
+            ["MaxStreamLineCharacters"] = line.Length.ToString()
+        });
         using var deadline = new CancellationTokenSource(TestTimeout);
         await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest(), deadline.Token).GetAsyncEnumerator();
 
@@ -184,7 +227,10 @@ public sealed class AIResponseBudgetTests
         using var source = new ForwardOnlyStream(Encoding.UTF8.GetBytes(body), segmentSize: 1024, stallAfterData: true);
         using var response = new TrackedResponse(HttpStatusCode.OK, new StreamContent(source));
         using var handler = new ResponseHandler(call => call == 1 ? response : SpeechResponse());
-        using var services = CreateContainer(handler, new() { ["MaxStreamLineCharacters"] = "2048" });
+        using var services = CreateContainer(handler, new()
+        {
+            ["MaxStreamLineCharacters"] = "2048"
+        });
         using var deadline = new CancellationTokenSource(TestTimeout);
         await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest(), deadline.Token).GetAsyncEnumerator();
 
@@ -208,7 +254,10 @@ public sealed class AIResponseBudgetTests
         using var response = new TrackedResponse(capability == "stream" ? HttpStatusCode.InternalServerError : HttpStatusCode.OK,
             new StreamContent(source));
         using var handler = new ResponseHandler(call => call == 1 ? response : SpeechResponse());
-        using var services = CreateContainer(handler, new() { ["MaxRetryAttempts"] = "0" });
+        using var services = CreateContainer(handler, new()
+        {
+            ["MaxRetryAttempts"] = "0"
+        });
         using var deadline = new CancellationTokenSource(TestTimeout);
         using var caller = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         var call = Invoke(services, capability, caller.Token, callerCancels ? TimeSpan.FromSeconds(30) : TimeSpan.FromMilliseconds(200));
@@ -219,7 +268,11 @@ public sealed class AIResponseBudgetTests
             caller.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
         }
-        else await Assert.ThrowsAsync<AITimeoutException>(() => call);
+        else
+        {
+            await Assert.ThrowsAsync<AITimeoutException>(() => call);
+        }
+
         Assert.Equal(1, handler.Calls);
         Assert.True(response.Disposed);
         Assert.True(source.Disposed);
@@ -238,7 +291,10 @@ public sealed class AIResponseBudgetTests
     public async Task InvalidResponseBudgetsFailStartupValidation(string option, string value)
     {
         using var handler = new ResponseHandler(_ => SpeechResponse());
-        using var services = CreateContainer(handler, new() { [option] = value });
+        using var services = CreateContainer(handler, new()
+        {
+            [option] = value
+        });
 
         var failure = await Assert.ThrowsAsync<OptionsValidationException>(
             () => services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
@@ -253,7 +309,9 @@ public sealed class AIResponseBudgetTests
         using var handler = new ResponseHandler(_ => SpeechResponse());
         using var services = CreateContainer(handler, new()
         {
-            ["MaxResponseBytes"] = "2147483647", ["MaxErrorResponseBytes"] = "1", ["MaxStreamLineCharacters"] = "1"
+            ["MaxResponseBytes"] = "2147483647",
+            ["MaxErrorResponseBytes"] = "1",
+            ["MaxStreamLineCharacters"] = "1"
         });
         await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         Assert.Equal(0, handler.Calls);
@@ -278,19 +336,41 @@ public sealed class AIResponseBudgetTests
     private static async Task Invoke(IServiceProvider services, string capability, CancellationToken token, TimeSpan? timeout = null)
     {
         if (capability == "chat")
-            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(ChatRequest() with { Timeout = timeout }, token);
+        {
+            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(ChatRequest() with
+            {
+                Timeout = timeout
+            }, token);
+        }
         else if (capability == "tts")
+        {
             await services.GetRequiredService<IAITtsClient>().SynthesizeAsync(new()
             {
-                Provider = "OpenAI", Model = "test", Voice = "alloy", Input = "hello", RequestId = "caller-id", Timeout = timeout
+                Provider = "OpenAI",
+                Model = "test",
+                Voice = "alloy",
+                Input = "hello",
+                RequestId = "caller-id",
+                Timeout = timeout
             }, token);
+        }
         else
-            await foreach (var _ in services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest() with { Timeout = timeout }, token)) { }
+        {
+            await foreach (var _ in services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest() with
+            {
+                Timeout = timeout
+            }, token))
+            {
+            }
+        }
     }
 
     private static AIChatRequest ChatRequest() => new()
     {
-        Provider = "OpenAI", Model = "test", Messages = [new("user", "hello")], RequestId = "caller-id"
+        Provider = "OpenAI",
+        Model = "test",
+        Messages = [new("user", "hello")],
+        RequestId = "caller-id"
     };
 
     private static ServiceProvider CreateContainer(HttpMessageHandler handler, Dictionary<string, string?>? limits = null)
@@ -301,7 +381,11 @@ public sealed class AIResponseBudgetTests
             ["AI:Providers:OpenAI:ConcurrencyLimit"] = "1",
             ["AI:Providers:OpenAI:MaxRetryAttempts"] = "2"
         };
-        foreach (var entry in limits ?? []) values["AI:Providers:OpenAI:" + entry.Key] = entry.Value;
+        foreach (var entry in limits ?? [])
+        {
+            values["AI:Providers:OpenAI:" + entry.Key] = entry.Value;
+        }
+
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var services = new ServiceCollection();
         services.AddMicroserviceAI(configuration).AddOpenAI();
@@ -331,10 +415,17 @@ public sealed class AIResponseBudgetTests
             Content = content;
             Headers.Add("x-request-id", "provider-id");
         }
-        public bool Disposed { get; private set; }
+        public bool Disposed
+        {
+            get; private set;
+        }
         protected override void Dispose(bool disposing)
         {
-            if (disposing) Disposed = true;
+            if (disposing)
+            {
+                Disposed = true;
+            }
+
             base.Dispose(disposing);
         }
     }
@@ -343,18 +434,28 @@ public sealed class AIResponseBudgetTests
     {
         private int _position;
         public int BytesRead => _position;
-        public bool Disposed { get; private set; }
+        public bool Disposed
+        {
+            get; private set;
+        }
         public TaskCompletionSource Stalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override bool CanRead => !Disposed;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override int Read(byte[] buffer, int offset, int count) => ReadAvailable(buffer.AsSpan(offset, count));
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_position == bytes.Length && stallAfterData) return new(WaitForCancellation(cancellationToken));
+            if (_position == bytes.Length && stallAfterData)
+            {
+                return new(WaitForCancellation(cancellationToken));
+            }
+
             return ValueTask.FromResult(ReadAvailable(buffer.Span));
         }
         private int ReadAvailable(Span<byte> buffer)
@@ -370,7 +471,15 @@ public sealed class AIResponseBudgetTests
             await Task.Delay(Timeout.InfiniteTimeSpan, token);
             return 0;
         }
-        protected override void Dispose(bool disposing) { if (disposing) Disposed = true; base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Disposed = true;
+            }
+
+            base.Dispose(disposing);
+        }
         public override void Flush() => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();

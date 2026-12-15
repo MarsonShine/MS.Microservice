@@ -55,7 +55,10 @@ public sealed class LogHttpClientTests
         client.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
         Assert.Null(new LogHttpClient(logger, http).JsonSerializerOptions.PropertyNamingPolicy);
 
-        Assert.Equal(1, await client.PostAsync<int>("orders", new { UserName = "张&三" }));
+        Assert.Equal(1, await client.PostAsync<int>("orders", new
+        {
+            UserName = "张&三"
+        }));
     }
 
     [Fact]
@@ -120,7 +123,10 @@ public sealed class LogHttpClientTests
         });
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
         await new LogHttpClient(new CapturingLogger<LogHttpClient>(), http).GetAsync<object>(
-            "orders?fixed=1#anchor", new { Name = value });
+            "orders?fixed=1#anchor", new
+            {
+                Name = value
+            });
     }
 
     [Fact]
@@ -155,7 +161,11 @@ public sealed class LogHttpClientTests
                 Assert.Equal(await request.Content.ReadAsStringAsync(), "\"" + request.Headers.GetValues("X-Secret").Single() + "\"");
                 await Task.Yield();
             }
-            else Assert.False(request.Headers.Contains("X-Secret"));
+            else
+            {
+                Assert.False(request.Headers.Contains("X-Secret"));
+            }
+
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { }) };
         });
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
@@ -172,16 +182,26 @@ public sealed class LogHttpClientTests
     public async Task HttpFailuresAndCancellationRetainTheirMeaning(bool post)
     {
         using var http = new HttpClient(new RecordingHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))))
-            { BaseAddress = new Uri("https://example.test/") };
+        {
+            BaseAddress = new Uri("https://example.test/")
+        };
         var client = new LogHttpClient(new CapturingLogger<LogHttpClient>(), http);
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
-            post ? client.PostAsync<object>("orders", new { }).AsTask() : client.GetAsync<object>("orders", new { }).AsTask());
+            post ? client.PostAsync<object>("orders", new
+            {
+            }).AsTask() : client.GetAsync<object>("orders", new
+            {
+            }).AsTask());
         Assert.Equal(HttpStatusCode.ServiceUnavailable, exception.StatusCode);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            post ? client.PostAsync<object>("orders", new { }, cancelled.Token).AsTask()
-                : client.GetAsync<object>("orders", new { }, cancelled.Token).AsTask());
+            post ? client.PostAsync<object>("orders", new
+            {
+            }, cancelled.Token).AsTask()
+                : client.GetAsync<object>("orders", new
+                {
+                }, cancelled.Token).AsTask());
     }
     [Fact]
     public async Task CancellationWhileReadingBodyIsNotTranslatedOrLoggedWithBody()
@@ -189,10 +209,15 @@ public sealed class LogHttpClientTests
         var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var http = new HttpClient(new RecordingHandler(_ => Task.FromResult(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new WaitingStream(reading)) })))
-            { BaseAddress = new Uri("https://example.test/") };
+        {
+            BaseAddress = new Uri("https://example.test/")
+        };
         var logger = new CapturingLogger<LogHttpClient>();
         using var cancellation = new CancellationTokenSource();
-        var call = new LogHttpClient(logger, http).PostAsync<object>("orders?secret=password", new { Password = "private-data" }, cancellation.Token).AsTask();
+        var call = new LogHttpClient(logger, http).PostAsync<object>("orders?secret=password", new
+        {
+            Password = "private-data"
+        }, cancellation.Token).AsTask();
         await reading.Task.WaitAsync(TimeSpan.FromSeconds(5));
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
@@ -262,16 +287,34 @@ public sealed class LogHttpClientTests
 
     private sealed class EnumerablePayload
     {
-        public int Id { get; set; }
-        public string[]? Tags { get; set; }
+        public int Id
+        {
+            get; set;
+        }
+        public string[]? Tags
+        {
+            get; set;
+        }
     }
 
     private sealed class AccessorPayload
     {
-        public string? Name { get; set; }
-        public Guid Id { get; set; }
-        public DateTime Timestamp { get; set; }
-        public decimal Amount { get; set; }
+        public string? Name
+        {
+            get; set;
+        }
+        public Guid Id
+        {
+            get; set;
+        }
+        public DateTime Timestamp
+        {
+            get; set;
+        }
+        public decimal Amount
+        {
+            get; set;
+        }
         public string Computed => "computed";
     }
 
@@ -302,7 +345,10 @@ public sealed class LogHttpClientTests
     }
     private sealed class RecordingHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) : HttpMessageHandler
     {
-        public HttpRequestMessage? LastRequest { get; private set; }
+        public HttpRequestMessage? LastRequest
+        {
+            get; private set;
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -338,12 +384,21 @@ public sealed class LogHttpClientTests
 
     private sealed class ResponsePayload
     {
-        public string? Message { get; set; }
+        public string? Message
+        {
+            get; set;
+        }
     }
 
     private sealed class QueryPayload
     {
-        public int Id { get; set; }
-        public string? Name { get; set; }
+        public int Id
+        {
+            get; set;
+        }
+        public string? Name
+        {
+            get; set;
+        }
     }
 }

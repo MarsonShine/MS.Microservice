@@ -26,7 +26,11 @@ public sealed class ImageWatermarker
     {
         options ??= new();
         Validate(destination, options, input, logo);
-        if (ReferenceEquals(input, logo)) throw new ArgumentException("Image and logo must be different streams.", nameof(logo));
+        if (ReferenceEquals(input, logo))
+        {
+            throw new ArgumentException("Image and logo must be different streams.", nameof(logo));
+        }
+
         using var image = await ImageCodec.DecodeAsync(input, options.Limits, cancellationToken).ConfigureAwait(false);
         using var decoded = await ImageCodec.DecodeAsync(logo, options.Limits, cancellationToken).ConfigureAwait(false);
         using var resized = ResizeLogo(decoded, logoSize, options.Limits, cancellationToken);
@@ -43,7 +47,11 @@ public sealed class ImageWatermarker
         Validate(destination, placement);
         using var overlay = ImageCodec.CreateBitmap(width, height, placement.Limits);
         using var stamp = TextStamp(text, placement.Limits, cancellationToken);
-        using (var canvas = new SKCanvas(overlay)) canvas.Clear(SKColors.Transparent);
+        using (var canvas = new SKCanvas(overlay))
+        {
+            canvas.Clear(SKColors.Transparent);
+        }
+
         Draw(overlay, stamp, placement, cancellationToken);
         await ImageCodec.EncodeAsync(overlay, destination, ImageOutputFormat.Png, 100, new(255, 255, 255), cancellationToken).ConfigureAwait(false);
     }
@@ -57,7 +65,11 @@ public sealed class ImageWatermarker
         using var overlay = ImageCodec.CreateBitmap(width, height, placement.Limits);
         using var decoded = await ImageCodec.DecodeAsync(logo, placement.Limits, cancellationToken).ConfigureAwait(false);
         using var resized = ResizeLogo(decoded, logoSize, placement.Limits, cancellationToken);
-        using (var canvas = new SKCanvas(overlay)) canvas.Clear(SKColors.Transparent);
+        using (var canvas = new SKCanvas(overlay))
+        {
+            canvas.Clear(SKColors.Transparent);
+        }
+
         Draw(overlay, resized ?? decoded, placement, cancellationToken);
         await ImageCodec.EncodeAsync(overlay, destination, ImageOutputFormat.Png, 100, new(255, 255, 255), cancellationToken).ConfigureAwait(false);
     }
@@ -69,17 +81,29 @@ public sealed class ImageWatermarker
         foreach (var input in inputs)
         {
             ArgumentNullException.ThrowIfNull(input);
-            if (ReferenceEquals(input, destination)) throw new ArgumentException("Input and output must be different streams.");
+            if (ReferenceEquals(input, destination))
+            {
+                throw new ArgumentException("Input and output must be different streams.");
+            }
         }
 
-        if (!destination.CanWrite) throw new ArgumentException("Output must be writable.", nameof(destination));
+        if (!destination.CanWrite)
+        {
+            throw new ArgumentException("Output must be writable.", nameof(destination));
+        }
+
         if (!Enum.IsDefined(placement.Anchor) || placement.MarginX < 0 || placement.MarginY < 0
-            || !double.IsFinite(placement.Opacity) || placement.Opacity is < 0 or > 1
-            || !float.IsFinite(placement.RotationDegrees) || placement.TileGap < 0 || placement.MaximumTiles < 1)
+                    || !double.IsFinite(placement.Opacity) || placement.Opacity is < 0 or > 1
+                    || !float.IsFinite(placement.RotationDegrees) || placement.TileGap < 0 || placement.MaximumTiles < 1)
+        {
             throw new ArgumentException("Invalid watermark placement, opacity, angle or tile budget.", nameof(placement));
+        }
+
         if (placement is WatermarkOptions output && (!Enum.IsDefined(output.Format) || output.Quality is < 0 or > 100
-            || output.JpegBackground is null || output.JpegBackground.Alpha != 255))
+                    || output.JpegBackground is null || output.JpegBackground.Alpha != 255))
+        {
             throw new ArgumentException("Invalid watermark output encoding.", nameof(placement));
+        }
     }
 
     private static SKBitmap TextStamp(TextWatermark text, ImageLimits limits, CancellationToken cancellationToken)
@@ -88,12 +112,18 @@ public sealed class ImageWatermarker
         ArgumentNullException.ThrowIfNull(text.Color);
         if (string.IsNullOrWhiteSpace(text.Text) || text.Text.Length > 4096
             || !float.IsFinite(text.FontSize) || text.FontSize <= 0 || text.FontSize > limits.MaximumDimension)
+        {
             throw new ArgumentException("Provide visible single-line text of at most 4096 UTF-16 units and a positive bounded font size.", nameof(text));
+        }
+
         var remaining = text.Text.AsSpan();
         while (!remaining.IsEmpty)
         {
             if (Rune.DecodeFromUtf16(remaining, out var rune, out var count) != OperationStatus.Done || Rune.IsControl(rune))
+            {
                 throw new ArgumentException("Text must contain valid Unicode without control characters.", nameof(text));
+            }
+
             remaining = remaining[count..];
         }
 
@@ -102,14 +132,22 @@ public sealed class ImageWatermarker
             : SKTypeface.FromFile(text.FontFile) ?? throw new ArgumentException("Cannot load the specified font file.", nameof(text));
         var typeface = loaded ?? SKTypeface.Default;
         using var font = new SKFont(typeface, text.FontSize);
-        if (!font.ContainsGlyphs(text.Text)) throw new NotSupportedException("The selected font does not cover all watermark characters.");
+        if (!font.ContainsGlyphs(text.Text))
+        {
+            throw new NotSupportedException("The selected font does not cover all watermark characters.");
+        }
+
         using var shaper = new SKShaper(typeface);
         var shaped = shaper.Shape(text.Text, font);
         using var builder = new SKTextBlobBuilder();
         var run = builder.AllocateRawPositionedRun(font, shaped.Codepoints.Length);
         for (var index = 0; index < shaped.Codepoints.Length; index++)
         {
-            if (shaped.Codepoints[index] == 0) throw new NotSupportedException("Shaping produced a missing glyph.");
+            if (shaped.Codepoints[index] == 0)
+            {
+                throw new NotSupportedException("Shaping produced a missing glyph.");
+            }
+
             run.Glyphs[index] = checked((ushort)shaped.Codepoints[index]);
             run.Positions[index] = shaped.Points[index];
         }
@@ -121,11 +159,19 @@ public sealed class ImageWatermarker
         for (var index = 0; index < glyphBounds.Length; index++)
         {
             var glyph = glyphBounds[index];
-            if (glyph.IsEmpty) continue;
+            if (glyph.IsEmpty)
+            {
+                continue;
+            }
+
             glyph.Offset(shaped.Points[index]);
             bounds = bounds.IsEmpty ? glyph : SKRect.Union(bounds, glyph);
         }
-        if (bounds.IsEmpty) throw new ArgumentException("Text has no drawable glyphs.", nameof(text));
+        if (bounds.IsEmpty)
+        {
+            throw new ArgumentException("Text has no drawable glyphs.", nameof(text));
+        }
+
         using var blob = builder.Build() ?? throw new ArgumentException("Text has no drawable glyphs.", nameof(text));
         var width = BoundedDimension(bounds.Width + 4, limits);
         var height = BoundedDimension(bounds.Height + 4, limits);
@@ -144,7 +190,11 @@ public sealed class ImageWatermarker
 
     private static SKBitmap? ResizeLogo(SKBitmap logo, ImageSize? size, ImageLimits limits, CancellationToken cancellationToken)
     {
-        if (size is null) return null;
+        if (size is null)
+        {
+            return null;
+        }
+
         ImageCodec.CheckDimensions(size.Width, size.Height, limits);
         var scale = Math.Min((double)size.Width / logo.Width, (double)size.Height / logo.Height);
         var resized = ImageCodec.CreateBitmap(Math.Max(1, (int)Math.Round(logo.Width * scale)),
@@ -177,7 +227,10 @@ public sealed class ImageWatermarker
         var availableHeight = (long)destination.Height - 2L * top;
         if (availableWidth < 1 || availableHeight < 1
             || !placement.Tile && (width > availableWidth || height > availableHeight))
+        {
             throw new ArgumentException("The rotated watermark must fit inside the image margins.", nameof(placement));
+        }
+
         var column = (int)placement.Anchor % 3;
         var row = (int)placement.Anchor / 3;
         double x = left + (availableWidth - width) * column / 2d;
@@ -195,7 +248,9 @@ public sealed class ImageWatermarker
             columns = (long)Math.Ceiling((destination.Width - left - x) / stepX);
             rows = (long)Math.Ceiling((destination.Height - top - y) / stepY);
             if (columns > placement.MaximumTiles / rows)
+            {
                 throw new ArgumentException("Watermark tiling exceeds the configured tile budget.", nameof(placement));
+            }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -204,22 +259,28 @@ public sealed class ImageWatermarker
         using var image = SKImage.FromBitmap(stamp);
         using var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(placement.Opacity * 255)), IsAntialias = true };
         for (var r = 0L; r < rows; r++)
-        for (var c = 0L; c < columns; c++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            canvas.Save();
-            canvas.Translate((float)(x + c * stepX + width / 2d), (float)(y + r * stepY + height / 2d));
-            canvas.RotateDegrees(angle);
-            canvas.DrawImage(image, -stamp.Width / 2f, -stamp.Height / 2f, new SKSamplingOptions(SKFilterMode.Linear), paint);
-            canvas.Restore();
+            for (var c = 0L; c < columns; c++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                canvas.Save();
+                canvas.Translate((float)(x + c * stepX + width / 2d), (float)(y + r * stepY + height / 2d));
+                canvas.RotateDegrees(angle);
+                canvas.DrawImage(image, -stamp.Width / 2f, -stamp.Height / 2f, new SKSamplingOptions(SKFilterMode.Linear), paint);
+                canvas.Restore();
+            }
         }
+
         cancellationToken.ThrowIfCancellationRequested();
     }
 
     private static int BoundedDimension(double dimension, ImageLimits limits)
     {
         if (!double.IsFinite(dimension) || dimension <= 0 || dimension > limits.MaximumDimension)
+        {
             throw new InvalidDataException("Watermark dimensions exceed image limits.");
+        }
+
         return (int)Math.Ceiling(dimension);
     }
 }

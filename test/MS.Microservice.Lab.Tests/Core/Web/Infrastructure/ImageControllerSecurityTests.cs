@@ -167,11 +167,11 @@ public sealed class ImageControllerSecurityTests : IDisposable
         var environment = Substitute.For<IWebHostEnvironment>();
         environment.ContentRootPath.Returns(_contentRoot);
         var options = Options.Create(new SampleUploadOptions
-            {
-                MaxImageBytes = maxImageBytes,
-                MaxExcelBytes = maxExcelBytes,
-                StorageDirectory = "uploads"
-            });
+        {
+            MaxImageBytes = maxImageBytes,
+            MaxExcelBytes = maxExcelBytes,
+            StorageDirectory = "uploads"
+        });
         var controller = new ImageController(
             options,
             new FileUploadValidator(),

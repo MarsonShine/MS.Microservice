@@ -39,7 +39,10 @@ public sealed class WordTemplateProcessorTests
         using var output = new MemoryStream();
         var result = await _processor.FillAsync(input, output, new Dictionary<string, string?>
         {
-            ["Name"] = "  中文 😀 <&>  ", ["Block"] = "Block value", ["Header"] = "页眉", ["Footer"] = "页脚"
+            ["Name"] = "  中文 😀 <&>  ",
+            ["Block"] = "Block value",
+            ["Header"] = "页眉",
+            ["Footer"] = "页脚"
         });
         Assert.Equal(5, result.FilledControls);
         using var filled = OpenValid(output.ToArray());
@@ -91,7 +94,11 @@ public sealed class WordTemplateProcessorTests
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
         var count = await _processor.FillAsync(input, output, new Dictionary<string, string?>
-        { ["Name"] = "Upper", ["name"] = "lower", ["unused"] = "\0" });
+        {
+            ["Name"] = "Upper",
+            ["name"] = "lower",
+            ["unused"] = "\0"
+        });
         Assert.Equal(3, count.FilledControls);
         using var result = OpenValid(output.ToArray());
         Assert.Equal(new[] { "Upper", "lower", "Place holder", "Upper" }, result.MainDocumentPart!.Document!.Descendants<SdtRun>().Select(control => control.InnerText));
@@ -105,7 +112,10 @@ public sealed class WordTemplateProcessorTests
         var bytes = CreateDocument(document => document.MainDocumentPart!.Document!.Body!.Append(new Paragraph(Control("Given")), new Paragraph(Control("Missing"))));
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
-        var fill = _processor.FillAsync(input, output, new Dictionary<string, string?> { ["Given"] = "Provided" }, new() { MissingValue = policy });
+        var fill = _processor.FillAsync(input, output, new Dictionary<string, string?> { ["Given"] = "Provided" }, new()
+        {
+            MissingValue = policy
+        });
         if (policy == MissingWordTemplateValue.Throw)
         {
             await Assert.ThrowsAsync<KeyNotFoundException>(() => fill);
@@ -135,12 +145,26 @@ public sealed class WordTemplateProcessorTests
             var control = Control("Value");
             switch (variant)
             {
-                case "binding": control.SdtProperties!.Append(new DataBinding { XPath = "/root", StoreItemId = "{A7D95648-0AC7-4FCE-A79C-B9B80EED3E44}" }); break;
-                case "picture": control.SdtProperties!.RemoveAllChildren<SdtContentRichText>(); control.SdtProperties.Append(new SdtContentPicture()); break;
-                case "date": control.SdtProperties!.RemoveAllChildren<SdtContentRichText>(); control.SdtProperties.Append(new SdtContentDate()); break;
-                case "locked": control.SdtProperties!.Append(new Lock { Val = LockingValues.ContentLocked }); break;
-                case "field": control.SdtContentRun!.GetFirstChild<Run>()!.Append(new FieldCode("DATE")); break;
-                case "nested": control.SdtContentRun!.Append(Control(null)); break;
+                case "binding":
+                    control.SdtProperties!.Append(new DataBinding { XPath = "/root", StoreItemId = "{A7D95648-0AC7-4FCE-A79C-B9B80EED3E44}" });
+                    break;
+                case "picture":
+                    control.SdtProperties!.RemoveAllChildren<SdtContentRichText>();
+                    control.SdtProperties.Append(new SdtContentPicture());
+                    break;
+                case "date":
+                    control.SdtProperties!.RemoveAllChildren<SdtContentRichText>();
+                    control.SdtProperties.Append(new SdtContentDate());
+                    break;
+                case "locked":
+                    control.SdtProperties!.Append(new Lock { Val = LockingValues.ContentLocked });
+                    break;
+                case "field":
+                    control.SdtContentRun!.GetFirstChild<Run>()!.Append(new FieldCode("DATE"));
+                    break;
+                case "nested":
+                    control.SdtContentRun!.Append(Control(null));
+                    break;
                 case "multipleParagraphs":
                     var block = Block("Value");
                     block.SdtContentBlock!.Append(new Paragraph(new Run(new Text("Second"))));
@@ -221,8 +245,15 @@ public sealed class WordTemplateProcessorTests
         using var output = new MemoryStream();
         var options = new WordTemplateOptions { Limits = new() { MaximumInputBytes = bytes.Length + difference } };
         var task = _processor.FillAsync(input, output, Values("Exact"), options);
-        if (difference == 0) Assert.Equal(1, (await task).FilledControls);
-        else { await Assert.ThrowsAsync<InvalidDataException>(() => task); Assert.Empty(output.ToArray()); }
+        if (difference == 0)
+        {
+            Assert.Equal(1, (await task).FilledControls);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => task);
+            Assert.Empty(output.ToArray());
+        }
         Assert.True(input.BytesRead <= bytes.Length + difference + 1);
         Assert.True(input.CanRead);
     }
@@ -246,9 +277,19 @@ public sealed class WordTemplateProcessorTests
         };
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
-        var task = _processor.FillAsync(input, output, Values("Long text"), new() { Limits = limits });
-        if (budget == "xml") await Assert.ThrowsAsync<XmlException>(() => task);
-        else await Assert.ThrowsAsync<InvalidDataException>(() => task);
+        var task = _processor.FillAsync(input, output, Values("Long text"), new()
+        {
+            Limits = limits
+        });
+        if (budget == "xml")
+        {
+            await Assert.ThrowsAsync<XmlException>(() => task);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => task);
+        }
+
         Assert.Empty(output.ToArray());
         Assert.True(input.CanRead);
         Assert.True(output.CanWrite);
@@ -262,9 +303,22 @@ public sealed class WordTemplateProcessorTests
         {
             using var input = new MemoryStream(bytes);
             using var output = new MemoryStream();
-            var task = _processor.FillAsync(input, output, Values("abc"), new() { Limits = new() { MaximumReplacementCharacters = maximum } });
-            if (maximum == 6) Assert.Equal(2, (await task).FilledControls);
-            else { await Assert.ThrowsAsync<InvalidDataException>(() => task); Assert.Empty(output.ToArray()); }
+            var task = _processor.FillAsync(input, output, Values("abc"), new()
+            {
+                Limits = new()
+                {
+                    MaximumReplacementCharacters = maximum
+                }
+            });
+            if (maximum == 6)
+            {
+                Assert.Equal(2, (await task).FilledControls);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => task);
+                Assert.Empty(output.ToArray());
+            }
         }
     }
 
@@ -289,7 +343,10 @@ public sealed class WordTemplateProcessorTests
         using var output = new MemoryStream();
         Assert.Equal(1, (await _processor.FillAsync(input, output, Values("Place holder"), new()
         {
-            Limits = new() { MaximumExpandedBytes = largestLimit ? long.MaxValue : ExpandedSize(bytes) }
+            Limits = new()
+            {
+                MaximumExpandedBytes = largestLimit ? long.MaxValue : ExpandedSize(bytes)
+            }
         })).FilledControls);
         using var result = OpenValid(output.ToArray());
         Assert.Equal("Place holder", result.MainDocumentPart!.Document!.InnerText);
@@ -310,14 +367,24 @@ public sealed class WordTemplateProcessorTests
             using var input = new MemoryStream(bytes);
             using var output = new MemoryStream();
             var task = _processor.FillAsync(input, output, Values(value), new()
-            { Limits = new() { MaximumInputBytes = bytes.Length, MaximumOutputBytes = (int)baselineOutput.Length + difference } });
+            {
+                Limits = new()
+                {
+                    MaximumInputBytes = bytes.Length,
+                    MaximumOutputBytes = (int)baselineOutput.Length + difference
+                }
+            });
             if (difference == 0)
             {
                 await task;
                 using var result = OpenValid(output.ToArray());
                 Assert.Equal(value, result.MainDocumentPart!.Document!.InnerText);
             }
-            else { await Assert.ThrowsAsync<InvalidDataException>(() => task); Assert.Empty(output.ToArray()); }
+            else
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => task);
+                Assert.Empty(output.ToArray());
+            }
         }
     }
 
@@ -333,9 +400,17 @@ public sealed class WordTemplateProcessorTests
             document.MainDocumentPart!.Document!.Body!.Append(new Paragraph(Control("Value")));
             switch (variant)
             {
-                case "macro": document.Save(); document.ChangeDocumentType(WordprocessingDocumentType.MacroEnabledDocument); break;
-                case "template": document.Save(); document.ChangeDocumentType(WordprocessingDocumentType.Template); break;
-                case "signed": document.AddDigitalSignatureOriginPart(); break;
+                case "macro":
+                    document.Save();
+                    document.ChangeDocumentType(WordprocessingDocumentType.MacroEnabledDocument);
+                    break;
+                case "template":
+                    document.Save();
+                    document.ChangeDocumentType(WordprocessingDocumentType.Template);
+                    break;
+                case "signed":
+                    document.AddDigitalSignatureOriginPart();
+                    break;
                 case "protected":
                     document.MainDocumentPart.AddNewPart<DocumentSettingsPart>().Settings = new Settings(new DocumentProtection { Enforcement = true });
                     break;
@@ -359,7 +434,10 @@ public sealed class WordTemplateProcessorTests
         });
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
-        Assert.Equal(1, (await _processor.FillAsync(input, output, Values("value"), new() { MissingValue = MissingWordTemplateValue.KeepOriginal })).FilledControls);
+        Assert.Equal(1, (await _processor.FillAsync(input, output, Values("value"), new()
+        {
+            MissingValue = MissingWordTemplateValue.KeepOriginal
+        })).FilledControls);
         using var result = OpenValid(output.ToArray());
         var controls = result.MainDocumentPart!.Document!.Descendants<SdtRun>().ToArray();
         Assert.NotNull(controls[0].SdtProperties!.GetFirstChild<SdtContentPicture>());
@@ -380,17 +458,30 @@ public sealed class WordTemplateProcessorTests
         bytes = RewriteXml(bytes, "[Content_Types].xml", xml => xml.Replace("</Types>", "<Default Extension=\"bin\" ContentType=\"application/octet-stream\" /></Types>", StringComparison.Ordinal));
         for (var offset = 0; offset < bytes.Length - 30; offset++)
         {
-            if (!bytes.AsSpan(offset, 4).SequenceEqual(new byte[] { 0x50, 0x4b, 0x03, 0x04 })) continue;
+            if (!bytes.AsSpan(offset, 4).SequenceEqual(new byte[] { 0x50, 0x4b, 0x03, 0x04 }))
+            {
+                continue;
+            }
+
             var nameLength = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 26));
             var extraLength = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 28));
-            if (Encoding.UTF8.GetString(bytes, offset + 30, nameLength) != "payload.bin") continue;
+            if (Encoding.UTF8.GetString(bytes, offset + 30, nameLength) != "payload.bin")
+            {
+                continue;
+            }
+
             bytes[offset + 30 + nameLength + extraLength] = 0x07; // Reserved DEFLATE block type.
             break;
         }
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.FillAsync(input, output, Values("value"), new()
-        { Limits = new() { MaximumExpandedBytes = largestLimit ? long.MaxValue : 128L * 1024 * 1024 } }));
+        {
+            Limits = new()
+            {
+                MaximumExpandedBytes = largestLimit ? long.MaxValue : 128L * 1024 * 1024
+            }
+        }));
         Assert.Empty(output.ToArray());
     }
 
@@ -403,25 +494,51 @@ public sealed class WordTemplateProcessorTests
     public async Task Fill_RejectsMalformedOrUnsupportedPackagesWithoutWriting(string variant)
     {
         var bytes = CreateSimple();
-        if (variant == "corruptZip") bytes = bytes[..20];
-        else if (variant == "invalidBody") bytes = CreateDocument(document => document.MainDocumentPart!.Document!.Body!.Append(new Run(new Text("Invalid body child"))));
-        else if (variant == "duplicateEntry") bytes = RewriteArchive(bytes, archive =>
+        if (variant == "corruptZip")
         {
-            using var writer = new StreamWriter(archive.CreateEntry("word/document.xml").Open());
-            writer.Write("<duplicate/>");
-        });
-        else if (variant == "DTD") bytes = RewriteArchive(bytes, archive =>
+            bytes = bytes[..20];
+        }
+        else if (variant == "invalidBody")
         {
-            using var writer = new StreamWriter(archive.CreateEntry("extra.xml").Open());
-            writer.Write("<!DOCTYPE root [<!ENTITY x 'abc'>]><root>&x;</root>");
-        });
-        else bytes = RewriteXml(bytes, "word/document.xml", xml => xml.Replace("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main", StringComparison.Ordinal));
+            bytes = CreateDocument(document => document.MainDocumentPart!.Document!.Body!.Append(new Run(new Text("Invalid body child"))));
+        }
+        else if (variant == "duplicateEntry")
+        {
+            bytes = RewriteArchive(bytes, archive =>
+                {
+                    using var writer = new StreamWriter(archive.CreateEntry("word/document.xml").Open());
+                    writer.Write("<duplicate/>");
+                });
+        }
+        else if (variant == "DTD")
+        {
+            bytes = RewriteArchive(bytes, archive =>
+                {
+                    using var writer = new StreamWriter(archive.CreateEntry("extra.xml").Open());
+                    writer.Write("<!DOCTYPE root [<!ENTITY x 'abc'>]><root>&x;</root>");
+                });
+        }
+        else
+        {
+            bytes = RewriteXml(bytes, "word/document.xml", xml => xml.Replace("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main", StringComparison.Ordinal));
+        }
+
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
         var task = _processor.FillAsync(input, output, Values("value"));
-        if (variant == "strict") await Assert.ThrowsAsync<NotSupportedException>(() => task);
-        else if (variant == "DTD") await Assert.ThrowsAsync<XmlException>(() => task);
-        else await Assert.ThrowsAsync<InvalidDataException>(() => task);
+        if (variant == "strict")
+        {
+            await Assert.ThrowsAsync<NotSupportedException>(() => task);
+        }
+        else if (variant == "DTD")
+        {
+            await Assert.ThrowsAsync<XmlException>(() => task);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => task);
+        }
+
         Assert.Empty(output.ToArray());
     }
 
@@ -448,7 +565,11 @@ public sealed class WordTemplateProcessorTests
             using var cancellation = new CancellationTokenSource();
             using var input = new ShortReadStream(CreateSimple(), cancel: preCanceled ? null : cancellation);
             using var output = new MemoryStream();
-            if (preCanceled) cancellation.Cancel();
+            if (preCanceled)
+            {
+                cancellation.Cancel();
+            }
+
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _processor.FillAsync(input, output, Values("value"), cancellationToken: cancellation.Token));
             Assert.Empty(output.ToArray());
             Assert.Equal(preCanceled ? 0 : 7, input.BytesRead);
@@ -519,9 +640,14 @@ public sealed class WordTemplateProcessorTests
     {
         var bytes = CreateDocument(document => document.MainDocumentPart!.Document!.Body!.Append(
             new Paragraph(Control("Value")), new Paragraph(new Run(new Picture(new DocumentFormat.OpenXml.Vml.Shape(
-                new DocumentFormat.OpenXml.Vml.TextBox(new TextBoxContent(new Paragraph(Control("Textbox")))) )
-            { Id = "TextBox1", Style = "width:120pt;height:80pt" })))));
-        using (OpenValid(bytes)) { }
+                new DocumentFormat.OpenXml.Vml.TextBox(new TextBoxContent(new Paragraph(Control("Textbox")))))
+            {
+                Id = "TextBox1",
+                Style = "width:120pt;height:80pt"
+            })))));
+        using (OpenValid(bytes))
+        {
+        }
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
         Assert.Equal(1, (await _processor.FillAsync(input, output, Values("Filled"))).FilledControls);
@@ -539,7 +665,9 @@ public sealed class WordTemplateProcessorTests
             using var content = new MemoryStream(Encoding.UTF8.GetBytes("<archive xmlns:w='http://purl.oclc.org/ooxml/wordprocessingml/main'><w:document /></archive>"));
             part.FeedData(content);
         });
-        using (OpenValid(bytes)) { }
+        using (OpenValid(bytes))
+        {
+        }
         using var input = new MemoryStream(bytes);
         using var output = new MemoryStream();
         Assert.Equal(1, (await _processor.FillAsync(input, output, Values("Filled"))).FilledControls);
@@ -570,7 +698,11 @@ public sealed class WordTemplateProcessorTests
     private static SdtRun Control(string? tag, bool? multiline = null)
     {
         var properties = new SdtProperties(new SdtId { Val = Interlocked.Increment(ref _nextId) });
-        if (tag is not null) properties.Append(new Tag { Val = tag });
+        if (tag is not null)
+        {
+            properties.Append(new Tag { Val = tag });
+        }
+
         properties.Append(new ShowingPlaceholder());
         properties.Append(multiline.HasValue ? new SdtContentText { MultiLine = multiline.Value } : new SdtContentRichText());
         return new SdtRun(properties, new SdtContentRun(
@@ -592,7 +724,12 @@ public sealed class WordTemplateProcessorTests
     }
 
     private static string TextValue(Run run) => string.Concat(run.ChildElements.Select(node => node switch
-    { Text text => text.Text, Break => "\n", TabChar => "\t", _ => string.Empty }));
+    {
+        Text text => text.Text,
+        Break => "\n",
+        TabChar => "\t",
+        _ => string.Empty
+    }));
     private static long ExpandedSize(byte[] bytes)
     {
         using var stream = new MemoryStream(bytes);
@@ -613,14 +750,22 @@ public sealed class WordTemplateProcessorTests
     {
         using var stream = new MemoryStream();
         stream.Write(bytes);
-        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true)) update(archive);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            update(archive);
+        }
+
         return stream.ToArray();
     }
     private static byte[] RewriteXml(byte[] bytes, string name, Func<string, string> change) => RewriteArchive(bytes, archive =>
     {
         var entry = archive.GetEntry(name)!;
         string content;
-        using (var reader = new StreamReader(entry.Open())) content = reader.ReadToEnd();
+        using (var reader = new StreamReader(entry.Open()))
+        {
+            content = reader.ReadToEnd();
+        }
+
         entry.Delete();
         using var writer = new StreamWriter(archive.CreateEntry(name).Open(), new UTF8Encoding(false));
         writer.Write(change(content));
@@ -630,12 +775,18 @@ public sealed class WordTemplateProcessorTests
     {
         private int _position = prefix;
         private bool _disposed;
-        public int BytesRead { get; private set; }
+        public int BytesRead
+        {
+            get; private set;
+        }
         public override bool CanRead => !_disposed;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -643,10 +794,18 @@ public sealed class WordTemplateProcessorTests
             bytes.AsMemory(_position, count).CopyTo(buffer);
             _position += count;
             BytesRead += count;
-            if (count > 0) cancel?.Cancel();
+            if (count > 0)
+            {
+                cancel?.Cancel();
+            }
+
             return ValueTask.FromResult(count);
         }
-        protected override void Dispose(bool disposing) { _disposed = true; base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            _disposed = true;
+            base.Dispose(disposing);
+        }
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override void Flush() => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

@@ -21,7 +21,10 @@ public sealed class PropertyAccessorsTests
             var accessors = strategy.CreateAccessors(typeof(Sample));
             Assert.Equal(["Id", "Name", "Tags", "InitOnly", "ReadOnly"], Array.ConvertAll(accessors, accessor => accessor.Name));
 
-            foreach (var accessor in accessors) Assert.NotNull(accessor.GetValue);
+            foreach (var accessor in accessors)
+            {
+                Assert.NotNull(accessor.GetValue);
+            }
 
             var sample = new Sample { Id = 7, Name = "alice", Tags = ["a", "b"] };
             Assert.Equal(7, accessors[0].GetValue!.Invoke(sample));
@@ -85,10 +88,22 @@ public sealed class PropertyAccessorsTests
 
     private sealed class Sample
     {
-        public int Id { get; set; }
-        public string? Name { get; init; }
-        public string[]? Tags { get; set; }
-        public string? InitOnly { get; init; }
+        public int Id
+        {
+            get; set;
+        }
+        public string? Name
+        {
+            get; init;
+        }
+        public string[]? Tags
+        {
+            get; set;
+        }
+        public string? InitOnly
+        {
+            get; init;
+        }
         public string ReadOnly => "fixed";
     }
 
@@ -99,8 +114,14 @@ public sealed class PropertyAccessorsTests
 
     private sealed class Opaque
     {
-        private int Hidden { get; set; }
-        public static int Static { get; set; }
+        private int Hidden
+        {
+            get; set;
+        }
+        public static int Static
+        {
+            get; set;
+        }
         public int this[int index] => index;
     }
 }

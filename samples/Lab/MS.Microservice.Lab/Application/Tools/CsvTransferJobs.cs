@@ -155,8 +155,13 @@ internal sealed class CsvImportJob(DemoFileStore files, LabCsvDatabase database,
 
         return (new ImportedCsvRow
         {
-            Scope = context.Scope, JobId = context.JobId, RowNumber = row.RowNumber,
-            ProductId = id, Name = fields[1], Quantity = quantity, UnitPrice = price
+            Scope = context.Scope,
+            JobId = context.JobId,
+            RowNumber = row.RowNumber,
+            ProductId = id,
+            Name = fields[1],
+            Quantity = quantity,
+            UnitPrice = price
         }, 0, null);
     }
 }

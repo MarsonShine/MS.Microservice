@@ -10,20 +10,20 @@ using System.Text;
  */
 namespace MS.Microservice.Core.Common
 {
-	public class GitCommitIdGenerator
-	{
-		public static string GenerateCommitId(string content, string commitMessage, string author, DateTime commitDate)
-		{
-			// 将输入数据组合成一个字符串
-			string inputData = $"{content}{commitMessage}{author}{commitDate:o}";
-			return CryptologyHelper.SHA256(inputData);
-		}
+    public class GitCommitIdGenerator
+    {
+        public static string GenerateCommitId(string content, string commitMessage, string author, DateTime commitDate)
+        {
+            // 将输入数据组合成一个字符串
+            string inputData = $"{content}{commitMessage}{author}{commitDate:o}";
+            return CryptologyHelper.SHA256(inputData);
+        }
 
-		public static string GenerateCommitId2(string content, string commitMessage, string author, DateTime commitDate)
-		{
-			// 将输入数据组合成一个字符串
-			string inputData = $"{content}{commitMessage}{author}{commitDate:o}";
-			return CryptologyHelper.SHA256(Md5.Encrypt(inputData, Encoding.UTF8));
-		}
-	}
+        public static string GenerateCommitId2(string content, string commitMessage, string author, DateTime commitDate)
+        {
+            // 将输入数据组合成一个字符串
+            string inputData = $"{content}{commitMessage}{author}{commitDate:o}";
+            return CryptologyHelper.SHA256(Md5.Encrypt(inputData, Encoding.UTF8));
+        }
+    }
 }

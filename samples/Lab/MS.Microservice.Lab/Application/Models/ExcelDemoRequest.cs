@@ -9,9 +9,15 @@ namespace MS.Microservice.Lab.Application.Models
     public class ExcelDemoRequest
     {
         [ExcelColumn("BOOKID")]
-        public int BookId { get; set; }
+        public int BookId
+        {
+            get; set;
+        }
         [ExcelColumn("分类")]
-        public string? Classify { get; set; }
+        public string? Classify
+        {
+            get; set;
+        }
 
         public BookClassifyEnum[] BookClassify => Classify.IsNullOrEmpty() ? Array.Empty<BookClassifyEnum>() : Classify!.Split('、')
             .Select(n => KeyValues.TryGetValue(n, out var value) ? value : (BookClassifyEnum)(-1))

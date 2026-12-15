@@ -39,7 +39,11 @@ public sealed class DependencyRecoveryTests(MessagingRecoveryFixture fixture)
         }
         finally
         {
-            if (stopped) await fixture.StartBrokerAsync();
+            if (stopped)
+            {
+                await fixture.StartBrokerAsync();
+            }
+
             await host.StopAsync();
         }
     }
@@ -82,7 +86,11 @@ public sealed class DependencyRecoveryTests(MessagingRecoveryFixture fixture)
         }
         finally
         {
-            if (stopped) await fixture.StartDatabaseAsync();
+            if (stopped)
+            {
+                await fixture.StartDatabaseAsync();
+            }
+
             await host.StopAsync();
         }
     }

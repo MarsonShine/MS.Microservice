@@ -24,29 +24,56 @@ namespace MS.Microservice.Infrastructure.Tests.Utils.Excel
         private class SampleRow
         {
             [ExcelColumn(Name = "ID", Order = 0)]
-            public int Id { get; set; }
+            public int Id
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "名称", Order = 1)]
-            public string? Name { get; set; }
+            public string? Name
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "金额", Order = 2)]
-            public decimal Amount { get; set; }
+            public decimal Amount
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "日期", Order = 3)]
-            public DateTime Date { get; set; }
+            public DateTime Date
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "启用", Order = 4)]
-            public bool Enabled { get; set; }
+            public bool Enabled
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "状态", Order = 5)]
-            public MyEnum Status { get; set; }
+            public MyEnum Status
+            {
+                get; set;
+            }
         }
 
         private class PlainRow
         {
-            public int A { get; set; }
-            public string? B { get; set; }
-            public DateTime C { get; set; }
+            public int A
+            {
+                get; set;
+            }
+            public string? B
+            {
+                get; set;
+            }
+            public DateTime C
+            {
+                get; set;
+            }
         }
 
         [Fact]
@@ -131,12 +158,18 @@ namespace MS.Microservice.Infrastructure.Tests.Utils.Excel
             [ExcelColumn(Ignore = true)]
             public string Skip { get; set; } = string.Empty;
 
-            public int Keep { get; set; }
+            public int Keep
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "显示名", Order = 1)]
             public string Display { get; set; } = string.Empty;
 
-            public DateTime Tail { get; set; }
+            public DateTime Tail
+            {
+                get; set;
+            }
         }
 
         [Fact]

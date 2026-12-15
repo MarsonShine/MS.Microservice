@@ -97,7 +97,9 @@
             public T Clamp(T min, T max)
             {
                 if (min > max)
+                {
                     throw new ArgumentException("min should be less than or equal to max");
+                }
 
                 return value < min ? min : value > max ? max : value;
             }

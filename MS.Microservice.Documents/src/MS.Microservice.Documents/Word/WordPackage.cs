@@ -21,13 +21,22 @@ internal static class WordPackage
     internal static void Validate(WordprocessingDocument document, CancellationToken cancellationToken)
     {
         if (document.DocumentType != WordprocessingDocumentType.Document || document.DigitalSignatureOriginPart is not null)
+        {
             throw new NotSupportedException("Only unsigned DOCX documents are supported.");
+        }
+
         if (document.MainDocumentPart?.DocumentSettingsPart?.Settings?
-            .GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.DocumentProtection>()?.Enforcement?.Value == true)
+                    .GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.DocumentProtection>()?.Enforcement?.Value == true)
+        {
             throw new NotSupportedException("Protected documents cannot be filled.");
+        }
+
         var error = new OpenXmlValidator(FileFormatVersions.Microsoft365) { MaxNumberOfErrors = 1 }
-            .Validate(document, cancellationToken).FirstOrDefault();
-        if (error is not null) throw new InvalidDataException($"Invalid DOCX: {error.Description}");
+                    .Validate(document, cancellationToken).FirstOrDefault();
+        if (error is not null)
+        {
+            throw new InvalidDataException($"Invalid DOCX: {error.Description}");
+        }
     }
 
     internal static Task CheckAsync(MemoryStream data, WordTemplateLimits limits, CancellationToken cancellationToken) =>
@@ -37,21 +46,38 @@ internal static class WordPackage
     {
         data.Position = 0;
         using var archive = new ZipArchive(data, ZipArchiveMode.Read, leaveOpen: true);
-        if (archive.Entries.Count > limits.MaximumEntries) throw new InvalidDataException("DOCX has too many ZIP entries.");
+        if (archive.Entries.Count > limits.MaximumEntries)
+        {
+            throw new InvalidDataException("DOCX has too many ZIP entries.");
+        }
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long declared = 0;
         foreach (var entry in archive.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!names.Add(entry.FullName)) throw new InvalidDataException("DOCX has duplicate ZIP entries.");
-            if (entry.Length > limits.MaximumExpandedBytes - declared) throw new InvalidDataException("Expanded DOCX exceeds the byte limit.");
+            if (!names.Add(entry.FullName))
+            {
+                throw new InvalidDataException("DOCX has duplicate ZIP entries.");
+            }
+
+            if (entry.Length > limits.MaximumExpandedBytes - declared)
+            {
+                throw new InvalidDataException("Expanded DOCX exceeds the byte limit.");
+            }
+
             declared += entry.Length;
         }
         var types = archive.GetEntry("[Content_Types].xml") ?? throw new InvalidDataException("Missing DOCX content types.");
         XDocument contentTypes;
         using (var stream = types.Open())
-        using (var reader = XmlReader.Create(stream, XmlSettings(limits)))
-            contentTypes = await XDocument.LoadAsync(reader, LoadOptions.None, cancellationToken).ConfigureAwait(false);
+        {
+            using (var reader = XmlReader.Create(stream, XmlSettings(limits)))
+            {
+                contentTypes = await XDocument.LoadAsync(reader, LoadOptions.None, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         XNamespace ns = "http://schemas.openxmlformats.org/package/2006/content-types";
         var defaults = contentTypes.Root?.Elements(ns + "Default").ToDictionary(
             node => (string)node.Attribute("Extension")!, node => (string)node.Attribute("ContentType")!, StringComparer.OrdinalIgnoreCase) ?? [];

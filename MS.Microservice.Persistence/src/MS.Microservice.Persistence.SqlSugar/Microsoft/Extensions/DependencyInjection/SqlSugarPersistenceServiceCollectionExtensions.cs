@@ -18,8 +18,11 @@ public static class SqlSugarPersistenceServiceCollectionExtensions
             var configuration = connectionConfigFunc() ?? throw new InvalidOperationException("The connection factory returned null.");
             var client = clientBuilder(configuration) ?? throw new InvalidOperationException("The client factory returned null.");
             if (options.PrintLog)
+            {
                 client.Aop.OnLogExecuting = (sql, parameters) =>
-                    Console.WriteLine($"SqlSugar command; parameters={parameters.Length}");
+                                Console.WriteLine($"SqlSugar command; parameters={parameters.Length}");
+            }
+
             return client;
         });
         return services;

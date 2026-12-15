@@ -111,7 +111,10 @@ public sealed class AliyunSmsSenderTests
             Message() with { TemplateParameters = Enumerable.Range(0, 33).ToDictionary(index => "x" + index, _ => "value") }
         };
         foreach (var message in invalid)
+        {
             await Assert.ThrowsAnyAsync<ArgumentException>(() => server.Sender().SendAsync(message));
+        }
+
         Assert.Empty(server.Requests);
     }
 
@@ -123,7 +126,10 @@ public sealed class AliyunSmsSenderTests
         await using var server = await SmsServer.StartAsync();
         var values = Enumerable.Range(0, count).ToDictionary(index => $"item_{index}", index => $"编号{index:D6} & +");
         var length = JsonSerializer.SerializeToUtf8Bytes(values).Length;
-        await server.Sender(templateBudget: length).SendAsync(Message() with { TemplateParameters = values });
+        await server.Sender(templateBudget: length).SendAsync(Message() with
+        {
+            TemplateParameters = values
+        });
         await Assert.ThrowsAsync<ArgumentException>(() => server.Sender(templateBudget: length - 1).SendAsync(Message() with { TemplateParameters = values }));
         Assert.Single(server.Requests);
     }
@@ -155,7 +161,11 @@ public sealed class AliyunSmsSenderTests
     public void ProductionConfigurationUsesHttpsAndValidatesBeforeClientCreation()
     {
         AlibabaCloud.OpenApiClient.Models.Config? captured = null;
-        var sender = new AliyunSmsSender(new() { AccessKeyId = "dummy-ak", AccessKeySecret = "dummy-secret" }, config =>
+        var sender = new AliyunSmsSender(new()
+        {
+            AccessKeyId = "dummy-ak",
+            AccessKeySecret = "dummy-secret"
+        }, config =>
         {
             captured = config;
             return new Client(config);
@@ -167,8 +177,19 @@ public sealed class AliyunSmsSenderTests
         Assert.NotNull(captured.Credential);
         var calls = 0;
         foreach (var invalid in new[] { 0, -1, 100_001, int.MaxValue })
-            Assert.Throws<ArgumentException>(() => new AliyunSmsSender(new() { AccessKeyId = "dummy", AccessKeySecret = "secret", TimeoutMilliseconds = invalid }, config =>
-            { calls++; return new Client(config); }));
+        {
+            Assert.Throws<ArgumentException>(() => new AliyunSmsSender(new()
+            {
+                AccessKeyId = "dummy",
+                AccessKeySecret = "secret",
+                TimeoutMilliseconds = invalid
+            }, config =>
+            {
+                calls++;
+                return new Client(config);
+            }));
+        }
+
         Assert.Equal(0, calls);
     }
 
@@ -192,12 +213,21 @@ public sealed class AliyunSmsSenderTests
             {
                 var fields = context.Request.Query.ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.Ordinal);
                 if (context.Request.HasFormContentType)
-                    foreach (var pair in await context.Request.ReadFormAsync()) fields[pair.Key] = pair.Value.ToString();
+                {
+                    foreach (var pair in await context.Request.ReadFormAsync())
+                    {
+                        fields[pair.Key] = pair.Value.ToString();
+                    }
+                }
+
                 server!.Requests.Enqueue(new(context.Request.Method, fields,
-                    context.Request.Headers.ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.OrdinalIgnoreCase)));
+                                        context.Request.Headers.ToDictionary(pair => pair.Key, pair => pair.Value.ToString(), StringComparer.OrdinalIgnoreCase)));
                 if (delay > TimeSpan.Zero)
                 {
-                    try { await Task.Delay(delay, context.RequestAborted); }
+                    try
+                    {
+                        await Task.Delay(delay, context.RequestAborted);
+                    }
                     catch (OperationCanceledException) { return; }
                 }
                 context.Response.StatusCode = statusCode;
@@ -211,8 +241,14 @@ public sealed class AliyunSmsSenderTests
         }
 
         public AliyunSmsSender Sender(string? securityToken = null, int templateBudget = 16 * 1024, int timeout = 30_000)
-            => new(new() { AccessKeyId = "dummy-ak", AccessKeySecret = "dummy-secret", SecurityToken = securityToken,
-                MaximumTemplateBytes = templateBudget, TimeoutMilliseconds = timeout }, config =>
+            => new(new()
+            {
+                AccessKeyId = "dummy-ak",
+                AccessKeySecret = "dummy-secret",
+                SecurityToken = securityToken,
+                MaximumTemplateBytes = templateBudget,
+                TimeoutMilliseconds = timeout
+            }, config =>
             {
                 config.Protocol = "http";
                 config.Endpoint = endpoint;

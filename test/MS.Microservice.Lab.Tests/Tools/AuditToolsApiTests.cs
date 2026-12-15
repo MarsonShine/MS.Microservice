@@ -39,7 +39,8 @@ public sealed class AuditToolsApiTests
         var status = record.Changes[0];
         Assert.Equal("Pending", status.GetProperty("before").GetString());
         Assert.Equal("Approved", status.GetProperty("after").GetString());
-        host.Client.DefaultRequestHeaders.Remove("X-Test-User"); host.Client.DefaultRequestHeaders.Add("X-Test-User", "bob");
+        host.Client.DefaultRequestHeaders.Remove("X-Test-User");
+        host.Client.DefaultRequestHeaders.Add("X-Test-User", "bob");
         using var other = await host.Client.GetAsync($"/api/lab/tools/audits/operations/{approved.OperationId}");
         Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
         using var otherOrder = await host.Client.GetAsync($"/api/lab/tools/audits/orders/{order.Order.Id}");

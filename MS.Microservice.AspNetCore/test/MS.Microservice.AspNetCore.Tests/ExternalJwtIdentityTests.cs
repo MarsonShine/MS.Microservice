@@ -78,14 +78,25 @@ public sealed class ExternalJwtIdentityTests
         using var client = app.GetTestClient();
         var permission = variant switch
         {
-            "scope-prefix" => "reports.read.extra", "scope-case" => "REPORTS.READ", _ => "other reports.read"
+            "scope-prefix" => "reports.read.extra",
+            "scope-case" => "REPORTS.READ",
+            _ => "other reports.read"
         };
         var claims = new List<Claim> { new(identity.PermissionClaimType, permission) };
         if (variant != "missing-subject")
+        {
             claims.Add(new(identity.SubjectClaimType, variant == "empty-subject" ? "" : "external-user"));
+        }
+
         if (variant is "duplicate-subject" or "conflicting-subject")
+        {
             claims.Add(new(identity.SubjectClaimType, variant == "duplicate-subject" ? "external-user" : "another-user"));
-        if (variant != "anonymous") Authenticate(client, claims, variant);
+        }
+
+        if (variant != "anonymous")
+        {
+            Authenticate(client, claims, variant);
+        }
 
         using var response = await client.GetAsync("/reports");
 
@@ -119,10 +130,18 @@ public sealed class ExternalJwtIdentityTests
         var identity = Identity();
         switch (setting)
         {
-            case "Authority": identity.Authority = "http://issuer.example"; break;
-            case "Audience": identity.Audience = ""; break;
-            case "SubjectClaimType": identity.SubjectClaimType = ""; break;
-            case "RoleClaimType": identity.RoleClaimType = ""; break;
+            case "Authority":
+                identity.Authority = "http://issuer.example";
+                break;
+            case "Audience":
+                identity.Audience = "";
+                break;
+            case "SubjectClaimType":
+                identity.SubjectClaimType = "";
+                break;
+            case "RoleClaimType":
+                identity.RoleClaimType = "";
+                break;
         }
         Assert.Throws<ArgumentException>(() => builder.Services.AddExternalJwtIdentity(identity, builder.Environment));
     }
@@ -148,8 +167,10 @@ public sealed class ExternalJwtIdentityTests
 
     private static ExternalIdentityOptions Identity() => new()
     {
-        Authority = "https://issuer.example", Audience = "audience",
-        SubjectClaimType = "subject_id", PermissionClaimType = "permissions"
+        Authority = "https://issuer.example",
+        Audience = "audience",
+        SubjectClaimType = "subject_id",
+        PermissionClaimType = "permissions"
     };
 
     private static void ConfigureSigningKeys(IServiceCollection services)

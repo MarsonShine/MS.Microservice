@@ -210,13 +210,22 @@ public sealed class TextEncodingConverterTests
     private sealed class ChunkedReadStream(byte[] bytes, int chunkSize) : Stream
     {
         private readonly MemoryStream _inner = new(bytes);
-        public Action? AfterRead { get; init; }
-        public int ReadCalls { get; private set; }
+        public Action? AfterRead
+        {
+            get; init;
+        }
+        public int ReadCalls
+        {
+            get; private set;
+        }
         public override bool CanRead => _inner.CanRead;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, Math.Min(count, chunkSize));
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -233,7 +242,11 @@ public sealed class TextEncodingConverterTests
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _inner.Dispose();
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
             base.Dispose(disposing);
         }
     }

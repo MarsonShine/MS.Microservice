@@ -26,10 +26,15 @@ public sealed class InMemoryEventBus(
     {
         ArgumentNullException.ThrowIfNull(@event);
         var handlers = subscriptions.GetDispatchSnapshot(@event.GetType());
-        if (handlers.Length == 0) return;
+        if (handlers.Length == 0)
+        {
+            return;
+        }
 
         await using var scope = scopes.CreateAsyncScope();
         foreach (var handler in handlers)
+        {
             await handler.Invoke(scope.ServiceProvider, @event).ConfigureAwait(false);
+        }
     }
 }

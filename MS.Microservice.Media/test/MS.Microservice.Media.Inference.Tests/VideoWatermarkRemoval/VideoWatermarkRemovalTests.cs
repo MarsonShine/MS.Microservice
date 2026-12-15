@@ -63,7 +63,11 @@ public sealed class VideoWatermarkRemovalTests
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(new byte[length])), hash);
             Assert.Equal(length, new FileInfo(path).Length);
         }
-        else await Assert.ThrowsAsync<InvalidDataException>(() => VideoWatermarkRemover.SnapshotAsync(source, path, limit, default));
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => VideoWatermarkRemover.SnapshotAsync(source, path, limit, default));
+        }
+
         Assert.True(source.CanRead);
         Assert.True(source.Position <= Math.Min(length, limit == long.MaxValue ? length : limit + 1));
     }
@@ -117,7 +121,10 @@ public sealed class VideoWatermarkRemovalTests
         await using var remover = new VideoWatermarkRemover(RealOptions());
         var output = Path.Combine(root.Path, "result");
 
-        var result = await remover.RemoveAsync(source, output, new() { StaticMaskPath = Path.Combine(root.Path, "mask.png") });
+        var result = await remover.RemoveAsync(source, output, new()
+        {
+            StaticMaskPath = Path.Combine(root.Path, "mask.png")
+        });
 
         Assert.Equal(5, result.FrameCount);
         Assert.Equal(MS.Microservice.Media.Inference.WatermarkRemoval.WatermarkRemovalMode.Manual, result.Mode);
@@ -163,7 +170,10 @@ public sealed class VideoWatermarkRemovalTests
         using var root = new TestRoot();
         await Fixtures(root.Path);
         await using var remover = new VideoWatermarkRemover(RealOptions());
-        var result = await remover.RemoveAsync(Path.Combine(root.Path, "tiny.mkv"), Path.Combine(root.Path, "result"), new() { StaticMaskPath = Path.Combine(root.Path, "tiny-mask.png") });
+        var result = await remover.RemoveAsync(Path.Combine(root.Path, "tiny.mkv"), Path.Combine(root.Path, "result"), new()
+        {
+            StaticMaskPath = Path.Combine(root.Path, "tiny-mask.png")
+        });
         Assert.Equal(1, result.Width);
         Assert.Equal(1, result.Height);
         Assert.Equal(0, result.SelectedPixelCount);
@@ -201,13 +211,22 @@ public sealed class VideoWatermarkRemovalTests
         }
         foreach (var limits in new[] { new VideoRepairLimits { MaximumFrames = 2 }, new() { MaximumFramePixels = 100 }, new() { MaximumTotalPixels = 20000 }, new() { MaximumAudioSampleValues = 10 }, new() { MaximumOutputBytes = 100 }, new() { MaximumDurationSeconds = .1 } })
         {
-            await using var remover = new VideoWatermarkRemover(RealOptions() with { Limits = limits });
+            await using var remover = new VideoWatermarkRemover(RealOptions() with
+            {
+                Limits = limits
+            });
             await Assert.ThrowsAsync<MediaProcessException>(() => remover.RemoveAsync(source, Path.Combine(root.Path, "limited"), new() { StaticMaskPath = Path.Combine(root.Path, "mask.png") }));
         }
         var badModel = Path.Combine(root.Path, "bad.onnx");
         await File.WriteAllBytesAsync(badModel, [1, 2, 3]);
-        await using (var remover = new VideoWatermarkRemover(RealOptions() with { MiganModelPath = badModel }))
+        await using (var remover = new VideoWatermarkRemover(RealOptions() with
+        {
+            MiganModelPath = badModel
+        }))
+        {
             await Assert.ThrowsAsync<MediaProcessException>(() => remover.RemoveAsync(source, Path.Combine(root.Path, "bad-model"), new() { StaticMaskPath = Path.Combine(root.Path, "mask.png") }));
+        }
+
         Assert.Empty(Directory.GetDirectories(root.Path));
     }
 
@@ -220,7 +239,11 @@ public sealed class VideoWatermarkRemovalTests
         var request = new VideoWatermarkRemovalRequest { StaticMaskPath = Path.Combine(root.Path, "mask.png") };
         using var cancellation = new CancellationTokenSource();
         var active = remover.RemoveAsync(Path.Combine(root.Path, "source.mkv"), Path.Combine(root.Path, "first"), request, cancellation.Token);
-        while (!Directory.EnumerateDirectories(root.Path).Any()) await Task.Delay(10);
+        while (!Directory.EnumerateDirectories(root.Path).Any())
+        {
+            await Task.Delay(10);
+        }
+
         var queued = remover.RemoveAsync(Path.Combine(root.Path, "source.mkv"), Path.Combine(root.Path, "second"), request);
         var disposal = remover.DisposeAsync().AsTask();
         cancellation.Cancel();
@@ -283,7 +306,10 @@ public sealed class VideoWatermarkRemovalTests
         await Fixtures(root.Path);
         await using var remover = new VideoWatermarkRemover(RealOptions());
         var source = Path.Combine(root.Path, "source.mkv");
-        var active = remover.RemoveAsync(source, Path.Combine(root.Path, "first"), new() { StaticMaskPath = Path.Combine(root.Path, "empty-mask.png") });
+        var active = remover.RemoveAsync(source, Path.Combine(root.Path, "first"), new()
+        {
+            StaticMaskPath = Path.Combine(root.Path, "empty-mask.png")
+        });
         var rectangles = new List<VideoMaskRectangle> { new(0, 0, 10, 10) };
         var frames = new List<VideoMaskKeyframe> { new(TimeSpan.Zero, rectangles) };
         var request = new VideoWatermarkRemovalRequest { RectangleKeyframes = frames };
@@ -304,12 +330,17 @@ public sealed class VideoWatermarkRemovalTests
     {
         var model = Path.Combine(directory, "model");
         File.WriteAllBytes(model, [0]);
-        return new() { PythonExecutablePath = Environment.ProcessPath!, MiganModelPath = model };
+        return new()
+        {
+            PythonExecutablePath = Environment.ProcessPath!,
+            MiganModelPath = model
+        };
     }
     private static VideoWatermarkRemovalOptions RealOptions() => new()
     {
         PythonExecutablePath = Environment.GetEnvironmentVariable(VideoModelFactAttribute.PythonVariable)!,
-        MiganModelPath = Environment.GetEnvironmentVariable(ModelFactAttribute.Variable)!, CpuThreads = 2
+        MiganModelPath = Environment.GetEnvironmentVariable(ModelFactAttribute.Variable)!,
+        CpuThreads = 2
     };
     private static Task Fixtures(string directory, bool extended = false, [CallerFilePath] string sourceFile = "") =>
         TestPython(Path.Combine(Path.GetDirectoryName(sourceFile)!, "video_fixtures.py"), extended ? [directory, "--extended"] : [directory]);
@@ -317,14 +348,24 @@ public sealed class VideoWatermarkRemovalTests
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable(VideoModelFactAttribute.PythonVariable)!)
         {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
         };
         start.ArgumentList.Add(script);
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        try
+        {
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        }
         catch { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); throw; }
         await output;
         Assert.True(process.ExitCode == 0, await error);
@@ -343,6 +384,8 @@ public sealed class VideoModelFactAttribute : FactAttribute
     public VideoModelFactAttribute()
     {
         if (new[] { ModelFactAttribute.Variable, PythonVariable }.Any(name => string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name))))
+        {
             Skip = $"Set {ModelFactAttribute.Variable} and {PythonVariable} with the pinned video dependencies and FFmpeg installed.";
+        }
     }
 }

@@ -18,33 +18,57 @@ namespace MS.Microservice.Infrastructure.Tests.Utils.Excel
     /// </summary>
     public class ExcelHelperEdgeTests
     {
-        private enum MyEnum { None = 0, A = 1, B = 2 }
+        private enum MyEnum
+        {
+            None = 0, A = 1, B = 2
+        }
 
         private class EdgeRow
         {
             [ExcelColumn(Name = "ID", Order = 0)]
-            public int Id { get; set; }
+            public int Id
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "名称", Order = 1)]
-            public string? Name { get; set; }
+            public string? Name
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "金额", Order = 2)]
-            public decimal Amount { get; set; }
+            public decimal Amount
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "启用", Order = 3)]
-            public bool Enabled { get; set; }
+            public bool Enabled
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "状态", Order = 4)]
-            public MyEnum Status { get; set; }
+            public MyEnum Status
+            {
+                get; set;
+            }
         }
 
         private class NullableRow
         {
             [ExcelColumn(Name = "ID")]
-            public int? Id { get; set; }
+            public int? Id
+            {
+                get; set;
+            }
 
             [ExcelColumn(Name = "名称")]
-            public string? Name { get; set; }
+            public string? Name
+            {
+                get; set;
+            }
         }
 
         [Fact]

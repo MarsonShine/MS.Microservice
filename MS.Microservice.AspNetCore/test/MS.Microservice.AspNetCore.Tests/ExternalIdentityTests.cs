@@ -91,8 +91,14 @@ public sealed class ExternalIdentityTests
     public void AuthorityValidationRespectsEnvironment(string authority, bool development, bool valid)
     {
         var options = new ExternalIdentityOptions { Authority = authority, Audience = "audience" };
-        if (valid) options.Validate(development);
-        else Assert.Throws<ArgumentException>(() => options.Validate(development));
+        if (valid)
+        {
+            options.Validate(development);
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => options.Validate(development));
+        }
     }
 
     [Theory]

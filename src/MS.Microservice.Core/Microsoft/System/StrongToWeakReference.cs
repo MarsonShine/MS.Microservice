@@ -41,6 +41,9 @@ namespace MS.Microservice.Core.Microsoft.System
         /// <summary>Gets the wrapped object via its weak reference.</summary>
         private T? WeakTarget => base.Target as T;
 
-        public DateTime StrongTime { get => _strongTime; }
+        public DateTime StrongTime
+        {
+            get => _strongTime;
+        }
     }
 }

@@ -88,13 +88,20 @@ namespace MS.Microservice.Lab.Application.Queries
                 from "Users"
                 /**where**/
                 """);
-            builder.WhereIf(account?.Length > 0, "\"Account\" = @account", new { account = account });
+            builder.WhereIf(account?.Length > 0, "\"Account\" = @account", new
+            {
+                account = account
+            });
             var executeScalarAsync = _connectionString.ExecuteScalarAsync<long>();
             var countUsers = executeScalarAsync(counter.RawSql);
             var countUsersWithParameters = countUsers((object?)counter.Parameters);
             var totalCount = await countUsersWithParameters(cancellationToken);
 
-            builder.OrderBy("\"Id\" asc limit @PageSize offset @Offset", new { Offset = (pageIndex - 1) * pageSize, PageSize = pageSize });
+            builder.OrderBy("\"Id\" asc limit @PageSize offset @Offset", new
+            {
+                Offset = (pageIndex - 1) * pageSize,
+                PageSize = pageSize
+            });
             var queryAsync = _connectionString.QueryAsync<dynamic>();
             var queryUsers = queryAsync(selector.RawSql);
             var queryUsersWithParameters = queryUsers((object?)selector.Parameters);

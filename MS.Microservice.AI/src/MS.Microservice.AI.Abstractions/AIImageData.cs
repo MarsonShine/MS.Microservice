@@ -8,11 +8,20 @@ namespace MS.Microservice.AI.Abstractions;
 public sealed record AIImageData
 {
     /// <summary>Publicly accessible URL of the generated/edited image (when <c>response_format</c> is <c>url</c>).</summary>
-    public string? Url { get; init; }
+    public string? Url
+    {
+        get; init;
+    }
 
     /// <summary>Base64-decoded image bytes (when <c>response_format</c> is <c>b64_json</c>).</summary>
-    public AIBinaryContent? Content { get; init; }
+    public AIBinaryContent? Content
+    {
+        get; init;
+    }
 
     /// <summary>The revised prompt used by the model (DALL·E / image generation).</summary>
-    public string? RevisedPrompt { get; init; }
+    public string? RevisedPrompt
+    {
+        get; init;
+    }
 }

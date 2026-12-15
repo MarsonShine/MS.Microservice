@@ -15,9 +15,16 @@ internal sealed class ReferenceIdempotencyActorScope(ExternalIdentityOptions ide
 {
     public string? Resolve(ClaimsPrincipal user)
     {
-        if (user.Identity?.IsAuthenticated != true) return null;
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            return null;
+        }
+
         var actor = ReferenceActor.From(user, identity);
-        if (string.IsNullOrWhiteSpace(actor.Issuer) || string.IsNullOrWhiteSpace(actor.Subject)) return null;
+        if (string.IsNullOrWhiteSpace(actor.Issuer) || string.IsNullOrWhiteSpace(actor.Subject))
+        {
+            return null;
+        }
 
         // Token refresh must not change the authenticated actor's key scope.
         var bytes = JsonSerializer.SerializeToUtf8Bytes(actor,

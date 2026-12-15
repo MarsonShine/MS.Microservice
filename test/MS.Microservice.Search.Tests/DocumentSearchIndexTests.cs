@@ -22,13 +22,16 @@ public sealed class DocumentSearchIndexTests
             index.Publish();
         }
         using (var directory = FSDirectory.Open(fixture.Path))
-        using (var reader = DirectoryReader.Open(directory))
         {
-            var stored = reader.Document(0);
-            Assert.Equal(prefix, stored.Get("body_text"));
-            // The second surrogate pair straddles byte 4096 of the legacy length-prefixed UTF-8 input.
-            Assert.Equal("3317A5F9569EBFE99307B47973CF944DE17A5E63D0394DE34E34EEEE77371637", stored.Get("fingerprint"));
+            using (var reader = DirectoryReader.Open(directory))
+            {
+                var stored = reader.Document(0);
+                Assert.Equal(prefix, stored.Get("body_text"));
+                // The second surrogate pair straddles byte 4096 of the legacy length-prefixed UTF-8 input.
+                Assert.Equal("3317A5F9569EBFE99307B47973CF944DE17A5E63D0394DE34E34EEEE77371637", stored.Get("fingerprint"));
+            }
         }
+
         using var reopened = fixture.Open();
         var hit = Assert.Single(reopened.Search(new("s", "tailmatch", SearchTarget.Content, SnippetLength: 1000)).Items);
         Assert.Equal(prefix, hit.Snippet);
@@ -96,7 +99,10 @@ public sealed class DocumentSearchIndexTests
             SearchChange.Upsert(new("other", "other", 1, "财务报告_abcab.pdf", "/a/other.pdf"))]);
         index.Publish();
         foreach (var query in new[] { "财", "财务", "务报告", "abcab", "𠮷", "CAFÉ" })
+        {
             Assert.Equal("good", Assert.Single(index.Search(new("s", query)).Items).DocumentId);
+        }
+
         Assert.Equal("good", Assert.Single(index.Search(new("s", "abc")).Items).DocumentId);
         Assert.Empty(index.Search(new("s", "abc", Match: SearchMatch.Prefix)).Items);
         Assert.Equal("good", Assert.Single(index.Search(new("s", "财务", Match: SearchMatch.Prefix)).Items).DocumentId);
@@ -113,26 +119,44 @@ public sealed class DocumentSearchIndexTests
             new("s", i.ToString("D3"), 1, "report.txt", $"/docs/{i:D3}.txt"))));
         index.Optimize();
         using (var directory = FSDirectory.Open(fixture.Path))
-        using (var reader = DirectoryReader.Open(directory))
-            Assert.All(reader.Leaves, leaf => Assert.True(SortingMergePolicy.IsSorted(leaf.AtomicReader,
-                new Sort(new SortField("path_sort", SortFieldType.STRING), new SortField("id_sort", SortFieldType.STRING)))));
+        {
+            using (var reader = DirectoryReader.Open(directory))
+            {
+                Assert.All(reader.Leaves, leaf => Assert.True(SortingMergePolicy.IsSorted(leaf.AtomicReader,
+                            new Sort(new SortField("path_sort", SortFieldType.STRING), new SortField("id_sort", SortFieldType.STRING)))));
+            }
+        }
+
         index.ApplyBatch([SearchChange.Upsert(new("s", "new", 1, "report.txt", "/aaa/report.txt"))]);
         index.Publish();
         var request = new SearchRequest("s", "report");
         var fast = index.Search(request);
-        var exact = index.Search(request with { CountMode = SearchCountMode.Exact });
+        var exact = index.Search(request with
+        {
+            CountMode = SearchCountMode.Exact
+        });
         Assert.Null(fast.TotalHits);
         Assert.Equal(101L, exact.TotalHits);
         Assert.True(fast.HasMore);
         Assert.Equal(50, fast.Items.Count);
         Assert.Equal("new", fast.Items[0].DocumentId);
         Assert.Equal(exact.Items.Select(hit => hit.DocumentId), fast.Items.Select(hit => hit.DocumentId));
-        var nextFast = index.Search(request with { Cursor = fast.NextCursor });
-        var nextExact = index.Search(request with { Cursor = fast.NextCursor, CountMode = SearchCountMode.Exact });
+        var nextFast = index.Search(request with
+        {
+            Cursor = fast.NextCursor
+        });
+        var nextExact = index.Search(request with
+        {
+            Cursor = fast.NextCursor,
+            CountMode = SearchCountMode.Exact
+        });
         Assert.Equal(nextExact.Items.Select(hit => hit.DocumentId), nextFast.Items.Select(hit => hit.DocumentId));
         Assert.Equal(101L, nextExact.TotalHits);
         Assert.DoesNotContain(nextFast.Items, hit => fast.Items.Any(first => first.DocumentId == hit.DocumentId));
-        var last = index.Search(request with { Cursor = nextFast.NextCursor });
+        var last = index.Search(request with
+        {
+            Cursor = nextFast.NextCursor
+        });
         Assert.Single(last.Items);
         Assert.False(last.HasMore);
         Assert.Null(last.NextCursor);
@@ -165,10 +189,17 @@ public sealed class DocumentSearchIndexTests
         Assert.StartsWith("Quick brown fox", hit.Snippet);
         Assert.Equal(TimeSpan.Zero, hit.ModifiedAtUtc!.Value.Offset);
         Assert.Null(hit.Score);
-        Assert.NotNull(Assert.Single(index.Search(request with { Sort = SearchSort.Relevance }).Items).Score);
+        Assert.NotNull(Assert.Single(index.Search(request with
+        {
+            Sort = SearchSort.Relevance
+        }).Items).Score);
         Assert.Equal("1", Assert.Single(index.Search(new("s", "检索性能", SearchTarget.Content, SearchMatch.Phrase)).Items).DocumentId);
         Assert.Equal("1", Assert.Single(index.Search(new("s", "CAFÉ", SearchTarget.Content)).Items).DocumentId);
-        Assert.Null(Assert.Single(index.Search(request with { Sort = SearchSort.Path, SnippetLength = 0 }).Items).Snippet);
+        Assert.Null(Assert.Single(index.Search(request with
+        {
+            Sort = SearchSort.Path,
+            SnippetLength = 0
+        }).Items).Snippet);
         Assert.Equal("", Assert.Single(index.Search(new("s", "archive", SearchTarget.Content, SnippetLength: 1)).Items).Snippet);
     }
 
@@ -188,7 +219,10 @@ public sealed class DocumentSearchIndexTests
         Assert.Single(index.Search(new("s", "report")).Items);
         var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
         {
-            for (var i = 0; i < 10; i++) Assert.Single(index.Search(new("s", "report")).Items);
+            for (var i = 0; i < 10; i++)
+            {
+                Assert.Single(index.Search(new("s", "report")).Items);
+            }
         }));
         await Task.WhenAll(readers.Append(Task.Run(() =>
         {
@@ -210,8 +244,17 @@ public sealed class DocumentSearchIndexTests
         var pending = new SearchDocument("s", "pending", 1, "report.txt", "/report.txt");
         index.ApplyBatch([SearchChange.Upsert(pending)]);
 
-        var valid = pending with { DocumentId = "valid" };
-        var invalid = pending with { DocumentId = "invalid", FileName = name, Path = path, Content = content };
+        var valid = pending with
+        {
+            DocumentId = "valid"
+        };
+        var invalid = pending with
+        {
+            DocumentId = "invalid",
+            FileName = name,
+            Path = path,
+            Content = content
+        };
         Assert.Throws<ArgumentException>(() => index.ApplyBatch([SearchChange.Upsert(valid), SearchChange.Upsert(invalid)]));
 
         index.Publish();
@@ -223,6 +266,12 @@ public sealed class DocumentSearchIndexTests
     {
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ms-search-tests-" + Guid.NewGuid().ToString("N"));
         public DocumentSearchIndex Open() => new(new SearchIndexOptions { DirectoryPath = Path });
-        public void Dispose() { if (System.IO.Directory.Exists(Path)) System.IO.Directory.Delete(Path, recursive: true); }
+        public void Dispose()
+        {
+            if (System.IO.Directory.Exists(Path))
+            {
+                System.IO.Directory.Delete(Path, recursive: true);
+            }
+        }
     }
 }

@@ -77,13 +77,28 @@ public sealed class WordRenderPolicyTests
         var data = WordPdfFixtures.Create(edit: doc =>
         {
             var paragraph = new Paragraph();
-            if (variant == "instruction") paragraph.Append(new Run(new FieldCode("PAGE")));
+            if (variant == "instruction")
+            {
+                paragraph.Append(new Run(new FieldCode("PAGE")));
+            }
             else if (variant == "double-separate")
+            {
                 paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.Begin }), new Run(new FieldCode("PAGE")),
-                    new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }), new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
-            else paragraph.Append(new Run(new FieldChar { FieldCharType = variant switch { "begin" => FieldCharValues.Begin, "separate" => FieldCharValues.Separate, _ => FieldCharValues.End } }));
-            if (variant == "begin") doc.MainDocumentPart!.HeaderParts.Single().Header!.Append(paragraph);
-            else doc.MainDocumentPart!.Document!.Body!.InsertAt(paragraph, 0);
+                                new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }), new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
+            }
+            else
+            {
+                paragraph.Append(new Run(new FieldChar { FieldCharType = variant switch { "begin" => FieldCharValues.Begin, "separate" => FieldCharValues.Separate, _ => FieldCharValues.End } }));
+            }
+
+            if (variant == "begin")
+            {
+                doc.MainDocumentPart!.HeaderParts.Single().Header!.Append(paragraph);
+            }
+            else
+            {
+                doc.MainDocumentPart!.Document!.Body!.InsertAt(paragraph, 0);
+            }
         });
         await Assert.ThrowsAsync<InvalidDataException>(() => WordRenderPolicy.ValidateAsync(data, new()));
     }
@@ -171,9 +186,21 @@ public sealed class WordRenderPolicyTests
     {
         var data = WordPdfFixtures.Create(edit: doc =>
         {
-            OpenXmlPartContainer part = location switch { "root" => doc, "header" => doc.MainDocumentPart!.HeaderParts.Single(), "footer" => doc.MainDocumentPart!.FooterParts.Single(), _ => doc.MainDocumentPart! };
-            if (location == "hyperlink") part.AddHyperlinkRelationship(new Uri("https://example.invalid/canary"), true);
-            else part.AddExternalRelationship("urn:proof-external", new Uri("file:///canary"));
+            OpenXmlPartContainer part = location switch
+            {
+                "root" => doc,
+                "header" => doc.MainDocumentPart!.HeaderParts.Single(),
+                "footer" => doc.MainDocumentPart!.FooterParts.Single(),
+                _ => doc.MainDocumentPart!
+            };
+            if (location == "hyperlink")
+            {
+                part.AddHyperlinkRelationship(new Uri("https://example.invalid/canary"), true);
+            }
+            else
+            {
+                part.AddExternalRelationship("urn:proof-external", new Uri("file:///canary"));
+            }
         });
         await Assert.ThrowsAsync<NotSupportedException>(() => WordRenderPolicy.ValidateAsync(data, new()));
     }
@@ -243,7 +270,10 @@ public sealed class WordRenderPolicyTests
     {
         var data = WordPdfFixtures.Create(edit: doc =>
         {
-            if (variant == "signature-origin") doc.AddNewPart<DigitalSignatureOriginPart>();
+            if (variant == "signature-origin")
+            {
+                doc.AddNewPart<DigitalSignatureOriginPart>();
+            }
             else if (variant == "embedded-package")
             {
                 var part = doc.MainDocumentPart!.AddEmbeddedPackagePart("application/vnd.openxmlformats-officedocument.wordprocessingml.document");

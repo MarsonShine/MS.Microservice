@@ -20,14 +20,19 @@ public static class LabMessaging
         }
         var connection = builder.Configuration.GetConnectionString("LabMessagingDatabase");
         if (string.IsNullOrWhiteSpace(connection))
+        {
             throw new ArgumentException("ConnectionStrings:LabMessagingDatabase is required.");
+        }
+
         var legacy = builder.Configuration.GetConnectionString("ActivationConnection");
         if (!string.IsNullOrWhiteSpace(legacy))
         {
             var old = new Npgsql.NpgsqlConnectionStringBuilder(legacy);
             var current = new Npgsql.NpgsqlConnectionStringBuilder(connection);
             if (old.Host == current.Host && old.Port == current.Port && old.Database == current.Database)
+            {
                 throw new ArgumentException("Lab messaging must use a database separate from legacy exercises.");
+            }
         }
         var topology = ReferenceMessages.Topology();
         var broker = builder.Configuration.GetSection("Messaging:RabbitMQ").Get<RabbitMqOptions>() ?? new();
@@ -48,8 +53,10 @@ public static class LabMessaging
         {
             var settings = new WolverineMessagingOptions
             {
-                ConnectionString = connection, BrokerConnectionString = broker.ConnectionString,
-                Exchange = broker.Exchange, QueuePrefix = broker.QueuePrefix
+                ConnectionString = connection,
+                BrokerConnectionString = broker.ConnectionString,
+                Exchange = broker.Exchange,
+                QueuePrefix = broker.QueuePrefix
             };
             builder.Services.AddWolverineMessaging<WolverineReferenceDbContext>(topology, settings);
             builder.Services.AddReferenceRepositories<WolverineReferenceDbContext>();
@@ -59,12 +66,19 @@ public static class LabMessaging
                 WolverineMessagingExtensions.ConfigureWolverineMessaging<WolverineReferenceDbContext>(options, topology, settings);
             });
         }
-        else throw new ArgumentException("Messaging:Provider must be SelfManaged or Wolverine.");
+        else
+        {
+            throw new ArgumentException("Messaging:Provider must be SelfManaged or Wolverine.");
+        }
     }
 
     public static void Map(WebApplication app)
     {
-        if (!app.Configuration.GetValue("LabMessaging:Enabled", false)) return;
+        if (!app.Configuration.GetValue("LabMessaging:Enabled", false))
+        {
+            return;
+        }
+
         var lesson = app.MapGroup("/lab/messaging").RequireAuthorization();
         lesson.MapPost("/profiles", async (CreateProfile request, ProfileService service, HttpContext http,
             CancellationToken token) =>

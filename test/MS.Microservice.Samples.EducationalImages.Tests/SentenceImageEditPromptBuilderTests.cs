@@ -15,7 +15,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.5,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.5,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" }]
         };
 
@@ -27,7 +29,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.9,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.9,
             Operations =
             [
                 new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" },
@@ -43,7 +47,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.9
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.9
         };
 
         SentenceImageEditPromptBuilder.CanUseReferenceEdit(delta).Should().BeFalse();
@@ -60,7 +66,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" }]
         };
 
@@ -76,7 +84,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "a box", To = "an apple" }]
         };
 
@@ -89,7 +99,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "the cat", To = "a dog" }]
         };
 
@@ -106,7 +118,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "update", Target = "the box color", To = "red" }]
         };
 
@@ -119,7 +133,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "change", Target = "shirt", To = "blue shirt" }]
         };
 
@@ -138,7 +154,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "add", To = "a red hat" }]
         };
 
@@ -151,7 +169,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "add", Target = "sunglasses" }]
         };
 
@@ -168,7 +188,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "remove", From = "the red ball" }]
         };
 
@@ -181,7 +203,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "remove", Target = "backpack" }]
         };
 
@@ -198,7 +222,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "walking", To = "going by bus" }]
         };
 
@@ -211,7 +237,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "walking", To = "taking a bus" }]
         };
 
@@ -224,7 +252,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "walking", To = "by bus" }]
         };
 
@@ -237,7 +267,9 @@ public sealed class SentenceImageEditPromptBuilderTests
     {
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "bus", To = "walking on foot" }]
         };
 

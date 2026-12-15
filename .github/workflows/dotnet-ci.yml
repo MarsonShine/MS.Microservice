@@ -13,9 +13,6 @@ on:
 jobs:
   build-test-publish:
     runs-on: ubuntu-latest
-    env:
-      # Collect style warnings once in Build, not on every package validation.
-      MSBuildWarningsAsMessages: "IDE0011;IDE0055"
 
     steps:
       - name: Checkout
@@ -56,16 +53,7 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        env:
-          MSBuildWarningsAsMessages: ""
-        shell: bash
-        run: |
-          dotnet build --no-restore -c Release "-flp:WarningsOnly;LogFile=build-warnings.log" |
-            sed -E '/: warning IDE(0011|0055):/d'
-          awk '/: warning IDE0011:/ { braces++ }
-               /: warning IDE0055:/ { format++ }
-               END { printf "C# style warnings | IDE0011 (braces) %d | IDE0055 (formatting) %d\n", braces, format }' \
-            build-warnings.log >> "$GITHUB_STEP_SUMMARY"
+        run: dotnet build --no-restore -c Release "-flp:WarningsOnly;LogFile=build-warnings.log"
 
       - name: Upload build warnings
         if: ${{ !cancelled() && hashFiles('build-warnings.log') != '' }}

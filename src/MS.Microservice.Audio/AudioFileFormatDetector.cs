@@ -21,7 +21,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             {
                 using var fileStream = OpenProbeFile(filePath);
                 if (fileStream is not null)
+                {
                     return DetectFormatFromStream(fileStream);
+                }
             }
             catch (Exception ex)
             {
@@ -52,7 +54,9 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         {
             var length = stream.Length;
             if (length < 12)
+            {
                 throw new InvalidOperationException("文件太小，无法确定格式");
+            }
 
             var originalPosition = stream.Position;
             stream.Position = 0;
@@ -64,9 +68,14 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
                 // 检测 WAV 格式 (RIFF....WAVE)
                 if (header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
                     && header[8] == 'W' && header[9] == 'A' && header[10] == 'V' && header[11] == 'E')
+                {
                     return AudioFormat.Wav;
+                }
+
                 if (header[0] == 'I' && header[1] == 'D' && header[2] == '3')
+                {
                     return AudioFormat.Mp3;
+                }
 
                 return HasMp3Frame(stream, header, (int)Math.Min(length, MaxProbeBytes))
                     ? AudioFormat.Mp3
@@ -87,11 +96,16 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
             // 先跳过首个候选之前的字节，再顺序检查相邻字节（含跨越文件头边界的字节对）。
             int first = probe[..^1].IndexOf((byte)0xff);
             if (first < 0)
+            {
                 return false;
+            }
+
             for (int i = first; i < probe.Length - 1; i++)
             {
                 if (probe[i] == 0xff && (probe[i + 1] & 0xe0) == 0xe0)
+                {
                     return true;
+                }
             }
 
             return false;
@@ -124,9 +138,15 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         {
             var extension = Path.GetExtension(filePath.AsSpan());
             if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+            {
                 return AudioFormat.Mp3;
+            }
+
             if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
+            {
                 return AudioFormat.Wav;
+            }
+
             return AudioFormat.Auto;
         }
 
@@ -150,9 +170,18 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
     public class AudioFormatInfo
     {
         public string FilePath { get; set; } = string.Empty;
-        public AudioFormat DetectedFormat { get; set; }
-        public AudioFormat ExtensionFormat { get; set; }
-        public bool IsFormatMismatch { get; set; }
+        public AudioFormat DetectedFormat
+        {
+            get; set;
+        }
+        public AudioFormat ExtensionFormat
+        {
+            get; set;
+        }
+        public bool IsFormatMismatch
+        {
+            get; set;
+        }
         public string RecommendedExtension { get; set; } = string.Empty;
 
         public override string ToString()

@@ -17,7 +17,9 @@ internal static class ResourceCase
         await first.CopyToAsync(actual);
         if (actual.Length == 0 || !actual.ToArray().AsSpan().SequenceEqual(expectedBytes)
             || second.Position != 0 || second.ReadByte() != expectedBytes[0])
+        {
             throw new InvalidDataException("Resource contents or cursor ownership changed.");
+        }
 
         var missing = ResourceHelper.EmbeddedResourceReadAsync("Missing.txt");
         try

@@ -34,7 +34,10 @@ namespace MS.Microservice.Core.Functional
     public readonly struct Some<T>
     {
         /// <summary>被包装的非 null 值。</summary>
-        internal T Value { get; }
+        internal T Value
+        {
+            get;
+        }
 
         internal Some(T value)
         {
@@ -196,8 +199,16 @@ namespace MS.Microservice.Core.Functional
         /// <inheritdoc/>
         public bool Equals(Option<T> other)
         {
-            if (IsNone && other.IsNone) return true;
-            if (IsSome && other.IsSome) return EqualityComparer<T>.Default.Equals(_value, other._value);
+            if (IsNone && other.IsNone)
+            {
+                return true;
+            }
+
+            if (IsSome && other.IsSome)
+            {
+                return EqualityComparer<T>.Default.Equals(_value, other._value);
+            }
+
             return false;
         }
 

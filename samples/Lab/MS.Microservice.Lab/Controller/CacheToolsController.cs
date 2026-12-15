@@ -36,9 +36,17 @@ public sealed class CacheToolsController(ToolDemoFiles files) : ToolDemoControll
     /// <remarks>先修改源，再清除缓存；随后 GET 会重新加载。真实数据库业务应在成功提交后失效。该示例不承诺其他实例的本地缓存立即失效。</remarks>
     [HttpPut, ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Put(CacheDemoWriteRequest request)
-    { Source.Write(Scope, request.Value); await Cache.RemoveAsync(Key, Token); return NoContent(); }
+    {
+        Source.Write(Scope, request.Value);
+        await Cache.RemoveAsync(Key, Token);
+        return NoContent();
+    }
     /// <summary>主动清除本人示例缓存，保留源数据。</summary>
     /// <remarks>清除后再次 GET 会增加一次源读取，便于观察缓存失效和重建。</remarks>
     [HttpDelete, ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Delete() { await Cache.RemoveAsync(Key, Token); return NoContent(); }
+    public async Task<IActionResult> Delete()
+    {
+        await Cache.RemoveAsync(Key, Token);
+        return NoContent();
+    }
 }

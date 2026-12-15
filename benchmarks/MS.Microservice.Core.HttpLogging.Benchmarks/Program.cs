@@ -24,11 +24,19 @@ static void Measure(string name, bool enabled, bool redacted, int size, int iter
 
     RunOnce(invoker, payload);
     if (enabled && logger.RenderedCount != (redacted ? 1 : 2))
+    {
         throw new InvalidOperationException("The logger did not format the expected messages.");
-    if (enabled && !redacted && !logger.LastMessage!.Contains(new string('x', size), StringComparison.Ordinal))
-        throw new InvalidOperationException("The response body was not formatted into the log.");
+    }
 
-    for (var i = 0; i < Math.Min(iterations / 10, 500); i++) RunOnce(invoker, payload);
+    if (enabled && !redacted && !logger.LastMessage!.Contains(new string('x', size), StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException("The response body was not formatted into the log.");
+    }
+
+    for (var i = 0; i < Math.Min(iterations / 10, 500); i++)
+    {
+        RunOnce(invoker, payload);
+    }
 
     var times = new double[rounds];
     var allocations = new double[rounds];
@@ -39,7 +47,11 @@ static void Measure(string name, bool enabled, bool redacted, int size, int iter
         GC.Collect();
         var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
         var started = Stopwatch.GetTimestamp();
-        for (var i = 0; i < iterations; i++) RunOnce(invoker, payload);
+        for (var i = 0; i < iterations; i++)
+        {
+            RunOnce(invoker, payload);
+        }
+
         times[round] = Stopwatch.GetElapsedTime(started).TotalNanoseconds / iterations;
         allocations[round] = (double)(GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore) / iterations;
     }
@@ -73,8 +85,14 @@ sealed class InMemoryHandler(byte[] responsePayload) : HttpMessageHandler
 
 sealed class FormattingLogger(bool enabled) : ILogger<LoggingHttpClientHandler>
 {
-    public int RenderedCount { get; private set; }
-    public string? LastMessage { get; private set; }
+    public int RenderedCount
+    {
+        get; private set;
+    }
+    public string? LastMessage
+    {
+        get; private set;
+    }
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
     public bool IsEnabled(LogLevel logLevel) => enabled && logLevel == LogLevel.Information;
@@ -82,7 +100,11 @@ sealed class FormattingLogger(bool enabled) : ILogger<LoggingHttpClientHandler>
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
-        if (!IsEnabled(logLevel)) return;
+        if (!IsEnabled(logLevel))
+        {
+            return;
+        }
+
         LastMessage = formatter(state, exception);
         RenderedCount++;
     }

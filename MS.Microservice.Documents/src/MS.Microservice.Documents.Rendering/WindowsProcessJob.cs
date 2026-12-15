@@ -14,11 +14,17 @@ internal sealed class WindowsProcessJob : IDisposable
         _handle = CreateJobObject(IntPtr.Zero, null);
         try
         {
-            if (_handle.IsInvalid) throw new Win32Exception(Marshal.GetLastPInvokeError());
+            if (_handle.IsInvalid)
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+
             var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = 0x2000 } }; // KILL_ON_JOB_CLOSE; children cannot break away.
             if (!SetInformationJobObject(_handle, 9, ref limits, Marshal.SizeOf<ExtendedLimits>())
                 || !AssignProcessToJobObject(_handle, process.SafeHandle))
+            {
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
         }
         catch { _handle.Dispose(); throw; }
     }
@@ -28,19 +34,28 @@ internal sealed class WindowsProcessJob : IDisposable
         get
         {
             if (!QueryInformationJobObject(_handle, 1, out var state, Marshal.SizeOf<Accounting>(), IntPtr.Zero))
+            {
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+
             return state.ActiveProcesses;
         }
     }
 
     internal void Terminate()
     {
-        if (!TerminateJobObject(_handle, 1)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+        if (!TerminateJobObject(_handle, 1))
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
     }
 
     internal async Task WaitForEmptyAsync(CancellationToken cancellationToken)
     {
-        while (ActiveProcesses != 0) await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+        while (ActiveProcesses != 0)
+        {
+            await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+        }
     }
     public void Dispose() => _handle.Dispose();
 
@@ -55,7 +70,10 @@ internal sealed class WindowsProcessJob : IDisposable
         public uint Priority, Scheduling;
     }
     [StructLayout(LayoutKind.Sequential)]
-    private struct IoCounters { public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes; }
+    private struct IoCounters
+    {
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+    }
     [StructLayout(LayoutKind.Sequential)]
     private struct ExtendedLimits
     {

@@ -67,10 +67,17 @@ internal static class RedisCacheBenchmark
             await native.SetAsync(key.Value, payload, options, cancellationToken: deadline.Token)
                 .AsTask().WaitAsync(deadline.Token);
             var raw = await distributed.GetAsync(key.Value, deadline.Token).WaitAsync(deadline.Token);
-            if (raw is not { Length: > 0 }) throw new InvalidOperationException("Redis benchmark setup did not persist its payload.");
+            if (raw is not { Length: > 0 })
+            {
+                throw new InvalidOperationException("Redis benchmark setup did not persist its payload.");
+            }
+
             var restored = await native.GetOrCreateAsync(key.Value, payload, RequireCached, l2Options,
-                cancellationToken: deadline.Token).AsTask().WaitAsync(deadline.Token);
-            if (restored != payload) throw new InvalidOperationException("Redis benchmark setup returned a different payload.");
+                            cancellationToken: deadline.Token).AsTask().WaitAsync(deadline.Token);
+            if (restored != payload)
+            {
+                throw new InvalidOperationException("Redis benchmark setup returned a different payload.");
+            }
 
             static int NativeHit(HybridCache cache, string cacheKey, string expected, HybridCacheEntryOptions policy)
                 => cache.GetOrCreateAsync(cacheKey, expected, RequireCached, policy).GetAwaiter().GetResult().Length;
@@ -109,7 +116,11 @@ internal static class RedisCacheBenchmark
                     var value = await native.GetOrCreateAsync(key.Value, payload, RequireCached, l2Options,
                         cancellationToken: deadline.Token).AsTask().WaitAsync(deadline.Token);
                     samples[iteration] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                    if (value != payload) throw new InvalidOperationException("Redis L2 returned a different value.");
+                    if (value != payload)
+                    {
+                        throw new InvalidOperationException("Redis L2 returned a different value.");
+                    }
+
                     _checksum = unchecked(_checksum + value.Length);
                 }
                 return samples;
@@ -123,7 +134,10 @@ internal static class RedisCacheBenchmark
                     var value = await distributed.GetAsync(key.Value, deadline.Token).WaitAsync(deadline.Token);
                     samples[iteration] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                     if (value is null || !value.AsSpan().SequenceEqual(raw))
+                    {
                         throw new InvalidOperationException("Redis raw payload changed during the benchmark.");
+                    }
+
                     _checksum = unchecked(_checksum + value.Length);
                 }
                 return samples;
@@ -161,15 +175,25 @@ internal static class RedisCacheBenchmark
                 StopwatchFrequency = Stopwatch.Frequency,
                 PayloadUtf8Bytes = payload.Length,
                 RawProviderPayloadBytes = raw.Length,
-                L1Rounds, L1Iterations, L2Rounds, L2Iterations,
-                OperationBudgetSeconds = 55, CleanupBudgetSeconds = 5,
-                LocalResults = localResults, SharedResults = sharedResults,
+                L1Rounds,
+                L1Iterations,
+                L2Rounds,
+                L2Iterations,
+                OperationBudgetSeconds = 55,
+                CleanupBudgetSeconds = 5,
+                LocalResults = localResults,
+                SharedResults = sharedResults,
                 Notes = "Single-thread sequential warm reads. L1 uses the same prebuilt key, immutable 1 KiB string, policy and HybridCache instance; median batch ns/op and thread allocation B/op. L2 forces local read/write off and rejects source loading. Raw IDistributedCache reads include HybridCache framing but omit its decoding; raw and Hybrid L2 results are not a measurement of governance overhead. L2 samples include client awaiting/deadline guards. No endpoint, connection, prefix or payload is recorded. This run is not a Redis capacity or failover acceptance test."
             };
             foreach (var row in localResults)
+            {
                 Console.WriteLine($"{row.Scenario,-36} {row.MedianNs,10:F1} ns/op {row.MedianBytes,8:F1} B/op");
+            }
+
             foreach (var row in sharedResults)
+            {
                 Console.WriteLine($"{row.Scenario,-36} {row.MeanMs,10:F3} ms/op P95={row.P95Ms:F3} ms; reads={row.Samples}");
+            }
         }
         catch (Exception error)
         {
@@ -194,7 +218,10 @@ internal static class RedisCacheBenchmark
             }
             if (provider is not null)
             {
-                try { await provider.DisposeAsync(); }
+                try
+                {
+                    await provider.DisposeAsync();
+                }
                 catch (Exception error)
                 {
                     failed = true;
@@ -203,7 +230,11 @@ internal static class RedisCacheBenchmark
             }
         }
 
-        if (failed || report is null || !cleanupSucceeded) return 1;
+        if (failed || report is null || !cleanupSucceeded)
+        {
+            return 1;
+        }
+
         try
         {
             output ??= "artifacts/redis-component-performance.json";
@@ -228,7 +259,11 @@ internal static class RedisCacheBenchmark
         var started = Stopwatch.GetTimestamp();
         for (var iteration = 0; iteration < L1Iterations; iteration++)
         {
-            if ((iteration & 4095) == 0) token.ThrowIfCancellationRequested();
+            if ((iteration & 4095) == 0)
+            {
+                token.ThrowIfCancellationRequested();
+            }
+
             _checksum = unchecked(_checksum + read());
         }
         var elapsed = Stopwatch.GetElapsedTime(started).TotalNanoseconds;

@@ -24,10 +24,14 @@ public sealed class QwenImageReferenceEditClient(
         ArgumentNullException.ThrowIfNull(request);
 
         if (string.IsNullOrWhiteSpace(request.Prompt))
+        {
             throw new AIConfigurationException("Qwen image reference edit request must include a prompt.");
+        }
 
         if (string.IsNullOrWhiteSpace(request.ReferenceImageUrl))
+        {
             throw new AIConfigurationException("Qwen image reference edit request must include a ReferenceImageUrl.");
+        }
 
         // Resolve model via the standard AI model resolver
         var resolvedModel = modelResolver.ResolveImageEditModel(new AIImageEditRequest

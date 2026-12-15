@@ -46,7 +46,9 @@ public sealed class ProcessRecoveryTests(MessagingRecoveryFixture fixture)
                 if (phase == "save-after-commit")
                 {
                     if (provider == "Wolverine")
+                    {
                         outgoingId = Assert.Single(await probe.Services.GetRequiredService<IWolverineRuntime>().Storage.Admin.AllOutgoingAsync()).Id;
+                    }
                     else
                     {
                         await using var connection = new Npgsql.NpgsqlConnection(environment.ConnectionString);
@@ -65,18 +67,28 @@ public sealed class ProcessRecoveryTests(MessagingRecoveryFixture fixture)
         }
         finally
         {
-            if (brokerStopped) await fixture.StartBrokerAsync();
+            if (brokerStopped)
+            {
+                await fixture.StartBrokerAsync();
+            }
         }
         await using var restarted = new WorkerProcess(environment);
         await restarted.SignalAsync("READY");
         using var verification = FaultHost.Build(environment);
-        if (phase != "save-before-commit") await MessagingRecoveryFixture.WaitForAuditAsync(verification, profileId);
+        if (phase != "save-before-commit")
+        {
+            await MessagingRecoveryFixture.WaitForAuditAsync(verification, profileId);
+        }
+
         await fixture.WaitForDrainedAsync(environment, verification);
         using var check = verification.Services.CreateScope();
         var database = check.ServiceProvider.GetRequiredService<ReferenceDbContext>();
         Assert.Equal(phase == "save-before-commit" ? 0 : 1, await database.Profiles.CountAsync());
         Assert.Equal(phase == "save-before-commit" ? 0 : 1, await database.Audit.CountAsync());
-        if (outgoingId.HasValue) Assert.Equal(outgoingId.Value, (await database.Audit.SingleAsync()).MessageId);
+        if (outgoingId.HasValue)
+        {
+            Assert.Equal(outgoingId.Value, (await database.Audit.SingleAsync()).MessageId);
+        }
     }
 }
 

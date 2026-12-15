@@ -15,10 +15,15 @@ public sealed class RenderingToolsApiTests
     {
         var configuration = new Dictionary<string, string?> { ["ToolDemos:HtmlBrowserChannel"] = "   " };
         if (Environment.GetEnvironmentVariable("HTML_RENDERING_BROWSER_PATH") is { Length: > 0 } browser)
+        {
             configuration["ToolDemos:HtmlExecutablePath"] = browser;
+        }
+
         using var host = new ToolDemoTestHost(configuration);
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/rendering/html-pdf", new
-        { Html = "<meta charset='utf-8'><p style='break-after:page'>接口中文报告</p><p>第二页</p>" });
+        {
+            Html = "<meta charset='utf-8'><p style='break-after:page'>接口中文报告</p><p>第二页</p>"
+        });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         using var text = JsonDocument.Parse(await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/text",
             await response.Content.ReadAsByteArrayAsync(), "report.pdf", "application/pdf"));
@@ -58,7 +63,10 @@ public sealed class RenderingToolsApiTests
     {
         var sample = await client.GetByteArrayAsync("/api/lab/tools/documents/word/template-sample");
         return await PostFileAsync(client, "/api/lab/tools/documents/word/fill", sample, "template.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", new() { ["ValuesJson"] = "{\"CustomerName\":\"客户甲\",\"Address\":\"上海市\"}" });
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", new()
+            {
+                ["ValuesJson"] = "{\"CustomerName\":\"客户甲\",\"Address\":\"上海市\"}"
+            });
     }
 }
 
@@ -67,7 +75,9 @@ public sealed class LabHtmlRenderingFactAttribute : FactAttribute
     public LabHtmlRenderingFactAttribute()
     {
         if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("RUN_LAB_TOOL_NATIVE_TESTS") != "true")
+        {
             Skip = "Set RUN_LAB_TOOL_NATIVE_TESTS=true on Windows to run installed browser rendering.";
+        }
     }
 }
 
@@ -77,6 +87,8 @@ public sealed class LabWordRenderingFactAttribute : FactAttribute
     {
         if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("RUN_LAB_TOOL_NATIVE_TESTS") != "true"
             || !File.Exists(Environment.GetEnvironmentVariable("LIBREOFFICE_TEST_PATH")))
+        {
             Skip = "Set RUN_LAB_TOOL_NATIVE_TESTS=true and LIBREOFFICE_TEST_PATH on Windows to run actual LibreOffice conversion.";
+        }
     }
 }

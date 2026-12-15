@@ -15,22 +15,41 @@ public sealed partial class VideoProcessor
         var output = Path.GetFullPath(outputFile);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (input.Equals(output, comparison))
+        {
             throw new ArgumentException("Input and output must be different files.", nameof(outputFile));
+        }
+
         if (File.Exists(output) || Directory.Exists(output))
+        {
             throw new IOException("The output already exists.");
+        }
+
         var extension = Path.GetExtension(output).ToLowerInvariant();
         if (extension is not (".mp4" or ".mkv" or ".webm"))
+        {
             throw new NotSupportedException("Video processing outputs MP4, MKV or WebM.");
+        }
+
         options ??= new VideoEditOptions();
         ValidateEditOptions(options);
         var info = await ProbeAsync(input, cancellationToken).ConfigureAwait(false);
         var filters = BuildFilters(info, options);
         if (info.Duration is { } length && options.Start >= length)
+        {
             throw new ArgumentException("The start must precede the end of the video.", nameof(options));
+        }
 
         var arguments = new List<string> { "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", input };
-        if (options.Start > TimeSpan.Zero) arguments.AddRange(["-ss", Seconds(options.Start)]);
-        if (options.Duration is { } duration) arguments.AddRange(["-t", Seconds(duration)]);
+        if (options.Start > TimeSpan.Zero)
+        {
+            arguments.AddRange(["-ss", Seconds(options.Start)]);
+        }
+
+        if (options.Duration is { } duration)
+        {
+            arguments.AddRange(["-t", Seconds(duration)]);
+        }
+
         arguments.AddRange(["-map", "0:V:0", "-map", "0:a?", "-vf", filters,
             "-metadata:s:v:0", "rotate=0", "-pix_fmt", "yuv420p", "-fps_mode", "passthrough"]);
         AddVideoEncodingArguments(arguments, extension, options.ConstantRateFactor, options.Speed);
@@ -50,13 +69,21 @@ public sealed partial class VideoProcessor
     {
         var crf = constantRateFactor.ToString(CultureInfo.InvariantCulture);
         if (extension == ".webm")
+        {
             arguments.AddRange(["-c:v", "libvpx-vp9", "-crf", crf, "-b:v", "0", "-cpu-used",
                 speed switch { VideoEncodingSpeed.Fast => "4", VideoEncodingSpeed.Balanced => "2", _ => "0" }, "-c:a", "libopus"]);
+        }
         else
+        {
             arguments.AddRange(["-c:v", "libx264", "-crf", crf, "-preset",
                 speed switch { VideoEncodingSpeed.Fast => "veryfast", VideoEncodingSpeed.Balanced => "medium", _ => "slow" },
                 "-c:a", "aac", "-b:a", "192k"]);
-        if (extension == ".mp4") arguments.AddRange(["-movflags", "+faststart"]);
+        }
+
+        if (extension == ".mp4")
+        {
+            arguments.AddRange(["-movflags", "+faststart"]);
+        }
     }
 
     private static void ValidateEditOptions(VideoEditOptions options)
@@ -65,7 +92,10 @@ public sealed partial class VideoProcessor
             || options.RotationDegrees is not (0 or 90 or 180 or 270)
             || options.ConstantRateFactor is < 0 or > 51 || !Enum.IsDefined(options.Speed)
             || !Enum.IsDefined(options.ResizeMode) || options.MaximumDimension < 1 || options.MaximumPixels < 1)
+        {
             throw new ArgumentException("Invalid video time, transform, quality, speed or dimension limits.", nameof(options));
+        }
+
         if (options.Resize is { } size)
         {
             CheckVideoDimensions(size.Width, size.Height, options);
@@ -80,7 +110,11 @@ public sealed partial class VideoProcessor
         {
             long width = options.Crop?.Width ?? input.Width;
             long height = options.Crop?.Height ?? input.Height;
-            if (options.RotationDegrees is 90 or 270) (width, height) = (height, width);
+            if (options.RotationDegrees is 90 or 270)
+            {
+                (width, height) = (height, width);
+            }
+
             CheckVideoDimensions(width + width % 2, height + height % 2, options);
         }
         var filters = new List<string>();
@@ -88,28 +122,51 @@ public sealed partial class VideoProcessor
         {
             if (crop.X < 0 || crop.Y < 0 || crop.Width < 1 || crop.Height < 1
                 || (long)crop.X + crop.Width > input.Width || (long)crop.Y + crop.Height > input.Height)
+            {
                 throw new ArgumentException("The crop must lie within the oriented video raster.", nameof(options));
+            }
+
             filters.Add(FormattableString.Invariant($"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}:exact=1"));
         }
         switch (options.RotationDegrees)
         {
-            case 90: filters.Add("transpose=clock"); break;
-            case 180: filters.AddRange(["hflip", "vflip"]); break;
-            case 270: filters.Add("transpose=cclock"); break;
+            case 90:
+                filters.Add("transpose=clock");
+                break;
+            case 180:
+                filters.AddRange(["hflip", "vflip"]);
+                break;
+            case 270:
+                filters.Add("transpose=cclock");
+                break;
         }
-        if (options.FlipHorizontal) filters.Add("hflip");
-        if (options.FlipVertical) filters.Add("vflip");
+        if (options.FlipHorizontal)
+        {
+            filters.Add("hflip");
+        }
+
+        if (options.FlipVertical)
+        {
+            filters.Add("vflip");
+        }
+
         if (options.Resize is { } size)
         {
             var dimensions = FormattableString.Invariant($"scale={size.Width}:{size.Height}");
             if (options.ResizeMode == ImageResizeMode.Contain)
+            {
                 filters.Add(dimensions + ":force_original_aspect_ratio=decrease");
+            }
             else if (options.ResizeMode == ImageResizeMode.Cover)
             {
                 filters.Add(dimensions + ":force_original_aspect_ratio=increase");
                 filters.Add(FormattableString.Invariant($"crop={size.Width}:{size.Height}:(iw-ow)/2:(ih-oh)/2:exact=1"));
             }
-            else filters.Add(dimensions);
+            else
+            {
+                filters.Add(dimensions);
+            }
+
             filters.Add("setsar=1");
         }
         // YUV420 encoders need even dimensions; retain edge pixels by padding, never cropping them off.
@@ -122,7 +179,9 @@ public sealed partial class VideoProcessor
     {
         if (width < 1 || height < 1 || width > options.MaximumDimension || height > options.MaximumDimension
             || (long)width * height > options.MaximumPixels)
+        {
             throw new InvalidDataException("Video dimensions exceed the configured limits.");
+        }
     }
 
     private static string Seconds(TimeSpan value) => value.TotalSeconds.ToString("0.#######", CultureInfo.InvariantCulture);
@@ -134,7 +193,9 @@ public sealed partial class VideoProcessor
         var parent = Path.GetDirectoryName(output)!;
         Directory.CreateDirectory(parent);
         var temporary = Path.Combine(parent, ".video-" + Guid.NewGuid().ToString("N") + extension);
-        using (new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        using (new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+        }
         try
         {
             var info = await produce(temporary).ConfigureAwait(false);
@@ -144,7 +205,10 @@ public sealed partial class VideoProcessor
         }
         catch (Exception primary)
         {
-            try { File.Delete(temporary); }
+            try
+            {
+                File.Delete(temporary);
+            }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
             {
                 throw new AggregateException("Video processing and temporary-file cleanup both failed.", primary, cleanup);

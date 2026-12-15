@@ -24,7 +24,11 @@ internal static class ProcessingBenchmarks
             var editor = new AudioEditor();
             string[] mixInputs = [mono, stereo];
             var gain = new AudioEditOptions { Gain = 1.375f };
-            var fades = gain with { FadeIn = TimeSpan.FromSeconds(1.5), FadeOut = TimeSpan.FromSeconds(2.25) };
+            var fades = gain with
+            {
+                FadeIn = TimeSpan.FromSeconds(1.5),
+                FadeOut = TimeSpan.FromSeconds(2.25)
+            };
             var segments = Enumerable.Range(0, 128).Select(i => CreatePcm(127 + i, 1, i)).ToArray();
             var combine = new AudioCombineOptions { TargetFormat = new WaveFormat(SampleRate, 16, 1), SilenceDuration = 0 };
 
@@ -51,7 +55,10 @@ internal static class ProcessingBenchmarks
 
         using var stream = new MemoryStream();
         using (var writer = new WaveFileWriter(stream, new WaveFormat(SampleRate, 16, channels)))
+        {
             writer.Write(samples, 0, samples.Length);
+        }
+
         return stream.ToArray();
     }
 

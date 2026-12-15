@@ -11,7 +11,9 @@ namespace MS.Microservice.Core.Tests.Specification
         // Concrete specification for testing (since Specification<T> is abstract)
         private class TestProductSpec : Specification<Product>
         {
-            public TestProductSpec() { }
+            public TestProductSpec()
+            {
+            }
 
             public void ApplyWhere(Expression<Func<Product, bool>> criteria) => Where(criteria);
             public void ApplyOrWhere(Expression<Func<Product, bool>> criteria) => OrWhere(criteria);
@@ -24,9 +26,15 @@ namespace MS.Microservice.Core.Tests.Specification
 
         private class Product
         {
-            public int Id { get; set; }
+            public int Id
+            {
+                get; set;
+            }
             public string Name { get; set; } = string.Empty;
-            public decimal Price { get; set; }
+            public decimal Price
+            {
+                get; set;
+            }
             public string Category { get; set; } = string.Empty;
         }
 

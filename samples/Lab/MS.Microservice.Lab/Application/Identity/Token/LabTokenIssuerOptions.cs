@@ -15,11 +15,30 @@ public sealed class LabTokenIssuerOptions
     public void Validate()
     {
         var failures = new List<string>();
-        if (!Uri.TryCreate(Issuer, UriKind.Absolute, out var issuer) || issuer.Scheme is not ("http" or "https")) failures.Add("LabTokenIssuer:Issuer must be an absolute HTTP(S) URI.");
-        if (string.IsNullOrWhiteSpace(Audience)) failures.Add("LabTokenIssuer:Audience is required.");
-        if (string.IsNullOrWhiteSpace(SigningKey) || SigningKey.Length < 32 || !SigningKey.All(char.IsAscii)) failures.Add("LabTokenIssuer:SigningKey must contain at least 32 ASCII characters.");
-        if (LifetimeSeconds is < 1 or > 86400) failures.Add("LabTokenIssuer:LifetimeSeconds must be 1..86400.");
-        if (failures.Count > 0) throw new OptionsValidationException(SectionName, typeof(LabTokenIssuerOptions), failures);
+        if (!Uri.TryCreate(Issuer, UriKind.Absolute, out var issuer) || issuer.Scheme is not ("http" or "https"))
+        {
+            failures.Add("LabTokenIssuer:Issuer must be an absolute HTTP(S) URI.");
+        }
+
+        if (string.IsNullOrWhiteSpace(Audience))
+        {
+            failures.Add("LabTokenIssuer:Audience is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(SigningKey) || SigningKey.Length < 32 || !SigningKey.All(char.IsAscii))
+        {
+            failures.Add("LabTokenIssuer:SigningKey must contain at least 32 ASCII characters.");
+        }
+
+        if (LifetimeSeconds is < 1 or > 86400)
+        {
+            failures.Add("LabTokenIssuer:LifetimeSeconds must be 1..86400.");
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new OptionsValidationException(SectionName, typeof(LabTokenIssuerOptions), failures);
+        }
     }
 
     public static ActivationJwtBearerOption ValidationOptions(IConfiguration configuration)

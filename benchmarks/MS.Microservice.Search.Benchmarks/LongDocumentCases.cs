@@ -27,10 +27,22 @@ internal static class LongDocumentCases
             var first = new SearchRequest("scope", "report", Limit: 8);
             string cursor = index.Search(first).NextCursor ?? throw new InvalidDataException("Expected a continuation.");
             CheckPage("Search / first page no snippet", first, 0, 8, more: true);
-            CheckPage("Search / first page snippet 160", first with { SnippetLength = 160 }, 0, 8, more: true);
-            CheckPage("Search / last page with cursor", first with { Cursor = cursor }, 8, 4, more: false);
-            CheckPage("Search / single page", first with { Query = "report00" }, 0, 1, more: false);
-            CheckPage("Search / no hits", first with { Query = "missing" }, 0, 0, more: false);
+            CheckPage("Search / first page snippet 160", first with
+            {
+                SnippetLength = 160
+            }, 0, 8, more: true);
+            CheckPage("Search / last page with cursor", first with
+            {
+                Cursor = cursor
+            }, 8, 4, more: false);
+            CheckPage("Search / single page", first with
+            {
+                Query = "report00"
+            }, 0, 1, more: false);
+            CheckPage("Search / no hits", first with
+            {
+                Query = "missing"
+            }, 0, 0, more: false);
 
             void CheckPage(string name, SearchRequest request, int start, int count, bool more)
             {

@@ -32,7 +32,9 @@ public sealed class ApiDecryptModelBinder(JsonTypeInfo modelTypeInfo, string pri
                     ApiEncryptedBodyJsonContext.Default.SafeDataWrapper, bindingContext.HttpContext.RequestAborted);
                 if (string.IsNullOrWhiteSpace(wrapper?.Key) || string.IsNullOrWhiteSpace(wrapper.Info) ||
                     !wrapper.Key.StartsWith(ModernRsaPrefix, StringComparison.Ordinal))
+                {
                     throw new CryptographicException("Unsupported encrypted request format.");
+                }
 
                 var keyText = CryptologyHelper.RsaCrypt.Decrypt(wrapper.Key, privateKey, Encoding.UTF8);
                 var key = Convert.FromBase64String(keyText);
@@ -47,7 +49,11 @@ public sealed class ApiDecryptModelBinder(JsonTypeInfo modelTypeInfo, string pri
                 }
             }
 
-            if (model is null) throw new JsonException("Request model is null.");
+            if (model is null)
+            {
+                throw new JsonException("Request model is null.");
+            }
+
             bindingContext.Result = ModelBindingResult.Success(model);
         }
         catch (OperationCanceledException) when (bindingContext.HttpContext.RequestAborted.IsCancellationRequested)

@@ -25,7 +25,10 @@ public sealed class RabbitMqTransport(RabbitMqOptions options, IConnectionFactor
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (body.Length > options.MaxMessageBytes || Encoding.UTF8.GetByteCount(routingKey) >= 255)
+        {
             throw new PermanentMessageException("message_limits_exceeded");
+        }
+
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -51,7 +54,11 @@ public sealed class RabbitMqTransport(RabbitMqOptions options, IConnectionFactor
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         await _gate.WaitAsync(cancellationToken);
-        try { await EnsureChannelAsync(cancellationToken); return true; }
+        try
+        {
+            await EnsureChannelAsync(cancellationToken);
+            return true;
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch { await ResetAsync(); return false; }
         finally { _gate.Release(); }
@@ -59,7 +66,11 @@ public sealed class RabbitMqTransport(RabbitMqOptions options, IConnectionFactor
 
     private async Task EnsureChannelAsync(CancellationToken cancellationToken)
     {
-        if (_channel?.IsOpen == true) return;
+        if (_channel?.IsOpen == true)
+        {
+            return;
+        }
+
         await ResetAsync();
         _connection = await factory.CreateConnectionAsync(cancellationToken);
         _channel = await _connection.CreateChannelAsync(new CreateChannelOptions(
@@ -73,15 +84,35 @@ public sealed class RabbitMqTransport(RabbitMqOptions options, IConnectionFactor
         var connection = _connection;
         _channel = null;
         _connection = null;
-        try { if (channel is not null) await channel.DisposeAsync(); }
-        finally { if (connection is not null) await connection.DisposeAsync(); }
+        try
+        {
+            if (channel is not null)
+            {
+                await channel.DisposeAsync();
+            }
+        }
+        finally
+        {
+            if (connection is not null)
+            {
+                await connection.DisposeAsync();
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         await _gate.WaitAsync();
-        try { _disposed = true; await ResetAsync(); }
+        try
+        {
+            _disposed = true;
+            await ResetAsync();
+        }
         finally { _gate.Release(); }
     }
 }

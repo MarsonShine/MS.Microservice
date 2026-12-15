@@ -82,9 +82,21 @@ internal static class ColumnMappingCases
 
     private sealed class Product<T>
     {
-        [ExcelColumn("编号", Required = true)] public int Id { get; set; }
+        [ExcelColumn("编号", Required = true)]
+        public int Id
+        {
+            get; set;
+        }
         [ExcelColumn("名称", Required = true)] public string Name { get; set; } = "";
-        [ExcelColumn("数量", Required = true)] public int Quantity { get; set; }
-        [ExcelColumn("单价", Required = true)] public decimal UnitPrice { get; set; }
+        [ExcelColumn("数量", Required = true)]
+        public int Quantity
+        {
+            get; set;
+        }
+        [ExcelColumn("单价", Required = true)]
+        public decimal UnitPrice
+        {
+            get; set;
+        }
     }
 }

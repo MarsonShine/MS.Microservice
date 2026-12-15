@@ -26,18 +26,26 @@ public sealed class AudioEditor
         var outputPath = Path.GetFullPath(outputFile);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (string.Equals(inputPath, outputPath, comparison))
+        {
             throw new ArgumentException("Input and output must be different paths.", nameof(outputFile));
+        }
+
         var extension = Path.GetExtension(outputPath);
         var mp3 = extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase);
         if (!mp3 && !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
+        {
             throw new NotSupportedException("Audio editing outputs WAV or MP3 files.");
+        }
 
         options ??= new AudioEditOptions();
         if (options.Start < TimeSpan.Zero || options.Duration is { } duration && duration <= TimeSpan.Zero
             || options.FadeIn < TimeSpan.Zero || options.FadeOut < TimeSpan.Zero
             || !float.IsFinite(options.Gain) || options.Gain < 0
             || mp3 && !Enum.IsDefined(options.Mp3Preset))
+        {
             throw new ArgumentException("Use nonnegative times and finite gain, a positive duration and a valid MP3 preset.", nameof(options));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         return Task.Run(() => Edit(inputPath, outputPath, mp3, options, progress, cancellationToken), cancellationToken);
     }
@@ -60,22 +68,37 @@ public sealed class AudioEditor
                 var channels = format.Channels;
                 var frameBytes = checked(channels * sizeof(float));
                 if (channels < 1 || reader.Length % frameBytes != 0)
+                {
                     throw new InvalidDataException("The decoded audio does not contain complete sample frames.");
+                }
+
                 if (mp3 && channels > 2)
+                {
                     throw new NotSupportedException("MP3 output supports mono or stereo audio.");
+                }
+
                 var totalFrames = reader.Length / frameBytes;
                 var start = ToFrames(options.Start, format.SampleRate);
                 if (start >= totalFrames)
+                {
                     throw new ArgumentException("Start must select an audio frame before the end of input.", nameof(options));
+                }
+
                 var frames = options.Duration is { } duration
-                    ? Math.Min(ToFrames(duration, format.SampleRate), totalFrames - start)
-                    : totalFrames - start;
+                                    ? Math.Min(ToFrames(duration, format.SampleRate), totalFrames - start)
+                                    : totalFrames - start;
                 var fadeIn = ToFrames(options.FadeIn, format.SampleRate);
                 var fadeOut = ToFrames(options.FadeOut, format.SampleRate);
                 if (frames < 1 || fadeIn > frames || fadeOut > frames)
+                {
                     throw new ArgumentException("The clip must contain frames and each fade must fit within it.", nameof(options));
+                }
+
                 if (File.Exists(outputPath))
+                {
                     throw new IOException("The output file already exists.");
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
                 reader.Position = checked(start * frameBytes);
                 Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
@@ -92,7 +115,10 @@ public sealed class AudioEditor
                 }
                 catch (Exception processing)
                 {
-                    try { writer.Dispose(); }
+                    try
+                    {
+                        writer.Dispose();
+                    }
                     catch (Exception finalization)
                     {
                         throw new AggregateException("Audio processing and encoder finalization both failed.", processing, finalization);
@@ -112,7 +138,10 @@ public sealed class AudioEditor
         {
             if (ownsTemporaryFile)
             {
-                try { File.Delete(temporaryPath); }
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
                 catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
                 {
                     throw new AggregateException("Audio processing and temporary file cleanup both failed.", primary, cleanup);
@@ -138,9 +167,15 @@ public sealed class AudioEditor
             var requested = checked((int)(Math.Min(frames - processed, samples.Length / channels) * channels));
             var read = reader.Read(samples, 0, requested);
             if (read == 0)
+            {
                 throw new EndOfStreamException("The decoder ended before the requested clip was complete.");
+            }
+
             if (read % channels != 0)
+            {
                 throw new InvalidDataException("The decoder returned an incomplete sample frame.");
+            }
+
             var readFrames = read / channels;
             for (var frame = 0; frame < readFrames; frame++)
             {
@@ -148,14 +183,23 @@ public sealed class AudioEditor
                 var remaining = frames - position - 1;
                 double gain = volume;
                 if (position < fadeIn)
+                {
                     gain *= fadeIn == 1 ? 0 : (double)position / (fadeIn - 1);
+                }
+
                 if (remaining < fadeOut)
+                {
                     gain *= fadeOut == 1 ? 0 : (double)remaining / (fadeOut - 1);
+                }
+
                 for (var channel = 0; channel < channels; channel++)
                 {
                     var index = frame * channels + channel;
                     if (!float.IsFinite(samples[index]))
+                    {
                         throw new InvalidDataException("Audio samples must be finite.");
+                    }
+
                     samples[index] = (float)Math.Clamp(samples[index] * gain, -1, 1);
                 }
             }
@@ -172,7 +216,10 @@ public sealed class AudioEditor
     {
         var frames = (decimal)time.Ticks * sampleRate / TimeSpan.TicksPerSecond;
         if (frames > long.MaxValue)
+        {
             throw new ArgumentOutOfRangeException(nameof(time), "The requested time exceeds the supported frame count.");
+        }
+
         return (long)frames;
     }
 }

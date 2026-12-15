@@ -71,7 +71,10 @@ public sealed class RedisIntegrationTests(ITestOutputHelper output)
             attemptedKeys.Add(scopeKey.Value);
             Assert.Equal(new RedisPayload("another scope", 2), await other.GetOrCreateAsync(scopeKey,
                 _ => ValueTask.FromResult(new RedisPayload("another scope", 2)), token));
-            foreach (var ownKey in attemptedKeys) await WaitForWrite(backend, ownKey, token);
+            foreach (var ownKey in attemptedKeys)
+            {
+                await WaitForWrite(backend, ownKey, token);
+            }
 
             first.Dispose();
             backend = second.GetRequiredService<IDistributedCache>();
@@ -87,7 +90,10 @@ public sealed class RedisIntegrationTests(ITestOutputHelper output)
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             try
             {
-                foreach (var ownKey in attemptedKeys) await backend.RemoveAsync(ownKey, cleanup.Token);
+                foreach (var ownKey in attemptedKeys)
+                {
+                    await backend.RemoveAsync(ownKey, cleanup.Token);
+                }
             }
             catch (Exception exception) when (primaryFailure)
             {
@@ -123,7 +129,11 @@ public sealed class RedisIntegrationTests(ITestOutputHelper output)
         var deadline = Stopwatch.GetTimestamp() + 3 * Stopwatch.Frequency;
         do
         {
-            if (await backend.GetAsync(key, token) is not null) return;
+            if (await backend.GetAsync(key, token) is not null)
+            {
+                return;
+            }
+
             await Task.Delay(25, token);
         } while (Stopwatch.GetTimestamp() < deadline);
         Assert.Fail("Redis did not contain the expected test key before the write deadline.");
@@ -135,7 +145,9 @@ public sealed class RedisFactAttribute : FactAttribute
     public RedisFactAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MS_CACHE_REDIS_TEST_CONNECTION")))
+        {
             Skip = "Set MS_CACHE_REDIS_TEST_CONNECTION to run against a real Redis instance.";
+        }
     }
 }
 

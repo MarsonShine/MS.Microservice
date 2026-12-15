@@ -10,7 +10,10 @@ public static class SelfManagedServiceCollectionExtensions
         MessageTopology topology, Action<SelfManagedOptions>? configure = null) where TContext : DbContext
     {
         if (services.Any(x => x.ServiceType == typeof(MessagingProviderRegistration)))
+        {
             throw new InvalidOperationException("Only one reliable messaging provider can be registered.");
+        }
+
         var options = new SelfManagedOptions();
         configure?.Invoke(options);
         options.Validate();
@@ -31,7 +34,11 @@ public static class SelfManagedServiceCollectionExtensions
         services.AddScoped<IMessageStorageProbe, SelfManagedStorageProbe<TContext>>();
         services.AddScoped<IFailedMessageOperations, SelfManagedFailedMessageOperations<TContext>>();
         services.AddSingleton<IMessageReceiver, SelfManagedReceiver<TContext>>();
-        foreach (var subscription in topology.Subscriptions) services.TryAddScoped(subscription.HandlerType);
+        foreach (var subscription in topology.Subscriptions)
+        {
+            services.TryAddScoped(subscription.HandlerType);
+        }
+
         return services;
     }
 }

@@ -21,10 +21,15 @@ public sealed class LabTokenRoundTripTests
         const string activeKey = "active-lab-signing-key-at-least-32-characters";
         var values = new Dictionary<string, string?>
         {
-            ["LabTokenIssuer:Issuer"] = "http://lab.test", ["LabTokenIssuer:Audience"] = "ms-lab",
+            ["LabTokenIssuer:Issuer"] = "http://lab.test",
+            ["LabTokenIssuer:Audience"] = "ms-lab",
             ["LabTokenIssuer:SigningKey"] = activeKey
         };
-        for (var index = 0; index < extraKeys; index++) values[$"IdentityOptions:JwtBearerOption:SecurityKeys:{index}"] = $"old-lab-signing-key-number-{index}-at-least-32-characters";
+        for (var index = 0; index < extraKeys; index++)
+        {
+            values[$"IdentityOptions:JwtBearerOption:SecurityKeys:{index}"] = $"old-lab-signing-key-number-{index}-at-least-32-characters";
+        }
+
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var services = new ServiceCollection().AddLogging();
         services.AddCustomConfiguration(configuration);

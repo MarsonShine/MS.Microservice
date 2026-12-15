@@ -198,7 +198,10 @@ public sealed class OpenAIMediaProviderTests
         var provider = CreateTtsProvider(handler);
 
         var response = await provider.SynthesizeAsync(
-            CreateTtsModel() with { ResponseFormat = responseFormat },
+            CreateTtsModel() with
+            {
+                ResponseFormat = responseFormat
+            },
             new AITtsRequest { Input = "hello speech" });
 
         response.Audio.ContentType.Should().Be(expectedContentType);
@@ -255,7 +258,10 @@ public sealed class OpenAIMediaProviderTests
         var provider = CreateTtsProvider(handler);
 
         Func<Task> action = async () => await provider.SynthesizeAsync(
-            CreateTtsModel() with { MaxRetryAttempts = 0 },
+            CreateTtsModel() with
+            {
+                MaxRetryAttempts = 0
+            },
             new AITtsRequest { Input = "hello speech" });
 
         var exception = await action.Should().ThrowAsync<AIRateLimitException>();
@@ -290,7 +296,10 @@ public sealed class OpenAIMediaProviderTests
         var provider = CreateAsrProvider(handler);
 
         var response = await provider.RecognizeAsync(
-            CreateAsrModel() with { MaxRetryAttempts = 1 },
+            CreateAsrModel() with
+            {
+                MaxRetryAttempts = 1
+            },
             new AIAsrRequest
             {
                 Audio = new AIBinaryContent
@@ -315,7 +324,11 @@ public sealed class OpenAIMediaProviderTests
         var provider = CreateTtsProvider(handler);
 
         Func<Task> action = async () => await provider.SynthesizeAsync(
-            CreateTtsModel() with { MaxRetryAttempts = 1, Timeout = TimeSpan.FromMilliseconds(1) },
+            CreateTtsModel() with
+            {
+                MaxRetryAttempts = 1,
+                Timeout = TimeSpan.FromMilliseconds(1)
+            },
             new AITtsRequest { Input = "hello speech", RequestId = "req-openai-timeout" });
 
         var exception = await action.Should().ThrowAsync<AITimeoutException>();

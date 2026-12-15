@@ -116,11 +116,18 @@ public sealed class ArrayConversionRegressionTests
 
     private sealed class SingleUseEnumerable<T>(IEnumerable<T> values) : IEnumerable<T>
     {
-        public int Enumerations { get; private set; }
+        public int Enumerations
+        {
+            get; private set;
+        }
 
         public IEnumerator<T> GetEnumerator()
         {
-            if (++Enumerations > 1) throw new InvalidOperationException("Source cannot be enumerated twice.");
+            if (++Enumerations > 1)
+            {
+                throw new InvalidOperationException("Source cannot be enumerated twice.");
+            }
+
             return values.GetEnumerator();
         }
 

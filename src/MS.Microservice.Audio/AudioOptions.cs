@@ -11,7 +11,10 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// <summary>
         /// 目标音频格式
         /// </summary>
-        public WaveFormat? TargetFormat { get; set; }
+        public WaveFormat? TargetFormat
+        {
+            get; set;
+        }
 
         /// <summary>
         /// 文件间的静音间隔（秒）
@@ -37,7 +40,10 @@ namespace MS.Microservice.Infrastructure.Common.NAudio
         /// <summary>
         /// 目标音频格式
         /// </summary>
-        public WaveFormat? TargetFormat { get; set; }
+        public WaveFormat? TargetFormat
+        {
+            get; set;
+        }
 
         /// <summary>
         /// 是否自动转换为立体声

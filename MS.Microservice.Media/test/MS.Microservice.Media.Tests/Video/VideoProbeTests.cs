@@ -129,7 +129,9 @@ public sealed class VideoProbeTests : IDisposable
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.VideoTests"))
             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(_root))
+        {
             Directory.Delete(_root, recursive: true);
+        }
     }
 }
 
@@ -138,6 +140,8 @@ public sealed class FfmpegFactAttribute : FactAttribute
     public FfmpegFactAttribute()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("RUN_MEDIA_FFMPEG_TESTS"), "true", StringComparison.OrdinalIgnoreCase))
+        {
             Skip = "Set RUN_MEDIA_FFMPEG_TESTS=true with ffmpeg/ffprobe installed to run real media integration tests.";
+        }
     }
 }

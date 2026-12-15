@@ -14,23 +14,50 @@ public sealed class DemoSearchQuery
     /// <summary>搜索内容，例如 报告、/finance/ 或 revenue；不可为空。</summary>
     [Required, StringLength(256)] public string Query { get; set; } = "";
     /// <summary>0=文件名，1=逻辑路径，2=正文。</summary>
-    [DefaultValue(SearchTarget.FileName)] public SearchTarget Target { get; set; }
+    [DefaultValue(SearchTarget.FileName)]
+    public SearchTarget Target
+    {
+        get; set;
+    }
     /// <summary>文件名/路径默认 Contains，正文默认 AllTerms；正文支持 AllTerms/Phrase，元数据支持 Contains/Prefix。</summary>
-    public SearchMatch? Match { get; set; }
+    public SearchMatch? Match
+    {
+        get; set;
+    }
     /// <summary>0=Fast 默认不计算总数；1=Exact 返回精确 totalHits，常见词查询会更慢。</summary>
-    [DefaultValue(SearchCountMode.Fast)] public SearchCountMode CountMode { get; set; }
+    [DefaultValue(SearchCountMode.Fast)]
+    public SearchCountMode CountMode
+    {
+        get; set;
+    }
     /// <summary>默认前 50 条，最多 200 条。</summary>
     [Range(1, 200), DefaultValue(50)] public int Limit { get; set; } = 50;
     /// <summary>默认按 Path 排序以优先响应；正文可显式选择 Relevance 按相关度排序。</summary>
-    public SearchSort? Sort { get; set; }
+    public SearchSort? Sort
+    {
+        get; set;
+    }
     /// <summary>可选扩展名过滤，例如 .docx。</summary>
-    public string? Extension { get; set; }
+    public string? Extension
+    {
+        get; set;
+    }
     /// <summary>可选逻辑目录前缀过滤，例如 /finance/。</summary>
-    public string? DirectoryPrefix { get; set; }
+    public string? DirectoryPrefix
+    {
+        get; set;
+    }
     /// <summary>正文摘要字符数，默认 0 不提取，最大 1000；摘要是纯文本。</summary>
-    [Range(0, 1000), DefaultValue(0)] public int SnippetLength { get; set; }
+    [Range(0, 1000), DefaultValue(0)]
+    public int SnippetLength
+    {
+        get; set;
+    }
     /// <summary>上一页 nextCursor；索引更新后返回 409，此时从第一页重新搜索。</summary>
-    public string? Cursor { get; set; }
+    public string? Cursor
+    {
+        get; set;
+    }
 }
 
 [LabOnly, Authorize]

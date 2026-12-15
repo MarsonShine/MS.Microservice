@@ -154,7 +154,9 @@ public class StringChoiceEditorTests
 
     private sealed class AnalyzerLoader : IAnalyzerAssemblyLoader
     {
-        public void AddDependencyLocation(string fullPath) { }
+        public void AddDependencyLocation(string fullPath)
+        {
+        }
         public Assembly LoadFromPath(string fullPath) => Assembly.LoadFrom(fullPath);
     }
 }

@@ -10,8 +10,14 @@ namespace MS.Microservice.Core.Functional.Data.LabelTree
             Children = children;
         }
 
-        public T Label { get; }
-        public List<LabelTree<T>> Children { get; }
+        public T Label
+        {
+            get;
+        }
+        public List<LabelTree<T>> Children
+        {
+            get;
+        }
     }
 
     public static class LabelTree

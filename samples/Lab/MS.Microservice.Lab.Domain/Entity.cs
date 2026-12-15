@@ -9,7 +9,9 @@ namespace MS.Microservice.Domain
     /// <summary>
     /// Marker interface for domain events.
     /// </summary>
-    public interface IDomainEvent : Core.Messaging.IDomainEvent { }
+    public interface IDomainEvent : Core.Messaging.IDomainEvent
+    {
+    }
 
     [Serializable]
     public abstract class Entity : IEntity, IHasDomainEvents

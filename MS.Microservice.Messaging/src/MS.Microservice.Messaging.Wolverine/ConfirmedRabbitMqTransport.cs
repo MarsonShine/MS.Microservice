@@ -21,7 +21,11 @@ public sealed class ConfirmedRabbitMqTransport : TransportBase<ConfirmedRabbitMq
     protected override IEnumerable<ConfirmedRabbitMqEndpoint> endpoints() => _endpoints.Values;
     protected override ConfirmedRabbitMqEndpoint findEndpointByUri(Uri uri)
     {
-        if (!_endpoints.TryGetValue(uri, out var endpoint)) _endpoints[uri] = endpoint = new(uri);
+        if (!_endpoints.TryGetValue(uri, out var endpoint))
+        {
+            _endpoints[uri] = endpoint = new(uri);
+        }
+
         return endpoint;
     }
 }
@@ -46,7 +50,10 @@ internal sealed class ConfirmedRabbitMqSender(Uri destination, RawRabbitMqTransp
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
-        try { return await transport.ProbeAsync(timeout.Token); }
+        try
+        {
+            return await transport.ProbeAsync(timeout.Token);
+        }
         catch (OperationCanceledException) { return false; }
     }
 

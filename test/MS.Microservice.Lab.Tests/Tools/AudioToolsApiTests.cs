@@ -14,7 +14,13 @@ public sealed class AudioToolsApiTests
     {
         using var host = new ToolDemoTestHost();
         var bytes = await PostFileAsync(host.Client, "/api/lab/tools/audio/edit", Wav(), "source.wav", "audio/wav",
-            new() { ["StartSeconds"] = "0.025", ["DurationSeconds"] = "0.05", ["Gain"] = "0.5", ["Format"] = "Wav" });
+            new()
+            {
+                ["StartSeconds"] = "0.025",
+                ["DurationSeconds"] = "0.05",
+                ["Gain"] = "0.5",
+                ["Format"] = "Wav"
+            });
         using var reader = new WaveFileReader(new MemoryStream(bytes));
         Assert.Equal(WaveFormatEncoding.IeeeFloat, reader.WaveFormat.Encoding);
         Assert.Equal(8000, reader.WaveFormat.SampleRate);
@@ -38,7 +44,13 @@ public sealed class AudioToolsApiTests
     {
         using var bytes = new MemoryStream();
         using (var writer = new WaveFileWriter(bytes, new WaveFormat(8000, 16, 1)))
-            for (var index = 0; index < 1600; index++) writer.WriteSample(0.25f);
+        {
+            for (var index = 0; index < 1600; index++)
+            {
+                writer.WriteSample(0.25f);
+            }
+        }
+
         return bytes.ToArray();
     }
 }

@@ -9,12 +9,22 @@ public sealed class WordPdfConverter
 
     public WordPdfConverter(WordPdfHostOptions office)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("DOCX conversion currently requires Windows process-job supervision.");
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("DOCX conversion currently requires Windows process-job supervision.");
+        }
+
         ArgumentNullException.ThrowIfNull(office);
         if (!Path.IsPathFullyQualified(office.LibreOfficeExecutablePath) || !File.Exists(office.LibreOfficeExecutablePath)
             || !Path.IsPathFullyQualified(office.TemporaryDirectory) || string.IsNullOrWhiteSpace(office.DotNetHostPath))
+        {
             throw new ArgumentException("Configure an existing absolute LibreOffice executable, a dotnet host, and an absolute temporary directory.", nameof(office));
-        _office = office with { TemporaryDirectory = Path.GetFullPath(office.TemporaryDirectory) };
+        }
+
+        _office = office with
+        {
+            TemporaryDirectory = Path.GetFullPath(office.TemporaryDirectory)
+        };
     }
 
     /// <summary>Reads from the current position and validates a completed PDF before copying; caller streams stay open.</summary>
@@ -23,7 +33,10 @@ public sealed class WordPdfConverter
         ArgumentNullException.ThrowIfNull(docx);
         ArgumentNullException.ThrowIfNull(destination);
         if (!docx.CanRead || !destination.CanWrite || ReferenceEquals(docx, destination))
+        {
             throw new ArgumentException("Provide distinct readable input and writable output streams.");
+        }
+
         options = Validate(options ?? new());
         cancellationToken.ThrowIfCancellationRequested();
         var source = await ReadAsync(docx, options.Limits.MaximumInputBytes, "DOCX input", cancellationToken).ConfigureAwait(false);
@@ -40,7 +53,10 @@ public sealed class WordPdfConverter
         if (limits.MaximumInputBytes < 1 || limits.MaximumEntries < 1 || limits.MaximumExpandedBytes < 1 || limits.MaximumXmlCharactersPerPart < 1 || limits.MaximumImagePixels < 1
             || limits.MaximumPdfBytes is < 1 or > int.MaxValue - 4 || limits.MaximumPages is < 1 or > 10_000
             || options.Timeout <= TimeSpan.Zero || options.Timeout > TimeSpan.FromMinutes(10))
+        {
             throw new ArgumentException("DOCX conversion limits and timeout must be positive and within supported bounds.", nameof(options));
+        }
+
         return options;
     }
 

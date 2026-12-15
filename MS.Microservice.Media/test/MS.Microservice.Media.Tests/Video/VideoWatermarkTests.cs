@@ -20,7 +20,10 @@ public sealed class VideoWatermarkTests : IDisposable
         var input = await SourceAsync(audio: true);
         var output = Path.Combine(_root, "水印 ' [x]; video" + extension);
         using var logo = Logo();
-        var info = await new VideoProcessor().AddLogoWatermarkAsync(input, output, logo, new(16, 16), new() { Placement = Placement });
+        var info = await new VideoProcessor().AddLogoWatermarkAsync(input, output, logo, new(16, 16), new()
+        {
+            Placement = Placement
+        });
         Assert.True(logo.CanRead);
         Assert.True(info.HasAudio);
         Assert.Equal(codec, info.Codec);
@@ -39,7 +42,11 @@ public sealed class VideoWatermarkTests : IDisposable
         var output = Path.Combine(_root, "timed.mkv");
         using var logo = Logo();
         await new VideoProcessor().AddLogoWatermarkAsync(input, output, logo, options: new()
-        { Placement = Placement, Start = TimeSpan.FromSeconds(.2), End = TimeSpan.FromSeconds(.4) });
+        {
+            Placement = Placement,
+            Start = TimeSpan.FromSeconds(.2),
+            End = TimeSpan.FromSeconds(.4)
+        });
         foreach (var time in new[] { 0d, .1, .4, .7 })
         {
             using var frame = await FrameAsync(output, time);
@@ -58,7 +65,13 @@ public sealed class VideoWatermarkTests : IDisposable
     {
         var output = Path.Combine(_root, "text.mp4");
         var info = await new VideoProcessor().AddTextWatermarkAsync(await SourceAsync(), output,
-            new("TEST") { FontSize = 14 }, new() { Placement = Placement });
+            new("TEST")
+            {
+                FontSize = 14
+            }, new()
+            {
+                Placement = Placement
+            });
         Assert.False(info.HasAudio);
         using var frame = await FrameAsync(output, .2);
         Assert.True(Enumerable.Range(0, 30).SelectMany(y => Enumerable.Range(0, 60).Select(x => frame.GetPixel(x, y)))
@@ -71,7 +84,14 @@ public sealed class VideoWatermarkTests : IDisposable
         var output = Path.Combine(_root, "transparent.mp4");
         using var logo = Logo();
         var info = await new VideoProcessor().AddLogoWatermarkAsync(await SourceAsync(), output, logo,
-            options: new() { Placement = Placement with { Opacity = 0 }, End = TimeSpan.FromSeconds(10) });
+            options: new()
+            {
+                Placement = Placement with
+                {
+                    Opacity = 0
+                },
+                End = TimeSpan.FromSeconds(10)
+            });
         using var frame = await FrameAsync(output, .3);
         AssertBlue(frame.GetPixel(8, 8));
         Assert.InRange(info.Duration!.Value.TotalSeconds, .79, .85);
@@ -91,7 +111,10 @@ public sealed class VideoWatermarkTests : IDisposable
         Assert.Equal(rotation, (await processor.ProbeAsync(rotated)).RotationDegrees);
         var output = Path.Combine(_root, "upright.mp4");
         using var logo = Logo();
-        var info = await processor.AddLogoWatermarkAsync(rotated, output, logo, options: new() { Placement = Placement });
+        var info = await processor.AddLogoWatermarkAsync(rotated, output, logo, options: new()
+        {
+            Placement = Placement
+        });
         Assert.Equal((width, height, 0), (info.Width, info.Height, info.RotationDegrees));
         using var frame = await FrameAsync(output, .2);
         AssertGreen(frame.GetPixel(8, 8));
@@ -141,12 +164,20 @@ public sealed class VideoWatermarkTests : IDisposable
         var output = Path.Combine(_root, "failed.mp4");
         var keep = Path.Combine(_root, ".video-user.mp4.png");
         await File.WriteAllTextAsync(keep, "keep");
-        var processor = new VideoProcessor(missingEncoder ? new() { FfmpegPath = Path.Combine(_root, "missing.exe") } : null);
+        var processor = new VideoProcessor(missingEncoder ? new()
+        {
+            FfmpegPath = Path.Combine(_root, "missing.exe")
+        } : null);
         var text = new TextWatermark("X") { FontSize = 12, FontFile = missingEncoder ? null : Path.Combine(_root, "missing.ttf") };
         if (missingEncoder)
+        {
             await Assert.ThrowsAsync<Win32Exception>(() => processor.AddTextWatermarkAsync(input, output, text, new() { Placement = Placement }));
+        }
         else
+        {
             await Assert.ThrowsAnyAsync<Exception>(() => processor.AddTextWatermarkAsync(input, output, text, new() { Placement = Placement }));
+        }
+
         Assert.False(File.Exists(output));
         Assert.Equal(new[] { keep }, Directory.GetFiles(_root, ".video-*"));
         Assert.Equal("keep", await File.ReadAllTextAsync(keep));
@@ -171,9 +202,17 @@ public sealed class VideoWatermarkTests : IDisposable
         Directory.CreateDirectory(_root);
         var input = Path.Combine(_root, "source.mp4");
         var arguments = new List<string> { "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=80x60:r=10:d=0.8" };
-        if (audio) arguments.AddRange(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.8"]);
+        if (audio)
+        {
+            arguments.AddRange(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=0.8"]);
+        }
+
         arguments.AddRange(["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
-        if (audio) arguments.AddRange(["-c:a", "aac"]);
+        if (audio)
+        {
+            arguments.AddRange(["-c:a", "aac"]);
+        }
+
         arguments.Add(input);
         await Runner().RunAsync("ffmpeg", arguments, default);
         return input;
@@ -195,8 +234,14 @@ public sealed class VideoWatermarkTests : IDisposable
         return SKBitmap.Decode(File.ReadAllBytes(output));
     }
 
-    private static void AssertGreen(SKColor color) { Assert.True(color.Green > 170 && color.Red < 80 && color.Blue < 80, color.ToString()); }
-    private static void AssertBlue(SKColor color) { Assert.True(color.Blue > 170 && color.Red < 80 && color.Green < 80, color.ToString()); }
+    private static void AssertGreen(SKColor color)
+    {
+        Assert.True(color.Green > 170 && color.Red < 80 && color.Blue < 80, color.ToString());
+    }
+    private static void AssertBlue(SKColor color)
+    {
+        Assert.True(color.Blue > 170 && color.Red < 80 && color.Green < 80, color.ToString());
+    }
     private static MediaProcessRunner Runner() => new(TimeSpan.FromSeconds(30));
     private void AssertNoTemporaryFiles() => Assert.Empty(Directory.GetFiles(_root, ".video-*"));
 
@@ -204,6 +249,8 @@ public sealed class VideoWatermarkTests : IDisposable
     {
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.VideoWatermarkTests")) + Path.DirectorySeparatorChar;
         if (Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(_root))
+        {
             Directory.Delete(_root, recursive: true);
+        }
     }
 }

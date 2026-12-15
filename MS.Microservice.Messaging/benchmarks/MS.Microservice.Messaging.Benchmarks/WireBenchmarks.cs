@@ -18,9 +18,15 @@ internal static class WireBenchmarks
         var small = new SerializedMessage(Guid.Parse("003f792b-6f32-41dc-9a32-777b6b059973"), name, 1,
             DateTimeOffset.UnixEpoch, """{"value":"ok"}""", "correlation");
         MeasureEncoded("encode, small ASCII", 40_000, small);
-        var large = small with { Payload = "\"" + new string('é', (MaxBytes - 2) / 2) + "\"" };
+        var large = small with
+        {
+            Payload = "\"" + new string('é', (MaxBytes - 2) / 2) + "\""
+        };
         MeasureEncoded("encode, 1 MiB valid UTF-8", 32, large);
-        var oversized = small with { Payload = "\"" + new string('中', (MaxBytes - 2) / 3 + 1) + "\"" };
+        var oversized = small with
+        {
+            Payload = "\"" + new string('中', (MaxBytes - 2) / 3 + 1) + "\""
+        };
         if (Encoding.UTF8.GetByteCount(oversized.Payload) != MaxBytes + 1)
         {
             throw new InvalidOperationException("The oversized payload must cross the byte limit by one.");

@@ -23,16 +23,27 @@ public static class ZipArchiveHelper
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceDirectory);
         ArgumentNullException.ThrowIfNull(destination);
         if (!destination.CanWrite)
+        {
             throw new ArgumentException("The destination stream must be writable.", nameof(destination));
+        }
+
         if (!Enum.IsDefined(compressionLevel))
+        {
             throw new ArgumentOutOfRangeException(nameof(compressionLevel));
+        }
 
         var source = Path.GetFullPath(sourceDirectory);
         EnsureNoLinks(source);
         if (!Directory.Exists(source))
+        {
             throw new DirectoryNotFoundException(source);
+        }
+
         if (destination is FileStream file && IsWithin(Path.GetFullPath(file.Name), source))
+        {
             throw new ArgumentException("The ZIP output must be outside the source directory.", nameof(destination));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         using var archive = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
@@ -74,34 +85,57 @@ public static class ZipArchiveHelper
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationDirectory);
         if (!source.CanRead || !source.CanSeek)
+        {
             throw new ArgumentException("The source stream must be readable and seekable.", nameof(source));
+        }
+
         options ??= new ZipExtractionOptions();
         if (options.MaxEntries < 0 || options.MaxEntryBytes < 0 || options.MaxTotalBytes < 0)
+        {
             throw new ArgumentOutOfRangeException(nameof(options), "ZIP limits cannot be negative.");
+        }
 
         var destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDirectory));
         var parent = Path.GetDirectoryName(destination);
         if (parent is null)
+        {
             throw new ArgumentException("A filesystem root cannot be the extraction destination.", nameof(destinationDirectory));
+        }
+
         EnsureNoLinks(destination);
         if (Exists(destination))
+        {
             throw new IOException("The extraction destination already exists.");
+        }
+
         if (!Directory.Exists(parent))
+        {
             throw new DirectoryNotFoundException("The extraction destination's parent must exist.");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         using var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
         if (archive.Entries.Count > options.MaxEntries)
+        {
             throw new InvalidDataException("The ZIP entry count exceeds the configured limit.");
+        }
 
         var staging = Path.Combine(parent, ".zip-" + Guid.NewGuid().ToString("N"));
         var stagingPrefix = staging + Path.DirectorySeparatorChar;
         if (Exists(staging))
+        {
             throw new IOException("The staging directory already exists.");
+        }
+
         if (OperatingSystem.IsWindows())
+        {
             Directory.CreateDirectory(staging);
+        }
         else
+        {
             Directory.CreateDirectory(staging, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
 
         try
         {
@@ -125,7 +159,10 @@ public static class ZipArchiveHelper
                 {
                     await using var content = entry.Open();
                     if (await content.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false) != 0)
+                    {
                         throw new InvalidDataException("Directory entries cannot contain file content.");
+                    }
+
                     ValidateContent(entry, 0, uint.MaxValue);
                     Directory.CreateDirectory(target);
                     continue;
@@ -141,7 +178,10 @@ public static class ZipArchiveHelper
                 while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
                 {
                     if (read > options.MaxEntryBytes - entryBytes || read > options.MaxTotalBytes - totalBytes)
+                    {
                         throw new InvalidDataException("The decompressed ZIP content exceeds the configured byte limits.");
+                    }
+
                     entryBytes += read;
                     totalBytes += read;
                     checksum = UpdateCrc32(checksum, buffer.AsSpan(0, read));
@@ -204,14 +244,19 @@ public static class ZipArchiveHelper
     private static void ValidateContent(ZipArchiveEntry entry, long bytes, uint checksum)
     {
         if (bytes != entry.Length || ~checksum != entry.Crc32)
+        {
             throw new InvalidDataException("The ZIP entry's decompressed length or CRC32 checksum is inconsistent.");
+        }
     }
 
     // ZIP CRC32 uses the reflected IEEE polynomial, initial all-one bits and a final complement.
     internal static uint UpdateCrc32(uint checksum, ReadOnlySpan<byte> content)
     {
         foreach (var value in content)
+        {
             checksum = Crc32Table[(checksum ^ value) & 0xff] ^ (checksum >> 8);
+        }
+
         return checksum;
     }
 
@@ -222,7 +267,10 @@ public static class ZipArchiveHelper
         {
             var value = (uint)index;
             for (var bit = 0; bit < 8; bit++)
+            {
                 value = (value >> 1) ^ ((value & 1) == 0 ? 0 : 0xEDB88320U);
+            }
+
             table[index] = value;
         }
         return table;
@@ -231,18 +279,26 @@ public static class ZipArchiveHelper
     private static (string Name, bool Directory) NormalizeEntryName(string name, bool fromFileSystem = false)
     {
         if (fromFileSystem && name.Contains('\\'))
+        {
             throw new InvalidDataException("Source names cannot contain literal ZIP separator characters.");
+        }
+
         var normalized = name.Replace('\\', '/');
         var directory = normalized.EndsWith('/');
         if (directory)
+        {
             normalized = normalized[..^1];
+        }
+
         var segments = normalized.Split('/');
         foreach (var segment in segments)
         {
             if (segment.Length == 0 || segment is "." or ".." || segment.StartsWith(' ') ||
                 segment.EndsWith(' ') || segment.EndsWith('.') ||
                 segment.Any(c => c < 32 || c is ':' or '*' or '?' or '"' or '<' or '>' or '|') || IsDeviceName(segment))
+            {
                 throw new InvalidDataException("ZIP entry names must be portable relative paths without traversal.");
+            }
         }
         return (normalized, directory);
     }
@@ -268,7 +324,9 @@ public static class ZipArchiveHelper
             unixType is not (0 or 0x8000 or 0x4000) ||
             (!directory && (unixType == 0x4000 || (attributes & (uint)FileAttributes.Directory) != 0)) ||
             (directory && unixType == 0x8000))
+        {
             throw new InvalidDataException("ZIP links, special files and conflicting entry types are unsupported.");
+        }
     }
 
     private static void RegisterPath(string name, bool directory,
@@ -278,12 +336,18 @@ public static class ZipArchiveHelper
         {
             var ancestor = name[..index];
             if (paths.TryGetValue(ancestor, out var ancestorIsDirectory) && !ancestorIsDirectory)
+            {
                 throw new InvalidDataException("A ZIP file entry is also used as a directory.");
+            }
+
             paths[ancestor] = true;
         }
 
         if (!explicitPaths.Add(name) || (paths.TryGetValue(name, out var existingDirectory) && (!directory || !existingDirectory)))
+        {
             throw new InvalidDataException("Duplicate or conflicting ZIP paths are unsupported.");
+        }
+
         paths[name] = directory;
     }
 
@@ -295,7 +359,11 @@ public static class ZipArchiveHelper
 
     private static bool Exists(string path)
     {
-        try { File.GetAttributes(path); return true; }
+        try
+        {
+            File.GetAttributes(path);
+            return true;
+        }
         catch (FileNotFoundException) { return false; }
         catch (DirectoryNotFoundException) { return false; }
     }
@@ -307,7 +375,9 @@ public static class ZipArchiveHelper
             try
             {
                 if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
                     throw new IOException("Filesystem links and reparse points are unsupported.");
+                }
                 // 上面方法等价于下面的写法
                 //if(File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
                 //    throw new IOException("Filesystem links and reparse points are unsupported.");

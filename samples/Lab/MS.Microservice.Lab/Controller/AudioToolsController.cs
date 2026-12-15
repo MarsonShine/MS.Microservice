@@ -24,8 +24,12 @@ public sealed class AudioToolsController(ToolDemoFiles files) : ToolDemoControll
         var info = AudioProcessorExtensions.GetAudioFileInfo(path);
         return Ok(new AudioToolInfo
         {
-            Format = AudioFileFormatDetector.DetectActualFormat(path).ToString(), DurationSeconds = info.Duration.TotalSeconds,
-            SampleRate = info.SampleRate, Channels = info.Channels, BitsPerSample = info.BitsPerSample, FileBytes = info.FileSize
+            Format = AudioFileFormatDetector.DetectActualFormat(path).ToString(),
+            DurationSeconds = info.Duration.TotalSeconds,
+            SampleRate = info.SampleRate,
+            Channels = info.Channels,
+            BitsPerSample = info.BitsPerSample,
+            FileBytes = info.FileSize
         });
     }
 
@@ -40,8 +44,11 @@ public sealed class AudioToolsController(ToolDemoFiles files) : ToolDemoControll
         var output = workspace.NewPath("edited" + Extension(form.Format));
         await new AudioEditor().EditAsync(input, output, new()
         {
-            Start = TimeSpan.FromSeconds(form.StartSeconds), Duration = form.DurationSeconds is { } duration ? TimeSpan.FromSeconds(duration) : null,
-            Gain = form.Gain, FadeIn = TimeSpan.FromSeconds(form.FadeInSeconds), FadeOut = TimeSpan.FromSeconds(form.FadeOutSeconds)
+            Start = TimeSpan.FromSeconds(form.StartSeconds),
+            Duration = form.DurationSeconds is { } duration ? TimeSpan.FromSeconds(duration) : null,
+            Gain = form.Gain,
+            FadeIn = TimeSpan.FromSeconds(form.FadeInSeconds),
+            FadeOut = TimeSpan.FromSeconds(form.FadeOutSeconds)
         }, cancellationToken: Token);
         return Download(await workspace.ReadResultAsync(output, Token), Mime(form.Format), "edited" + Extension(form.Format));
     }
@@ -55,7 +62,11 @@ public sealed class AudioToolsController(ToolDemoFiles files) : ToolDemoControll
         using var workspace = Files.CreateWorkspace();
         var inputs = await SaveInputsAsync(workspace, form.Files);
         var output = workspace.NewPath("combined" + Extension(form.Format));
-        await new AudioProcessor().CombineAudioFilesAsync(inputs, output, new() { SortByFileName = false, SilenceDuration = form.SilenceSeconds });
+        await new AudioProcessor().CombineAudioFilesAsync(inputs, output, new()
+        {
+            SortByFileName = false,
+            SilenceDuration = form.SilenceSeconds
+        });
         return Download(await workspace.ReadResultAsync(output, Token), Mime(form.Format), "combined" + Extension(form.Format));
     }
 
@@ -81,7 +92,10 @@ public sealed class AudioToolsController(ToolDemoFiles files) : ToolDemoControll
         using var workspace = Files.CreateWorkspace();
         var input = await workspace.SaveAsync(form.File, InputExtensions, Token);
         var output = workspace.NewPath("converted" + Extension(form.Format));
-        await new AudioProcessor().ConvertAudioFormatAsync(input, output, new() { TargetFormat = new WaveFormat(form.SampleRate, 16, form.Channels) });
+        await new AudioProcessor().ConvertAudioFormatAsync(input, output, new()
+        {
+            TargetFormat = new WaveFormat(form.SampleRate, 16, form.Channels)
+        });
         return Download(await workspace.ReadResultAsync(output, Token), Mime(form.Format), "converted" + Extension(form.Format));
     }
 
@@ -94,19 +108,34 @@ public sealed class AudioToolsController(ToolDemoFiles files) : ToolDemoControll
         using var workspace = Files.CreateWorkspace();
         var input = await workspace.SaveAsync(form.File, InputExtensions, Token);
         var output = workspace.NewPath("stereo" + Extension(form.Format));
-        await new AudioProcessor().ConvertMonoToStereoAsync(input, output, new() { TargetFormat = new WaveFormat(form.SampleRate, 16, 2) });
+        await new AudioProcessor().ConvertMonoToStereoAsync(input, output, new()
+        {
+            TargetFormat = new WaveFormat(form.SampleRate, 16, 2)
+        });
         return Download(await workspace.ReadResultAsync(output, Token), Mime(form.Format), "stereo" + Extension(form.Format));
     }
 
     private async Task<List<string>> SaveInputsAsync(ToolDemoWorkspace workspace, IReadOnlyList<IFormFile> inputs)
     {
-        if (inputs.Count is < 2 or > 8) throw new ArgumentException("请选择 2–8 个音频文件。");
+        if (inputs.Count is < 2 or > 8)
+        {
+            throw new ArgumentException("请选择 2–8 个音频文件。");
+        }
+
         var paths = new List<string>();
-        foreach (var input in inputs) paths.Add(await workspace.SaveAsync(input, InputExtensions, Token));
+        foreach (var input in inputs)
+        {
+            paths.Add(await workspace.SaveAsync(input, InputExtensions, Token));
+        }
+
         return paths;
     }
 
     private static string Extension(AudioToolFormat format) => format switch
-    { AudioToolFormat.Wav => ".wav", AudioToolFormat.Mp3 => ".mp3", _ => throw new ArgumentOutOfRangeException(nameof(format)) };
+    {
+        AudioToolFormat.Wav => ".wav",
+        AudioToolFormat.Mp3 => ".mp3",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
     private static string Mime(AudioToolFormat format) => format == AudioToolFormat.Mp3 ? "audio/mpeg" : "audio/wav";
 }

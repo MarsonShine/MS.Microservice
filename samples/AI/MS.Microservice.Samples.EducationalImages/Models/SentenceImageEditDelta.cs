@@ -8,22 +8,37 @@ namespace MS.Microservice.Samples.EducationalImages.Models;
 public sealed class SentenceImageEditDelta
 {
     [JsonPropertyName("rowId")]
-    public long RowId { get; set; }
+    public long RowId
+    {
+        get; set;
+    }
 
     [JsonPropertyName("referenceRowId")]
-    public long ReferenceRowId { get; set; }
+    public long ReferenceRowId
+    {
+        get; set;
+    }
 
     [JsonPropertyName("sourceLocator")]
-    public string? SourceLocator { get; set; }
+    public string? SourceLocator
+    {
+        get; set;
+    }
 
     [JsonPropertyName("operations")]
     public List<SentenceImageEditOperation> Operations { get; set; } = [];
 
     [JsonPropertyName("confidence")]
-    public double Confidence { get; set; }
+    public double Confidence
+    {
+        get; set;
+    }
 
     [JsonPropertyName("rationale")]
-    public string? Rationale { get; set; }
+    public string? Rationale
+    {
+        get; set;
+    }
 
     public bool HasConcreteOperations()
     {
@@ -37,16 +52,28 @@ public sealed class SentenceImageEditOperation
     public string Operation { get; set; } = "replace";
 
     [JsonPropertyName("target")]
-    public string? Target { get; set; }
+    public string? Target
+    {
+        get; set;
+    }
 
     [JsonPropertyName("from")]
-    public string? From { get; set; }
+    public string? From
+    {
+        get; set;
+    }
 
     [JsonPropertyName("to")]
-    public string? To { get; set; }
+    public string? To
+    {
+        get; set;
+    }
 
     [JsonPropertyName("regionHint")]
-    public string? RegionHint { get; set; }
+    public string? RegionHint
+    {
+        get; set;
+    }
 
     public bool HasConcreteChange()
     {

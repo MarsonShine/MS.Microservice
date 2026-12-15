@@ -22,7 +22,10 @@ internal sealed class PerformanceProbe
     /// </summary>
     public PerformanceProbe Start(string? initialPhase = null)
     {
-        if (_started) throw new InvalidOperationException("Probe already started.");
+        if (_started)
+        {
+            throw new InvalidOperationException("Probe already started.");
+        }
 
         _started = true;
 #if NET6_0_OR_GREATER
@@ -79,7 +82,10 @@ internal sealed class PerformanceProbe
 
     private void EndCurrentPhase()
     {
-        if (_currentPhase == null) return;
+        if (_currentPhase == null)
+        {
+            return;
+        }
 
         var elapsed = _stopwatch.Elapsed;
         var allocated = GetCurrentAllocatedBytes() - _baselineAllocated;
@@ -186,7 +192,9 @@ internal sealed record PerformanceReport(
             for (int i = 0; i < GcCountsByGeneration.Length; i++)
             {
                 if (GcCountsByGeneration[i] > 0)
+                {
                     sb.Append($"Gen{i}={GcCountsByGeneration[i]} ");
+                }
             }
             sb.AppendLine();
         }

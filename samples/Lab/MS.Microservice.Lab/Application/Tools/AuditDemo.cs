@@ -30,23 +30,41 @@ internal sealed class AuditDemoContext(DbContextOptions<AuditDemoContext> option
 
 internal sealed class AuditDemoOrder
 {
-    public Guid Id { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
     public string Scope { get; set; } = "";
     public string Status { get; set; } = "Pending";
-    public int Quantity { get; set; }
+    public int Quantity
+    {
+        get; set;
+    }
     public int Version { get; set; } = 1;
 }
 internal sealed class AuditDemoStock
 {
-    public Guid Id { get; set; }
-    public Guid OrderId { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
+    public Guid OrderId
+    {
+        get; set;
+    }
     public string Sku { get; set; } = "";
     public int Available { get; set; } = 100;
 }
 internal sealed class AuditDemoApproval
 {
-    public Guid Id { get; set; }
-    public Guid OrderId { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
+    public Guid OrderId
+    {
+        get; set;
+    }
     public string Note { get; set; } = "";
 }
 
@@ -60,10 +78,16 @@ internal static class AuditDemo
             ?? Path.Combine(environment.ContentRootPath, "wwwroot")));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (directory.Equals(webRoot, comparison) || directory.StartsWith(webRoot + Path.DirectorySeparatorChar, comparison))
+        {
             throw new ToolDependencyException("ToolDemos:AuditStorageDirectory（必须位于 webroot 之外）");
+        }
+
         Directory.CreateDirectory(directory);
         services.AddDbContext<AuditDemoContext>(options => options.UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
-        { DataSource = Path.Combine(directory, "auditing.db"), Pooling = false }.ToString()));
+        {
+            DataSource = Path.Combine(directory, "auditing.db"),
+            Pooling = false
+        }.ToString()));
         services.AddHostedService<AuditDemoInitializer>();
         return services;
     }

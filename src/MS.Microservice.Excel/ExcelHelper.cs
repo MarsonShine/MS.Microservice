@@ -31,7 +31,10 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
     /// Set to a <see cref="PerformanceProbe"/> instance to collect per-phase metrics.
     /// When the FZ_OFFICE_DIAGNOSTICS symbol is not enabled, phase calls are compiled out.
     /// </summary>
-    internal PerformanceProbe? DiagnosticProbe { get; set; }
+    internal PerformanceProbe? DiagnosticProbe
+    {
+        get; set;
+    }
 
     public IWorkbook? Workbook => workbook;
 
@@ -211,7 +214,10 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
         var titleRow = sheet?.GetRow(titleRowIndex) ?? throw new InvalidOperationException("未找到标题行");
         columnCount = titleRow.LastCellNum;
         if (allowEmptyHeader)
+        {
             columnCount = Math.Max(columnCount, 0);
+        }
+
         int[] columnIndexMap = ArrayPool<int>.Shared.Rent(columnCount);
         Array.Fill(columnIndexMap, -1, 0, columnCount);
 
@@ -313,12 +319,20 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
             }
 
             if (errors is not null && errors.Count != errorCount)
+            {
                 continue;
+            }
+
             if (validateRow is not null)
+            {
                 ValidateBusinessRow(obj, validateRow, meta, columnIndexMap, columnCount, i,
-                    targetSheet.SheetName, errors!, cancellationToken);
+                                targetSheet.SheetName, errors!, cancellationToken);
+            }
+
             if (errors is null || errors.Count == errorCount)
+            {
                 acceptRow(i + 1, obj);
+            }
         }
     }
 
@@ -330,8 +344,15 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
             cancellationToken.ThrowIfCancellationRequested();
             int index = row.RowNum;
             // A callback can change RowNum without moving the sheet's lookup key. Keep index order in that case.
-            if (!ReferenceEquals(sheet.GetRow(index), row)) return after + 1;
-            if (index > after && index < next) next = index;
+            if (!ReferenceEquals(sheet.GetRow(index), row))
+            {
+                return after + 1;
+            }
+
+            if (index > after && index < next)
+            {
+                next = index;
+            }
         }
         return next;
     }
@@ -362,8 +383,11 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
             var rows = new List<ExcelImportRow<T>>();
             var errors = ValidateReportColumns(meta, map, count, sheet!.SheetName, titleRowIndex);
             if (errors.Count == 0)
+            {
                 ReadRows<T>(meta, map, count, formatter, evaluator,
-                    (number, value) => rows.Add(new(number, value)), errors, validateRow, cancellationToken);
+                                (number, value) => rows.Add(new(number, value)), errors, validateRow, cancellationToken);
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             return new(rows.AsReadOnly(), errors.AsReadOnly());
         }, wrapErrors: false);
@@ -375,7 +399,10 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
         ArgumentNullException.ThrowIfNull(stream);
         cancellationToken.ThrowIfCancellationRequested();
         if (stream.CanSeek)
+        {
             return ImportWithReport(fileName, stream, validateRow, cancellationToken);
+        }
+
         using var buffered = new MemoryStream();
         await stream.CopyToAsync(buffered, cancellationToken).ConfigureAwait(false);
         return ImportWithReport(fileName, buffered, validateRow, cancellationToken);
@@ -589,14 +616,21 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
         public override bool CanSeek => source.CanSeek;
         public override bool CanWrite => false;
         public override long Length => source.Length;
-        public override long Position { get => source.Position; set => source.Position = value; }
+        public override long Position
+        {
+            get => source.Position; set => source.Position = value;
+        }
         public override int Read(byte[] buffer, int offset, int count) => source.Read(buffer, offset, count);
         public override int Read(Span<byte> buffer) => source.Read(buffer);
         public override long Seek(long offset, SeekOrigin origin) => source.Seek(offset, origin);
-        public override void Flush() { }
+        public override void Flush()
+        {
+        }
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        protected override void Dispose(bool disposing) { }
+        protected override void Dispose(bool disposing)
+        {
+        }
     }
 
     private static async ValueTask WriteWorkbookAsync(IWorkbook currentWorkbook, Stream destination, CancellationToken cancellationToken)
@@ -659,31 +693,49 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
     /// <summary>属性不可写（如 <c>init</c> 或只读计算属性）时占位，保持写入路径无分支。</summary>
     private static readonly Action<object, object?> SkipWrite = static (_, _) => { };
 
-    private enum CellReadStatus { Empty, Success, Invalid }
+    private enum CellReadStatus
+    {
+        Empty, Success, Invalid
+    }
 
     private static CellReadStatus ReadCellValue(ICell? cell, ExcelPropertySlot slot,
         DataFormatter formatter, IFormulaEvaluator evaluator, bool strict, out object? value)
     {
         value = null;
         if (cell is null)
+        {
             return CellReadStatus.Empty;
+        }
+
         if (TryReadCellDirectly(cell, slot.TargetTypeCode, slot.TargetType, evaluator, out value))
+        {
             return CellReadStatus.Success;
+        }
 
         var evaluated = strict && cell.CellType == CellType.Formula ? evaluator.Evaluate(cell) : null;
         if (strict && (cell.CellType == CellType.Error || evaluated?.CellType == CellType.Error))
+        {
             return CellReadStatus.Invalid;
+        }
 
         string text;
         if (strict && slot.TargetTypeCode is not (TypeCode.DateTime or TypeCode.String) &&
             (cell.CellType == CellType.Numeric || evaluated?.CellType == CellType.Numeric))
+        {
             text = (evaluated?.NumberValue ?? cell.NumericCellValue).ToString("R", CultureInfo.InvariantCulture);
+        }
         else
+        {
             text = formatter.FormatCellValue(cell, evaluator);
+        }
+
         if (string.IsNullOrWhiteSpace(text))
+        {
             return CellReadStatus.Empty;
+        }
+
         return TryConvertValue(text, slot.TargetTypeCode, slot.TargetType, out value)
-            ? CellReadStatus.Success : CellReadStatus.Invalid;
+                    ? CellReadStatus.Success : CellReadStatus.Invalid;
     }
 
     private static List<ExcelImportError> ValidateReportColumns(ExcelTypeMeta meta, int[] map, int count,
@@ -695,25 +747,44 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
         {
             int? column = null;
             for (var index = 0; index < count; index++)
+            {
                 if (map[index] >= 0 && comparer.Equals(meta.Slots[map[index]].ColumnName, group.Key))
-                { column = index; break; }
+                {
+                    column = index;
+                    break;
+                }
+            }
+
             errors.Add(CreateTableImportError(sourceName, ExcelImportErrorKind.DuplicateColumn, headerRowIndex, column,
-                group.First(), "多个模型属性使用相同列名，无法唯一映射。"));
+                            group.First(), "多个模型属性使用相同列名，无法唯一映射。"));
         }
         var mapped = new HashSet<int>();
         for (var column = 0; column < count; column++)
         {
             if (map[column] < 0)
+            {
                 continue;
+            }
+
             var slot = meta.Slots[map[column]];
             if (!mapped.Add(map[column]))
+            {
                 errors.Add(CreateTableImportError(sourceName, ExcelImportErrorKind.DuplicateColumn, headerRowIndex, column, slot, "标题重复映射到同一属性。"));
+            }
+
             if (!slot.CanWrite)
+            {
                 errors.Add(CreateTableImportError(sourceName, ExcelImportErrorKind.UnwritableProperty, headerRowIndex, column, slot, "导入属性必须可写。"));
+            }
         }
         for (var index = 0; index < meta.Slots.Length; index++)
+        {
             if (meta.Slots[index].Required && !mapped.Contains(index))
+            {
                 errors.Add(CreateTableImportError(sourceName, ExcelImportErrorKind.MissingColumn, headerRowIndex, null, meta.Slots[index], "缺少必填列。"));
+            }
+        }
+
         return errors;
     }
 
@@ -723,16 +794,16 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
 
     private static ExcelImportError CreateTableImportError(string sourceName, ExcelImportErrorKind kind, int row, int? column,
         ExcelPropertySlot? slot, string message, string? rawValue = null, string? propertyName = null) => new()
-    {
-        SheetName = sourceName,
-        RowNumber = row + 1,
-        ColumnNumber = column + 1,
-        ColumnName = slot?.ColumnName,
-        PropertyName = propertyName ?? slot?.PropertyName,
-        Kind = kind,
-        Message = message,
-        RawValue = rawValue
-    };
+        {
+            SheetName = sourceName,
+            RowNumber = row + 1,
+            ColumnNumber = column + 1,
+            ColumnName = slot?.ColumnName,
+            PropertyName = propertyName ?? slot?.PropertyName,
+            Kind = kind,
+            Message = message,
+            RawValue = rawValue
+        };
 
     private static void ValidateBusinessRow<T>(T value, Func<T, IEnumerable<ExcelRowValidationError>> validateRow,
         ExcelTypeMeta meta, int[] map, int count, int row, string sourceName,
@@ -754,7 +825,11 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
         for (int i = 0; i < meta.Slots.Length; i++)
         {
             var slot = meta.Slots[i];
-            if (slot.PropertyName != propertyName) continue;
+            if (slot.PropertyName != propertyName)
+            {
+                continue;
+            }
+
             int column = Array.IndexOf(map, i, 0, count);
             return CreateTableImportError(sourceName, ExcelImportErrorKind.BusinessValidation, row,
                 column < 0 ? null : column, slot, message, propertyName: propertyName);
@@ -797,7 +872,11 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
             try
             {
                 var evaluated = evaluator.Evaluate(cell);
-                if (evaluated == null) return false;
+                if (evaluated == null)
+                {
+                    return false;
+                }
+
                 return TryReadEvaluatedCellValue(evaluated, targetTypeCode, targetType, out value);
             }
             catch

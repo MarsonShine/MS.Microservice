@@ -42,7 +42,10 @@ namespace System.Linq
         public bool UseDefaultExpression => DefaultExpression != null;
 
         /// <summary>The default expression</summary>
-        public Expression<Func<T, bool>> DefaultExpression { get; set; }
+        public Expression<Func<T, bool>> DefaultExpression
+        {
+            get; set;
+        }
 
         /// <summary>Set the Expression predicate</summary>
         /// <param name="exp">The first expression</param>
@@ -89,7 +92,7 @@ namespace System.Linq
         /// Allows this object to be implicitely converted to an Expression{Func{T, bool}}.
         /// </summary>
         /// <param name="right"></param>
-        public static implicit operator Func<T, bool>([AllowNull]ExpressionStarter<T> right)
+        public static implicit operator Func<T, bool>([AllowNull] ExpressionStarter<T> right)
         {
             return right == null! ? null! :
                 (right.IsStarted || right.UseDefaultExpression) ? right.Predicate.Compile() : null!;
@@ -99,7 +102,7 @@ namespace System.Linq
         /// Allows this object to be implicitely converted to an Expression{Func{T, bool}}.
         /// </summary>
         /// <param name="right"></param>
-        public static implicit operator ExpressionStarter<T>([AllowNull]Expression<Func<T, bool>> right)
+        public static implicit operator ExpressionStarter<T>([AllowNull] Expression<Func<T, bool>> right)
         {
             return right == null! ? null! : new ExpressionStarter<T>(right);
         }
@@ -119,10 +122,16 @@ namespace System.Linq
 
 #if !(NET35 || WINDOWS_APP || NETSTANDARD || PORTABLE || PORTABLE40 || UAP)
         /// <summary></summary>
-        public Func<T, bool> Compile(DebugInfoGenerator debugInfoGenerator) { return Predicate.Compile(debugInfoGenerator); }
+        public Func<T, bool> Compile(DebugInfoGenerator debugInfoGenerator)
+        {
+            return Predicate.Compile(debugInfoGenerator);
+        }
 
         /// <summary></summary>
-        public Expression<Func<T, bool>> Update(Expression body, IEnumerable<ParameterExpression> parameters) { return Predicate.Update(body, parameters)!; }
+        public Expression<Func<T, bool>> Update(Expression body, IEnumerable<ParameterExpression> parameters)
+        {
+            return Predicate.Update(body, parameters)!;
+        }
 #endif
 
         #endregion

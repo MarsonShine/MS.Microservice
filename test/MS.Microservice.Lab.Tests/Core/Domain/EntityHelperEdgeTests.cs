@@ -8,12 +8,18 @@ namespace MS.Microservice.Core.Tests.Domain
     {
         private class TestEntity : Entity<int>
         {
-            public TestEntity(int id) { Id = id; }
+            public TestEntity(int id)
+            {
+                Id = id;
+            }
         }
 
         private class TestLongEntity : Entity<long>
         {
-            public TestLongEntity(long id) { Id = id; }
+            public TestLongEntity(long id)
+            {
+                Id = id;
+            }
         }
 
         // EntityEquals: both keys null → continue, then both default

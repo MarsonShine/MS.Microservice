@@ -30,7 +30,9 @@ public sealed class SceneContextPlan
         var parts = new List<string> { $"Use scene context {SceneGroupId}." };
 
         if (!string.IsNullOrWhiteSpace(SceneSetting))
+        {
             parts.Add($"Setting: {SceneSetting}.");
+        }
 
         if (Characters.Count > 0)
         {
@@ -39,7 +41,9 @@ public sealed class SceneContextPlan
         }
 
         if (!string.IsNullOrWhiteSpace(SharedBackground))
+        {
             parts.Add($"Background: {SharedBackground}.");
+        }
 
         parts.Add($"Style: {Style}.");
         parts.Add("Keep the same characters, same appearances, same clothing, same setting.");

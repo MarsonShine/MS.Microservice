@@ -28,9 +28,12 @@ public sealed class TableRecognizerTests
         var options = LocalOptions(root);
         options = field switch
         {
-            "length" => options with { MinimumLineLength = value }, "tolerance" => options with { LineTolerance = value },
-            "tables" => options with { MaximumTables = value }, "rows" => options with { MaximumRows = value },
-            "columns" => options with { MaximumColumns = value }, _ => options with { MaximumGridCells = value }
+            "length" => options with { MinimumLineLength = value },
+            "tolerance" => options with { LineTolerance = value },
+            "tables" => options with { MaximumTables = value },
+            "rows" => options with { MaximumRows = value },
+            "columns" => options with { MaximumColumns = value },
+            _ => options with { MaximumGridCells = value }
         };
         Assert.Throws<ArgumentException>(() => new TableRecognizer(options));
     }
@@ -70,7 +73,11 @@ public sealed class TableRecognizerTests
             result with { Tables = [table with { Cells = [left with { Bounds = new(0, 0, 39, 60) }, right with { Bounds = new(39, 0, 61, 60) }] }] },
             result with { Tables = [table with { RowCount = 0 }] },
             result with { Tables = [table with { ColumnCount = 1, Cells = [left] }] }
-        }) Assert.Throws<InvalidDataException>(() => TableRecognizer.ValidateResult(invalid, 100, 60, options));
+        })
+        {
+            Assert.Throws<InvalidDataException>(() => TableRecognizer.ValidateResult(invalid, 100, 60, options));
+        }
+
         Assert.Throws<InvalidDataException>(() => TableRecognizer.ValidateResult(result, 100, 60, options with { MaximumGridCells = 1 }));
     }
 
@@ -236,8 +243,10 @@ public sealed class TableRecognizerTests
         using var input = new MemoryStream(Fixture(budget == "tables" ? "two-tables.png" : "bilingual-grid.png"));
         var recognizer = Create(root.Path, o => budget switch
         {
-            "tables" => o with { MaximumTables = 1 }, "rows" => o with { MaximumRows = 2 },
-            "columns" => o with { MaximumColumns = 2 }, _ => o with { MaximumGridCells = 8 }
+            "tables" => o with { MaximumTables = 1 },
+            "rows" => o with { MaximumRows = 2 },
+            "columns" => o with { MaximumColumns = 2 },
+            _ => o with { MaximumGridCells = 8 }
         });
         var error = await Assert.ThrowsAsync<MediaProcessException>(() => recognizer.RecognizeAsync(input));
         Assert.Contains("budget", error.StandardError, StringComparison.Ordinal);
@@ -264,16 +273,35 @@ public sealed class TableRecognizerTests
 
     private static TableRecognizer Create(string temporary, Func<TableRecognitionOptions, TableRecognitionOptions>? transform = null)
     {
-        var options = new TableRecognitionOptions { Ocr = new() { PythonExecutablePath = Environment.GetEnvironmentVariable(OcrFactAttribute.Python)!,
-            ModelDirectory = Environment.GetEnvironmentVariable(OcrFactAttribute.Models)!, TemporaryDirectory = temporary, CpuThreads = 2 } };
+        var options = new TableRecognitionOptions
+        {
+            Ocr = new()
+            {
+                PythonExecutablePath = Environment.GetEnvironmentVariable(OcrFactAttribute.Python)!,
+                ModelDirectory = Environment.GetEnvironmentVariable(OcrFactAttribute.Models)!,
+                TemporaryDirectory = temporary,
+                CpuThreads = 2
+            }
+        };
         return new(transform?.Invoke(options) ?? options);
     }
 
     private static TableRecognitionOptions LocalOptions(TestRoot root)
     {
         foreach (var name in new[] { OcrProcessor.DetectionFile, OcrProcessor.RecognitionFile, OcrProcessor.DictionaryFile })
+        {
             File.WriteAllBytes(Path.Combine(root.Path, name), [1]);
-        return new() { Ocr = new() { PythonExecutablePath = Environment.ProcessPath!, ModelDirectory = root.Path, TemporaryDirectory = root.Path } };
+        }
+
+        return new()
+        {
+            Ocr = new()
+            {
+                PythonExecutablePath = Environment.ProcessPath!,
+                ModelDirectory = root.Path,
+                TemporaryDirectory = root.Path
+            }
+        };
     }
 
     private static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(FixtureRoot(), "Fixtures", name));

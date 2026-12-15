@@ -29,13 +29,25 @@ public sealed record AIChatResponseFormat
         Strict = strict;
     }
 
-    public AIChatResponseFormatKind Kind { get; }
+    public AIChatResponseFormatKind Kind
+    {
+        get;
+    }
 
-    public string? SchemaName { get; }
+    public string? SchemaName
+    {
+        get;
+    }
 
-    public JsonElement? Schema { get; }
+    public JsonElement? Schema
+    {
+        get;
+    }
 
-    public bool Strict { get; }
+    public bool Strict
+    {
+        get;
+    }
 
     public static AIChatResponseFormat Text { get; } = new(AIChatResponseFormatKind.Text);
 

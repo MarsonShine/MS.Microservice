@@ -175,9 +175,18 @@ static void Measure(string name, Func<int> operation, int expected, Action? vali
 
 sealed class CompletionLogger : ILogger<MsRequestLoggingMiddleware>
 {
-    public int Count { get; private set; }
-    public int EventId { get; private set; }
-    public string? Message { get; private set; }
+    public int Count
+    {
+        get; private set;
+    }
+    public int EventId
+    {
+        get; private set;
+    }
+    public string? Message
+    {
+        get; private set;
+    }
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -194,8 +203,14 @@ sealed class CompletionLogger : ILogger<MsRequestLoggingMiddleware>
 
 sealed class CountingSink : ILogEventSink
 {
-    public int Count { get; private set; }
-    public Action<LogEvent>? Inspect { get; set; }
+    public int Count
+    {
+        get; private set;
+    }
+    public Action<LogEvent>? Inspect
+    {
+        get; set;
+    }
 
     public void Emit(LogEvent logEvent)
     {

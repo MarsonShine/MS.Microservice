@@ -54,16 +54,28 @@ public sealed class InMemoryEventBusSubscriptionsManager : IEventBusSubscription
         {
             var subscriptions = _subscriptions;
             if (subscriptions is null || !subscriptions.TryGetValue(eventName, out var subscription))
+            {
                 return;
+            }
+
             if (subscription.FirstHandler?.HandlerType == typeof(THandler))
+            {
                 subscription.FirstHandler = null;
+            }
             else if (_additionalHandlers is not null && _additionalHandlers.Remove(new(subscription.EventType, typeof(THandler)), out var node))
+            {
                 subscription.Additional!.Remove(node);
+            }
             else
+            {
                 return;
+            }
+
             subscription.Snapshot = null;
             if (subscription.FirstHandler is null && subscription.Additional is not { Count: > 0 })
+            {
                 subscriptions.TryRemove(eventName, out _);
+            }
         }
     }
 
@@ -105,7 +117,10 @@ public sealed class InMemoryEventBusSubscriptionsManager : IEventBusSubscription
     {
         public Type EventType { get; } = handler.EventType;
         public HandlerRegistration? FirstHandler { get; set; } = handler;
-        public LinkedList<HandlerRegistration>? Additional { get; set; }
+        public LinkedList<HandlerRegistration>? Additional
+        {
+            get; set;
+        }
         public volatile DispatchSnapshot? Snapshot;
     }
 
@@ -113,23 +128,53 @@ public sealed class InMemoryEventBusSubscriptionsManager : IEventBusSubscription
     {
         var name = eventType.Name;
         var subscriptions = _subscriptions;
-        if (subscriptions is null || !subscriptions.TryGetValue(name, out var entry)) return [];
+        if (subscriptions is null || !subscriptions.TryGetValue(name, out var entry))
+        {
+            return [];
+        }
+
         var cached = entry.Snapshot;
-        if (cached?.EventType == eventType) return cached.Handlers;
+        if (cached?.EventType == eventType)
+        {
+            return cached.Handlers;
+        }
 
         lock (_writes)
         {
             // A writer may have removed, cleared or rebound this name while we waited.
-            if (_subscriptions is null || !_subscriptions.TryGetValue(name, out entry)) return [];
+            if (_subscriptions is null || !_subscriptions.TryGetValue(name, out entry))
+            {
+                return [];
+            }
+
             cached = entry.Snapshot;
-            if (cached?.EventType == eventType) return cached.Handlers;
+            if (cached?.EventType == eventType)
+            {
+                return cached.Handlers;
+            }
 
             List<HandlerRegistration> matches = [];
-            if (entry.FirstHandler is { } first && first.EventType == eventType) matches.Add(first);
+            if (entry.FirstHandler is { } first && first.EventType == eventType)
+            {
+                matches.Add(first);
+            }
+
             if (entry.Additional is not null)
+            {
                 foreach (var handler in entry.Additional)
-                    if (handler.EventType == eventType) matches.Add(handler);
-            if (matches.Count == 0) return [];
+                {
+                    if (handler.EventType == eventType)
+                    {
+                        matches.Add(handler);
+                    }
+                }
+            }
+
+            if (matches.Count == 0)
+            {
+                return [];
+            }
+
             var handlers = matches.ToArray();
             entry.Snapshot = new DispatchSnapshot(eventType, handlers);
             return handlers;

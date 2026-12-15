@@ -47,10 +47,15 @@ public sealed class VideoToolsController(ToolDemoFiles files, IConfiguration con
             Start = MediaToolParameters.Time(form.StartSeconds),
             Duration = form.DurationSeconds is { } duration ? MediaToolParameters.Time(duration) : null,
             Crop = MediaToolParameters.Crop(form.CropX, form.CropY, form.CropWidth, form.CropHeight),
-            Resize = MediaToolParameters.Size(form.Width, form.Height), ResizeMode = form.ResizeMode,
-            RotationDegrees = form.RotationDegrees, FlipHorizontal = form.FlipHorizontal, FlipVertical = form.FlipVertical,
-            ConstantRateFactor = form.ConstantRateFactor, Speed = form.Speed,
-            MaximumDimension = 4096, MaximumPixels = 4_000_000
+            Resize = MediaToolParameters.Size(form.Width, form.Height),
+            ResizeMode = form.ResizeMode,
+            RotationDegrees = form.RotationDegrees,
+            FlipHorizontal = form.FlipHorizontal,
+            FlipVertical = form.FlipVertical,
+            ConstantRateFactor = form.ConstantRateFactor,
+            Speed = form.Speed,
+            MaximumDimension = 4096,
+            MaximumPixels = 4_000_000
         };
         using var workspace = Files.CreateWorkspace();
         var input = await workspace.SaveAsync(form.File, InputExtensions, Token);
@@ -67,17 +72,28 @@ public sealed class VideoToolsController(ToolDemoFiles files, IConfiguration con
     public async Task<IActionResult> Concatenate([FromForm] VideoConcatenateForm form)
     {
         if (form.Files is null || form.Files.Count is < 1 or > 4)
+        {
             throw new ArgumentException("请按顺序上传1至4段视频。");
+        }
+
         var outputType = VideoOutput(form.Format);
         var options = new VideoConcatenationOptions
         {
-            Canvas = MediaToolParameters.Size(form.Width, form.Height), FrameRate = form.FrameRate,
-            MaximumInputs = 4, ConstantRateFactor = form.ConstantRateFactor, Speed = form.Speed,
-            MaximumDimension = 4096, MaximumPixels = 4_000_000
+            Canvas = MediaToolParameters.Size(form.Width, form.Height),
+            FrameRate = form.FrameRate,
+            MaximumInputs = 4,
+            ConstantRateFactor = form.ConstantRateFactor,
+            Speed = form.Speed,
+            MaximumDimension = 4096,
+            MaximumPixels = 4_000_000
         };
         using var workspace = Files.CreateWorkspace();
         var inputs = new List<string>();
-        foreach (var file in form.Files) inputs.Add(await workspace.SaveAsync(file, InputExtensions, Token));
+        foreach (var file in form.Files)
+        {
+            inputs.Add(await workspace.SaveAsync(file, InputExtensions, Token));
+        }
+
         var output = workspace.NewPath("joined" + outputType.Extension);
         await _processor.ConcatenateAsync(inputs, output, options, Token);
         return Download(await workspace.ReadResultAsync(output, Token), outputType.Mime, "joined" + outputType.Extension);
@@ -94,7 +110,9 @@ public sealed class VideoToolsController(ToolDemoFiles files, IConfiguration con
         var timestamp = MediaToolParameters.Time(form.TimestampSeconds);
         var options = new ImageProcessingOptions
         {
-            Format = form.Format, Quality = form.Quality, Resize = MediaToolParameters.Size(form.Width, form.Height),
+            Format = form.Format,
+            Quality = form.Quality,
+            Resize = MediaToolParameters.Size(form.Width, form.Height),
             Limits = MediaToolParameters.Limits
         };
         using var workspace = Files.CreateWorkspace();
@@ -114,7 +132,8 @@ public sealed class VideoToolsController(ToolDemoFiles files, IConfiguration con
         var outputType = AudioOutput(form.Format);
         var options = new AudioExtractionOptions
         {
-            AudioTrackIndex = form.AudioTrackIndex, Start = MediaToolParameters.Time(form.StartSeconds),
+            AudioTrackIndex = form.AudioTrackIndex,
+            Start = MediaToolParameters.Time(form.StartSeconds),
             Duration = form.DurationSeconds is { } duration ? MediaToolParameters.Time(duration) : null
         };
         using var workspace = Files.CreateWorkspace();
@@ -161,20 +180,25 @@ public sealed class VideoToolsController(ToolDemoFiles files, IConfiguration con
 
     private static VideoWatermarkOptions WatermarkOptions(WatermarkDemoForm form, double start, double? end) => new()
     {
-        Placement = form.Placement(), Start = MediaToolParameters.Time(start),
+        Placement = form.Placement(),
+        Start = MediaToolParameters.Time(start),
         End = end is { } seconds ? MediaToolParameters.Time(seconds) : null
     };
 
     private static (string Mime, string Extension) VideoOutput(DemoVideoFormat format) => format switch
     {
-        DemoVideoFormat.Mp4 => ("video/mp4", ".mp4"), DemoVideoFormat.Mkv => ("video/x-matroska", ".mkv"),
-        DemoVideoFormat.Webm => ("video/webm", ".webm"), _ => throw new ArgumentException("不支持的视频输出格式。")
+        DemoVideoFormat.Mp4 => ("video/mp4", ".mp4"),
+        DemoVideoFormat.Mkv => ("video/x-matroska", ".mkv"),
+        DemoVideoFormat.Webm => ("video/webm", ".webm"),
+        _ => throw new ArgumentException("不支持的视频输出格式。")
     };
 
     private static (string Mime, string Extension) AudioOutput(DemoAudioFormat format) => format switch
     {
-        DemoAudioFormat.Wav => ("audio/wav", ".wav"), DemoAudioFormat.Mp3 => ("audio/mpeg", ".mp3"),
-        DemoAudioFormat.M4a => ("audio/mp4", ".m4a"), DemoAudioFormat.Flac => ("audio/flac", ".flac"),
+        DemoAudioFormat.Wav => ("audio/wav", ".wav"),
+        DemoAudioFormat.Mp3 => ("audio/mpeg", ".mp3"),
+        DemoAudioFormat.M4a => ("audio/mp4", ".m4a"),
+        DemoAudioFormat.Flac => ("audio/flac", ".flac"),
         _ => throw new ArgumentException("不支持的音频输出格式。")
     };
 }

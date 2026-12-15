@@ -1,12 +1,24 @@
 namespace MS.Microservice.Media.Inference.WatermarkRemoval;
 
-public enum WatermarkRemovalMode { Automatic, Manual }
-public enum WatermarkNormalization { RgbZeroToOne, ImageNet }
+public enum WatermarkRemovalMode
+{
+    Automatic, Manual
+}
+public enum WatermarkNormalization
+{
+    RgbZeroToOne, ImageNet
+}
 
 public sealed record PythonWatermarkDetectorOptions
 {
-    public required string PythonExecutablePath { get; init; }
-    public required string ModelPath { get; init; }
+    public required string PythonExecutablePath
+    {
+        get; init;
+    }
+    public required string ModelPath
+    {
+        get; init;
+    }
     public WatermarkNormalization Normalization { get; init; } = WatermarkNormalization.RgbZeroToOne;
     public double Threshold { get; init; } = 0.5;
     public int CpuThreads { get; init; } = Math.Min(4, Environment.ProcessorCount);
@@ -17,19 +29,39 @@ public sealed record PythonWatermarkDetectorOptions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(PythonExecutablePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(ModelPath);
-        if (!Path.IsPathFullyQualified(PythonExecutablePath)) throw new ArgumentException("Configure an absolute, trusted Python executable path.");
-        if (!File.Exists(PythonExecutablePath)) throw new FileNotFoundException("The configured Python executable does not exist.", PythonExecutablePath);
-        if (!File.Exists(ModelPath)) throw new FileNotFoundException("The configured watermark detector model does not exist.", ModelPath);
+        if (!Path.IsPathFullyQualified(PythonExecutablePath))
+        {
+            throw new ArgumentException("Configure an absolute, trusted Python executable path.");
+        }
+
+        if (!File.Exists(PythonExecutablePath))
+        {
+            throw new FileNotFoundException("The configured Python executable does not exist.", PythonExecutablePath);
+        }
+
+        if (!File.Exists(ModelPath))
+        {
+            throw new FileNotFoundException("The configured watermark detector model does not exist.", ModelPath);
+        }
+
         if (!Enum.IsDefined(Normalization) || !double.IsFinite(Threshold) || Threshold is <= 0 or >= 1
-            || CpuThreads < 1 || Timeout <= TimeSpan.Zero || Timeout.TotalMilliseconds > uint.MaxValue - 1)
+                    || CpuThreads < 1 || Timeout <= TimeSpan.Zero || Timeout.TotalMilliseconds > uint.MaxValue - 1)
+        {
             throw new ArgumentException("Invalid normalization, probability threshold, CPU thread count or finite process timeout.");
+        }
     }
 }
 
 public sealed record WatermarkRemovalOptions
 {
-    public required MiganInpaintingOptions Repair { get; init; }
-    public PythonWatermarkDetectorOptions? Detector { get; init; }
+    public required MiganInpaintingOptions Repair
+    {
+        get; init;
+    }
+    public PythonWatermarkDetectorOptions? Detector
+    {
+        get; init;
+    }
     public string TemporaryDirectory { get; init; } = Path.GetTempPath();
 }
 

@@ -36,14 +36,21 @@ public class SingleflightTests
         var allJoined = Completion<bool>();
         int executions = 0;
         int joined = 0;
-        Task<int> Execute() { Interlocked.Increment(ref executions); return release.Task; }
+        Task<int> Execute()
+        {
+            Interlocked.Increment(ref executions);
+            return release.Task;
+        }
 
         var calls = Enumerable.Range(0, 20)
             .Select(_ => Task.Run(async () =>
             {
                 var pending = manager.ExecuteOnceAsync("key", Execute);
                 if (Interlocked.Increment(ref joined) == 20)
+                {
                     allJoined.SetResult(true);
+                }
+
                 return await pending;
             })).ToArray();
         try
@@ -116,7 +123,10 @@ public class SingleflightTests
         var second = manager.ExecuteOnceAsync("key", () => { entered.Add("text"); return text.Task; });
         var third = manager.ExecuteOnceAsync("other", () => { entered.Add("other"); return other.Task; });
 
-        try { Assert.Equal(3, entered.Count); }
+        try
+        {
+            Assert.Equal(3, entered.Count);
+        }
         finally
         {
             number.TrySetResult(1);
@@ -138,7 +148,11 @@ public class SingleflightTests
         var release = Completion<int>();
         using var stop = new CancellationTokenSource();
         int executions = 0;
-        Task<int> Execute() { Interlocked.Increment(ref executions); return release.Task; }
+        Task<int> Execute()
+        {
+            Interlocked.Increment(ref executions);
+            return release.Task;
+        }
 
         var first = manager.ExecuteOnceAsync("key", Execute, cancelFirstCaller ? stop.Token : default);
         var second = manager.ExecuteOnceAsync("key", Execute, cancelFirstCaller ? default : stop.Token);
@@ -220,7 +234,9 @@ public class SingleflightTests
             {
                 await Task.WhenAny(task, _callbacks.Reader.WaitToReadAsync().AsTask());
                 while (_callbacks.Reader.TryRead(out var work))
+                {
                     work.Callback(work.State);
+                }
             }
         }
     }

@@ -17,7 +17,9 @@ public sealed class SpreadsheetToolsApiTests
     public async Task ExportedProductsCanBeValidatedAndProcessed(string format, string name, string mime)
     {
         using var host = new ToolDemoTestHost();
-        using var export = await host.Client.PostAsJsonAsync($"/api/lab/tools/spreadsheets/{format}/export", new { });
+        using var export = await host.Client.PostAsJsonAsync($"/api/lab/tools/spreadsheets/{format}/export", new
+        {
+        });
         export.EnsureSuccessStatusCode();
         var bytes = await PostFileAsync(host.Client, $"/api/lab/tools/spreadsheets/{format}/import",
             await export.Content.ReadAsByteArrayAsync(), name, mime);
@@ -72,8 +74,14 @@ public sealed class SpreadsheetToolsApiTests
 
     public sealed class ErrorRow
     {
-        public int RowNumber { get; set; }
-        public int? ColumnNumber { get; set; }
+        public int RowNumber
+        {
+            get; set;
+        }
+        public int? ColumnNumber
+        {
+            get; set;
+        }
         public string PropertyName { get; set; } = "";
     }
 
@@ -99,11 +107,18 @@ public sealed class SpreadsheetToolsApiTests
     {
         using var host = new ToolDemoTestHost();
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/spreadsheets/csv/write", new
-        { Rows = new[] { new[] { "编号", "名称" }, new[] { "1", "商品;中文" } }, Delimiter = ";", IncludeUtf8Bom = true });
+        {
+            Rows = new[] { new[] { "编号", "名称" }, new[] { "1", "商品;中文" } },
+            Delimiter = ";",
+            IncludeUtf8Bom = true
+        });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var csv = await response.Content.ReadAsByteArrayAsync();
         Assert.Equal(new byte[] { 0xef, 0xbb, 0xbf }, csv[..3]);
-        var bytes = await PostFileAsync(host.Client, "/api/lab/tools/spreadsheets/csv/read", csv, "records.csv", "text/csv", new() { ["Delimiter"] = ";" });
+        var bytes = await PostFileAsync(host.Client, "/api/lab/tools/spreadsheets/csv/read", csv, "records.csv", "text/csv", new()
+        {
+            ["Delimiter"] = ";"
+        });
         using var json = JsonDocument.Parse(bytes);
         Assert.Equal(2, json.RootElement.GetArrayLength());
         Assert.Equal(1, json.RootElement[0].GetProperty("rowNumber").GetInt32());
@@ -122,11 +137,19 @@ public sealed class SpreadsheetToolsApiTests
         using var host = new ToolDemoTestHost();
         var value = "中文" + delimiter + "字段\n第二行\"引号\"";
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/spreadsheets/csv/write", new
-        { Rows = new[] { new[] { value, "" }, new[] { "结尾", " 保留空白 " } }, Delimiter = delimiter, NewLine = newline, IncludeUtf8Bom = false });
+        {
+            Rows = new[] { new[] { value, "" }, new[] { "结尾", " 保留空白 " } },
+            Delimiter = delimiter,
+            NewLine = newline,
+            IncludeUtf8Bom = false
+        });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var csv = await response.Content.ReadAsByteArrayAsync();
         Assert.EndsWith(newline, System.Text.Encoding.UTF8.GetString(csv), StringComparison.Ordinal);
-        var bytes = await PostFileAsync(host.Client, "/api/lab/tools/spreadsheets/csv/read", csv, "records.csv", "text/csv", new() { ["Delimiter"] = delimiter });
+        var bytes = await PostFileAsync(host.Client, "/api/lab/tools/spreadsheets/csv/read", csv, "records.csv", "text/csv", new()
+        {
+            ["Delimiter"] = delimiter
+        });
         using var json = JsonDocument.Parse(bytes);
         Assert.Equal(2, json.RootElement.GetArrayLength());
         Assert.Equal(value, json.RootElement[0].GetProperty("fields")[0].GetString());
@@ -143,7 +166,10 @@ public sealed class SpreadsheetToolsApiTests
     public async Task Csv_InvalidRecordTerminatorsRemainRejected(string? newline)
     {
         using var host = new ToolDemoTestHost();
-        using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/spreadsheets/csv/write", new { NewLine = newline });
+        using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/spreadsheets/csv/write", new
+        {
+            NewLine = newline
+        });
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

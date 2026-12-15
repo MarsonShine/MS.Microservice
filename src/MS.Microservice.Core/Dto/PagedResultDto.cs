@@ -17,7 +17,13 @@
             Items = items;
         }
 
-        public long TotalCount { get; set; }
-        public List<TResult> Items { get; set; }
+        public long TotalCount
+        {
+            get; set;
+        }
+        public List<TResult> Items
+        {
+            get; set;
+        }
     }
 }

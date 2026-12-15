@@ -185,7 +185,10 @@ public sealed class AzureSpeechTtsTests
 
     private sealed class SpeechHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
-        public int RequestCount { get; private set; }
+        public int RequestCount
+        {
+            get; private set;
+        }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

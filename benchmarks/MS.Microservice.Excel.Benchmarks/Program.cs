@@ -12,7 +12,11 @@ if (args is ["--column-mapping", "csv" or "xlsx"])
 }
 
 CsvCases.Run();
-if (args is ["--csv-only"]) return;
+if (args is ["--csv-only"])
+{
+    return;
+}
+
 WorkbookCases.Run();
 Bench.Measure("Color map construction", 512, () => new ExcelColorMap(),
     map => map.TryGetColor("Black", out var index) && index == HSSFColor.Black.Index);
@@ -32,7 +36,11 @@ foreach (bool valid in new[] { true, false })
 
 public sealed class SampleRow
 {
-    [ExcelColumn("Id"), Range(0, 10)] public int Id { get; set; }
+    [ExcelColumn("Id"), Range(0, 10)]
+    public int Id
+    {
+        get; set;
+    }
 }
 
 internal static class Bench
@@ -42,11 +50,19 @@ internal static class Bench
         T Batch()
         {
             T value = run();
-            for (int i = 1; i < iterations; i++) value = run();
+            for (int i = 1; i < iterations; i++)
+            {
+                value = run();
+            }
+
             return value;
         }
 
-        if (!correct(Batch())) throw new InvalidDataException(name);
+        if (!correct(Batch()))
+        {
+            throw new InvalidDataException(name);
+        }
+
         var times = new double[7];
         var allocations = new double[7];
         for (int round = 0; round < times.Length; round++)
@@ -56,7 +72,10 @@ internal static class Bench
             var result = Batch();
             times[round] = Stopwatch.GetElapsedTime(started).TotalMicroseconds / iterations;
             allocations[round] = (GC.GetTotalAllocatedBytes(precise: true) - before) / (double)iterations;
-            if (!correct(result)) throw new InvalidDataException(name);
+            if (!correct(result))
+            {
+                throw new InvalidDataException(name);
+            }
         }
         Array.Sort(times);
         Array.Sort(allocations);

@@ -54,7 +54,9 @@ namespace Microsoft.Extensions.DependencyInjection
                             .Cast<TableAttribute>()
                             .FirstOrDefault();
                         if (tableAttribute != null)
+                        {
                             entity.DbTableName = tableAttribute.Name;
+                        }
                     },
                     EntityService = (type, entity) =>
                     {

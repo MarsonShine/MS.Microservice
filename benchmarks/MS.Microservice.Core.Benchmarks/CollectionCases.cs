@@ -25,7 +25,11 @@ internal static class CollectionCases
         Bench.Measure($"AsEnumerable {count}", iterations, () =>
         {
             int sum = 0;
-            foreach (int value in list.AsEnumerable()) sum += value;
+            foreach (int value in list.AsEnumerable())
+            {
+                sum += value;
+            }
+
             return sum;
         }, sum => sum == expected);
 

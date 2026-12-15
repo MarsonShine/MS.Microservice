@@ -18,7 +18,10 @@ static ClaimsPrincipal Principal(params string[] scopes)
 
 void Measure(string name, Func<bool> check)
 {
-    for (var i = 0; i < iterations / 10; i++) _ = check();
+    for (var i = 0; i < iterations / 10; i++)
+    {
+        _ = check();
+    }
 
     var times = new double[rounds];
     var allocations = new double[rounds];
@@ -31,7 +34,13 @@ void Measure(string name, Func<bool> check)
         var start = Stopwatch.GetTimestamp();
         var matches = 0;
         for (var i = 0; i < iterations; i++)
-            if (check()) matches++;
+        {
+            if (check())
+            {
+                matches++;
+            }
+        }
+
         times[round] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / iterations;
         allocations[round] = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
         GC.KeepAlive(matches);

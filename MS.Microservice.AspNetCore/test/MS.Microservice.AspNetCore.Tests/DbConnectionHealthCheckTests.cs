@@ -65,7 +65,9 @@ public sealed class DbConnectionHealthCheckTests
         var services = new ServiceCollection();
         services.AddHealthChecks();
         using (var provider = services.BuildServiceProvider())
+        {
             Assert.Null(provider.GetService<IOptions<HealthCheckServiceOptions>>());
+        }
 
         services.AddHealthChecks().AddDbConnectionCheck("db", _ => new SqliteConnection("Data Source=:memory:"));
         using var registered = services.BuildServiceProvider();

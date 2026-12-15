@@ -40,8 +40,14 @@ public sealed class SilenceBufferTests(ITestOutputHelper output)
         Assert.True(destination.AllZero);
         Assert.True(destination.SameBuffer);
         Assert.InRange(destination.LargestWrite, 0, 4096);
-        if (expectedBytes == 0) Assert.Null(destination.FirstBuffer);
-        else Assert.Equal((int)((expectedBytes - 1) % 4096 + 1), destination.LastWrite);
+        if (expectedBytes == 0)
+        {
+            Assert.Null(destination.FirstBuffer);
+        }
+        else
+        {
+            Assert.Equal((int)((expectedBytes - 1) % 4096 + 1), destination.LastWrite);
+        }
     }
 
     [Fact]
@@ -53,7 +59,10 @@ public sealed class SilenceBufferTests(ITestOutputHelper output)
         using var destination = new RecordingStream();
         long before = GC.GetAllocatedBytesForCurrentThread();
 
-        for (int i = 0; i < 100; i++) AudioProcessor.WriteSilence(destination, format, 1f);
+        for (int i = 0; i < 100; i++)
+        {
+            AudioProcessor.WriteSilence(destination, format, 1f);
+        }
 
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         output.WriteLine($"100 one-second segments: {allocated} scratch-path bytes allocated.");
@@ -192,41 +201,75 @@ public sealed class SilenceBufferTests(ITestOutputHelper output)
         }
         finally
         {
-            foreach (var stream in streams) stream.Dispose();
+            foreach (var stream in streams)
+            {
+                stream.Dispose();
+            }
         }
     }
 
     private static byte[] Wav(byte[] pcm, WaveFormat format)
     {
         using var stream = new MemoryStream();
-        using (var writer = new WaveFileWriter(stream, format)) writer.Write(pcm, 0, pcm.Length);
+        using (var writer = new WaveFileWriter(stream, format))
+        {
+            writer.Write(pcm, 0, pcm.Length);
+        }
+
         return stream.ToArray();
     }
 
     private sealed class RecordingStream : Stream
     {
-        public long BytesWritten { get; private set; }
-        public int LargestWrite { get; private set; }
-        public int LastWrite { get; private set; }
+        public long BytesWritten
+        {
+            get; private set;
+        }
+        public int LargestWrite
+        {
+            get; private set;
+        }
+        public int LastWrite
+        {
+            get; private set;
+        }
         public bool AllZero { get; private set; } = true;
         public bool SameBuffer { get; private set; } = true;
-        public byte[]? FirstBuffer { get; private set; }
-        public int FailOnWrite { get; init; }
+        public byte[]? FirstBuffer
+        {
+            get; private set;
+        }
+        public int FailOnWrite
+        {
+            get; init;
+        }
         public IOException Failure { get; } = new("write failed");
-        public bool Disposed { get; private set; }
+        public bool Disposed
+        {
+            get; private set;
+        }
         private int writes;
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override bool CanWrite => !Disposed;
         public override long Length => BytesWritten;
-        public override long Position { get => BytesWritten; set => throw new NotSupportedException(); }
-        public override void Flush() { }
+        public override long Position
+        {
+            get => BytesWritten; set => throw new NotSupportedException();
+        }
+        public override void Flush()
+        {
+        }
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count)
         {
-            if (++writes == FailOnWrite) throw Failure;
+            if (++writes == FailOnWrite)
+            {
+                throw Failure;
+            }
+
             FirstBuffer ??= buffer;
             SameBuffer &= ReferenceEquals(FirstBuffer, buffer);
             AllZero &= buffer.AsSpan(offset, count).IndexOfAnyExcept((byte)0) < 0;
@@ -234,6 +277,10 @@ public sealed class SilenceBufferTests(ITestOutputHelper output)
             LargestWrite = Math.Max(LargestWrite, count);
             LastWrite = count;
         }
-        protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
     }
 }

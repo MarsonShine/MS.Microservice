@@ -111,7 +111,10 @@ public sealed class HttpClientExtensionsTests
             Content = JsonContent.Create(new ResponsePayload { Message = "ok" })
         }));
         using var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
-        var body = new { Added = empty ? null : "a & b" };
+        var body = new
+        {
+            Added = empty ? null : "a & b"
+        };
 
         await client.GetAsync<ResponsePayload>(api, body);
         Assert.Equal("https://example.test/" + expected, handler.LastRequest!.RequestUri!.AbsoluteUri);
@@ -192,8 +195,14 @@ public sealed class HttpClientExtensionsTests
         using var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
         using var cancellation = new CancellationTokenSource();
         Task call = generic
-            ? client.GetAsync<ResponsePayload>(api: "item", body: new { Id = 1 }, cancellationToken: cancellation.Token)
-            : client.GetAsync(api: "item", body: new { Id = 1 }, cancellationToken: cancellation.Token);
+            ? client.GetAsync<ResponsePayload>(api: "item", body: new
+            {
+                Id = 1
+            }, cancellationToken: cancellation.Token)
+            : client.GetAsync(api: "item", body: new
+            {
+                Id = 1
+            }, cancellationToken: cancellation.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         cancellation.Cancel();
@@ -234,7 +243,10 @@ public sealed class HttpClientExtensionsTests
     private sealed class WaitingContent : HttpContent
     {
         public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool Disposed { get; private set; }
+        public bool Disposed
+        {
+            get; private set;
+        }
         protected override Task SerializeToStreamAsync(System.IO.Stream stream, TransportContext? context)
             => SerializeToStreamAsync(stream, context, CancellationToken.None);
         protected override async Task SerializeToStreamAsync(System.IO.Stream stream, TransportContext? context, CancellationToken cancellationToken)
@@ -242,31 +254,62 @@ public sealed class HttpClientExtensionsTests
             Reading.SetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
-        protected override bool TryComputeLength(out long length) { length = 0; return false; }
-        protected override void Dispose(bool disposing) { Disposed |= disposing; base.Dispose(disposing); }
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+        protected override void Dispose(bool disposing)
+        {
+            Disposed |= disposing;
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class TrackingResponse(HttpStatusCode status) : HttpResponseMessage(status)
     {
-        public bool Disposed { get; private set; }
-        protected override void Dispose(bool disposing) { Disposed |= disposing; base.Dispose(disposing); }
+        public bool Disposed
+        {
+            get; private set;
+        }
+        protected override void Dispose(bool disposing)
+        {
+            Disposed |= disposing;
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class TrackingContent(string payload, string contentType) : StringContent(payload, Encoding.UTF8, contentType)
     {
-        public bool Disposed { get; private set; }
-        protected override void Dispose(bool disposing) { Disposed |= disposing; base.Dispose(disposing); }
+        public bool Disposed
+        {
+            get; private set;
+        }
+        protected override void Dispose(bool disposing)
+        {
+            Disposed |= disposing;
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class EscapingPayload
     {
-        public string? Keyword { get; set; }
-        public string[]? Tags { get; set; }
+        public string? Keyword
+        {
+            get; set;
+        }
+        public string[]? Tags
+        {
+            get; set;
+        }
     }
 
     private sealed class RecordingHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) : HttpMessageHandler
     {
-        public HttpRequestMessage? LastRequest { get; private set; }
+        public HttpRequestMessage? LastRequest
+        {
+            get; private set;
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -277,14 +320,26 @@ public sealed class HttpClientExtensionsTests
 
     private sealed class ResponsePayload
     {
-        public string? Message { get; set; }
+        public string? Message
+        {
+            get; set;
+        }
     }
 
     private sealed class QueryPayload
     {
-        public int Id { get; set; }
-        public QueryStatus? Status { get; set; }
-        public string[]? Tags { get; set; }
+        public int Id
+        {
+            get; set;
+        }
+        public QueryStatus? Status
+        {
+            get; set;
+        }
+        public string[]? Tags
+        {
+            get; set;
+        }
     }
 
     private enum QueryStatus

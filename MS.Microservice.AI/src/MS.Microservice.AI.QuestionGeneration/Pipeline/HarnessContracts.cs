@@ -92,44 +92,86 @@ public sealed record QuestionGenerationBudget
         MaxFormatRetriesPerStage = maxFormatRetriesPerStage;
     }
 
-    public int MaxRepairAttempts { get; }
+    public int MaxRepairAttempts
+    {
+        get;
+    }
 
-    public int MaxModelCalls { get; }
+    public int MaxModelCalls
+    {
+        get;
+    }
 
-    public int MaxTotalTokens { get; }
+    public int MaxTotalTokens
+    {
+        get;
+    }
 
-    public decimal? MaxEstimatedCost { get; }
+    public decimal? MaxEstimatedCost
+    {
+        get;
+    }
 
-    public int MaxFormatRetriesPerStage { get; }
+    public int MaxFormatRetriesPerStage
+    {
+        get;
+    }
 
     public static QuestionGenerationBudget Balanced { get; } = new();
 }
 
 public sealed record QuestionGenerationResult
 {
-    public required QuestionBlueprint Blueprint { get; init; }
+    public required QuestionBlueprint Blueprint
+    {
+        get; init;
+    }
 
-    public required QuestionGenerationStopReason StopReason { get; init; }
+    public required QuestionGenerationStopReason StopReason
+    {
+        get; init;
+    }
 
     public bool Accepted => StopReason == QuestionGenerationStopReason.Accepted;
 
-    public QuestionCandidate? Candidate { get; init; }
+    public QuestionCandidate? Candidate
+    {
+        get; init;
+    }
 
-    public QuestionValidationResult? Validation { get; init; }
+    public QuestionValidationResult? Validation
+    {
+        get; init;
+    }
 
-    public QuestionEvaluation? Evaluation { get; init; }
+    public QuestionEvaluation? Evaluation
+    {
+        get; init;
+    }
 
     public IReadOnlyList<QuestionValidationIssue> Issues { get; init; } = [];
 
     public IReadOnlyList<QuestionGenerationAttempt> Attempts { get; init; } = [];
 
-    public int RepairAttempts { get; init; }
+    public int RepairAttempts
+    {
+        get; init;
+    }
 
-    public int ModelCalls { get; init; }
+    public int ModelCalls
+    {
+        get; init;
+    }
 
-    public int TotalTokens { get; init; }
+    public int TotalTokens
+    {
+        get; init;
+    }
 
-    public decimal TotalEstimatedCost { get; init; }
+    public decimal TotalEstimatedCost
+    {
+        get; init;
+    }
 }
 
 public interface IQuestionGenerationHarness

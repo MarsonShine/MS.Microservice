@@ -49,7 +49,8 @@ public sealed class AudioEditorTests : IDisposable
         await _editor.EditAsync(input, complete);
         await _editor.EditAsync(input, remainder, new AudioEditOptions
         {
-            Start = Frames(2), Duration = TimeSpan.FromHours(1)
+            Start = Frames(2),
+            Duration = TimeSpan.FromHours(1)
         });
 
         Assert.Equal(samples, ReadSamples(complete, out _));
@@ -99,7 +100,9 @@ public sealed class AudioEditorTests : IDisposable
         await _editor.EditAsync(input, overlap, new AudioEditOptions { FadeIn = Frames(3), FadeOut = Frames(3) });
         await _editor.EditAsync(input, single, new AudioEditOptions
         {
-            Duration = Frames(1), FadeIn = Frames(1), FadeOut = Frames(1)
+            Duration = Frames(1),
+            FadeIn = Frames(1),
+            FadeOut = Frames(1)
         });
 
         Assert.Equal(new float[] { 0, 0.5f, 0.5f, 0 }, ReadSamples(overlap, out _));
@@ -111,7 +114,10 @@ public sealed class AudioEditorTests : IDisposable
     {
         var input = Output("pcm16.wav");
         using (var writer = new WaveFileWriter(input, new WaveFormat(16000, 16, 2)))
+        {
             writer.WriteSamples([0.25f, -0.25f, 0.5f, -0.5f], 0, 4);
+        }
+
         var output = Output("pcm-edited.wav");
         var original = ReadSamples(input, out _);
 
@@ -146,7 +152,9 @@ public sealed class AudioEditorTests : IDisposable
         var output = Output("invalid.wav");
 
         foreach (var options in InvalidOptions)
+        {
             await Assert.ThrowsAnyAsync<ArgumentException>(() => _editor.EditAsync(input, output, options));
+        }
 
         Assert.False(File.Exists(output));
         AssertNoTemporaryFiles();
@@ -202,7 +210,10 @@ public sealed class AudioEditorTests : IDisposable
         var output = Output("racing.wav");
         var progress = new InlineProgress(value =>
         {
-            if (value == 0) File.WriteAllBytes(output, [10, 20]);
+            if (value == 0)
+            {
+                File.WriteAllBytes(output, [10, 20]);
+            }
         });
 
         await Assert.ThrowsAsync<IOException>(() => _editor.EditAsync(input, output, progress: progress));
@@ -223,12 +234,19 @@ public sealed class AudioEditorTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         var progress = new InlineProgress(value =>
         {
-            if (value <= 0) return;
+            if (value <= 0)
+            {
+                return;
+            }
+
             Assert.False(File.Exists(output));
             Assert.NotEmpty(Directory.GetFiles(_root, ".audio-*.tmp"));
             cancellation.Cancel();
         });
-        if (!duringProcessing) cancellation.Cancel();
+        if (!duringProcessing)
+        {
+            cancellation.Cancel();
+        }
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _editor.EditAsync(
             input, output, progress: progress, cancellationToken: cancellation.Token));
@@ -272,7 +290,11 @@ public sealed class AudioEditorTests : IDisposable
     [Fact]
     public async Task Edit_Mp3UsesInstalledEncoderAndCanBeReadBackOnWindows()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var samples = Enumerable.Range(0, 44100).Select(frame => (float)(0.25 * Math.Sin(frame * 2 * Math.PI * 440 / 44100))).ToArray();
         var input = CreateWav(samples, sampleRate: 44100);
         var output = Output("encoded.mp3");
@@ -318,7 +340,11 @@ public sealed class AudioEditorTests : IDisposable
         var samples = new List<float>();
         var buffer = new float[1024 * format.Channels];
         int read;
-        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0) samples.AddRange(buffer.Take(read));
+        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            samples.AddRange(buffer.Take(read));
+        }
+
         return samples.ToArray();
     }
 
@@ -335,7 +361,9 @@ public sealed class AudioEditorTests : IDisposable
             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var root = Path.GetFullPath(_root);
         if (root.StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(root))
+        {
             Directory.Delete(root, recursive: true);
+        }
     }
 
     private sealed class InlineProgress(Action<double> report) : IProgress<double>

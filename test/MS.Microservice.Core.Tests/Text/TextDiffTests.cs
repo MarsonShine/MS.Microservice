@@ -58,15 +58,17 @@ public sealed class TextDiffTests
                     .Select(bit => (mask & (1 << bit)) == 0 ? "a\n" : "b\n").ToArray()))
             .ToArray();
         foreach (var original in sequences)
-        foreach (var updated in sequences)
         {
-            var left = string.Concat(original);
-            var right = string.Concat(updated);
-            var result = TextDiff.Compare(left, right);
+            foreach (var updated in sequences)
+            {
+                var left = string.Concat(original);
+                var right = string.Concat(updated);
+                var result = TextDiff.Compare(left, right);
 
-            AssertReconstruction(left, right, result);
-            Assert.Equal(LongestCommonSubsequence(original, updated),
-                result.Count(line => line.Kind == TextDiffKind.Unchanged));
+                AssertReconstruction(left, right, result);
+                Assert.Equal(LongestCommonSubsequence(original, updated),
+                    result.Count(line => line.Kind == TextDiffKind.Unchanged));
+            }
         }
     }
 
@@ -110,10 +112,15 @@ public sealed class TextDiffTests
     {
         var lengths = new int[left.Length + 1, right.Length + 1];
         for (var a = 0; a < left.Length; a++)
-        for (var b = 0; b < right.Length; b++)
-            lengths[a + 1, b + 1] = left[a] == right[b]
-                ? lengths[a, b] + 1
-                : Math.Max(lengths[a, b + 1], lengths[a + 1, b]);
+        {
+            for (var b = 0; b < right.Length; b++)
+            {
+                lengths[a + 1, b + 1] = left[a] == right[b]
+                                ? lengths[a, b] + 1
+                                : Math.Max(lengths[a, b + 1], lengths[a + 1, b]);
+            }
+        }
+
         return lengths[left.Length, right.Length];
     }
 }

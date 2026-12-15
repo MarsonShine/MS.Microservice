@@ -55,7 +55,8 @@ namespace MS.Microservice.Core.Tests.Extensions
             Assert.Contains(4, added);
             Assert.Contains(5, added);
             Assert.Equal(5, list.Count);
-        }        [Fact]
+        }
+        [Fact]
         public void RemoveAll_RemovesMatchingItems()
         {
             ICollection<int> list = new List<int> { 1, 2, 3, 4, 5 };
@@ -71,7 +72,8 @@ namespace MS.Microservice.Core.Tests.Extensions
             var removed = list.RemoveAll(x => x > 10);
             Assert.Empty(removed);
             Assert.Equal(3, list.Count);
-        }        [Fact]
+        }
+        [Fact]
         public void ContainsAll_AllPresent_ReturnsTrue()
         {
             ICollection<int> list = new List<int> { 1, 2, 3, 4, 5 };

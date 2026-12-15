@@ -155,7 +155,9 @@ public sealed class LocalFileStorageTests : IDisposable
             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var root = Path.GetFullPath(_root);
         if (root.StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(root))
+        {
             Directory.Delete(root, recursive: true);
+        }
     }
 
     private sealed class CallbackCopyStream(Action callback) : MemoryStream
@@ -174,7 +176,10 @@ public sealed class LocalFileStorageTests : IDisposable
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, Math.Min(count, 1));
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
             => _inner.ReadAsync(buffer[..Math.Min(buffer.Length, 1)], cancellationToken);
@@ -184,7 +189,11 @@ public sealed class LocalFileStorageTests : IDisposable
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _inner.Dispose();
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
             base.Dispose(disposing);
         }
     }

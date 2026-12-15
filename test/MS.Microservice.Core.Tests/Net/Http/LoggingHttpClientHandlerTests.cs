@@ -49,9 +49,15 @@ public sealed class LoggingHttpClientHandlerTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Accepted) { Content = responseContent });
         });
         using var client = new HttpClient(new LoggingHttpClientHandler(logger,
-            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true })) { InnerHandler = innerHandler });
+            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true }))
+        {
+            InnerHandler = innerHandler
+        });
         using var request = new HttpRequestMessage(HttpMethod.Post,
-            "https://user:password@example.test/orders/42?token=query-private-value#fragment") { Content = requestContent };
+            "https://user:password@example.test/orders/42?token=query-private-value#fragment")
+        {
+            Content = requestContent
+        };
 
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 
@@ -74,7 +80,10 @@ public sealed class LoggingHttpClientHandlerTests
         var logger = new CapturingLogger<LoggingHttpClientHandler>();
         var innerHandler = new RecordingHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
         using var invoker = new HttpMessageInvoker(new LoggingHttpClientHandler(logger,
-            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true })) { InnerHandler = innerHandler });
+            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true }))
+        {
+            InnerHandler = innerHandler
+        });
         using var request = new HttpRequestMessage(HttpMethod.Get,
             new Uri("/relative/orders?token=private-query#fragment", UriKind.Relative));
 
@@ -99,7 +108,10 @@ public sealed class LoggingHttpClientHandlerTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = responseContent });
         });
         using var client = new HttpClient(new LoggingHttpClientHandler(logger,
-            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true })) { InnerHandler = innerHandler });
+            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true }))
+        {
+            InnerHandler = innerHandler
+        });
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.test/stream") { Content = requestContent };
 
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
@@ -117,7 +129,10 @@ public sealed class LoggingHttpClientHandlerTests
         var failure = new InvalidOperationException("private-failure-message");
         var innerHandler = new RecordingHandler(_ => Task.FromException<HttpResponseMessage>(failure));
         using var client = new HttpClient(new LoggingHttpClientHandler(logger,
-            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true })) { InnerHandler = innerHandler });
+            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true }))
+        {
+            InnerHandler = innerHandler
+        });
 
         var observed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             client.GetAsync("https://example.test/fail?token=private-query"));
@@ -140,7 +155,10 @@ public sealed class LoggingHttpClientHandlerTests
             return Task.FromCanceled<HttpResponseMessage>(cancellation.Token);
         });
         using var client = new HttpClient(new LoggingHttpClientHandler(logger,
-            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true })) { InnerHandler = innerHandler });
+            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true }))
+        {
+            InnerHandler = innerHandler
+        });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             client.GetAsync("https://example.test/cancel?token=private-query", cancellation.Token));
@@ -160,7 +178,10 @@ public sealed class LoggingHttpClientHandlerTests
             Content = responseContent
         }));
         using var client = new HttpClient(new LoggingHttpClientHandler(logger,
-            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true })) { InnerHandler = innerHandler });
+            Options.Create(new LoggingHttpClientHandlerOptions { EnableRedaction = true }))
+        {
+            InnerHandler = innerHandler
+        });
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             client.GetAsync("https://example.test/orders?token=private-query"));
@@ -198,7 +219,10 @@ public sealed class LoggingHttpClientHandlerTests
 
     private sealed class RecordingHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) : HttpMessageHandler
     {
-        public HttpRequestMessage? LastRequest { get; private set; }
+        public HttpRequestMessage? LastRequest
+        {
+            get; private set;
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -209,8 +233,14 @@ public sealed class LoggingHttpClientHandlerTests
 
     private sealed class ProbeContent : HttpContent
     {
-        public int SerializationCount { get; private set; }
-        public bool Disposed { get; private set; }
+        public int SerializationCount
+        {
+            get; private set;
+        }
+        public bool Disposed
+        {
+            get; private set;
+        }
 
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         {
@@ -226,7 +256,11 @@ public sealed class LoggingHttpClientHandlerTests
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) Disposed = true;
+            if (disposing)
+            {
+                Disposed = true;
+            }
+
             base.Dispose(disposing);
         }
     }
@@ -234,7 +268,10 @@ public sealed class LoggingHttpClientHandlerTests
     private sealed class CapturingLogger<T> : ILogger<T>
     {
         public List<LogEntry> Entries { get; } = [];
-        public int ThrowOnEntry { get; set; }
+        public int ThrowOnEntry
+        {
+            get; set;
+        }
 
         public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
 
@@ -242,7 +279,11 @@ public sealed class LoggingHttpClientHandlerTests
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            if (ThrowOnEntry == Entries.Count + 1) throw new InvalidOperationException("Logger failed.");
+            if (ThrowOnEntry == Entries.Count + 1)
+            {
+                throw new InvalidOperationException("Logger failed.");
+            }
+
             Entries.Add(new LogEntry(logLevel, formatter(state, exception), exception));
         }
     }

@@ -50,32 +50,62 @@ public abstract class AIException : Exception
     }
 
     /// <summary>Canonical error code from <see cref="AIErrorCodes"/>.</summary>
-    public string ErrorCode { get; }
+    public string ErrorCode
+    {
+        get;
+    }
 
     /// <summary>The capability being invoked when the error occurred.</summary>
-    public AICapability? Capability { get; }
+    public AICapability? Capability
+    {
+        get;
+    }
 
     /// <summary>The logical provider name.</summary>
-    public string? Provider { get; }
+    public string? Provider
+    {
+        get;
+    }
 
     /// <summary>The resolved model identifier.</summary>
-    public string? Model { get; }
+    public string? Model
+    {
+        get;
+    }
 
     /// <summary>The resolved scenario key.</summary>
-    public string? Scenario { get; }
+    public string? Scenario
+    {
+        get;
+    }
 
     /// <summary>Caller-supplied correlation id.</summary>
-    public string? RequestId { get; }
+    public string? RequestId
+    {
+        get;
+    }
 
     /// <summary>Provider-assigned request identifier for support/tracing.</summary>
-    public string? ProviderRequestId { get; }
+    public string? ProviderRequestId
+    {
+        get;
+    }
 
     /// <summary>HTTP status code when the error originated from an HTTP call.</summary>
-    public int? StatusCode { get; }
+    public int? StatusCode
+    {
+        get;
+    }
 
     /// <summary>When <c>true</c>, the operation may succeed if retried.</summary>
-    public bool IsTransient { get; }
+    public bool IsTransient
+    {
+        get;
+    }
 
     /// <summary>Suggested delay before retrying, if provided by the provider.</summary>
-    public TimeSpan? RetryAfter { get; }
+    public TimeSpan? RetryAfter
+    {
+        get;
+    }
 }

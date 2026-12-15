@@ -57,27 +57,49 @@ public sealed class BiRefNetBackgroundRemoverTests
             var partialVisible = 0;
             long alphaSum = 0;
             for (var y = 0; y < actual.Height; y++)
-            for (var x = 0; x < actual.Width; x++)
             {
-                var pixel = actual.GetPixel(x, y);
-                var original = baseline.GetPixel(x, y);
-                Assert.True(pixel.Alpha <= original.Alpha);
-                if (pixel.Alpha > 0)
+                for (var x = 0; x < actual.Width; x++)
                 {
-                    Assert.Equal(original.Red, pixel.Red);
-                    Assert.Equal(original.Green, pixel.Green);
-                    Assert.Equal(original.Blue, pixel.Blue);
-                    visible++;
-                    if (original.Alpha < 255) partialVisible++;
+                    var pixel = actual.GetPixel(x, y);
+                    var original = baseline.GetPixel(x, y);
+                    Assert.True(pixel.Alpha <= original.Alpha);
+                    if (pixel.Alpha > 0)
+                    {
+                        Assert.Equal(original.Red, pixel.Red);
+                        Assert.Equal(original.Green, pixel.Green);
+                        Assert.Equal(original.Blue, pixel.Blue);
+                        visible++;
+                        if (original.Alpha < 255)
+                        {
+                            partialVisible++;
+                        }
+                    }
+                    if (actualMask is not null)
+                    {
+                        Assert.Equal(new SKColor(pixel.Alpha, pixel.Alpha, pixel.Alpha, 255), actualMask.GetPixel(x, y));
+                    }
+
+                    alphaSum += pixel.Alpha;
                 }
-                if (actualMask is not null) Assert.Equal(new SKColor(pixel.Alpha, pixel.Alpha, pixel.Alpha, 255), actualMask.GetPixel(x, y));
-                alphaSum += pixel.Alpha;
             }
+
             Assert.Equal(visible, result.NonTransparentPixels);
             Assert.Equal((double)alphaSum / (255L * actual.Width * actual.Height), result.MeanAlpha, 8);
-            if (name == "portrait") Assert.InRange(visible, 1, actual.Width * actual.Height - 1);
-            if (name == "transparent") Assert.Equal(0, visible);
-            if (name == "person-transparent-edges") Assert.True(partialVisible > 0);
+            if (name == "portrait")
+            {
+                Assert.InRange(visible, 1, actual.Width * actual.Height - 1);
+            }
+
+            if (name == "transparent")
+            {
+                Assert.Equal(0, visible);
+            }
+
+            if (name == "person-transparent-edges")
+            {
+                Assert.True(partialVisible > 0);
+            }
+
             if (name == "exif90")
             {
                 using var decoded = SKBitmap.Decode(portrait);
@@ -92,11 +114,20 @@ public sealed class BiRefNetBackgroundRemoverTests
                 Directory.CreateDirectory(directory);
                 await File.WriteAllBytesAsync(Path.Combine(directory, "original.bin"), bytes);
                 await File.WriteAllBytesAsync(Path.Combine(directory, "result.png"), output.ToArray());
-                if (includeMask) await File.WriteAllBytesAsync(Path.Combine(directory, "soft-mask.png"), mask.ToArray());
+                if (includeMask)
+                {
+                    await File.WriteAllBytesAsync(Path.Combine(directory, "soft-mask.png"), mask.ToArray());
+                }
+
                 using var current = Process.GetCurrentProcess();
-                await File.WriteAllTextAsync(Path.Combine(directory, "result.json"), JsonSerializer.Serialize(new {
-                    Result = result, ModelCreationSeconds = creationSeconds, ProcessingSeconds = elapsed.Elapsed.TotalSeconds,
-                    TestHostPeakWorkingSetBytes = current.PeakWorkingSet64, OutputBytes = output.Length, MaskBytes = mask.Length
+                await File.WriteAllTextAsync(Path.Combine(directory, "result.json"), JsonSerializer.Serialize(new
+                {
+                    Result = result,
+                    ModelCreationSeconds = creationSeconds,
+                    ProcessingSeconds = elapsed.Elapsed.TotalSeconds,
+                    TestHostPeakWorkingSetBytes = current.PeakWorkingSet64,
+                    OutputBytes = output.Length,
+                    MaskBytes = mask.Length
                 }));
             }
         }
@@ -151,7 +182,8 @@ public sealed class BiRefNetBackgroundRemoverTests
 
     private static Task<BiRefNetBackgroundRemover> Load(ImageLimits? limits = null) => BiRefNetBackgroundRemover.CreateAsync(new()
     {
-        ModelPath = Environment.GetEnvironmentVariable(BackgroundModelFactAttribute.Variable)!, CpuThreads = 2,
+        ModelPath = Environment.GetEnvironmentVariable(BackgroundModelFactAttribute.Variable)!,
+        CpuThreads = 2,
         Limits = limits ?? new BiRefNetBackgroundRemovalOptions { ModelPath = "unused" }.Limits
     });
     private static string Fixture([CallerFilePath] string sourceFile = "") => Path.Combine(Path.GetDirectoryName(sourceFile)!, "Fixtures", "grace-hopper.jpg");
@@ -166,7 +198,13 @@ public sealed class BiRefNetBackgroundRemoverTests
     {
         using var image = BackgroundPixels.CreateStraightBitmap(width, height);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) image.SetPixel(x, y, pixel(x, y));
+        {
+            for (var x = 0; x < width; x++)
+            {
+                image.SetPixel(x, y, pixel(x, y));
+            }
+        }
+
         using var encoded = SKImage.FromBitmap(image);
         using var data = encoded.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
@@ -196,6 +234,8 @@ public sealed class BackgroundModelFactAttribute : FactAttribute
     public BackgroundModelFactAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)))
+        {
             Skip = $"Set {Variable} to the fixed local BiRefNet-lite ONNX for actual CPU inference.";
+        }
     }
 }

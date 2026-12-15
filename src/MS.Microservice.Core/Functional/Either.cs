@@ -7,7 +7,10 @@ namespace MS.Microservice.Core.Functional
     /// </summary>
     public readonly struct Left<L>
     {
-        internal L Value { get; }
+        internal L Value
+        {
+            get;
+        }
 
         internal Left(L value)
         {
@@ -23,7 +26,10 @@ namespace MS.Microservice.Core.Functional
     /// </summary>
     public readonly struct Right<R>
     {
-        internal R Value { get; }
+        internal R Value
+        {
+            get;
+        }
 
         internal Right(R value)
         {

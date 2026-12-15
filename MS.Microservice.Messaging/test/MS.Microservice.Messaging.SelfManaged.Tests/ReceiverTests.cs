@@ -17,7 +17,10 @@ public sealed class ReceiverTests
         services.AddSelfManagedMessaging<BusinessContext>(Topology());
         await using var provider = services.BuildServiceProvider();
         await using (var scope = provider.CreateAsyncScope())
+        {
             await scope.ServiceProvider.GetRequiredService<BusinessContext>().Database.EnsureCreatedAsync();
+        }
+
         var receiver = provider.GetRequiredService<IMessageReceiver>();
         var message = Registry().Serialize(NewEvent());
         Assert.Equal(DeliveryResult.Acknowledge, await receiver.ReceiveAsync(message, "audit", default));
@@ -62,7 +65,10 @@ public sealed class ReceiverTests
         services.AddSelfManagedMessaging<BusinessContext>(Topology());
         await using var provider = services.BuildServiceProvider();
         await using (var scope = provider.CreateAsyncScope())
+        {
             await scope.ServiceProvider.GetRequiredService<BusinessContext>().Database.EnsureCreatedAsync();
+        }
+
         var encoded = Registry().Serialize(NewEvent());
         var message = invalid switch
         {

@@ -11,7 +11,10 @@ public static class JobServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         if (services.Any(service => service.ServiceType == typeof(IJobStore)))
+        {
             throw new InvalidOperationException("Only one job store can be registered in a service provider.");
+        }
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<EfCoreJobStore<TContext>>();
         services.AddScoped<IJobStore>(provider => provider.GetRequiredService<EfCoreJobStore<TContext>>());

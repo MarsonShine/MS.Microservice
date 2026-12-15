@@ -68,7 +68,10 @@ public sealed class AdapterUnitOfWorkTests
         }
         Assert.Equal(2, created.Count);
         Assert.Equal(2, await context.Set<Row>().CountAsync());
-        foreach (var outbox in created) await outbox.Received(1).SaveChangesAndFlushMessagesAsync(Arg.Any<CancellationToken>());
+        foreach (var outbox in created)
+        {
+            await outbox.Received(1).SaveChangesAndFlushMessagesAsync(Arg.Any<CancellationToken>());
+        }
     }
 
     [Fact]
@@ -118,7 +121,10 @@ public sealed class AdapterUnitOfWorkTests
         var unit = new WolverineUnitOfWork<BusinessContext>(context, () => native, Registry());
         await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(async token =>
         {
-            try { await unit.ExecuteAsync<int>(_ => throw new InvalidOperationException()); }
+            try
+            {
+                await unit.ExecuteAsync<int>(_ => throw new InvalidOperationException());
+            }
             catch (InvalidOperationException) { }
             await unit.EnqueueAsync(Event(), token);
         }));
@@ -134,7 +140,13 @@ public sealed class AdapterUnitOfWorkTests
         return connection;
     }
     public sealed record Changed(Guid Id, DateTimeOffset OccurredAtUtc, string Name) : IIntegrationEvent;
-    public sealed class Row { public int Id { get; set; } }
+    public sealed class Row
+    {
+        public int Id
+        {
+            get; set;
+        }
+    }
     public sealed class BusinessContext(SqliteConnection connection) : DbContext
     {
         protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseSqlite(connection);

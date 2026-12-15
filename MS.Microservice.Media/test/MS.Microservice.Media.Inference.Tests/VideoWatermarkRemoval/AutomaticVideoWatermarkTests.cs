@@ -56,7 +56,13 @@ public sealed class AutomaticVideoWatermarkTests
             await Assert.ThrowsAsync<ArgumentException>(() => remover.RemoveAsync("missing-input", Path.Combine(root.Path, "result"), new() { RectangleKeyframes = [] }));
             await Assert.ThrowsAsync<ArgumentException>(() => remover.RemoveAsync("missing-input", Path.Combine(root.Path, "result"), new() { RectangleKeyframes = [] }, CancellationToken.None));
         }
-        await using (var remover = new VideoWatermarkRemover(options with { Detector = new() { ModelPath = model } }))
+        await using (var remover = new VideoWatermarkRemover(options with
+        {
+            Detector = new()
+            {
+                ModelPath = model
+            }
+        }))
         {
             using var cancellation = new CancellationTokenSource();
             cancellation.Cancel();
@@ -86,8 +92,15 @@ public sealed class AutomaticVideoWatermarkTests
         Assert.Equal(384, result.Height);
         Assert.Equal(expectsMask, result.SelectedPixelCount > 0);
         Assert.Equal(expectsMask, result.EditedPixelCount > 0);
-        if (expectsMask) Assert.True(result.FlowContributedPixelCount > 0);
-        else Assert.Equal(0, result.FlowContributedPixelCount);
+        if (expectsMask)
+        {
+            Assert.True(result.FlowContributedPixelCount > 0);
+        }
+        else
+        {
+            Assert.Equal(0, result.FlowContributedPixelCount);
+        }
+
         var detection = Assert.IsType<VideoWatermarkDetectionResult>(result.Detection);
         Assert.Equal(WatermarkRemover.DetectorModelId, detection.ModelId);
         Assert.Equal(WatermarkRemover.DetectorSha256, detection.Sha256);
@@ -131,7 +144,14 @@ public sealed class AutomaticVideoWatermarkTests
         using var root = new TestRoot();
         await Fixtures(root.Path);
         var options = Options();
-        await using var remover = new VideoWatermarkRemover(options with { Detector = options.Detector! with { Normalization = WatermarkNormalization.ImageNet, Threshold = .75 } });
+        await using var remover = new VideoWatermarkRemover(options with
+        {
+            Detector = options.Detector! with
+            {
+                Normalization = WatermarkNormalization.ImageNet,
+                Threshold = .75
+            }
+        });
         var result = await remover.RemoveAsync(Path.Combine(root.Path, "auto-rotation90.mov"), Path.Combine(root.Path, "result"));
         Assert.Equal(384, result.Width);
         Assert.Equal(512, result.Height);
@@ -150,13 +170,25 @@ public sealed class AutomaticVideoWatermarkTests
         var bad = Path.Combine(root.Path, "bad-checkpoint");
         File.WriteAllBytes(bad, [0, 1, 2]);
         var options = Options();
-        await using (var remover = new VideoWatermarkRemover(options with { Detector = options.Detector! with { ModelPath = bad } }))
+        await using (var remover = new VideoWatermarkRemover(options with
+        {
+            Detector = options.Detector! with
+            {
+                ModelPath = bad
+            }
+        }))
         {
             var error = await Assert.ThrowsAsync<MediaProcessException>(() => remover.RemoveAsync(input, Path.Combine(root.Path, "bad")));
             Assert.Contains("SHA-256", error.Message, StringComparison.Ordinal);
         }
-        await using (var remover = new VideoWatermarkRemover(options with { ProcessTimeout = TimeSpan.FromMilliseconds(50) }))
+        await using (var remover = new VideoWatermarkRemover(options with
+        {
+            ProcessTimeout = TimeSpan.FromMilliseconds(50)
+        }))
+        {
             await Assert.ThrowsAsync<TimeoutException>(() => remover.RemoveAsync(input, Path.Combine(root.Path, "timeout")));
+        }
+
         await using (var remover = new VideoWatermarkRemover(options))
         {
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
@@ -173,8 +205,12 @@ public sealed class AutomaticVideoWatermarkTests
     private static VideoWatermarkRemovalOptions Options() => new()
     {
         PythonExecutablePath = Environment.GetEnvironmentVariable(VideoModelFactAttribute.PythonVariable)!,
-        MiganModelPath = Environment.GetEnvironmentVariable(ModelFactAttribute.Variable)!, CpuThreads = 2,
-        Detector = new() { ModelPath = Environment.GetEnvironmentVariable(DetectorFactAttribute.ModelVariable)! }
+        MiganModelPath = Environment.GetEnvironmentVariable(ModelFactAttribute.Variable)!,
+        CpuThreads = 2,
+        Detector = new()
+        {
+            ModelPath = Environment.GetEnvironmentVariable(DetectorFactAttribute.ModelVariable)!
+        }
     };
     private static Task Fixtures(string directory) => VideoWatermarkRemovalTests.TestPython(TestFile("video_fixtures.py"), directory, "--automatic-fixtures", ImageFixtures());
     private static string TestFile(string name, [CallerFilePath] string sourceFile = "") => Path.Combine(Path.GetDirectoryName(sourceFile)!, name);
@@ -192,7 +228,9 @@ public sealed class VideoDetectorFactAttribute : FactAttribute
     public VideoDetectorFactAttribute()
     {
         if (new[] { ModelFactAttribute.Variable, VideoModelFactAttribute.PythonVariable, DetectorFactAttribute.ModelVariable }.Any(name => string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name))))
+        {
             Skip = "Configure all three existing image-model/Python variables for real automatic video removal.";
+        }
     }
 }
 public sealed class VideoDetectorTheoryAttribute : TheoryAttribute
@@ -200,6 +238,8 @@ public sealed class VideoDetectorTheoryAttribute : TheoryAttribute
     public VideoDetectorTheoryAttribute()
     {
         if (new[] { ModelFactAttribute.Variable, VideoModelFactAttribute.PythonVariable, DetectorFactAttribute.ModelVariable }.Any(name => string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name))))
+        {
             Skip = "Configure all three existing image-model/Python variables for real automatic video removal.";
+        }
     }
 }

@@ -37,7 +37,10 @@ internal sealed class ConfirmLossProxy(string upstreamHost, int upstreamPort) : 
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
         {
-            if (!stop.IsCancellationRequested) ConfirmObserved.TrySetException(exception);
+            if (!stop.IsCancellationRequested)
+            {
+                ConfirmObserved.TrySetException(exception);
+            }
         }
     }
 
@@ -48,7 +51,11 @@ internal sealed class ConfirmLossProxy(string upstreamHost, int upstreamPort) : 
         {
             await broker.ReadExactlyAsync(header, token);
             var size = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(3, 4));
-            if (size > 16 * 1024 * 1024) throw new IOException("Unexpected AMQP frame size.");
+            if (size > 16 * 1024 * 1024)
+            {
+                throw new IOException("Unexpected AMQP frame size.");
+            }
+
             var frame = new byte[checked((int)size + 1)];
             await broker.ReadExactlyAsync(frame, token);
             if (header[0] == 1 && size >= 4
@@ -66,12 +73,20 @@ internal sealed class ConfirmLossProxy(string upstreamHost, int upstreamPort) : 
 
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        if (Interlocked.Exchange(ref disposed, 1) != 0)
+        {
+            return;
+        }
+
         stop.Cancel();
         listener.Stop();
         downstream?.Dispose();
         upstream?.Dispose();
-        if (session is not null) await session;
+        if (session is not null)
+        {
+            await session;
+        }
+
         stop.Dispose();
     }
 }

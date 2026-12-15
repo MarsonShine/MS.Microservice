@@ -28,7 +28,9 @@ internal sealed class CsvTransferFiles(string root, string databasePath)
     {
         var artifact = new CsvJobArtifact
         {
-            Scope = execution.Scope, JobId = execution.JobId, Attempt = execution.AttemptNumber,
+            Scope = execution.Scope,
+            JobId = execution.JobId,
+            Attempt = execution.AttemptNumber,
             FileKey = StoredFileKey.Create(".csv")
         };
         database.Artifacts.Add(artifact);

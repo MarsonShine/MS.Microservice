@@ -39,18 +39,33 @@ public sealed class DocumentToolsApiTests
         Assert.Equal(2, text.RootElement.GetArrayLength());
         Assert.Contains("PAGE_A", text.RootElement[0].GetProperty("text").GetString(), StringComparison.Ordinal);
         Assert.Contains("PAGE_B", text.RootElement[1].GetProperty("text").GetString(), StringComparison.Ordinal);
-        var selected = await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/select", merged, "merged.pdf", "application/pdf", new() { ["Pages"] = "2" });
+        var selected = await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/select", merged, "merged.pdf", "application/pdf", new()
+        {
+            ["Pages"] = "2"
+        });
         using var selectedText = JsonDocument.Parse(await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/text", selected, "selected.pdf", "application/pdf"));
         Assert.Equal(1, selectedText.RootElement.GetArrayLength());
         Assert.Contains("PAGE_B", selectedText.RootElement[0].GetProperty("text").GetString(), StringComparison.Ordinal);
-        var png = await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/render-page", selected, "selected.pdf", "application/pdf", new() { ["Page"] = "1", ["Dpi"] = "72" });
+        var png = await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/render-page", selected, "selected.pdf", "application/pdf", new()
+        {
+            ["Page"] = "1",
+            ["Dpi"] = "72"
+        });
         using var bitmap = SKBitmap.Decode(png);
         Assert.Equal(300, bitmap.Width);
         Assert.Equal(200, bitmap.Height);
         Assert.True(bitmap.Pixels.Count(pixel => pixel.Red < 100 && pixel.Green < 100 && pixel.Blue < 100) > 10);
         var protectedPdf = await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/select", merged, "merged.pdf", "application/pdf",
-            new() { ["Pages"] = "1", ["OutputUserPassword"] = "reader", ["OutputOwnerPassword"] = "owner" });
-        using var info = JsonDocument.Parse(await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/info", protectedPdf, "protected.pdf", "application/pdf", new() { ["Password"] = "reader" }));
+            new()
+            {
+                ["Pages"] = "1",
+                ["OutputUserPassword"] = "reader",
+                ["OutputOwnerPassword"] = "owner"
+            });
+        using var info = JsonDocument.Parse(await PostFileAsync(host.Client, "/api/lab/tools/documents/pdf/info", protectedPdf, "protected.pdf", "application/pdf", new()
+        {
+            ["Password"] = "reader"
+        }));
         Assert.True(info.RootElement.GetProperty("isEncrypted").GetBoolean());
         Assert.Equal(1, info.RootElement.GetProperty("pages").GetArrayLength());
     }
@@ -59,7 +74,10 @@ public sealed class DocumentToolsApiTests
     {
         var sample = await client.GetByteArrayAsync("/api/lab/tools/documents/word/template-sample");
         return await PostFileAsync(client, "/api/lab/tools/documents/word/fill", sample, "template.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", new() { ["ValuesJson"] = "{\"CustomerName\":\"客户甲\",\"Address\":\"上海市\"}" });
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", new()
+            {
+                ["ValuesJson"] = "{\"CustomerName\":\"客户甲\",\"Address\":\"上海市\"}"
+            });
     }
 
     private static byte[] SimplePdf(string marker)
@@ -79,7 +97,11 @@ public sealed class DocumentToolsApiTests
         }
         var xref = bytes.Position;
         Write($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
-        foreach (var offset in offsets) Write(offset.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n \n");
+        foreach (var offset in offsets)
+        {
+            Write(offset.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n \n");
+        }
+
         Write($"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
         return bytes.ToArray();
     }

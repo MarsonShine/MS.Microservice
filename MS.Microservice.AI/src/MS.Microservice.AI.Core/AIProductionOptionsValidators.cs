@@ -74,13 +74,40 @@ internal sealed class AIPayloadLimitOptionsValidator : IValidateOptions<AIPayloa
     public ValidateOptionsResult Validate(string? name, AIPayloadLimitOptions options)
     {
         var errors = new List<string>();
-        if (options.MaxChatCharacters <= 0) errors.Add("AI:PayloadLimits:MaxChatCharacters must be greater than 0.");
-        if (options.MaxStreamingChatCharacters <= 0) errors.Add("AI:PayloadLimits:MaxStreamingChatCharacters must be greater than 0.");
-        if (options.MaxTextCharacters <= 0) errors.Add("AI:PayloadLimits:MaxTextCharacters must be greater than 0.");
-        if (options.MaxAudioBytes <= 0) errors.Add("AI:PayloadLimits:MaxAudioBytes must be greater than 0.");
-        if (options.MaxImagePromptCharacters <= 0) errors.Add("AI:PayloadLimits:MaxImagePromptCharacters must be greater than 0.");
-        if (options.MaxImageBytes <= 0) errors.Add("AI:PayloadLimits:MaxImageBytes must be greater than 0.");
-        if (options.MaxImageMaskBytes <= 0) errors.Add("AI:PayloadLimits:MaxImageMaskBytes must be greater than 0.");
+        if (options.MaxChatCharacters <= 0)
+        {
+            errors.Add("AI:PayloadLimits:MaxChatCharacters must be greater than 0.");
+        }
+
+        if (options.MaxStreamingChatCharacters <= 0)
+        {
+            errors.Add("AI:PayloadLimits:MaxStreamingChatCharacters must be greater than 0.");
+        }
+
+        if (options.MaxTextCharacters <= 0)
+        {
+            errors.Add("AI:PayloadLimits:MaxTextCharacters must be greater than 0.");
+        }
+
+        if (options.MaxAudioBytes <= 0)
+        {
+            errors.Add("AI:PayloadLimits:MaxAudioBytes must be greater than 0.");
+        }
+
+        if (options.MaxImagePromptCharacters <= 0)
+        {
+            errors.Add("AI:PayloadLimits:MaxImagePromptCharacters must be greater than 0.");
+        }
+
+        if (options.MaxImageBytes <= 0)
+        {
+            errors.Add("AI:PayloadLimits:MaxImageBytes must be greater than 0.");
+        }
+
+        if (options.MaxImageMaskBytes <= 0)
+        {
+            errors.Add("AI:PayloadLimits:MaxImageMaskBytes must be greater than 0.");
+        }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }

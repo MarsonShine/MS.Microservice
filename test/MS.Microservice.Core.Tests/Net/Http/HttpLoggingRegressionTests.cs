@@ -78,7 +78,11 @@ public sealed class HttpLoggingRegressionTests
         var logger = new CapturingLogger<LoggingHttpClientHandler>();
         var content = new ProbeContent("first-last"u8.ToArray(), gated: true);
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.test");
-        if (requestBody) request.Content = content;
+        if (requestBody)
+        {
+            request.Content = content;
+        }
+
         using var client = new HttpMessageInvoker(new LoggingHttpClientHandler(logger)
         {
             InnerHandler = new CallbackHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -116,7 +120,11 @@ public sealed class HttpLoggingRegressionTests
         using var cancellation = new CancellationTokenSource();
         var content = new ProbeContent("pending-body"u8.ToArray(), gated: true);
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.test");
-        if (requestBody) request.Content = content;
+        if (requestBody)
+        {
+            request.Content = content;
+        }
+
         int transportCalls = 0;
         using var client = new HttpMessageInvoker(new LoggingHttpClientHandler(new CapturingLogger<LoggingHttpClientHandler>())
         {
@@ -141,7 +149,10 @@ public sealed class HttpLoggingRegressionTests
         finally
         {
             content.Release.TrySetResult();
-            try { using var unexpected = await sending.WaitAsync(Timeout); }
+            try
+            {
+                using var unexpected = await sending.WaitAsync(Timeout);
+            }
             catch (OperationCanceledException) { }
         }
     }

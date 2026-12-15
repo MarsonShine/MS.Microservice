@@ -23,10 +23,14 @@ public sealed class CodeToolsController(ToolDemoFiles files) : ToolDemoControlle
         using var output = new MemoryStream();
         await new CodeProcessor().GenerateAsync(request.Text, output, new()
         {
-            Format = request.Format, Width = request.Width, Height = request.Height,
-            Margin = request.Margin, QrErrorCorrection = request.QrErrorCorrection,
+            Format = request.Format,
+            Width = request.Width,
+            Height = request.Height,
+            Margin = request.Margin,
+            QrErrorCorrection = request.QrErrorCorrection,
             Foreground = MediaToolParameters.Color(request.Foreground),
-            Background = MediaToolParameters.Color(request.Background), Limits = MediaToolParameters.Limits
+            Background = MediaToolParameters.Color(request.Background),
+            Limits = MediaToolParameters.Limits
         }, Token);
         return Download(output.ToArray(), "image/png", "code.png");
     }
@@ -41,8 +45,11 @@ public sealed class CodeToolsController(ToolDemoFiles files) : ToolDemoControlle
         using var input = new MemoryStream(await Files.ReadAsync(form.File, Token, UploadFileKind.Image));
         return Ok(await new CodeProcessor().DecodeAsync(input, new()
         {
-            Formats = form.Formats, AutoRotate = form.AutoRotate, TryHarder = form.TryHarder,
-            TryInverted = form.TryInverted, Limits = MediaToolParameters.Limits
+            Formats = form.Formats,
+            AutoRotate = form.AutoRotate,
+            TryHarder = form.TryHarder,
+            TryInverted = form.TryInverted,
+            Limits = MediaToolParameters.Limits
         }, Token));
     }
 }

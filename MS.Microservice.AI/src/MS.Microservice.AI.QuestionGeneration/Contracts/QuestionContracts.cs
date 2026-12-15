@@ -12,7 +12,10 @@ public readonly record struct QuestionTypeId
         Value = value.Trim();
     }
 
-    public string Value { get; }
+    public string Value
+    {
+        get;
+    }
 
     public override string ToString() => Value;
 }
@@ -48,58 +51,118 @@ public sealed record QuestionEvidenceReference(string SourceId, string? Quote = 
 
 public sealed record QuestionContextSnapshot
 {
-    public required string ContextId { get; init; }
+    public required string ContextId
+    {
+        get; init;
+    }
 
-    public required string Version { get; init; }
+    public required string Version
+    {
+        get; init;
+    }
 
-    public required string Hash { get; init; }
+    public required string Hash
+    {
+        get; init;
+    }
 
-    public required JsonElement Data { get; init; }
+    public required JsonElement Data
+    {
+        get; init;
+    }
 
     public IReadOnlyList<QuestionReference> ExistingQuestions { get; init; } = [];
 }
 
 public sealed record QuestionBlueprint
 {
-    public required string BlueprintId { get; init; }
+    public required string BlueprintId
+    {
+        get; init;
+    }
 
-    public required QuestionTypeId QuestionType { get; init; }
+    public required QuestionTypeId QuestionType
+    {
+        get; init;
+    }
 
-    public required int Sequence { get; init; }
+    public required int Sequence
+    {
+        get; init;
+    }
 
-    public required string ContextVersion { get; init; }
+    public required string ContextVersion
+    {
+        get; init;
+    }
 
-    public required string ContextHash { get; init; }
+    public required string ContextHash
+    {
+        get; init;
+    }
 
-    public required string SpecificationVersion { get; init; }
+    public required string SpecificationVersion
+    {
+        get; init;
+    }
 
-    public required JsonElement Constraints { get; init; }
+    public required JsonElement Constraints
+    {
+        get; init;
+    }
 
     public IReadOnlyList<QuestionEvidenceReference> Evidence { get; init; } = [];
 }
 
 public abstract record QuestionCandidate
 {
-    public required string BlueprintId { get; init; }
+    public required string BlueprintId
+    {
+        get; init;
+    }
 
-    public required QuestionTypeId QuestionType { get; init; }
+    public required QuestionTypeId QuestionType
+    {
+        get; init;
+    }
 }
 
 public sealed record QuestionPipelineManifest
 {
-    public required string PipelineVersion { get; init; }
+    public required string PipelineVersion
+    {
+        get; init;
+    }
 
-    public required string HarnessVersion { get; init; }
+    public required string HarnessVersion
+    {
+        get; init;
+    }
 
-    public required string PromptVersion { get; init; }
+    public required string PromptVersion
+    {
+        get; init;
+    }
 
-    public required string SchemaVersion { get; init; }
+    public required string SchemaVersion
+    {
+        get; init;
+    }
 
-    public required string RuleSetVersion { get; init; }
+    public required string RuleSetVersion
+    {
+        get; init;
+    }
 
-    public required string RubricVersion { get; init; }
+    public required string RubricVersion
+    {
+        get; init;
+    }
 
-    public static QuestionPipelineManifest Default { get; } = new()
+    public static QuestionPipelineManifest Default
+    {
+        get;
+    } = new()
     {
         PipelineVersion = "question-generation-v1",
         HarnessVersion = "bounded-review-repair-v1",

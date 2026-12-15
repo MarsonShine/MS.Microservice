@@ -20,14 +20,19 @@ public sealed class SelfManagedOptions
     public void Validate()
     {
         if (BatchSize is < 1 or > 1000 || MaxRetryAttempts is < 0 or > 100)
+        {
             throw new ArgumentException("BatchSize must be 1..1000 and MaxRetryAttempts 0..100.");
+        }
+
         if (DiagnosticsInterval <= TimeSpan.Zero || PollInterval <= TimeSpan.Zero || PublishingLease < TimeSpan.FromSeconds(1)
-            || ProcessingLease < TimeSpan.FromSeconds(1) || InitialRetryDelay <= TimeSpan.Zero
-            || MaximumRetryDelay < InitialRetryDelay || BusyRecheckInterval <= TimeSpan.Zero
-            || BusyWaitLimit < BusyRecheckInterval || ProcessingTimeout <= TimeSpan.Zero
-            || BrokerAcknowledgementTimeout <= ProcessingTimeout + BusyWaitLimit
-            || PublishedRetention <= TimeSpan.Zero || ProcessedRetention <= TimeSpan.Zero)
+                    || ProcessingLease < TimeSpan.FromSeconds(1) || InitialRetryDelay <= TimeSpan.Zero
+                    || MaximumRetryDelay < InitialRetryDelay || BusyRecheckInterval <= TimeSpan.Zero
+                    || BusyWaitLimit < BusyRecheckInterval || ProcessingTimeout <= TimeSpan.Zero
+                    || BrokerAcknowledgementTimeout <= ProcessingTimeout + BusyWaitLimit
+                    || PublishedRetention <= TimeSpan.Zero || ProcessedRetention <= TimeSpan.Zero)
+        {
             throw new ArgumentException("Messaging durations must be positive, ordered, and fit the broker acknowledgment timeout.");
+        }
     }
 
     public TimeSpan RetryDelay(int failureCount)

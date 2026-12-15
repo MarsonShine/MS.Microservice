@@ -31,9 +31,13 @@ public static class QwenSafePromptBuilder
             parts.Add("Use only the objects needed to understand the current sentence.");
 
             if (input.ContentType == WordImageCardType.Word)
+            {
                 BuildWordCard(parts, input, plan);
+            }
             else
+            {
                 BuildEventCard(parts, input, plan);
+            }
 
             AppendSentenceImageControlContext(parts, input);
         }
@@ -55,7 +59,9 @@ public static class QwenSafePromptBuilder
     {
         var context = BuildSentenceImageControlContext(input);
         if (string.IsNullOrWhiteSpace(context))
+        {
             return;
+        }
 
         parts.Add($"Sentence image control context: {context}.");
     }
@@ -63,7 +69,9 @@ public static class QwenSafePromptBuilder
     private static string? BuildSentenceImageControlContext(WordImageInput input)
     {
         if (string.IsNullOrWhiteSpace(input.MeaningHint) || !ContainsSentenceControlMarker(input.MeaningHint))
+        {
             return null;
+        }
 
         var clauses = Regex.Split(input.MeaningHint, @"(?<=\.)\s+|;\s+")
             .Select(NormalizeControlClause)
@@ -76,11 +84,15 @@ public static class QwenSafePromptBuilder
             .ToList();
 
         if (clauses.Count == 0)
+        {
             return null;
+        }
 
         var context = string.Join(". ", clauses);
         if (context.Length > 1400)
+        {
             context = context[..1400].TrimEnd(' ', '.', ',', ';') + ".";
+        }
 
         return context;
     }
@@ -155,7 +167,10 @@ public static class QwenSafePromptBuilder
         parts.Add($"The capital letter {input.TargetText} displayed large and centered in bold sans-serif on a plain light pastel background.");
         var cleanSubject = PromptSanitizer.Clean(plan?.MainSubject);
         if (!string.IsNullOrWhiteSpace(cleanSubject))
+        {
             parts.Add($"Below the letter, a simple flat illustration of {cleanSubject}.");
+        }
+
         parts.Add("Clean centered composition with soft pastel border.");
     }
 
@@ -166,15 +181,21 @@ public static class QwenSafePromptBuilder
 
         var cleanMain = PromptSanitizer.Clean(plan?.MainSubject);
         if (!string.IsNullOrWhiteSpace(cleanMain))
+        {
             parts.Add($"The main focus is {cleanMain}.");
+        }
 
         var cleanScene = PromptSanitizer.Clean(plan?.SceneSetting);
         if (!string.IsNullOrWhiteSpace(cleanScene))
+        {
             parts.Add($"Set in {cleanScene}.");
+        }
 
         var cleanSupport = PromptSanitizer.Clean(plan?.SupportingVisual);
         if (!string.IsNullOrWhiteSpace(cleanSupport))
+        {
             parts.Add($"Accompanied by {cleanSupport}.");
+        }
     }
 
     private static void BuildEventCard(List<string> parts, WordImageInput input, WordImagePromptPlan? plan)
@@ -182,43 +203,59 @@ public static class QwenSafePromptBuilder
         // Main subject
         var cleanMain = PromptSanitizer.Clean(plan?.MainSubject);
         if (!string.IsNullOrWhiteSpace(cleanMain))
+        {
             parts.Add(cleanMain.TrimEnd('.') + ".");
+        }
 
         // Primary actor
         var cleanActor = PromptSanitizer.Clean(plan?.PrimaryActor);
         if (!string.IsNullOrWhiteSpace(cleanActor))
+        {
             parts.Add(cleanActor.TrimEnd('.') + ".");
+        }
 
         // Required action
         var cleanAction = PromptSanitizer.Clean(plan?.RequiredAction);
         if (!string.IsNullOrWhiteSpace(cleanAction))
+        {
             parts.Add(cleanAction.TrimEnd('.') + ".");
+        }
 
         // ProhibitedAction (shown positively, deduped from RequiredAction)
         var cleanProhibited = PromptSanitizer.Clean(plan?.ProhibitedAction);
         if (!string.IsNullOrWhiteSpace(cleanProhibited) &&
             !SentenceSemanticAnalyzer.HasSignificantOverlap(cleanProhibited, plan?.RequiredAction))
+        {
             parts.Add(cleanProhibited.TrimEnd('.') + ".");
+        }
 
         // Warning cue
         var cleanWarning = PromptSanitizer.Clean(plan?.WarningCue);
         if (!string.IsNullOrWhiteSpace(cleanWarning))
+        {
             parts.Add(cleanWarning.TrimEnd('.') + ".");
+        }
 
         // Safety cue
         var cleanSafety = PromptSanitizer.Clean(plan?.SafetyCue);
         if (!string.IsNullOrWhiteSpace(cleanSafety))
+        {
             parts.Add(cleanSafety.TrimEnd('.') + ".");
+        }
 
         // Secondary actor
         var cleanSecondary = PromptSanitizer.Clean(plan?.SecondaryActor);
         if (!string.IsNullOrWhiteSpace(cleanSecondary))
+        {
             parts.Add(cleanSecondary.TrimEnd('.') + ".");
+        }
 
         // Action or gesture
         var cleanGesture = PromptSanitizer.Clean(plan?.ActionOrGesture);
         if (!string.IsNullOrWhiteSpace(cleanGesture))
+        {
             parts.Add(cleanGesture.TrimEnd('.') + ".");
+        }
 
         // Scene setting
         var cleanScene = PromptSanitizer.Clean(plan?.SceneSetting);
@@ -232,13 +269,17 @@ public static class QwenSafePromptBuilder
                     .Where(c => !string.IsNullOrWhiteSpace(c))
                     .ToList();
                 if (cues.Count > 0)
+                {
                     parts.Add($"Recognizable details include {string.Join(", ", cues)}.");
+                }
             }
         }
 
         // Supporting visual
         var cleanSupport = PromptSanitizer.Clean(plan?.SupportingVisual);
         if (!string.IsNullOrWhiteSpace(cleanSupport))
+        {
             parts.Add($"Additional detail: {cleanSupport}.");
+        }
     }
 }

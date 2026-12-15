@@ -69,7 +69,11 @@ public static class PlatformHealthChecks
         using var writer = new Utf8JsonWriter(context.Response.BodyWriter);
         writer.WriteStartObject();
         writer.WriteString("status", status);
-        if (reason is not null) writer.WriteString("reason", reason);
+        if (reason is not null)
+        {
+            writer.WriteString("reason", reason);
+        }
+
         writer.WriteEndObject();
         await writer.FlushAsync(context.RequestAborted);
     }

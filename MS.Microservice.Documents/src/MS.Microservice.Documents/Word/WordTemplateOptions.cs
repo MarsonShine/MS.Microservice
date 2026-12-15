@@ -1,6 +1,9 @@
 namespace MS.Microservice.Documents.Word;
 
-public enum MissingWordTemplateValue { Throw, KeepOriginal }
+public enum MissingWordTemplateValue
+{
+    Throw, KeepOriginal
+}
 
 public sealed record WordTemplateLimits
 {

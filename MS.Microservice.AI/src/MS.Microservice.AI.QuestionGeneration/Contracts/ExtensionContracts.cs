@@ -2,13 +2,25 @@ namespace MS.Microservice.AI.QuestionGeneration.Contracts;
 
 public interface IQuestionDefinition
 {
-    QuestionTypeId QuestionType { get; }
+    QuestionTypeId QuestionType
+    {
+        get;
+    }
 
-    Type CandidateType { get; }
+    Type CandidateType
+    {
+        get;
+    }
 
-    QuestionReviewRubric Rubric { get; }
+    QuestionReviewRubric Rubric
+    {
+        get;
+    }
 
-    IReadOnlySet<string> ImmutableFields { get; }
+    IReadOnlySet<string> ImmutableFields
+    {
+        get;
+    }
 
     QuestionEligibilityResult CheckEligibility(
         QuestionContextSnapshot context,

@@ -4,7 +4,10 @@ namespace MS.Microservice.Core.Domain.Repository
 {
     public interface IRepository
     {
-        IUnitOfWork UnitOfWork { get; }
+        IUnitOfWork UnitOfWork
+        {
+            get;
+        }
     }
 
     public interface IRepository<TEntity> : IRepository

@@ -21,7 +21,10 @@ public sealed class BearerTokenGenerator(IOptions<LabTokenIssuerOptions> options
         var id = user.Id.ToString(CultureInfo.InvariantCulture);
         var descriptor = new SecurityTokenDescriptor
         {
-            Issuer = issuer.Issuer, Audience = issuer.Audience, IssuedAt = now, NotBefore = now,
+            Issuer = issuer.Issuer,
+            Audience = issuer.Audience,
+            IssuedAt = now,
+            NotBefore = now,
             Expires = now.AddSeconds(issuer.LifetimeSeconds),
             Subject = new ClaimsIdentity([
                 new("sub", id), new(JwtClaimTypes.Id, id),

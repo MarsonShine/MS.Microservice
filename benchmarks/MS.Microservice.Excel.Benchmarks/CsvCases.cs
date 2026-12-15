@@ -33,11 +33,17 @@ internal static class CsvCases
         MeasureRaw("CSV / fresh semicolon options", [["a;b", "x"]], "\"a;b\";x\r\n", 2000,
             static () => new CsvOptions { Delimiter = ';' });
         MeasureRaw("CSV / long plain field semicolon", [[plain]], plain + "\r\n", 128, () => semicolon);
-        var pipe = semicolon with { Delimiter = '|' };
+        var pipe = semicolon with
+        {
+            Delimiter = '|'
+        };
         int next = 0;
         MeasureRaw("CSV / alternating delimiters", [["x"]], "x\r\n", 2000,
             () => (next++ & 1) == 0 ? semicolon : pipe);
-        var plus = semicolon with { Delimiter = '+' };
+        var plus = semicolon with
+        {
+            Delimiter = '+'
+        };
         MeasureRaw("CSV / alternating colliding delimiters", [["x"]], "x\r\n", 2000,
             () => (next++ & 1) == 0 ? semicolon : plus);
 
@@ -74,6 +80,14 @@ internal static class CsvCases
 
 public sealed class CsvProduct
 {
-    [ExcelColumn("编号", Order = 0)] public int Id { get; set; }
-    [ExcelColumn("名称", Order = 1)] public string? Name { get; set; }
+    [ExcelColumn("编号", Order = 0)]
+    public int Id
+    {
+        get; set;
+    }
+    [ExcelColumn("名称", Order = 1)]
+    public string? Name
+    {
+        get; set;
+    }
 }

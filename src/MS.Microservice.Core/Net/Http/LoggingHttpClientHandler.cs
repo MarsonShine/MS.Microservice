@@ -25,10 +25,14 @@ public class LoggingHttpClientHandler : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (!_logger.IsEnabled(LogLevel.Information))
+        {
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
 
         if (_options.EnableRedaction)
+        {
             return await SendRedactedAsync(request, cancellationToken).ConfigureAwait(false);
+        }
 
         var id = Guid.NewGuid();
         var requestBody = await ReadContentForLogAsync(request.Content, cancellationToken).ConfigureAwait(false);
@@ -92,7 +96,11 @@ public class LoggingHttpClientHandler : DelegatingHandler
     private static async Task<string> ReadContentForLogAsync(HttpContent? content, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (content is null) return "null";
+        if (content is null)
+        {
+            return "null";
+        }
+
         try
         {
             var text = await content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -111,8 +119,15 @@ public class LoggingHttpClientHandler : DelegatingHandler
 
     private static string PathWithoutQuery(Uri? uri)
     {
-        if (uri is null) return string.Empty;
-        if (uri.IsAbsoluteUri) return uri.AbsolutePath;
+        if (uri is null)
+        {
+            return string.Empty;
+        }
+
+        if (uri.IsAbsoluteUri)
+        {
+            return uri.AbsolutePath;
+        }
 
         var text = uri.OriginalString;
         var query = text.IndexOf('?');

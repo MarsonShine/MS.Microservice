@@ -101,7 +101,10 @@ public sealed class ActivationDbContextTransactionTests
             Options.Create(new MsPlatformDbContextSettings()),
             Substitute.For<IDomainEventDispatcher>())
     {
-        public int SaveChangesCalls { get; private set; }
+        public int SaveChangesCalls
+        {
+            get; private set;
+        }
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {

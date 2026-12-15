@@ -8,17 +8,26 @@ namespace MS.Microservice.Core.Tests.Domain
         // Concrete test entity
         private class TestEntity : Entity<int>
         {
-            public TestEntity(int id) { Id = id; }
+            public TestEntity(int id)
+            {
+                Id = id;
+            }
         }
 
         private class TestStringEntity : Entity<string>
         {
-            public TestStringEntity(string id) { Id = id; }
+            public TestStringEntity(string id)
+            {
+                Id = id;
+            }
         }
 
         private class OtherEntity : Entity<int>
         {
-            public OtherEntity(int id) { Id = id; }
+            public OtherEntity(int id)
+            {
+                Id = id;
+            }
         }
 
         [Fact]

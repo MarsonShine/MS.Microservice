@@ -26,7 +26,10 @@ public sealed class VisualContextGroup
     public string GroupId { get; set; } = string.Empty;
     public List<long> RowIds { get; set; } = [];
     public string GroupType { get; set; } = "single_sentence";
-    public double Confidence { get; set; }
+    public double Confidence
+    {
+        get; set;
+    }
     public string Reason { get; set; } = string.Empty;
     public string SceneSetting { get; set; } = string.Empty;
     public List<CharacterProfile> Characters { get; set; } = [];
@@ -60,7 +63,9 @@ public sealed class VisualContextGroup
     private static ImageReuseMode ParseReuseMode(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
+        {
             return ImageReuseMode.GenerateAll;
+        }
 
         return raw.Trim().ToLowerInvariant() switch
         {

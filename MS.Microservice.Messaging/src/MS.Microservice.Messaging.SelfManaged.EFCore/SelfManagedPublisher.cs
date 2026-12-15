@@ -17,14 +17,20 @@ internal sealed class SelfManagedPublisher<TContext>(OutboxStore<TContext> store
         await foreach (var entry in store.ClaimAsync(token, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!await store.RenewAsync(entry.Id, token, cancellationToken)) continue;
+            if (!await store.RenewAsync(entry.Id, token, cancellationToken))
+            {
+                continue;
+            }
+
             var started = Stopwatch.GetTimestamp();
             var message = entry.ToMessage();
             using var activity = diagnostics.Activities.StartActivity("messaging.publish", ActivityKind.Producer,
                 ActivityContext.TryParse(message.TraceParent, message.TraceState, out var parent) ? parent : default);
             using var logScope = logger.BeginScope(new Dictionary<string, object?>
             {
-                ["MessageId"] = message.Id, ["MessageType"] = message.ContractName, ["CorrelationId"] = message.CorrelationId
+                ["MessageId"] = message.Id,
+                ["MessageType"] = message.ContractName,
+                ["CorrelationId"] = message.CorrelationId
             });
             await using var guard = new LeaseGuard(async ct =>
             {
@@ -48,7 +54,10 @@ internal sealed class SelfManagedPublisher<TContext>(OutboxStore<TContext> store
                     diagnostics.Record("SelfManaged", "published", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                     logger.LogInformation("Message publication confirmed");
                 }
-                else diagnostics.Record("SelfManaged", "lease_lost", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                else
+                {
+                    diagnostics.Record("SelfManaged", "lease_lost", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

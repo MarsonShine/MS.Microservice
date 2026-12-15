@@ -38,7 +38,9 @@ public class SentenceImageBatchOrchestrator
         CancellationToken ct = default)
     {
         if (rows.Count == 0)
+        {
             return [];
+        }
 
         // Step 1: Group rows into visual context groups
         var groupingResult = await sceneGroupingAgent.GroupAsync(rows, ct).ConfigureAwait(false);
@@ -71,7 +73,9 @@ public class SentenceImageBatchOrchestrator
                 .ToList();
 
             if (orderedRows.Count == 0)
+            {
                 continue;
+            }
 
             if (!SentenceImageReferenceEditPolicy.ShouldUseReferenceEdit(group))
             {

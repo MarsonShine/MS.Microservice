@@ -74,11 +74,17 @@ public sealed class MessageStatusReaderTests
 
         InboxEntry Inbox(string consumer, InboxState state) => new()
         {
-            MessageId = message.Id, Consumer = consumer, ContractName = message.ContractName,
-            ContractVersion = message.ContractVersion, OccurredAtUtc = message.OccurredAtUtc.UtcDateTime,
-            Payload = message.Payload, State = state, ReceivedAtUtc = now.AddSeconds(2),
+            MessageId = message.Id,
+            Consumer = consumer,
+            ContractName = message.ContractName,
+            ContractVersion = message.ContractVersion,
+            OccurredAtUtc = message.OccurredAtUtc.UtcDateTime,
+            Payload = message.Payload,
+            State = state,
+            ReceivedAtUtc = now.AddSeconds(2),
             CompletedAtUtc = state == InboxState.Processed ? now.AddSeconds(4) : null,
-            NextAttemptAtUtc = now.AddSeconds(10), LockToken = Guid.NewGuid()
+            NextAttemptAtUtc = now.AddSeconds(10),
+            LockToken = Guid.NewGuid()
         };
     }
 

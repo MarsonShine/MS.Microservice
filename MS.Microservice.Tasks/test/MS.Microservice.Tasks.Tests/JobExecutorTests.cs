@@ -214,7 +214,10 @@ public sealed class JobExecutorTests
                     queue: item.Item2 == "fast" ? "fast" : "default", maximumAttempts: item.Item3);
                 ids.Add(job.JobId);
                 Assert.NotNull(await store.TryStartAsync("owner", job.JobId));
-                if (item.Item4) await store.CancelAsync("owner", job.JobId);
+                if (item.Item4)
+                {
+                    await store.CancelAsync("owner", job.JobId);
+                }
             }
         }
         await fixture.RestartAsync();
@@ -271,8 +274,16 @@ public sealed class JobExecutorTests
         var elapsed = Stopwatch.StartNew();
         while (elapsed.Elapsed < TimeSpan.FromSeconds(5))
         {
-            if (executor is not null) await executor.TickAsync();
-            if ((await store.GetAsync("owner", jobId))?.State == state) return;
+            if (executor is not null)
+            {
+                await executor.TickAsync();
+            }
+
+            if ((await store.GetAsync("owner", jobId))?.State == state)
+            {
+                return;
+            }
+
             await Task.Delay(10);
         }
         Assert.Equal(state, (await store.GetAsync("owner", jobId))?.State);
@@ -319,15 +330,28 @@ internal sealed class ControlledHandler(HandlerProbe probe) : IJobHandler<Contro
             {
                 throw new InvalidOperationException("Controlled cancellation callback failure.");
             }
-            if (payload.BlockCancellationCallback) _signal.CancellationRelease.Task.GetAwaiter().GetResult();
+            if (payload.BlockCancellationCallback)
+            {
+                _signal.CancellationRelease.Task.GetAwaiter().GetResult();
+            }
         });
         _signal.Entered.TrySetResult();
         if (payload.Wait)
         {
-            if (payload.IgnoreCancellation) await _signal.Release.Task;
-            else await _signal.Release.Task.WaitAsync(cancellationToken);
+            if (payload.IgnoreCancellation)
+            {
+                await _signal.Release.Task;
+            }
+            else
+            {
+                await _signal.Release.Task.WaitAsync(cancellationToken);
+            }
         }
-        if (payload.Fail) throw new InvalidOperationException("Controlled handler failure.");
+        if (payload.Fail)
+        {
+            throw new InvalidOperationException("Controlled handler failure.");
+        }
+
         await context.ReportProgressAsync(75, "publishing");
         return "private:" + payload.Name;
     }
@@ -335,7 +359,11 @@ internal sealed class ControlledHandler(HandlerProbe probe) : IJobHandler<Contro
     public async ValueTask DisposeAsync()
     {
         _signal?.CleanupEntered.TrySetResult();
-        if (_holdCleanup) await _signal!.CleanupRelease.Task;
+        if (_holdCleanup)
+        {
+            await _signal!.CleanupRelease.Task;
+        }
+
         Interlocked.Increment(ref probe.Disposed);
     }
 }

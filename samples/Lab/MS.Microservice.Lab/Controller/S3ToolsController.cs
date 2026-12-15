@@ -13,20 +13,35 @@ namespace MS.Microservice.Lab.Controller;
 
 public sealed class S3ToolSettings
 {
-    public bool Enabled { get; set; }
+    public bool Enabled
+    {
+        get; set;
+    }
     public string BucketName { get; set; } = "";
     public string Region { get; set; } = "us-east-1";
-    public string? ServiceUrl { get; set; }
-    public bool ForcePathStyle { get; set; }
+    public string? ServiceUrl
+    {
+        get; set;
+    }
+    public bool ForcePathStyle
+    {
+        get; set;
+    }
     public string Prefix { get; set; } = "lab-tools";
     public string AccessKeyId { get; set; } = "";
     public string SecretAccessKey { get; set; } = "";
-    public string? SessionToken { get; set; }
+    public string? SessionToken
+    {
+        get; set;
+    }
 }
 
 public sealed record S3UploadResult(string Key, int Bytes, string MetadataUrl, string DownloadUrl)
 {
-    public string? OriginalFileName { get; init; }
+    public string? OriginalFileName
+    {
+        get; init;
+    }
 }
 public sealed record S3ReadUrlResult(string Key, string Url, int RequestedLifetimeSeconds);
 
@@ -52,7 +67,10 @@ public sealed class S3ToolsController(ToolDemoFiles files, IConfiguration config
         using var scope = Connect(workspace.DirectoryPath);
         var bytes = await Files.ReadAsync(form.File, Token);
         using var content = new MemoryStream(bytes, writable: false);
-        try { await scope.Storage.WriteNewAsync(key, content, Token); }
+        try
+        {
+            await scope.Storage.WriteNewAsync(key, content, Token);
+        }
         catch (IOException error) when (error.InnerException is AmazonS3Exception { StatusCode: HttpStatusCode.PreconditionFailed })
         {
             return Conflict(new ProblemDetails { Status = 409, Title = "该 key 已存在，未覆盖对象。" });
@@ -141,7 +159,10 @@ public sealed class S3ToolsController(ToolDemoFiles files, IConfiguration config
             var options = configuration.GetSection(key).Get<S3ToolSettings>();
             if (options is null || !options.Enabled || string.IsNullOrWhiteSpace(options.AccessKeyId)
                 || string.IsNullOrWhiteSpace(options.SecretAccessKey) || string.IsNullOrWhiteSpace(options.Region))
+            {
                 throw new ArgumentException();
+            }
+
             var config = new AmazonS3Config
             {
                 RegionEndpoint = RegionEndpoint.GetBySystemName(options.Region),
@@ -153,7 +174,10 @@ public sealed class S3ToolsController(ToolDemoFiles files, IConfiguration config
             if (options.ServiceUrl is not null)
             {
                 if (!Uri.TryCreate(options.ServiceUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                {
                     throw new ArgumentException();
+                }
+
                 config.ServiceURL = uri.AbsoluteUri;
             }
             AWSCredentials credentials = string.IsNullOrWhiteSpace(options.SessionToken)
@@ -163,7 +187,9 @@ public sealed class S3ToolsController(ToolDemoFiles files, IConfiguration config
             var prefix = options.Prefix.Length == 0 ? "owners/" + owner : options.Prefix + "/owners/" + owner;
             var storage = new S3FileStorage(client, new()
             {
-                BucketName = options.BucketName, Prefix = prefix, TemporaryDirectory = stagingDirectory,
+                BucketName = options.BucketName,
+                Prefix = prefix,
+                TemporaryDirectory = stagingDirectory,
                 MaximumUploadBytes = ToolDemoFiles.MaximumFileBytes
             });
             return new(client, storage);

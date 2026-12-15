@@ -25,9 +25,16 @@ public sealed class LabIdentitySeedTests
         context.ChangeTracker.Clear();
         var user = await context.Users.Include(x => x.Roles).ThenInclude(x => x.Actions).SingleAsync(x => x.Account == "lab-operator");
         foreach (var entry in context.ChangeTracker.Entries())
-        foreach (var property in entry.Properties)
-            if (property.CurrentValue is string text && property.Metadata.GetMaxLength() is { } limit)
-                Assert.InRange(text.Length, 0, limit);
+        {
+            foreach (var property in entry.Properties)
+            {
+                if (property.CurrentValue is string text && property.Metadata.GetMaxLength() is { } limit)
+                {
+                    Assert.InRange(text.Length, 0, limit);
+                }
+            }
+        }
+
         Assert.Equal(2, await context.Users.Select(x => x.FzAccount).Distinct().CountAsync());
         var original = user.Password;
         Assert.True(user.HasModernPasswordHash());

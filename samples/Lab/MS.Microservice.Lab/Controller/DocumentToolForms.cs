@@ -9,19 +9,29 @@ namespace MS.Microservice.Lab.Controller;
 public abstract class PdfReadSettingsForm
 {
     /// <summary>加密源 PDF 的打开密码；未加密文件省略。</summary>
-    [DataType(DataType.Password)] public string? Password { get; set; }
+    [DataType(DataType.Password)]
+    public string? Password
+    {
+        get; set;
+    }
 
     internal PdfOptions ToOptions()
     {
         var rewrite = this as PdfWriteSettingsForm;
         return new()
         {
-            Password = Password, OutputUserPassword = rewrite?.OutputUserPassword, OutputOwnerPassword = rewrite?.OutputOwnerPassword,
+            Password = Password,
+            OutputUserPassword = rewrite?.OutputUserPassword,
+            OutputOwnerPassword = rewrite?.OutputOwnerPassword,
             AllowUnencryptedOutput = rewrite?.AllowUnencryptedOutput ?? false,
             Limits = new()
             {
-                MaximumInputBytes = ToolDemoFiles.MaximumFileBytes, MaximumMergedInputBytes = ToolDemoFiles.MaximumRequestBytes,
-                MaximumOutputBytes = ToolDemoFiles.MaximumOutputBytes, MaximumPages = 100, MaximumRasterDimension = 4096, MaximumRasterPixels = 4_000_000
+                MaximumInputBytes = ToolDemoFiles.MaximumFileBytes,
+                MaximumMergedInputBytes = ToolDemoFiles.MaximumRequestBytes,
+                MaximumOutputBytes = ToolDemoFiles.MaximumOutputBytes,
+                MaximumPages = 100,
+                MaximumRasterDimension = 4096,
+                MaximumRasterPixels = 4_000_000
             }
         };
     }
@@ -31,11 +41,22 @@ public abstract class PdfReadSettingsForm
 public abstract class PdfWriteSettingsForm : PdfReadSettingsForm
 {
     /// <summary>输出阅读密码；与 OutputOwnerPassword 成对填写。加密源默认须设置新密码或显式允许明文输出。</summary>
-    [DataType(DataType.Password)] public string? OutputUserPassword { get; set; }
+    [DataType(DataType.Password)]
+    public string? OutputUserPassword
+    {
+        get; set;
+    }
     /// <summary>输出所有者密码；与 OutputUserPassword 成对填写。</summary>
-    [DataType(DataType.Password)] public string? OutputOwnerPassword { get; set; }
+    [DataType(DataType.Password)]
+    public string? OutputOwnerPassword
+    {
+        get; set;
+    }
     /// <summary>是否明确允许将加密输入改写为未加密 PDF，默认 false。</summary>
-    public bool AllowUnencryptedOutput { get; set; }
+    public bool AllowUnencryptedOutput
+    {
+        get; set;
+    }
 }
 
 /// <summary>单个 PDF 读取请求。</summary>

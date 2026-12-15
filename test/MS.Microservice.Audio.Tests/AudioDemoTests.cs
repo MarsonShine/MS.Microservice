@@ -22,9 +22,14 @@ public sealed class AudioDemoTests
             byte[] first = [1, 2, 3, 4];
             byte[] second = [5, 6, 7, 8];
             using (var writer = new WaveFileWriter("audio1.wav", format))
+            {
                 writer.Write(first, 0, first.Length);
+            }
+
             using (var writer = new WaveFileWriter("audio2.wav", format))
+            {
                 writer.Write(second, 0, second.Length);
+            }
 
             await new AudioProcessor().DemoStreamAndDataProcessingAsync();
 
@@ -32,7 +37,10 @@ public sealed class AudioDemoTests
             byte[] single = [.. first, .. silence];
             byte[] combined = [.. single, .. second, .. silence];
             foreach (var name in new[] { "combined_from_data.wav", "combined_data_output.wav", "combined_from_streams.wav", "combined_stream_output.wav" })
+            {
                 AssertPcm(name, format, combined);
+            }
+
             AssertPcm("single_from_data.wav", format, single);
             AssertPcm("single_from_stream.wav", format, single);
         }

@@ -4,7 +4,10 @@ namespace MS.Microservice.Media.Inference.SuperResolution;
 
 public sealed record Swin2SrOptions
 {
-    public required string ModelPath { get; init; }
+    public required string ModelPath
+    {
+        get; init;
+    }
     public int CpuThreads { get; init; } = Math.Min(4, Environment.ProcessorCount);
     public ImageLimits Limits { get; init; } = new() { MaximumDimension = 4096, MaximumPixels = 4_000_000, MaximumEncodedBytes = 32 * 1024 * 1024 };
     public int MaximumOutputDimension { get; init; } = 8192;

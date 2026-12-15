@@ -86,15 +86,27 @@ public sealed class AIRequestValidatorTests
         Action temperature = () => AIRequestValidator.ValidateChatRequest(request);
         temperature.Should().Throw<AIConfigurationException>().WithMessage("*temperature*");
 
-        request = request with { Temperature = 0.5, TopP = 1.1 };
+        request = request with
+        {
+            Temperature = 0.5,
+            TopP = 1.1
+        };
         Action topP = () => AIRequestValidator.ValidateChatRequest(request);
         topP.Should().Throw<AIConfigurationException>().WithMessage("*top_p*");
 
-        request = request with { TopP = 0.5, MaxOutputTokens = 0 };
+        request = request with
+        {
+            TopP = 0.5,
+            MaxOutputTokens = 0
+        };
         Action maxOutput = () => AIRequestValidator.ValidateChatRequest(request);
         maxOutput.Should().Throw<AIConfigurationException>().WithMessage("*max output tokens*");
 
-        request = request with { MaxOutputTokens = 16, Timeout = TimeSpan.Zero };
+        request = request with
+        {
+            MaxOutputTokens = 16,
+            Timeout = TimeSpan.Zero
+        };
         Action timeout = () => AIRequestValidator.ValidateChatRequest(request);
         timeout.Should().Throw<AIConfigurationException>().WithMessage("*timeout*");
     }
@@ -111,11 +123,19 @@ public sealed class AIRequestValidatorTests
         Action provider = () => AIRequestValidator.ValidateChatRequest(request);
         provider.Should().Throw<AIConfigurationException>().WithMessage("*provider*");
 
-        request = request with { Provider = "openai", Model = " " };
+        request = request with
+        {
+            Provider = "openai",
+            Model = " "
+        };
         Action model = () => AIRequestValidator.ValidateChatRequest(request);
         model.Should().Throw<AIConfigurationException>().WithMessage("*model*");
 
-        request = request with { Model = "gpt-4o-mini", Scenario = " " };
+        request = request with
+        {
+            Model = "gpt-4o-mini",
+            Scenario = " "
+        };
         Action scenario = () => AIRequestValidator.ValidateChatRequest(request);
         scenario.Should().Throw<AIConfigurationException>().WithMessage("*scenario*");
     }
@@ -133,11 +153,19 @@ public sealed class AIRequestValidatorTests
         Action voice = () => AIRequestValidator.ValidateTtsRequest(request);
         voice.Should().Throw<AIConfigurationException>().WithMessage("*voice*");
 
-        request = request with { Voice = "alloy", ResponseFormat = " " };
+        request = request with
+        {
+            Voice = "alloy",
+            ResponseFormat = " "
+        };
         Action format = () => AIRequestValidator.ValidateTtsRequest(request);
         format.Should().Throw<AIConfigurationException>().WithMessage("*response format*");
 
-        request = request with { ResponseFormat = "mp3", Speed = 0 };
+        request = request with
+        {
+            ResponseFormat = "mp3",
+            Speed = 0
+        };
         Action speed = () => AIRequestValidator.ValidateTtsRequest(request);
         speed.Should().Throw<AIConfigurationException>().WithMessage("*speed*");
     }
@@ -171,7 +199,11 @@ public sealed class AIRequestValidatorTests
         Action count = () => AIRequestValidator.ValidateImageGenerationRequest(request);
         count.Should().Throw<AIConfigurationException>().WithMessage("*count*");
 
-        request = request with { Count = 1, Size = " " };
+        request = request with
+        {
+            Count = 1,
+            Size = " "
+        };
         Action size = () => AIRequestValidator.ValidateImageGenerationRequest(request);
         size.Should().Throw<AIConfigurationException>().WithMessage("*size*");
     }

@@ -26,15 +26,28 @@ public sealed class ImageWatermarkerTests
 
         await _watermarker.RenderLogoOverlayAsync(12, 10, logo, output, placement: new()
         {
-            Anchor = anchor, MarginX = 1, MarginY = 1, Opacity = 1
+            Anchor = anchor,
+            MarginX = 1,
+            MarginY = 1,
+            Opacity = 1
         });
 
         using var actual = SKBitmap.Decode(output.ToArray());
         for (var y = 0; y < 10; y++)
-        for (var x = 0; x < 12; x++)
-            if (x >= left && x < left + 2 && y >= top && y < top + 2)
-                Assert.Equal(SKColors.Red, actual.GetPixel(x, y));
-            else Assert.Equal(0, actual.GetPixel(x, y).Alpha);
+        {
+            for (var x = 0; x < 12; x++)
+            {
+                if (x >= left && x < left + 2 && y >= top && y < top + 2)
+                {
+                    Assert.Equal(SKColors.Red, actual.GetPixel(x, y));
+                }
+                else
+                {
+                    Assert.Equal(0, actual.GetPixel(x, y).Alpha);
+                }
+            }
+        }
+
         Assert.True(logo.CanRead);
         Assert.True(output.CanWrite);
     }
@@ -51,18 +64,27 @@ public sealed class ImageWatermarkerTests
         using var output = new MemoryStream();
         await _watermarker.RenderLogoOverlayAsync(10, 10, logo, output, placement: new()
         {
-            Anchor = WatermarkAnchor.TopLeft, MarginX = 1, MarginY = 1, Opacity = 1, RotationDegrees = rotation
+            Anchor = WatermarkAnchor.TopLeft,
+            MarginX = 1,
+            MarginY = 1,
+            Opacity = 1,
+            RotationDegrees = rotation
         });
 
         using var actual = SKBitmap.Decode(output.ToArray());
         int[] indices = rotation switch
         {
-            90 => [3, 0, 4, 1, 5, 2], 180 => [5, 4, 3, 2, 1, 0],
-            270 => [2, 5, 1, 4, 0, 3], _ => [0, 1, 2, 3, 4, 5]
+            90 => [3, 0, 4, 1, 5, 2],
+            180 => [5, 4, 3, 2, 1, 0],
+            270 => [2, 5, 1, 4, 0, 3],
+            _ => [0, 1, 2, 3, 4, 5]
         };
         var width = rotation is 90 or 270 ? 2 : 3;
         for (var index = 0; index < 6; index++)
+        {
             Assert.Equal(colors[indices[index]], actual.GetPixel(1 + index % width, 1 + index / width));
+        }
+
         Assert.Equal(6, Pixels(actual).Count(color => color.Alpha != 0));
     }
 
@@ -73,14 +95,25 @@ public sealed class ImageWatermarkerTests
         using var output = new MemoryStream();
         await _watermarker.RenderLogoOverlayAsync(20, 20, logo, output, placement: new()
         {
-            Anchor = WatermarkAnchor.BottomRight, MarginX = 2, MarginY = 2, Opacity = 1, RotationDegrees = 45
+            Anchor = WatermarkAnchor.BottomRight,
+            MarginX = 2,
+            MarginY = 2,
+            Opacity = 1,
+            RotationDegrees = 45
         });
         using var actual = SKBitmap.Decode(output.ToArray());
 
         Assert.Contains(Pixels(actual), color => color.Alpha > 0);
         for (var y = 0; y < 20; y++)
-        for (var x = 0; x < 20; x++)
-            if (x < 2 || y < 2 || x >= 18 || y >= 18) Assert.Equal(0, actual.GetPixel(x, y).Alpha);
+        {
+            for (var x = 0; x < 20; x++)
+            {
+                if (x < 2 || y < 2 || x >= 18 || y >= 18)
+                {
+                    Assert.Equal(0, actual.GetPixel(x, y).Alpha);
+                }
+            }
+        }
     }
 
     [Fact]
@@ -90,7 +123,10 @@ public sealed class ImageWatermarkerTests
         using var output = new MemoryStream();
         await _watermarker.RenderLogoOverlayAsync(10, 10, logo, output, new(2, 2), new()
         {
-            Anchor = WatermarkAnchor.TopLeft, MarginX = 0, MarginY = 0, Opacity = 0.5
+            Anchor = WatermarkAnchor.TopLeft,
+            MarginX = 0,
+            MarginY = 0,
+            Opacity = 0.5
         });
         using var actual = SKBitmap.Decode(output.ToArray());
 
@@ -106,8 +142,13 @@ public sealed class ImageWatermarkerTests
         using var output = new MemoryStream();
         var placement = new WatermarkPlacement
         {
-            Anchor = WatermarkAnchor.TopLeft, MarginX = 0, MarginY = 0, Opacity = 1,
-            Tile = true, TileGap = 0, MaximumTiles = 100
+            Anchor = WatermarkAnchor.TopLeft,
+            MarginX = 0,
+            MarginY = 0,
+            Opacity = 1,
+            Tile = true,
+            TileGap = 0,
+            MaximumTiles = 100
         };
 
         await _watermarker.RenderLogoOverlayAsync(10, 10, logo, output, placement: placement);
@@ -116,7 +157,10 @@ public sealed class ImageWatermarkerTests
         logo.Position = 0;
         using var rejected = new MemoryStream();
         await Assert.ThrowsAsync<ArgumentException>(() => _watermarker.RenderLogoOverlayAsync(
-            10, 10, logo, rejected, placement: placement with { MaximumTiles = 99 }));
+            10, 10, logo, rejected, placement: placement with
+            {
+                MaximumTiles = 99
+            }));
         Assert.Empty(rejected.ToArray());
     }
 
@@ -127,14 +171,27 @@ public sealed class ImageWatermarkerTests
         using var output = new MemoryStream();
         await _watermarker.RenderLogoOverlayAsync(12, 10, logo, output, placement: new()
         {
-            Anchor = WatermarkAnchor.Center, MarginX = 1, MarginY = 1, Opacity = 1,
-            Tile = true, TileGap = 2, MaximumTiles = 12, RotationDegrees = 90
+            Anchor = WatermarkAnchor.Center,
+            MarginX = 1,
+            MarginY = 1,
+            Opacity = 1,
+            Tile = true,
+            TileGap = 2,
+            MaximumTiles = 12,
+            RotationDegrees = 90
         });
         using var actual = SKBitmap.Decode(output.ToArray());
 
         Assert.InRange(Pixels(actual).Count(color => color.Alpha != 0), 5, 80);
-        for (var y = 0; y < 10; y++) Assert.Equal(0, actual.GetPixel(0, y).Alpha);
-        for (var x = 0; x < 12; x++) Assert.Equal(0, actual.GetPixel(x, 0).Alpha);
+        for (var y = 0; y < 10; y++)
+        {
+            Assert.Equal(0, actual.GetPixel(0, y).Alpha);
+        }
+
+        for (var x = 0; x < 12; x++)
+        {
+            Assert.Equal(0, actual.GetPixel(x, 0).Alpha);
+        }
     }
 
     [Fact]
@@ -146,7 +203,12 @@ public sealed class ImageWatermarkerTests
         using var logo = new MemoryStream(logoBytes);
         using var output = new MemoryStream();
 
-        await _watermarker.AddLogoAsync(input, logo, output, options: new() { MarginX = 0, MarginY = 0, Opacity = 0 });
+        await _watermarker.AddLogoAsync(input, logo, output, options: new()
+        {
+            MarginX = 0,
+            MarginY = 0,
+            Opacity = 0
+        });
         using var expected = SKBitmap.Decode(original);
         using var actual = SKBitmap.Decode(output.ToArray());
         Assert.Equal(Pixels(expected), Pixels(actual));
@@ -169,7 +231,12 @@ public sealed class ImageWatermarkerTests
 
         var result = await _watermarker.AddLogoAsync(input, logo, output, options: new()
         {
-            Format = format, Quality = 100, Anchor = WatermarkAnchor.TopLeft, MarginX = 0, MarginY = 0, Opacity = 1
+            Format = format,
+            Quality = 100,
+            Anchor = WatermarkAnchor.TopLeft,
+            MarginX = 0,
+            MarginY = 0,
+            Opacity = 1
         });
         using var codec = SKCodec.Create(new MemoryStream(output.ToArray()));
         Assert.Equal(format switch
@@ -188,8 +255,18 @@ public sealed class ImageWatermarkerTests
     public async Task Text_DefaultFontRendersVisibleSingleLineOnTransparentOverlay()
     {
         using var output = new MemoryStream();
-        await _watermarker.RenderTextOverlayAsync(200, 80, output, new("Watermark") { FontSize = 20, Color = new(255, 0, 0) },
-            new() { Anchor = WatermarkAnchor.TopLeft, MarginX = 2, MarginY = 2, Opacity = 1 });
+        await _watermarker.RenderTextOverlayAsync(200, 80, output, new("Watermark")
+        {
+            FontSize = 20,
+            Color = new(255, 0, 0)
+        },
+            new()
+            {
+                Anchor = WatermarkAnchor.TopLeft,
+                MarginX = 2,
+                MarginY = 2,
+                Opacity = 1
+            });
         using var actual = SKBitmap.Decode(output.ToArray());
 
         Assert.Contains(Pixels(actual), color => color.Red > 0 && color.Alpha > 0);
@@ -204,7 +281,11 @@ public sealed class ImageWatermarkerTests
     [InlineData("A\u0301gj", "arial.ttf", 24f)]
     public async Task Text_VisibleGlyphsFitSmallCanvasWithoutLosingTheirPixels(string value, string fontFile, float size)
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), fontFile);
         Assert.True(File.Exists(path), path);
         var text = new TextWatermark(value) { FontFile = path, FontSize = size, Color = new(255, 0, 0) };
@@ -229,18 +310,34 @@ public sealed class ImageWatermarkerTests
     [Fact]
     public async Task Text_CanvasNarrowerThanVisibleGlyphsIsStillRejectedWithoutWriting()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
         Assert.True(File.Exists(path), path);
         var text = new TextWatermark("DEMO") { FontFile = path, FontSize = 16 };
         using var referenceOutput = new MemoryStream();
         await _watermarker.RenderTextOverlayAsync(512, 160, referenceOutput, text,
-            new() { Anchor = WatermarkAnchor.TopLeft, MarginX = 0, MarginY = 0, Opacity = 1 });
+            new()
+            {
+                Anchor = WatermarkAnchor.TopLeft,
+                MarginX = 0,
+                MarginY = 0,
+                Opacity = 1
+            });
         using var reference = SKBitmap.Decode(referenceOutput.ToArray());
         var ink = InkBounds(reference);
         using var rejected = new MemoryStream();
         await Assert.ThrowsAsync<ArgumentException>(() => _watermarker.RenderTextOverlayAsync(ink.Width - 1, ink.Height + 8, rejected,
-            text, new() { Anchor = WatermarkAnchor.TopLeft, MarginX = 0, MarginY = 0, Opacity = 1 }));
+            text, new()
+            {
+                Anchor = WatermarkAnchor.TopLeft,
+                MarginX = 0,
+                MarginY = 0,
+                Opacity = 1
+            }));
         Assert.Empty(rejected.ToArray());
         Assert.True(rejected.CanWrite);
     }
@@ -248,7 +345,11 @@ public sealed class ImageWatermarkerTests
     [Fact]
     public async Task Text_ExplicitChineseFontAndHarfBuzzArabicShapingWorkOnWindows()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var fontDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         var chineseFont = Path.Combine(fontDirectory, "msyh.ttc");
         var arabicFont = Path.Combine(fontDirectory, "arial.ttf");
@@ -258,8 +359,19 @@ public sealed class ImageWatermarkerTests
         {
             using var output = new MemoryStream();
             await _watermarker.RenderTextOverlayAsync(240, 80, output,
-                new(text) { FontFile = path, FontSize = 24, Color = new(255, 0, 0) },
-                new() { Anchor = WatermarkAnchor.TopLeft, MarginX = 0, MarginY = 0, Opacity = 1 });
+                new(text)
+                {
+                    FontFile = path,
+                    FontSize = 24,
+                    Color = new(255, 0, 0)
+                },
+                new()
+                {
+                    Anchor = WatermarkAnchor.TopLeft,
+                    MarginX = 0,
+                    MarginY = 0,
+                    Opacity = 1
+                });
             using var actual = SKBitmap.Decode(output.ToArray());
             Assert.Contains(Pixels(actual), color => color.Alpha != 0);
             using var exclusive = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -277,9 +389,17 @@ public sealed class ImageWatermarkerTests
         var original = Png(100, 100, (_, _) => SKColors.Blue);
         using var input = new MemoryStream(original);
         using var output = new MemoryStream();
-        await _watermarker.AddTextAsync(input, output, new("Hi") { FontSize = 12 }, new()
+        await _watermarker.AddTextAsync(input, output, new("Hi")
         {
-            MarginX = 0, MarginY = 0, Opacity = 0, RotationDegrees = 45, Tile = true, TileGap = 10
+            FontSize = 12
+        }, new()
+        {
+            MarginX = 0,
+            MarginY = 0,
+            Opacity = 0,
+            RotationDegrees = 45,
+            Tile = true,
+            TileGap = 10
         });
         using var actual = SKBitmap.Decode(output.ToArray());
         Assert.All(Pixels(actual), color => Assert.Equal(SKColors.Blue, color));
@@ -295,8 +415,13 @@ public sealed class ImageWatermarkerTests
         var text = new TextWatermark("Demo") { FontSize = 16, Color = new(255, 0, 0, 180) };
         var options = new WatermarkOptions
         {
-            Anchor = WatermarkAnchor.Center, MarginX = 3, MarginY = 3, Opacity = 0.5,
-            RotationDegrees = 30, Tile = true, TileGap = 12
+            Anchor = WatermarkAnchor.Center,
+            MarginX = 3,
+            MarginY = 3,
+            Opacity = 0.5,
+            RotationDegrees = 30,
+            Tile = true,
+            TileGap = 12
         };
 
         await _watermarker.AddTextAsync(input, composed, text, options);
@@ -336,7 +461,10 @@ public sealed class ImageWatermarkerTests
         await Assert.ThrowsAsync<NotSupportedException>(() => _watermarker.RenderTextOverlayAsync(
             200, 80, output, new("\U0010FFFF")));
         await Assert.ThrowsAsync<ArgumentException>(() => _watermarker.RenderTextOverlayAsync(
-            200, 80, output, new("text") { FontFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ttf") }));
+            200, 80, output, new("text")
+            {
+                FontFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ttf")
+            }));
         Assert.Empty(output.ToArray());
     }
 
@@ -378,7 +506,11 @@ public sealed class ImageWatermarkerTests
         using var oversized = new MemoryStream(Png(12, 1, (_, _) => SKColors.Red));
         using var rejected = new MemoryStream();
         await Assert.ThrowsAsync<ArgumentException>(() => _watermarker.RenderLogoOverlayAsync(10, 10, oversized, rejected,
-            placement: new() { MarginX = 0, MarginY = 0 }));
+            placement: new()
+            {
+                MarginX = 0,
+                MarginY = 0
+            }));
         Assert.Empty(rejected.ToArray());
     }
 
@@ -388,7 +520,11 @@ public sealed class ImageWatermarkerTests
         using var logo = new MemoryStream(Png(2, 2, (_, _) => SKColors.Red));
         using var output = new MemoryStream();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _watermarker.RenderLogoOverlayAsync(
-            10, 10, logo, output, placement: new() { MarginX = 0, MarginY = 0 }, cancellationToken: new(true)));
+            10, 10, logo, output, placement: new()
+            {
+                MarginX = 0,
+                MarginY = 0
+            }, cancellationToken: new(true)));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _watermarker.RenderTextOverlayAsync(
             200, 80, output, new("text"), cancellationToken: new(true)));
         Assert.Empty(output.ToArray());
@@ -443,7 +579,13 @@ public sealed class ImageWatermarkerTests
     {
         using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) bitmap.SetPixel(x, y, color(x, y));
+        {
+            for (var x = 0; x < width; x++)
+            {
+                bitmap.SetPixel(x, y, color(x, y));
+            }
+        }
+
         using var image = SKImage.FromBitmap(bitmap);
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
         return encoded.ToArray();
@@ -459,14 +601,21 @@ public sealed class ImageWatermarkerTests
         var right = -1;
         var bottom = -1;
         for (var y = 0; y < bitmap.Height; y++)
-        for (var x = 0; x < bitmap.Width; x++)
         {
-            if (bitmap.GetPixel(x, y).Alpha == 0) continue;
-            left = Math.Min(left, x);
-            top = Math.Min(top, y);
-            right = Math.Max(right, x);
-            bottom = Math.Max(bottom, y);
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.GetPixel(x, y).Alpha == 0)
+                {
+                    continue;
+                }
+
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
         }
+
         Assert.True(right >= left && bottom >= top, "Expected visible glyph pixels on the reference overlay.");
         return new(left, top, right + 1, bottom + 1);
     }

@@ -106,7 +106,10 @@ public sealed class SerializationConverterTests
     private sealed class DateTimeOffsetHolder
     {
         [JsonConverter(typeof(DateTimeOffsetConverter))]
-        public DateTimeOffset Value { get; set; }
+        public DateTimeOffset Value
+        {
+            get; set;
+        }
     }
 
     private sealed class StringDateTimeHolder
@@ -124,6 +127,9 @@ public sealed class SerializationConverterTests
     private sealed class LongHolder
     {
         [JsonConverter(typeof(StringLongConverter))]
-        public long Value { get; set; }
+        public long Value
+        {
+            get; set;
+        }
     }
 }

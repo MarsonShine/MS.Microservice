@@ -7,9 +7,11 @@ using System.Threading.Tasks;
 
 namespace MS.Microservice.Domain.SqlSugar.Repository
 {
-	public interface IUserDemoRepository: IRepositoryBase<UserDemo>
-	{
-	}
+    public interface IUserDemoRepository : IRepositoryBase<UserDemo>
+    {
+    }
 
-	public class UserDemo { }
+    public class UserDemo
+    {
+    }
 }

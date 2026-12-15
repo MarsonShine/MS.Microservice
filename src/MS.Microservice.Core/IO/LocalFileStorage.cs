@@ -62,7 +62,10 @@ public sealed class LocalFileStorage : IFileStorage
         }
         catch (Exception primary)
         {
-            try { File.Delete(temporaryPath); }
+            try
+            {
+                File.Delete(temporaryPath);
+            }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
             {
                 throw new AggregateException("File publication and staging cleanup both failed.", primary, cleanup);
@@ -82,7 +85,9 @@ public sealed class LocalFileStorage : IFileStorage
             return Task.FromResult(stream);
         }
         catch (DirectoryNotFoundException error)
-        { throw new FileNotFoundException("The stored file does not exist.", key, error); }
+        {
+            throw new FileNotFoundException("The stored file does not exist.", key, error);
+        }
     }
 
     public Task<StoredFileMetadata?> GetMetadataAsync(string key, CancellationToken cancellationToken = default)

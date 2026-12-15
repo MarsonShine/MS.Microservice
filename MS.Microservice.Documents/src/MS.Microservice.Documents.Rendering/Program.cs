@@ -16,8 +16,15 @@ internal static class Program
         }
         try
         {
-            if (args[0] == "--html-worker") await HtmlRenderWorker.RunAsync().ConfigureAwait(false);
-            else await WordRenderWorker.RunAsync().ConfigureAwait(false);
+            if (args[0] == "--html-worker")
+            {
+                await HtmlRenderWorker.RunAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await WordRenderWorker.RunAsync().ConfigureAwait(false);
+            }
+
             return 0;
         }
         catch (Exception error)

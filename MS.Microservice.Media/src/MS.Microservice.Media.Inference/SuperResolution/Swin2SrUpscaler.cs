@@ -17,7 +17,11 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
     private int _disposeRequested;
     private bool _disposed;
 
-    private Swin2SrUpscaler(InferenceSession session, Swin2SrOptions options) { _session = session; _options = options; }
+    private Swin2SrUpscaler(InferenceSession session, Swin2SrOptions options)
+    {
+        _session = session;
+        _options = options;
+    }
 
     public static async Task<Swin2SrUpscaler> CreateAsync(Swin2SrOptions options, CancellationToken cancellationToken = default)
     {
@@ -27,10 +31,17 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
         if (options.CpuThreads is < 1 or > 64 || options.MaximumOutputDimension < 1 || options.MaximumOutputPixels < 1
             || options.TileSize is < 32 or > 256 || options.TileSize % 8 != 0
             || options.ContextPixels is < 0 or > 64 || options.ContextPixels % 8 != 0 || 2 * options.ContextPixels > options.TileSize)
+        {
             throw new ArgumentException("Invalid CPU, raster or tile budgets.", nameof(options));
+        }
+
         var bytes = await VerifiedOnnxModel.ReadAsync(options.ModelPath, ModelBytes, ModelSha256, cancellationToken).ConfigureAwait(false);
         using var settings = new SessionOptions
-        { IntraOpNumThreads = options.CpuThreads, InterOpNumThreads = 1, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL };
+        {
+            IntraOpNumThreads = options.CpuThreads,
+            InterOpNumThreads = 1,
+            ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
+        };
         var session = await Task.Run(() => new InferenceSession(bytes, settings), cancellationToken).ConfigureAwait(false);
         try
         {
@@ -39,8 +50,16 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
                 || !session.InputMetadata.TryGetValue("pixel_values", out var input)
                 || !session.OutputMetadata.TryGetValue("reconstruction", out var output)
                 || !FloatNchw(input) || !FloatNchw(output))
+            {
                 throw new InvalidDataException("The supported model requires float NCHW input and reconstruction.");
-            return new(session, options with { Limits = options.Limits with { } });
+            }
+
+            return new(session, options with
+            {
+                Limits = options.Limits with
+                {
+                }
+            });
         }
         catch { session.Dispose(); throw; }
     }
@@ -51,7 +70,10 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(inputImage);
         ArgumentNullException.ThrowIfNull(outputPng);
         if (ReferenceEquals(inputImage, outputPng) || !inputImage.CanRead || !outputPng.CanWrite)
+        {
             throw new ArgumentException("Use distinct readable input and writable output streams.");
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -61,6 +83,7 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
                 new ImageLimits { MaximumDimension = _options.MaximumOutputDimension, MaximumPixels = _options.MaximumOutputPixels });
             var tiles = 0;
             for (var y = 0; y < input.Height; y += _options.TileSize)
+            {
                 for (var x = 0; x < input.Width; x += _options.TileSize)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -82,7 +105,9 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
                         results = await Task.Run(() => _session.Run(runOptions, ["pixel_values"], [inputValue], ["reconstruction"])).ConfigureAwait(false);
                     }
                     catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
-                    { throw new OperationCanceledException(cancellationToken); }
+                    {
+                        throw new OperationCanceledException(cancellationToken);
+                    }
                     using (results)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -90,12 +115,17 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
                         var shape = value.GetTensorTypeAndShape();
                         if (shape.ElementDataType != TensorElementType.Float
                             || !shape.Shape.SequenceEqual(new long[] { 1, 3, paddedHeight * 2, paddedWidth * 2 }))
+                        {
                             throw new InvalidDataException("The model returned an unexpected twofold raster.");
+                        }
+
                         Compose(input, output, value.GetTensorDataAsSpan<float>(), x, y, width, height,
-                            (x - left) * 2, (y - top) * 2, paddedWidth * 2, paddedHeight * 2, cancellationToken);
+                                                    (x - left) * 2, (y - top) * 2, paddedWidth * 2, paddedHeight * 2, cancellationToken);
                     }
                     tiles++;
                 }
+            }
+
             await ImageCodec.EncodeAsync(output, outputPng, ImageOutputFormat.Png, 100, new(255, 255, 255), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             return new(input.Width, input.Height, output.Width, output.Height, tiles, ModelId);
@@ -107,7 +137,14 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
     {
         Interlocked.Exchange(ref _disposeRequested, 1);
         await _gate.WaitAsync().ConfigureAwait(false);
-        try { if (!_disposed) { _disposed = true; _session.Dispose(); } }
+        try
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                _session.Dispose();
+            }
+        }
         finally { _gate.Release(); }
     }
 
@@ -115,7 +152,11 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
 
     internal static int Reflect(int index, int length)
     {
-        if (length == 1) return 0;
+        if (length == 1)
+        {
+            return 0;
+        }
+
         var period = 2 * (length - 1);
         var remainder = index % period;
         return remainder < length ? remainder : period - remainder;
@@ -145,7 +186,13 @@ public sealed class Swin2SrUpscaler : IAsyncDisposable
         int cropX, int cropY, int rasterWidth, int rasterHeight, CancellationToken token)
     {
         foreach (var value in rgb)
-            if (!float.IsFinite(value)) throw new InvalidDataException("The model returned a non-finite pixel.");
+        {
+            if (!float.IsFinite(value))
+            {
+                throw new InvalidDataException("The model returned a non-finite pixel.");
+            }
+        }
+
         var plane = rasterWidth * rasterHeight;
         for (var row = 0; row < height * 2; row++)
         {

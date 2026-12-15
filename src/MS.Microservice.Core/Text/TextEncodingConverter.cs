@@ -27,11 +27,20 @@ public static class TextEncodingConverter
         ArgumentNullException.ThrowIfNull(sourceEncoding);
         ArgumentNullException.ThrowIfNull(targetEncoding);
         if (ReferenceEquals(source, destination))
+        {
             throw new ArgumentException("Input and output must be different streams.", nameof(destination));
+        }
+
         if (!source.CanRead)
+        {
             throw new ArgumentException("The input stream must be readable.", nameof(source));
+        }
+
         if (!destination.CanWrite)
+        {
             throw new ArgumentException("The output stream must be writable.", nameof(destination));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         using var reader = new StreamReader(source, sourceEncoding,
@@ -50,7 +59,10 @@ public static class TextEncodingConverter
         }
         catch
         {
-            try { await writer.DisposeAsync().ConfigureAwait(false); }
+            try
+            {
+                await writer.DisposeAsync().ConfigureAwait(false);
+            }
             catch { /* Preserve the primary conversion or cancellation failure if cleanup also fails. */ }
             throw;
         }

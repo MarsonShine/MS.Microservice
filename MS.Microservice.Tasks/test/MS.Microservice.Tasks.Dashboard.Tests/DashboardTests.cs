@@ -167,9 +167,18 @@ public sealed class InvocationCount
 }
 public sealed class CountingInvocable(InvocationCount count) : IInvocable
 {
-    public Task Invoke() { count.Increment(); return Task.CompletedTask; }
+    public Task Invoke()
+    {
+        count.Increment();
+        return Task.CompletedTask;
+    }
 }
 public sealed class ParameterizedInvocable(InvocationCount count, string key) : IInvocable
 {
-    public Task Invoke() { _ = key; count.Increment(); return Task.CompletedTask; }
+    public Task Invoke()
+    {
+        _ = key;
+        count.Increment();
+        return Task.CompletedTask;
+    }
 }

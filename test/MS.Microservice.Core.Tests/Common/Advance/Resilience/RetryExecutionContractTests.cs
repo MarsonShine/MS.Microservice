@@ -70,7 +70,10 @@ public class RetryExecutionContractTests
             attempts++;
             cancellation.Cancel();
             if (operationThrows)
+            {
                 throw new InvalidOperationException("operation failed after cancellation");
+            }
+
             return Task.FromResult(42);
         }, cancellation.Token));
 
@@ -242,7 +245,10 @@ public class RetryExecutionContractTests
             {
                 SynchronizationContext.SetSynchronizationContext(null);
             }
-        }) { IsBackground = true };
+        })
+        {
+            IsBackground = true
+        };
         worker.Start();
 
         Task first;
@@ -329,7 +335,9 @@ public class RetryExecutionContractTests
             {
                 _released = true;
                 while (_pending.TryDequeue(out var continuation))
+                {
                     ThreadPool.QueueUserWorkItem(_ => continuation.Callback(continuation.State));
+                }
             }
         }
     }

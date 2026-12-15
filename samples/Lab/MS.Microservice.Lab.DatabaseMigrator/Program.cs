@@ -19,7 +19,9 @@ if (seed)
 {
     var database = new Npgsql.NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("ActivationConnection")).Database;
     if (database?.StartsWith("ms_lab_", StringComparison.Ordinal) != true)
+    {
         throw new ArgumentException("Lab user seeding is restricted to explicitly named ms_lab_ databases.");
+    }
 }
 
 if (target is "activation" or "all")
@@ -98,9 +100,11 @@ static async Task MigrateActivationAsync(IConfiguration configuration, bool seed
         new NoOpDomainEventDispatcher());
     await context.Database.MigrateAsync();
     if (seed)
+    {
         await MS.Microservice.Lab.Persistence.LabIdentitySeed.SeedAsync(context,
-            configuration["LabBootstrap:OperatorPassword"] ?? "",
-            configuration["LabBootstrap:ReaderPassword"] ?? "");
+                configuration["LabBootstrap:OperatorPassword"] ?? "",
+                configuration["LabBootstrap:ReaderPassword"] ?? "");
+    }
 }
 
 static async Task MigrateEventStoreAsync(IConfiguration configuration)

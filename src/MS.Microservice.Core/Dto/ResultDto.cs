@@ -10,9 +10,18 @@
             Code = code;
         }
 
-        public bool Success { get; set; }
-        public string Message { get; set; }
-        public int Code { get; set; }
+        public bool Success
+        {
+            get; set;
+        }
+        public string Message
+        {
+            get; set;
+        }
+        public int Code
+        {
+            get; set;
+        }
     }
 
     public class ResultDto<T> : ResultDto
@@ -29,6 +38,9 @@
             Data = data;
         }
 
-        public T Data { get; set; }
+        public T Data
+        {
+            get; set;
+        }
     }
 }

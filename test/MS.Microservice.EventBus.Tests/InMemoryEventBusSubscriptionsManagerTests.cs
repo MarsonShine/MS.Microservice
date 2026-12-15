@@ -6,8 +6,12 @@ using System.Threading.Tasks;
 namespace MS.Microservice.EventBus.Tests
 {
     // Test event types
-    public class OrderCreatedEvent : IntegrationEvent { }
-    public class OrderCancelledEvent : IntegrationEvent { }
+    public class OrderCreatedEvent : IntegrationEvent
+    {
+    }
+    public class OrderCancelledEvent : IntegrationEvent
+    {
+    }
 
     // Test handler types
     public class OrderCreatedEventHandler : IIntegrationEventHandler<OrderCreatedEvent>

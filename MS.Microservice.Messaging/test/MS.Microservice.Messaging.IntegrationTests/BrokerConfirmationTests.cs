@@ -29,7 +29,10 @@ public sealed class BrokerConfirmationTests(MessagingRecoveryFixture fixture)
             var exception = await Assert.ThrowsAsync<PublishException>(() => transport.SendConfirmedAsync(message, default));
             Assert.False(exception.IsReturn);
         }
-        else await Assert.ThrowsAsync<PermanentMessageException>(() => transport.SendConfirmedAsync(message, default));
+        else
+        {
+            await Assert.ThrowsAsync<PermanentMessageException>(() => transport.SendConfirmedAsync(message, default));
+        }
     }
 
     [MessagingIntegrationTheory]
@@ -48,7 +51,8 @@ public sealed class BrokerConfirmationTests(MessagingRecoveryFixture fixture)
         var proxied = new RabbitMqOptions
         {
             ConnectionString = new UriBuilder(address) { Host = "127.0.0.1", Port = proxy.Port }.Uri.ToString(),
-            Exchange = broker.Exchange, QueuePrefix = broker.QueuePrefix
+            Exchange = broker.Exchange,
+            QueuePrefix = broker.QueuePrefix
         };
         await using var transport = new RabbitMqTransport(proxied, proxied.CreateConnectionFactory());
         var message = ProbeHost.Topology().Registry.Serialize(ProbeHost.Message());

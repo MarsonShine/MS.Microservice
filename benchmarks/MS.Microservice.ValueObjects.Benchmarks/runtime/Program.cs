@@ -110,10 +110,22 @@ internal static class Program
 [ValueObject(nameof(A), nameof(B), nameof(C), nameof(D))]
 internal sealed partial class TextKey
 {
-    public string A { get; }
-    public string B { get; }
-    public string C { get; }
-    public string D { get; }
+    public string A
+    {
+        get;
+    }
+    public string B
+    {
+        get;
+    }
+    public string C
+    {
+        get;
+    }
+    public string D
+    {
+        get;
+    }
 
     private static string? NormalizeAndValidate(ref string a, ref string b, ref string c, ref string d) => null;
 }

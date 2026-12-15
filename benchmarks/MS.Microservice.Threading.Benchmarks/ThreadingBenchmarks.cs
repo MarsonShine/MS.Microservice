@@ -5,7 +5,10 @@ using MS.Microservice.Threading;
 public class BatchBenchmarks
 {
     [Params(0, 1, 512)]
-    public int Size { get; set; }
+    public int Size
+    {
+        get; set;
+    }
     private int[] _items = [];
 
     [GlobalSetup]

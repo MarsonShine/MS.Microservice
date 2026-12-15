@@ -22,7 +22,10 @@ public class FunctionalRetryCompatibilityTests
         {
             attempts++;
             if (throwSynchronously)
+            {
                 throw failure;
+            }
+
             return Task.FromException<int>(failure);
         }));
 
@@ -60,9 +63,15 @@ public class FunctionalRetryCompatibilityTests
         var result = await F.Retry(1, 0, () =>
         {
             if (++attempts != 1)
+            {
                 return Task.FromResult(42);
+            }
+
             if (throwSynchronously)
+            {
                 throw new OperationCanceledException(cancellation.Token);
+            }
+
             return Task.FromCanceled<int>(cancellation.Token);
         });
 

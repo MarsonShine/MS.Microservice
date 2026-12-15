@@ -13,7 +13,10 @@ public static class LabIdentitySeed
     {
         if (string.IsNullOrWhiteSpace(operatorPassword) || operatorPassword.Length < 16
             || string.IsNullOrWhiteSpace(readerPassword) || readerPassword.Length < 16)
+        {
             throw new ArgumentException("Lab bootstrap passwords must contain at least 16 characters.");
+        }
+
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var role = await context.Roles.Include(x => x.Actions).SingleOrDefaultAsync(x => x.Name == "lab-message-operator", cancellationToken);
         if (role is null)
@@ -29,11 +32,21 @@ public static class LabIdentitySeed
 
         async Task AddIfMissing(string account, string password, Role? assignedRole)
         {
-            if (await context.Users.IgnoreQueryFilters().AnyAsync(x => x.Account == account, cancellationToken)) return;
+            if (await context.Users.IgnoreQueryFilters().AnyAsync(x => x.Account == account, cancellationToken))
+            {
+                return;
+            }
+
             var user = new User(account, "", "", false, "", 0, 0, account + "@example.invalid", account, "lab:" + account, "lab:" + account)
-                { CreatedAt = DateTime.UtcNow };
+            {
+                CreatedAt = DateTime.UtcNow
+            };
             user.SetPasswordHash(new PasswordHasher<User>().HashPassword(user, password));
-            if (assignedRole is not null) user.AddRole(assignedRole);
+            if (assignedRole is not null)
+            {
+                user.AddRole(assignedRole);
+            }
+
             context.Users.Add(user);
         }
     }

@@ -13,7 +13,10 @@ public sealed class DemoFileForm
 {
     /// <summary>要上传的非空文件，最多 20 MiB；按原始字节保存。</summary>
     [Required]
-    public IFormFile? File { get; set; }
+    public IFormFile? File
+    {
+        get; set;
+    }
 }
 
 public sealed class DuplicateFilesRequest
@@ -33,7 +36,10 @@ public sealed class ZipFilesForm
 public sealed record DemoStoredFile(string Key, long Length, DateTimeOffset LastModifiedUtc, string DownloadUrl)
 {
     /// <summary>上传时返回的叶子文件名，供调用方保存；存储层不持久化此名称。</summary>
-    public string? OriginalFileName { get; init; }
+    public string? OriginalFileName
+    {
+        get; init;
+    }
 }
 public sealed record DemoDuplicateGroup(long Length, string Sha256, IReadOnlyList<string> Keys);
 public sealed record DemoExtractedFile(string RelativePath, DemoStoredFile File);
@@ -104,7 +110,10 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
             try
             {
                 if (input.Length > ToolDemoFiles.MaximumOutputBytes)
+                {
                     throw new ToolUploadException(413, "演示结果超过 64 MiB，请缩小输入或选段。");
+                }
+
                 return File(input, "application/octet-stream", key);
             }
             catch
@@ -200,15 +209,25 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
         {
             var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
             if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || !names.Add(name))
+            {
                 throw new ArgumentException("ZIP 中的叶子文件名必须有效且不重复。");
+            }
+
             var bytes = await Files.ReadAsync(file, Token);
             total += bytes.Length;
-            if (total > ToolDemoFiles.MaximumFileBytes) throw new ToolUploadException(413, "打包文件实际合计最多 20 MiB。");
+            if (total > ToolDemoFiles.MaximumFileBytes)
+            {
+                throw new ToolUploadException(413, "打包文件实际合计最多 20 MiB。");
+            }
+
             await System.IO.File.WriteAllBytesAsync(Path.Combine(source, name), bytes, Token);
         }
         var output = workspace.NewPath("archive.zip");
         await using (var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write))
+        {
             await ZipArchiveHelper.CreateZipAsync(source, destination, cancellationToken: Token);
+        }
+
         return Download(await workspace.ReadResultAsync(output, Token), "application/zip", "archive.zip");
     }
 
@@ -225,8 +244,16 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
         var archive = await workspace.SaveAsync(form.File, [".zip"], Token);
         var extracted = workspace.NewPath("extracted");
         await using (var input = System.IO.File.OpenRead(archive))
+        {
             await ZipArchiveHelper.ExtractZipAsync(input, extracted,
-                new() { MaxEntries = 128, MaxEntryBytes = ToolDemoFiles.MaximumFileBytes, MaxTotalBytes = ToolDemoFiles.MaximumFileBytes }, Token);
+                        new()
+                        {
+                            MaxEntries = 128,
+                            MaxEntryBytes = ToolDemoFiles.MaximumFileBytes,
+                            MaxTotalBytes = ToolDemoFiles.MaximumFileBytes
+                        }, Token);
+        }
+
         var results = new List<DemoExtractedFile>();
         var created = new List<string>();
         try
@@ -250,10 +277,17 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
             var failures = new List<Exception> { primary };
             foreach (var key in created)
             {
-                try { await storage.DeleteAsync(key, CancellationToken.None); }
+                try
+                {
+                    await storage.DeleteAsync(key, CancellationToken.None);
+                }
                 catch (Exception cleanup) { failures.Add(cleanup); }
             }
-            if (failures.Count > 1) throw new AggregateException("解压文件发布失败且清理未完成。", failures);
+            if (failures.Count > 1)
+            {
+                throw new AggregateException("解压文件发布失败且清理未完成。", failures);
+            }
+
             throw;
         }
     }
@@ -267,7 +301,10 @@ public sealed class FileToolsController(ToolDemoFiles files, IWebHostEnvironment
 
 internal sealed class DemoFileStore
 {
-    internal string Root { get; }
+    internal string Root
+    {
+        get;
+    }
 
     internal DemoFileStore(IWebHostEnvironment environment, IConfiguration configuration)
     {
@@ -277,13 +314,19 @@ internal sealed class DemoFileStore
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (string.Equals(Path.TrimEndingDirectorySeparator(Root), Path.TrimEndingDirectorySeparator(webRoot), comparison)
             || Root.StartsWith(Path.TrimEndingDirectorySeparator(webRoot) + Path.DirectorySeparatorChar, comparison))
+        {
             throw new ToolDependencyException("ToolDemos:StorageDirectory（必须位于 webroot 之外）");
+        }
     }
 
     internal static string OwnerTag(string owner)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
-        if (owner.Length > 256) throw new ArgumentException("用户标识过长。");
+        if (owner.Length > 256)
+        {
+            throw new ArgumentException("用户标识过长。");
+        }
+
         return Convert.ToHexStringLower(SHA256.HashData(new UTF8Encoding(false, true).GetBytes(owner)));
     }
 

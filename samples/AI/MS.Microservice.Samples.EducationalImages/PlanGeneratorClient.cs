@@ -160,7 +160,10 @@ public partial class PlanGeneratorClient : IPlanGeneratorClient
             ResolveModel(),
             ct).ConfigureAwait(false);
 
-        if (plan is null) return null;
+        if (plan is null)
+        {
+            return null;
+        }
 
         plan.AllowVisibleText = true;
         plan.ReserveTextOverlayArea = false;

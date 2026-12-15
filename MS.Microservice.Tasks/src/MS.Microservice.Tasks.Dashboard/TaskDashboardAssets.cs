@@ -29,12 +29,24 @@ public static partial class TaskDashboardEndpoints
                 context.Response.Headers["Referrer-Policy"] = "no-referrer";
                 context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
                 if (route == "/" && !context.Request.Path.Value!.EndsWith('/'))
+                {
                     return Results.Redirect(context.Request.PathBase + context.Request.Path.ToString() + "/" + context.Request.QueryString);
+                }
+
                 return Results.Bytes(bytes, contentType);
             });
-            if (options.AllowAnonymousShell) endpoint.AllowAnonymous();
-            else if (options.AuthorizationPolicy is { } policy) endpoint.RequireAuthorization(policy);
-            else endpoint.RequireAuthorization();
+            if (options.AllowAnonymousShell)
+            {
+                endpoint.AllowAnonymous();
+            }
+            else if (options.AuthorizationPolicy is { } policy)
+            {
+                endpoint.RequireAuthorization(policy);
+            }
+            else
+            {
+                endpoint.RequireAuthorization();
+            }
         }
     }
 }

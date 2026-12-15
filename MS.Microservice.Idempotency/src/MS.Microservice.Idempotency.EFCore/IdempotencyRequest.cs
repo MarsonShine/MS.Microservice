@@ -12,9 +12,18 @@ public sealed class IdempotencyRequest
     private static readonly SearchValues<char> OperationCharacters =
         SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-");
 
-    internal string ScopeHash { get; }
-    internal string KeyHash { get; }
-    internal string RequestHash { get; }
+    internal string ScopeHash
+    {
+        get;
+    }
+    internal string KeyHash
+    {
+        get;
+    }
+    internal string RequestHash
+    {
+        get;
+    }
 
     private IdempotencyRequest(string scopeHash, string keyHash, string requestHash)
         => (ScopeHash, KeyHash, RequestHash) = (scopeHash, keyHash, requestHash);
@@ -41,7 +50,9 @@ public sealed class IdempotencyRequest
             throw new ArgumentException("Key must contain 1..128 visible ASCII characters without commas.", nameof(key));
         }
         if (requestRepresentation.Length > MaximumRequestBytes)
+        {
             throw new ArgumentOutOfRangeException(nameof(requestRepresentation));
+        }
 
         // Operation and key are ASCII. The persisted scope format is UTF8(operation), NUL, UTF8(actor).
         var scopeLength = operation.Length + 1 + actorBytes;

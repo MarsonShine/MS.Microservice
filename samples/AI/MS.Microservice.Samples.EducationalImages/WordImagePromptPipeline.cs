@@ -73,7 +73,9 @@ public class WordImagePromptPipeline
     private async Task<WordImagePromptPlan?> GeneratePlanAsync(WordImageInput input, CancellationToken ct)
     {
         if (input.ContentType == WordImageCardType.Alphabet)
+        {
             return await planClient.GenerateAlphabetPlanAsync(input, ct);
+        }
 
         return await GenerateVisualPlanWithPipelineAsync(input, ct);
     }
@@ -81,7 +83,10 @@ public class WordImagePromptPipeline
     private async Task<WordImagePromptPlan?> GenerateVisualPlanWithPipelineAsync(WordImageInput input, CancellationToken ct)
     {
         var visualPlan = await planClient.GenerateVisualPlanAsync(input, ct);
-        if (visualPlan == null) return null;
+        if (visualPlan == null)
+        {
+            return null;
+        }
 
         // Step 1: Deterministic enrichment
         VisualPlanEnricher.Enrich(input, visualPlan);
@@ -115,7 +120,9 @@ public class WordImagePromptPipeline
         if (visualPlan.MustNotShow?.Count > 0)
         {
             foreach (var item in visualPlan.MustNotShow.Where(i => !string.IsNullOrWhiteSpace(i)))
+            {
                 PromptNormalizer.AddDistinct(negativeElements, item.Trim());
+            }
         }
 
         PromptNormalizer.NormalizeList(negativeElements, 30);
@@ -166,12 +173,16 @@ public class WordImagePromptPipeline
     private static int FindOuterHintStart(string normalized)
     {
         if (string.IsNullOrWhiteSpace(normalized) || !normalized.EndsWith(')'))
+        {
             return -1;
+        }
 
         for (var i = 0; i < normalized.Length; i++)
         {
             if (normalized[i] != '(')
+            {
                 continue;
+            }
 
             var depth = 0;
             for (var j = i; j < normalized.Length; j++)
@@ -183,16 +194,22 @@ public class WordImagePromptPipeline
                 }
 
                 if (normalized[j] != ')')
+                {
                     continue;
+                }
 
                 depth--;
                 if (depth < 0)
+                {
                     break;
+                }
 
                 if (depth == 0)
                 {
                     if (j == normalized.Length - 1)
+                    {
                         return i;
+                    }
 
                     break;
                 }
@@ -205,20 +222,28 @@ public class WordImagePromptPipeline
     internal static string InferCardType(string targetText)
     {
         if (Regex.IsMatch(targetText, @"^[A-Za-z]$"))
+        {
             return WordImageCardType.Alphabet;
+        }
 
         var trimmed = targetText.Trim();
         var wordCount = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
         var hasSentencePunctuation = Regex.IsMatch(trimmed, @"[!?.,/:;]");
 
         if (wordCount >= 4 || hasSentencePunctuation)
+        {
             return WordImageCardType.Sentence;
+        }
 
         if (wordCount >= 2)
+        {
             return WordImageCardType.Phrase;
+        }
 
         if (Regex.IsMatch(trimmed, @"^[A-Za-z][A-Za-z'’-]*$"))
+        {
             return WordImageCardType.Word;
+        }
 
         return WordImageCardType.Abstract;
     }

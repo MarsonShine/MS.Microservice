@@ -18,8 +18,14 @@ namespace MS.Microservice.Core.Common.Advance.Resilience
         }
 
         public int Attempt { get; internal set; } = 1;
-        public DateTime StartTime { get; internal set; }
-        public Exception? LastException { get; internal set; }
+        public DateTime StartTime
+        {
+            get; internal set;
+        }
+        public Exception? LastException
+        {
+            get; internal set;
+        }
         public TimeSpan TotalElapsed => _clock.GetElapsedTime(_startedTimestamp);
     }
 }

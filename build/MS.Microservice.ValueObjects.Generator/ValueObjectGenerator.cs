@@ -131,7 +131,7 @@ public sealed class ValueObjectGenerator : IIncrementalGenerator
             if (property.IsStatic || property.IsExtern || property.IsIndexer || property.DeclaredAccessibility != Accessibility.Public
                 || property.SetMethod is not null || property.RefKind != RefKind.None || property.GetMethod is null
                 || property.DeclaringSyntaxReferences[0].GetSyntax(cancellationToken) is not PropertyDeclarationSyntax
-                    { Initializer: null, AccessorList.Accessors: { Count: 1 } accessors } declaration
+                { Initializer: null, AccessorList.Accessors: { Count: 1 } accessors } declaration
                 || declaration.Modifiers.Any(SyntaxKind.PartialKeyword) || accessors[0] is not { Body: null, ExpressionBody: null }
                 || ScalarTypeName(property.Type, core) is not { } typeName)
             {

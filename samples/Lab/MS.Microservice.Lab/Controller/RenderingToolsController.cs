@@ -18,26 +18,52 @@ public sealed class RenderingToolsController(ToolDemoFiles files, IConfiguration
     public async Task<IActionResult> HtmlToPdf([FromBody] HtmlPdfDemoRequest request)
     {
         const string key = "ToolDemos:HtmlExecutablePath / ToolDemos:HtmlBrowserChannel";
-        if (!OperatingSystem.IsWindows()) throw new ToolDependencyException(key);
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new ToolDependencyException(key);
+        }
+
         var executable = ToolDemoDefaults.Value(configuration, "HtmlExecutablePath");
         HtmlBrowserChannel? channel = null;
         if (string.IsNullOrWhiteSpace(executable))
         {
             executable = null;
             if (!Enum.TryParse<HtmlBrowserChannel>(ToolDemoDefaults.Value(configuration, "HtmlBrowserChannel") ?? "MicrosoftEdge", ignoreCase: true, out var selected)
-                || !Enum.IsDefined(selected)) throw new ToolDependencyException("ToolDemos:HtmlBrowserChannel");
+                || !Enum.IsDefined(selected))
+            {
+                throw new ToolDependencyException("ToolDemos:HtmlBrowserChannel");
+            }
+
             channel = selected;
         }
-        else if (!Path.IsPathFullyQualified(executable) || !System.IO.File.Exists(executable)) throw new ToolDependencyException("ToolDemos:HtmlExecutablePath");
-        var renderer = new HtmlPdfRenderer(new() { ExecutablePath = executable, Channel = channel });
+        else if (!Path.IsPathFullyQualified(executable) || !System.IO.File.Exists(executable))
+        {
+            throw new ToolDependencyException("ToolDemos:HtmlExecutablePath");
+        }
+
+        var renderer = new HtmlPdfRenderer(new()
+        {
+            ExecutablePath = executable,
+            Channel = channel
+        });
         using var output = new MemoryStream();
         await renderer.RenderAsync(request.Html, output, new()
         {
-            Assets = request.Assets, WidthMillimeters = request.WidthMillimeters, HeightMillimeters = request.HeightMillimeters,
-            MarginMillimeters = request.MarginMillimeters, PreferCssPageSize = request.PreferCssPageSize, PrintBackground = request.PrintBackground,
+            Assets = request.Assets,
+            WidthMillimeters = request.WidthMillimeters,
+            HeightMillimeters = request.HeightMillimeters,
+            MarginMillimeters = request.MarginMillimeters,
+            PreferCssPageSize = request.PreferCssPageSize,
+            PrintBackground = request.PrintBackground,
             Timeout = TimeSpan.FromSeconds(request.TimeoutSeconds),
-            Limits = new() { MaximumPdfBytes = ToolDemoFiles.MaximumOutputBytes, MaximumPages = request.MaximumPages,
-                MaximumAssetBytes = ToolDemoFiles.MaximumFileBytes, MaximumTotalAssetBytes = ToolDemoFiles.MaximumRequestBytes, MaximumImagePixels = 4_000_000 }
+            Limits = new()
+            {
+                MaximumPdfBytes = ToolDemoFiles.MaximumOutputBytes,
+                MaximumPages = request.MaximumPages,
+                MaximumAssetBytes = ToolDemoFiles.MaximumFileBytes,
+                MaximumTotalAssetBytes = ToolDemoFiles.MaximumRequestBytes,
+                MaximumImagePixels = 4_000_000
+            }
         }, Token);
         return Download(output.ToArray(), "application/pdf", "html-report.pdf");
     }
@@ -50,16 +76,30 @@ public sealed class RenderingToolsController(ToolDemoFiles files, IConfiguration
     public async Task<IActionResult> WordToPdf([FromForm] WordPdfDemoForm form)
     {
         const string key = "ToolDemos:LibreOfficeExecutablePath";
-        if (!OperatingSystem.IsWindows()) throw new ToolDependencyException(key);
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new ToolDependencyException(key);
+        }
+
         var executable = ToolDemoDefaults.LibreOfficeExecutable(configuration);
         using var input = new MemoryStream(await Files.ReadAsync(form.File, Token), writable: false);
         using var output = new MemoryStream();
-        var converter = new WordPdfConverter(new() { LibreOfficeExecutablePath = executable });
+        var converter = new WordPdfConverter(new()
+        {
+            LibreOfficeExecutablePath = executable
+        });
         await converter.ConvertAsync(input, output, new()
         {
             Timeout = TimeSpan.FromSeconds(form.TimeoutSeconds),
-            Limits = new() { MaximumInputBytes = ToolDemoFiles.MaximumFileBytes, MaximumExpandedBytes = ToolDemoFiles.MaximumOutputBytes,
-                MaximumXmlCharactersPerPart = 4_000_000, MaximumImagePixels = 4_000_000, MaximumPdfBytes = ToolDemoFiles.MaximumOutputBytes, MaximumPages = form.MaximumPages }
+            Limits = new()
+            {
+                MaximumInputBytes = ToolDemoFiles.MaximumFileBytes,
+                MaximumExpandedBytes = ToolDemoFiles.MaximumOutputBytes,
+                MaximumXmlCharactersPerPart = 4_000_000,
+                MaximumImagePixels = 4_000_000,
+                MaximumPdfBytes = ToolDemoFiles.MaximumOutputBytes,
+                MaximumPages = form.MaximumPages
+            }
         }, Token);
         return Download(output.ToArray(), "application/pdf", "document.pdf");
     }

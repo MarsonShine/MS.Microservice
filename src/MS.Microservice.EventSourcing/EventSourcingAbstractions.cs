@@ -97,9 +97,18 @@ public sealed class EventStoreConcurrencyException : Exception
         ActualVersion = actualVersion;
     }
 
-    public string StreamId { get; }
+    public string StreamId
+    {
+        get;
+    }
 
-    public int ExpectedVersion { get; }
+    public int ExpectedVersion
+    {
+        get;
+    }
 
-    public int ActualVersion { get; }
+    public int ActualVersion
+    {
+        get;
+    }
 }

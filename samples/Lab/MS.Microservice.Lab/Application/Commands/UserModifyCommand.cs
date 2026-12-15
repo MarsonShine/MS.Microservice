@@ -25,13 +25,19 @@ namespace MS.Microservice.Lab.Application.Commands
         /// 账号（必填）
         /// </summary>
         [JsonInclude]
-        public string Account { get; private set; }
+        public string Account
+        {
+            get; private set;
+        }
 
         /// <summary>
         /// 名称（选填，不填不更新）
         /// </summary>
         [JsonInclude]
-        public string UserName { get; private set; }
+        public string UserName
+        {
+            get; private set;
+        }
         /// <summary>
         /// 密码（选填，不填不更新）
         /// </summary>
@@ -41,7 +47,10 @@ namespace MS.Microservice.Lab.Application.Commands
             get
             {
                 if (_password == null)
+                {
                     return "";
+                }
+
                 var base64Buffer = Convert.FromBase64String(_password);
                 return Encoding.UTF8.GetString(base64Buffer);
             }
@@ -55,18 +64,27 @@ namespace MS.Microservice.Lab.Application.Commands
         /// 电话（选填，不填不更新）
         /// </summary>
         [JsonInclude]
-        public string Telephone { get; private set; }
+        public string Telephone
+        {
+            get; private set;
+        }
 
         /// <summary>
         /// 邮箱（选填，不填不更新）
         /// </summary>
         [JsonInclude]
-        public string Email { get; private set; }
+        public string Email
+        {
+            get; private set;
+        }
 
         /// <summary>
         /// 角色（必填，会根据前端出入值同步更新（增删同步））
         /// </summary>
         [JsonInclude]
-        public List<RoleDto> Roles { get; private set; }
+        public List<RoleDto> Roles
+        {
+            get; private set;
+        }
     }
 }

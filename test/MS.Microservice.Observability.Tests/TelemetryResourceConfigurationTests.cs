@@ -86,7 +86,10 @@ public sealed class TelemetryResourceConfigurationTests
     public void RepeatedRegistrationDefersCreatingTheActivitySource()
     {
         var name = Guid.NewGuid().ToString();
-        var configuration = CreateConfiguration(new() { ["OpenTelemetry:ActivitySourceName"] = name });
+        var configuration = CreateConfiguration(new()
+        {
+            ["OpenTelemetry:ActivitySourceName"] = name
+        });
         var services = new ServiceCollection();
         services.AddMsOpenTelemetry(configuration);
         services.AddMsOpenTelemetry(configuration);
@@ -103,7 +106,10 @@ public sealed class TelemetryResourceConfigurationTests
     {
         var services = new ServiceCollection();
         var firstName = Guid.NewGuid().ToString();
-        services.AddMsOpenTelemetry(CreateConfiguration(new() { ["OpenTelemetry:ActivitySourceName"] = firstName }));
+        services.AddMsOpenTelemetry(CreateConfiguration(new()
+        {
+            ["OpenTelemetry:ActivitySourceName"] = firstName
+        }));
         services.AddMsOpenTelemetry(CreateConfiguration(new()
         {
             ["OpenTelemetry:ActivitySourceName"] = Guid.NewGuid().ToString(),
@@ -120,7 +126,10 @@ public sealed class TelemetryResourceConfigurationTests
     {
         var name = Guid.NewGuid().ToString();
         var services = new ServiceCollection();
-        services.AddMsOpenTelemetry(CreateConfiguration(new() { ["OpenTelemetry:ActivitySourceName"] = name }));
+        services.AddMsOpenTelemetry(CreateConfiguration(new()
+        {
+            ["OpenTelemetry:ActivitySourceName"] = name
+        }));
         using (var second = services.BuildServiceProvider())
         {
             var secondTracing = second.GetRequiredService<PlatformTracing>();
@@ -141,7 +150,10 @@ public sealed class TelemetryResourceConfigurationTests
         using var hostTracing = new PlatformTracing(name);
         var services = new ServiceCollection();
         services.AddSingleton(hostTracing);
-        services.AddMsOpenTelemetry(CreateConfiguration(new() { ["OpenTelemetry:ActivitySourceName"] = name }));
+        services.AddMsOpenTelemetry(CreateConfiguration(new()
+        {
+            ["OpenTelemetry:ActivitySourceName"] = name
+        }));
         using (var provider = services.BuildServiceProvider())
         {
             Assert.Same(hostTracing, provider.GetRequiredService<PlatformTracing>());

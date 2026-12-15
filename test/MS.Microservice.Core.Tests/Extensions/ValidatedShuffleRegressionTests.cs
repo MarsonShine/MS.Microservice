@@ -34,7 +34,9 @@ public sealed class ValidatedShuffleRegressionTests
 
         Assert.Equal(original, items.Order());
         if (count > 1)
+        {
             Assert.All(items.Select((value, index) => (value, index)), pair => Assert.NotEqual(pair.index, pair.value));
+        }
     }
 
     [Fact]
@@ -48,7 +50,10 @@ public sealed class ValidatedShuffleRegressionTests
                 var items = permutation.ToList();
                 ListHelper.RepairFixedPositions(items, original);
                 Assert.Equal(original, items.Order());
-                for (int i = 0; i < count; i++) Assert.NotEqual(original[i], items[i]);
+                for (int i = 0; i < count; i++)
+                {
+                    Assert.NotEqual(original[i], items[i]);
+                }
             }
         }
     }
@@ -58,13 +63,20 @@ public sealed class ValidatedShuffleRegressionTests
     {
         int[][] originals = [[1, 1], [1, 1, 2], [1, 1, 1, 2], [1, 1, 2, 2], [1, 2, 1, 3, 2]];
         foreach (var original in originals)
-        foreach (var permutation in Permutations(original.ToArray(), 0))
         {
-            var items = permutation.ToList();
-            ListHelper.RepairFixedPositions(items, original);
-            Assert.Equal(original.Order(), items.Order());
-            for (int i = 0; i < original.Length; i++)
-                if (permutation[i] != original[i]) Assert.NotEqual(original[i], items[i]);
+            foreach (var permutation in Permutations(original.ToArray(), 0))
+            {
+                var items = permutation.ToList();
+                ListHelper.RepairFixedPositions(items, original);
+                Assert.Equal(original.Order(), items.Order());
+                for (int i = 0; i < original.Length; i++)
+                {
+                    if (permutation[i] != original[i])
+                    {
+                        Assert.NotEqual(original[i], items[i]);
+                    }
+                }
+            }
         }
     }
 
@@ -89,17 +101,27 @@ public sealed class ValidatedShuffleRegressionTests
         items.ValidatedShuffle();
 
         Assert.Equal(original.Order(), items.Order());
-        for (int i = 0; i < items.Count; i++) Assert.NotEqual(original[i], items[i]);
+        for (int i = 0; i < items.Count; i++)
+        {
+            Assert.NotEqual(original[i], items[i]);
+        }
     }
 
     [Fact]
     public void AdvancedShuffle_DoesNotAllocateListCopies()
     {
         var items = Enumerable.Range(0, 8192).ToList();
-        for (int i = 0; i < 4; i++) ListHelper.PerformAdvancedShuffle(items);
+        for (int i = 0; i < 4; i++)
+        {
+            ListHelper.PerformAdvancedShuffle(items);
+        }
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 8; i++) ListHelper.PerformAdvancedShuffle(items);
+        for (int i = 0; i < 8; i++)
+        {
+            ListHelper.PerformAdvancedShuffle(items);
+        }
+
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         // Even one copied backing array costs 32 KiB; allow small runtime bookkeeping.
@@ -129,7 +151,11 @@ public sealed class ValidatedShuffleRegressionTests
         for (int i = index; i < values.Length; i++)
         {
             (values[index], values[i]) = (values[i], values[index]);
-            foreach (var permutation in Permutations(values, index + 1)) yield return permutation;
+            foreach (var permutation in Permutations(values, index + 1))
+            {
+                yield return permutation;
+            }
+
             (values[index], values[i]) = (values[i], values[index]);
         }
     }
@@ -139,7 +165,9 @@ public sealed class ValidatedShuffleRegressionTests
         public void Consume()
         {
             if (--remaining < 0)
+            {
                 throw new InvalidOperationException("Shuffle exceeded its finite comparison budget.");
+            }
         }
     }
 

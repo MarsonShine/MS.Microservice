@@ -45,8 +45,16 @@ public sealed class IlPropertyAccessorStrategy : PropertyAccessorStrategy
 
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (!property.CanRead || property.GetMethod?.IsPublic != true) continue;
-            if (property.GetIndexParameters().Length != 0) continue;
+            if (!property.CanRead || property.GetMethod?.IsPublic != true)
+            {
+                continue;
+            }
+
+            if (property.GetIndexParameters().Length != 0)
+            {
+                continue;
+            }
+
             EmitProperty(il, typed, appended, property);
         }
 
@@ -169,13 +177,17 @@ public sealed class IlPropertyAccessorStrategy : PropertyAccessorStrategy
 
     public override Func<object, object?>? CompileGetter(PropertyInfo property)
     {
-        if (property.GetMethod?.IsPublic != true) return null;
+        if (property.GetMethod?.IsPublic != true)
+        {
+            return null;
+        }
+
         var method = new DynamicMethod(
-            $"Get_{property.DeclaringType?.Name}_{property.Name}",
-            typeof(object),
-            [typeof(object)],
-            typeof(PropertyAccessors).Module,
-            skipVisibility: false);
+                    $"Get_{property.DeclaringType?.Name}_{property.Name}",
+                    typeof(object),
+                    [typeof(object)],
+                    typeof(PropertyAccessors).Module,
+                    skipVisibility: false);
         var il = method.GetILGenerator();
 
         il.Emit(OpCodes.Ldarg_0);
@@ -188,7 +200,11 @@ public sealed class IlPropertyAccessorStrategy : PropertyAccessorStrategy
 
     public override Action<object, object?>? CompileSetter(PropertyInfo property)
     {
-        if (!IsWritable(property)) return null;
+        if (!IsWritable(property))
+        {
+            return null;
+        }
+
         var setter = property.SetMethod!;
 
         var method = new DynamicMethod(
@@ -211,7 +227,10 @@ public sealed class IlPropertyAccessorStrategy : PropertyAccessorStrategy
     public override Func<object>? CompileFactory(Type type)
     {
         var constructor = type.GetConstructor(Type.EmptyTypes);
-        if (constructor is null) return null;
+        if (constructor is null)
+        {
+            return null;
+        }
 
         var method = new DynamicMethod(
             $"New_{type.Name}",
@@ -228,6 +247,9 @@ public sealed class IlPropertyAccessorStrategy : PropertyAccessorStrategy
 
     private static void EmitBoxIfNeeded(ILGenerator il, Type type)
     {
-        if (type.IsValueType) il.Emit(OpCodes.Box, type);
+        if (type.IsValueType)
+        {
+            il.Emit(OpCodes.Box, type);
+        }
     }
 }

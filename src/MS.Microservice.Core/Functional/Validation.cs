@@ -17,7 +17,10 @@ namespace MS.Microservice.Core.Functional
     /// </summary>
     public readonly struct Valid<T>
     {
-        internal T Value { get; }
+        internal T Value
+        {
+            get;
+        }
 
         internal Valid(T value)
         {
@@ -33,10 +36,16 @@ namespace MS.Microservice.Core.Functional
     /// </summary>
     public readonly struct Validation<T> : IEquatable<Validation<T>>
     {
-        internal IEnumerable<Error> Errors { get; }
+        internal IEnumerable<Error> Errors
+        {
+            get;
+        }
         private readonly T? _value;
 
-        public bool IsValid { get; }
+        public bool IsValid
+        {
+            get;
+        }
         public bool IsInvalid => !IsValid;
 
         /// <summary>当 <see cref="IsValid"/> 为 true 时，返回内部包装的有效值。</summary>
@@ -90,7 +99,10 @@ namespace MS.Microservice.Core.Functional
 
         public IEnumerator<T?> AsEnumerable()
         {
-            if (IsValid) yield return _value;
+            if (IsValid)
+            {
+                yield return _value;
+            }
         }
 
         public override string ToString()
@@ -100,8 +112,16 @@ namespace MS.Microservice.Core.Functional
 
         public bool Equals(Validation<T> other)
         {
-            if (IsValid != other.IsValid) return false;
-            if (IsValid) return EqualityComparer<T>.Default.Equals(_value, other._value);
+            if (IsValid != other.IsValid)
+            {
+                return false;
+            }
+
+            if (IsValid)
+            {
+                return EqualityComparer<T>.Default.Equals(_value, other._value);
+            }
+
             return Errors.SequenceEqual(other.Errors);
         }
 
@@ -111,12 +131,17 @@ namespace MS.Microservice.Core.Functional
         public override int GetHashCode()
         {
             if (IsValid)
+            {
                 return HashCode.Combine(true, EqualityComparer<T>.Default.GetHashCode(_value!));
+            }
 
             var hc = new HashCode();
             hc.Add(false);
             foreach (var err in Errors)
+            {
                 hc.Add(err);
+            }
+
             return hc.ToHashCode();
         }
 
@@ -128,7 +153,10 @@ namespace MS.Microservice.Core.Functional
     {
         public readonly struct Invalid
         {
-            internal IEnumerable<Error> Errors { get; }
+            internal IEnumerable<Error> Errors
+            {
+                get;
+            }
             internal Invalid(IEnumerable<Error> errors) => Errors = errors;
 
             /// <summary>取第一个 <see cref="Error"/> 的 <see cref="Error.Code"/>，便于单错误场景下的断言。</summary>
@@ -175,15 +203,21 @@ namespace MS.Microservice.Core.Functional
 
                         // 两个都通过 → 返回最新的 Valid 结果
                         if (accumulated.IsValid && current.IsValid)
+                        {
                             return current;
+                        }
 
                         // 只有当前验证失败 → 以当前错误作为累积值
                         if (accumulated.IsValid)
+                        {
                             return current;
+                        }
 
                         // 只有已有累积错误 → 保留累积
                         if (current.IsValid)
+                        {
                             return accumulated;
+                        }
 
                         // 两个都失败 → 合并所有 Error，形成包含所有错误的单一 Invalid
                         return F.Invalid(accumulated.Invalid.Errors.Concat(current.Invalid.Errors));
@@ -207,7 +241,7 @@ namespace MS.Microservice.Core.Functional
 
         extension<T>(Validation<T> opt)
         {
-            public Validation<R> Bind<R>(Func<T, Validation<R>> f) 
+            public Validation<R> Bind<R>(Func<T, Validation<R>> f)
                 => opt.Match(
                     invalid: (err) => Invalid(err),
                     valid: r => f(r));

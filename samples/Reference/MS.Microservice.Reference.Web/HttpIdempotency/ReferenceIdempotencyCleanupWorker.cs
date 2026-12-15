@@ -21,7 +21,10 @@ internal sealed class ReferenceIdempotencyCleanupWorker(
                 {
                     await using var scope = scopes.CreateAsyncScope();
                     var context = scope.ServiceProvider.GetRequiredService<ReferenceDbContext>();
-                    if ((await context.Database.GetPendingMigrationsAsync(stoppingToken)).Any()) continue;
+                    if ((await context.Database.GetPendingMigrationsAsync(stoppingToken)).Any())
+                    {
+                        continue;
+                    }
 
                     var store = scope.ServiceProvider.GetRequiredService<EfCoreIdempotencyStore<ReferenceDbContext>>();
                     await store.PruneExpiredAsync(stoppingToken);

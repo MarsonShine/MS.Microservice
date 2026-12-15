@@ -23,17 +23,29 @@ public sealed class DiagnosticsTests
         listener.InstrumentPublished = (instrument, meter) =>
         {
             if (instrument.Meter.Name == MessagingDiagnostics.Name && instrument.Name == "messaging.operations")
+            {
                 meter.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
         {
             string? consumer = null, outcome = null;
             foreach (var tag in tags)
             {
-                if (tag.Key == "consumer") consumer = tag.Value?.ToString();
-                if (tag.Key == "outcome") outcome = tag.Value?.ToString();
+                if (tag.Key == "consumer")
+                {
+                    consumer = tag.Value?.ToString();
+                }
+
+                if (tag.Key == "outcome")
+                {
+                    outcome = tag.Value?.ToString();
+                }
             }
-            if (consumer == "audit") outcomes.Add(outcome!);
+            if (consumer == "audit")
+            {
+                outcomes.Add(outcome!);
+            }
         });
         listener.Start();
         await using var connection = await OpenAsync();
@@ -42,9 +54,19 @@ public sealed class DiagnosticsTests
         services.AddSelfManagedMessaging<BusinessContext>(ReceiverTests.Topology());
         await using var provider = services.BuildServiceProvider();
         using (var scope = provider.CreateScope())
+        {
             await scope.ServiceProvider.GetRequiredService<BusinessContext>().Database.EnsureCreatedAsync();
+        }
+
         var message = Registry().Serialize(NewEvent());
-        if (invalid) message = message with { Payload = "{" };
+        if (invalid)
+        {
+            message = message with
+            {
+                Payload = "{"
+            };
+        }
+
         var result = await provider.GetRequiredService<IMessageReceiver>().ReceiveAsync(message, "audit", default);
         Assert.Equal(invalid ? DeliveryResult.Reject : DeliveryResult.Acknowledge, result);
         Assert.Equal(invalid ? "dead_letter" : "consumed", Assert.Single(outcomes));
@@ -61,15 +83,24 @@ public sealed class DiagnosticsTests
         listener.InstrumentPublished = (instrument, meter) =>
         {
             if (instrument.Meter.Name == MessagingDiagnostics.Name && instrument.Name == "messaging.stored_messages")
+            {
                 meter.EnableMeasurementEvents(instrument);
+            }
         };
         listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
         {
             string? queue = null, state = null;
             foreach (var tag in tags)
             {
-                if (tag.Key == "queue") queue = tag.Value?.ToString();
-                if (tag.Key == "state") state = tag.Value?.ToString();
+                if (tag.Key == "queue")
+                {
+                    queue = tag.Value?.ToString();
+                }
+
+                if (tag.Key == "state")
+                {
+                    state = tag.Value?.ToString();
+                }
             }
             values[$"{queue}.{state}"] = value;
         });

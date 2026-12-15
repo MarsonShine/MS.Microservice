@@ -124,11 +124,15 @@ internal sealed class QwenImageEditProvider(
             foreach (var choice in choices.EnumerateArray())
             {
                 if (!choice.TryGetProperty("message", out var message))
+                {
                     continue;
+                }
 
                 if (!message.TryGetProperty("content", out var content)
                     || content.ValueKind != JsonValueKind.Array)
+                {
                     continue;
+                }
 
                 foreach (var item in content.EnumerateArray())
                 {

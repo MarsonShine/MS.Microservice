@@ -5,13 +5,15 @@ namespace MS.Microservice.Core
 {
     public class CorePlatformException : Exception
     {
-        public CorePlatformException() { }
+        public CorePlatformException()
+        {
+        }
 
         protected CorePlatformException(string message) : base(message)
         {
         }
 
-        public CorePlatformException(int code,string message) : base(message)
+        public CorePlatformException(int code, string message) : base(message)
         {
             Code = code;
         }
@@ -20,7 +22,10 @@ namespace MS.Microservice.Core
         {
         }
 
-        public int Code { get; set; }
+        public int Code
+        {
+            get; set;
+        }
 
     }
 }

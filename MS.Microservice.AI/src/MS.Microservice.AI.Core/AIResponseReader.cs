@@ -46,7 +46,10 @@ internal static class AIResponseReader
                 if (_skipLineFeed)
                 {
                     _skipLineFeed = false;
-                    if (character == '\n') continue;
+                    if (character == '\n')
+                    {
+                        continue;
+                    }
                 }
                 if (character == '\r')
                 {
@@ -54,10 +57,17 @@ internal static class AIResponseReader
                     _skipLineFeed = true;
                     return line.ToString();
                 }
-                if (character == '\n') return line.ToString();
+                if (character == '\n')
+                {
+                    return line.ToString();
+                }
+
                 if (line.Length == maximumCharacters)
+                {
                     throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded,
-                        "The streaming response line exceeds its configured character limit.");
+                                        "The streaming response line exceeds its configured character limit.");
+                }
+
                 line.Append(character);
             }
             return line.Length == 0 ? null : line.ToString();
@@ -71,13 +81,19 @@ internal static class AIResponseReader
         public override bool CanSeek => false;
         public override bool CanWrite => true;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
         public override void Write(ReadOnlySpan<byte> buffer)
         {
             if (buffer.Length > _remaining)
+            {
                 throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded,
-                    "The buffered response exceeds its configured byte limit.");
+                                "The buffered response exceeds its configured byte limit.");
+            }
+
             _remaining -= buffer.Length;
         }
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
@@ -92,7 +108,9 @@ internal static class AIResponseReader
             Write(buffer.Span);
             return ValueTask.CompletedTask;
         }
-        public override void Flush() { }
+        public override void Flush()
+        {
+        }
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();

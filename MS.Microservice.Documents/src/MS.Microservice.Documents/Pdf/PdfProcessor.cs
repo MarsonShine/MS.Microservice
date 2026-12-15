@@ -59,7 +59,11 @@ public sealed partial class PdfProcessor
                 sources.Add(source);
                 sourceEncrypted |= source.IsEncrypted;
                 CheckPages(checked(result.PageCount + source.Document.PageCount), options.Limits);
-                if (result.PageCount == 0) CopyMetadata(source.Document, result);
+                if (result.PageCount == 0)
+                {
+                    CopyMetadata(source.Document, result);
+                }
+
                 foreach (var page in source.Document.Pages.Cast<PdfPage>())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -69,7 +73,13 @@ public sealed partial class PdfProcessor
             CheckPages(result.PageCount, options.Limits);
             await output.WriteAsync(Save(result, options, sourceEncrypted, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
-        finally { foreach (var source in sources) source.Dispose(); }
+        finally
+        {
+            foreach (var source in sources)
+            {
+                source.Dispose();
+            }
+        }
     }
 
     public async IAsyncEnumerable<PdfPart> SplitAsync(
@@ -101,7 +111,11 @@ public sealed partial class PdfProcessor
             cancellationToken.ThrowIfCancellationRequested();
             var text = ContentOrderTextExtractor.GetText(page);
             outputBytes += Encoding.UTF8.GetByteCount(text);
-            if (outputBytes > options.Limits.MaximumOutputBytes) throw new InvalidDataException("Extracted text exceeds the output byte limit.");
+            if (outputBytes > options.Limits.MaximumOutputBytes)
+            {
+                throw new InvalidDataException("Extracted text exceeds the output byte limit.");
+            }
+
             pages.Add(new(page.Number, text));
         }
         return pages;

@@ -55,7 +55,10 @@ public sealed class InboxMessage
     }
 
     /// <summary>Inbound message identifier.</summary>
-    public Guid MessageId { get; set; }
+    public Guid MessageId
+    {
+        get; set;
+    }
 
     /// <summary>Logical consumer name.</summary>
     public string Consumer { get; set; } = string.Empty;
@@ -64,43 +67,82 @@ public sealed class InboxMessage
     public string DeduplicationKey { get; set; } = string.Empty;
 
     /// <summary>Inbound message contract type.</summary>
-    public string? MessageType { get; set; }
+    public string? MessageType
+    {
+        get; set;
+    }
 
     /// <summary>External bus, topic, queue, or provider source.</summary>
-    public string? Source { get; set; }
+    public string? Source
+    {
+        get; set;
+    }
 
     /// <summary>UTC time when the receipt was recorded.</summary>
-    public DateTimeOffset ReceivedAtUtc { get; set; }
+    public DateTimeOffset ReceivedAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>UTC time when processing started.</summary>
-    public DateTimeOffset? ProcessingStartedAtUtc { get; set; }
+    public DateTimeOffset? ProcessingStartedAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>Unique token owned by the active consumer attempt.</summary>
-    public Guid? ProcessingToken { get; set; }
+    public Guid? ProcessingToken
+    {
+        get; set;
+    }
 
     /// <summary>UTC time after which another delivery may reclaim processing.</summary>
-    public DateTimeOffset? ProcessingLeaseExpiresAtUtc { get; set; }
+    public DateTimeOffset? ProcessingLeaseExpiresAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>UTC time when processing completed.</summary>
-    public DateTimeOffset? ProcessedAtUtc { get; set; }
+    public DateTimeOffset? ProcessedAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>Current processing status.</summary>
-    public InboxMessageStatus Status { get; set; }
+    public InboxMessageStatus Status
+    {
+        get; set;
+    }
 
     /// <summary>Number of duplicate deliveries observed for this receipt.</summary>
-    public int DuplicateCount { get; set; }
+    public int DuplicateCount
+    {
+        get; set;
+    }
 
     /// <summary>UTC time when a duplicate delivery was last observed.</summary>
-    public DateTimeOffset? LastDuplicateAtUtc { get; set; }
+    public DateTimeOffset? LastDuplicateAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>Last sanitized processing error.</summary>
-    public string? LastError { get; set; }
+    public string? LastError
+    {
+        get; set;
+    }
 
     /// <summary>Distributed trace id associated with the message.</summary>
-    public string? TraceId { get; set; }
+    public string? TraceId
+    {
+        get; set;
+    }
 
     /// <summary>Application correlation id associated with the message.</summary>
-    public string? CorrelationId { get; set; }
+    public string? CorrelationId
+    {
+        get; set;
+    }
 
     /// <summary>Returns true when the receipt represents the supplied message-consumer pair.</summary>
     public bool Matches(Guid messageId, string consumer) => DeduplicationKey == BuildDeduplicationKey(messageId, consumer);

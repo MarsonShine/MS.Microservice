@@ -15,7 +15,9 @@ public static partial class PromptSanitizer
     public static string? Clean(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
+        {
             return null;
+        }
 
         var cleaned = StripNegationPhrases(text);
         cleaned = RemoveSensitiveWords(cleaned);

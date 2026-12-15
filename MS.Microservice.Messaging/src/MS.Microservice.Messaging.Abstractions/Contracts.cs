@@ -3,8 +3,14 @@ namespace MS.Microservice.Messaging;
 /// <summary>跨边界传播的业务事实；Id 和 UTC 发生时间在首次产生时确定，重试和重放保持不变。</summary>
 public interface IIntegrationEvent
 {
-    Guid Id { get; }
-    DateTimeOffset OccurredAtUtc { get; }
+    Guid Id
+    {
+        get;
+    }
+    DateTimeOffset OccurredAtUtc
+    {
+        get;
+    }
 }
 
 /// <summary>向当前工作单元暂存事件，不直接承诺网络发送成功。</summary>
@@ -41,7 +47,10 @@ public interface IIntegrationEventHandler<in T> where T : IIntegrationEvent
     Task HandleAsync(T message, MessageContext context, CancellationToken cancellationToken);
 }
 
-public enum ReplayResult { Accepted, NotFound, InvalidState }
+public enum ReplayResult
+{
+    Accepted, NotFound, InvalidState
+}
 
 public sealed record FailedMessage(string FailureId, Guid MessageId, string ContractName, int ContractVersion,
     string? Consumer, DateTimeOffset? FailedAtUtc, string ErrorCode);
@@ -53,7 +62,10 @@ public interface IFailedMessageOperations
     Task<ReplayResult> ReplayAsync(string failureId, CancellationToken cancellationToken = default);
 }
 
-public enum MessagingProvider { SelfManaged, Wolverine }
+public enum MessagingProvider
+{
+    SelfManaged, Wolverine
+}
 
 public sealed class MessageContractException(string message, Exception? innerException = null)
     : Exception(message, innerException);

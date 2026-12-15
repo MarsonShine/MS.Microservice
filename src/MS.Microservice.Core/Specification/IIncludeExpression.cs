@@ -13,5 +13,8 @@ public interface IIncludeExpression
     /// <summary>
     /// 用于调试的表达式字符串
     /// </summary>
-    string ExpressionString { get; }
+    string ExpressionString
+    {
+        get;
+    }
 }

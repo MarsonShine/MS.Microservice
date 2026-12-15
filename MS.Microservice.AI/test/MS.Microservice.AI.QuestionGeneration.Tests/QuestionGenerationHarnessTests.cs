@@ -214,7 +214,10 @@ public sealed class QuestionGenerationHarnessTests
     public async Task ReviewerAcceptCannotOverrideABlockingIssue(QuestionIssueSeverity severity)
     {
         var issue = new QuestionValidationIssue("answer_mismatch", severity, "answer", "Check the supplied answer.", Repairable: false);
-        var review = TestData.AcceptEvaluation() with { Issues = [issue] };
+        var review = TestData.AcceptEvaluation() with
+        {
+            Issues = [issue]
+        };
         var model = new ScriptedModelClient(
             drafts: [QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate())],
             reviews: [QuestionModelResult<QuestionEvaluation>.Success(review)]);

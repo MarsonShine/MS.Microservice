@@ -15,27 +15,41 @@ public static class SentenceImageContinuityPromptBuilder
         };
 
         if (group.RowIds.Count > 1 && !string.IsNullOrWhiteSpace(group.GroupType))
+        {
             parts.Add($"Shared context type: {group.GroupType.Replace('_', ' ')}");
+        }
 
         if (!string.IsNullOrWhiteSpace(group.SceneSetting))
+        {
             parts.Add($"Stable scene: {group.SceneSetting}");
+        }
 
         AddStableCharacters(parts, group);
 
         if (member != null && !string.IsNullOrWhiteSpace(member.Speaker))
+        {
             parts.Add($"Current speaker: {member.Speaker}");
+        }
 
         if (member != null && !string.IsNullOrWhiteSpace(member.VisualFocus))
+        {
             parts.Add($"Current sentence visual focus: {member.VisualFocus}");
+        }
 
         if (member != null && !string.IsNullOrWhiteSpace(member.VisualAction))
+        {
             parts.Add($"Current sentence visual action: {member.VisualAction}");
+        }
 
         if (member?.VariableElements.Count > 0)
+        {
             parts.Add($"Sentence-specific variable elements: {string.Join(", ", member.VariableElements)}");
+        }
 
         if (member != null && !string.IsNullOrWhiteSpace(member.SceneHint))
+        {
             parts.Add($"Row illustration hint: {member.SceneHint}");
+        }
 
         parts.Add("Keep the stable scene and characters consistent; only the current sentence focus may change");
         return Wrap(parts);
@@ -44,7 +58,9 @@ public static class SentenceImageContinuityPromptBuilder
     private static void AddStableCharacters(List<string> parts, VisualContextGroup group)
     {
         if (group.Characters.Count == 0)
+        {
             return;
+        }
 
         var characters = group.Characters
             .Where(character => !string.IsNullOrWhiteSpace(character.Name))

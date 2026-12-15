@@ -63,14 +63,21 @@ public sealed class AIProductionPipeline(
         IAsyncEnumerator<TChunk>? enumerator = null;
         try
         {
-            try { enumerator = operation(cancellationToken).GetAsyncEnumerator(cancellationToken); }
+            try
+            {
+                enumerator = operation(cancellationToken).GetAsyncEnumerator(cancellationToken);
+            }
             catch (Exception exception) { failure = exception; throw; }
             while (true)
             {
                 TChunk chunk;
                 try
                 {
-                    if (!await enumerator.MoveNextAsync().ConfigureAwait(false)) break;
+                    if (!await enumerator.MoveNextAsync().ConfigureAwait(false))
+                    {
+                        break;
+                    }
+
                     chunk = enumerator.Current;
                     usage = getUsage(chunk) ?? usage;
                 }
@@ -84,19 +91,35 @@ public sealed class AIProductionPipeline(
             Exception? disposalFailure = null;
             if (enumerator is not null)
             {
-                try { await enumerator.DisposeAsync().ConfigureAwait(false); }
+                try
+                {
+                    await enumerator.DisposeAsync().ConfigureAwait(false);
+                }
                 catch (Exception exception)
                 {
-                    if (failure is null) failure = disposalFailure = exception;
-                    else LogPolicyFailure("stream_disposal", exception);
+                    if (failure is null)
+                    {
+                        failure = disposalFailure = exception;
+                    }
+                    else
+                    {
+                        LogPolicyFailure("stream_disposal", exception);
+                    }
                 }
             }
             var abandoned = !completed && failure is null;
-            if (abandoned) failure = new OperationCanceledException("The consumer ended the stream.");
+            if (abandoned)
+            {
+                failure = new OperationCanceledException("The consumer ended the stream.");
+            }
+
             await ObserveAsync(context, usage, startedAt, completed && failure is null, failure,
-                abandoned || failure is OperationCanceledException && cancellationToken.IsCancellationRequested,
-                cancellationToken).ConfigureAwait(false);
-            if (disposalFailure is not null) ExceptionDispatchInfo.Capture(disposalFailure).Throw();
+                            abandoned || failure is OperationCanceledException && cancellationToken.IsCancellationRequested,
+                            cancellationToken).ConfigureAwait(false);
+            if (disposalFailure is not null)
+            {
+                ExceptionDispatchInfo.Capture(disposalFailure).Throw();
+            }
         }
     }
 
@@ -105,20 +128,36 @@ public sealed class AIProductionPipeline(
     {
         try
         {
-            if (succeeded) await circuitBreaker.RecordSuccessAsync(context, cancellationToken).ConfigureAwait(false);
-            else if (!interrupted) await circuitBreaker.RecordFailureAsync(context, exception!, cancellationToken).ConfigureAwait(false);
+            if (succeeded)
+            {
+                await circuitBreaker.RecordSuccessAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+            else if (!interrupted)
+            {
+                await circuitBreaker.RecordFailureAsync(context, exception!, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception policyFailure) { LogPolicyFailure("circuit_recording", policyFailure); }
 
-        if (!costOptions.CurrentValue.Enabled) return;
+        if (!costOptions.CurrentValue.Enabled)
+        {
+            return;
+        }
+
         try
         {
             await costReporter.ReportAsync(new AICostRecord
             {
-                Provider = context.Provider, Model = context.Model, Capability = context.Capability,
-                Scenario = context.Scenario, RequestId = context.RequestId,
-                InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, TotalTokens = usage.TotalTokens,
-                Duration = timeProvider.GetElapsedTime(startedAt), Succeeded = succeeded,
+                Provider = context.Provider,
+                Model = context.Model,
+                Capability = context.Capability,
+                Scenario = context.Scenario,
+                RequestId = context.RequestId,
+                InputTokens = usage.InputTokens,
+                OutputTokens = usage.OutputTokens,
+                TotalTokens = usage.TotalTokens,
+                Duration = timeProvider.GetElapsedTime(startedAt),
+                Succeeded = succeeded,
                 ExceptionCategory = exception is AIException aiException ? aiException.ErrorCode : exception?.GetType().Name
             }, cancellationToken).ConfigureAwait(false);
         }

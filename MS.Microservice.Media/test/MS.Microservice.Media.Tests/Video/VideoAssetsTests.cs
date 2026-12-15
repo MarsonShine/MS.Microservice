@@ -49,13 +49,30 @@ public sealed class VideoAssetsTests : IDisposable
         var output = Path.Combine(_root, "transformed.png");
         var processor = new VideoProcessor();
         var result = await processor.CaptureFrameAsync(input, output, TimeSpan.FromSeconds(.5),
-            new() { Crop = new(5, 5, 40, 30), RotationDegrees = 90, Resize = new(40, 40) });
+            new()
+            {
+                Crop = new(5, 5, 40, 30),
+                RotationDegrees = 90,
+                Resize = new(40, 40)
+            });
         Assert.Equal((30, 40), (result.Width, result.Height));
         var limited = Path.Combine(_root, "limited.png");
         await Assert.ThrowsAsync<InvalidDataException>(() => processor.CaptureFrameAsync(input, limited,
-            imageOptions: new() { Limits = new() { MaximumPixels = 80 * 60 - 1 } }));
+            imageOptions: new()
+            {
+                Limits = new()
+                {
+                    MaximumPixels = 80 * 60 - 1
+                }
+            }));
         await Assert.ThrowsAsync<InvalidDataException>(() => processor.CaptureFrameAsync(input, limited,
-            imageOptions: new() { Limits = new() { MaximumEncodedBytes = 1 } }));
+            imageOptions: new()
+            {
+                Limits = new()
+                {
+                    MaximumEncodedBytes = 1
+                }
+            }));
         Assert.False(File.Exists(limited));
         AssertNoTemporaryFiles();
     }
@@ -100,7 +117,12 @@ public sealed class VideoAssetsTests : IDisposable
         var input = await SourceAsync(withAudio: true, secondTrack: true);
         var output = Path.Combine(_root, "second.wav");
         var result = await new VideoProcessor().ExtractAudioAsync(input, output,
-            new() { AudioTrackIndex = 1, Start = TimeSpan.FromSeconds(.2), Duration = TimeSpan.FromSeconds(.3) });
+            new()
+            {
+                AudioTrackIndex = 1,
+                Start = TimeSpan.FromSeconds(.2),
+                Duration = TimeSpan.FromSeconds(.3)
+            });
         var samples = await DecodeSamplesAsync(output);
         Assert.InRange(samples.Length, 14_390, 14_410);
         Assert.InRange(Frequency(samples), 870, 890);
@@ -145,15 +167,28 @@ public sealed class VideoAssetsTests : IDisposable
         var processor = new VideoProcessor();
         var output = Path.Combine(_root, "clamped.wav");
         var result = await processor.ExtractAudioAsync(input, output,
-            new() { Start = TimeSpan.FromSeconds(.2), Duration = TimeSpan.FromSeconds(10) });
+            new()
+            {
+                Start = TimeSpan.FromSeconds(.2),
+                Duration = TimeSpan.FromSeconds(10)
+            });
         Assert.InRange(result.Duration!.Value.TotalSeconds, .599, .601);
         var invalid = Path.Combine(_root, "invalid.wav");
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => processor.ExtractAudioAsync(input, invalid,
-            new() { AudioTrackIndex = 99 }));
+            new()
+            {
+                AudioTrackIndex = 99
+            }));
         await Assert.ThrowsAsync<ArgumentException>(() => processor.ExtractAudioAsync(input, invalid,
-            new() { Start = TimeSpan.FromSeconds(.8) }));
+            new()
+            {
+                Start = TimeSpan.FromSeconds(.8)
+            }));
         await Assert.ThrowsAsync<InvalidDataException>(() => processor.ExtractAudioAsync(input, invalid,
-            new() { Duration = TimeSpan.FromTicks(1) }));
+            new()
+            {
+                Duration = TimeSpan.FromTicks(1)
+            }));
         Assert.False(File.Exists(invalid));
         AssertNoTemporaryFiles();
     }
@@ -220,11 +255,19 @@ public sealed class VideoAssetsTests : IDisposable
         var output = Path.Combine(_root, audio ? "failed.wav" : "failed.png");
         var keep = Path.Combine(_root, "keep.txt");
         await File.WriteAllTextAsync(keep, "keep");
-        var processor = new VideoProcessor(new() { FfmpegPath = "ffprobe" });
+        var processor = new VideoProcessor(new()
+        {
+            FfmpegPath = "ffprobe"
+        });
         if (audio)
+        {
             await Assert.ThrowsAsync<MediaProcessException>(() => processor.ExtractAudioAsync(input, output));
+        }
         else
+        {
             await Assert.ThrowsAsync<MediaProcessException>(() => processor.CaptureFrameAsync(input, output));
+        }
+
         Assert.False(File.Exists(output));
         Assert.Equal("keep", await File.ReadAllTextAsync(keep));
         AssertNoTemporaryFiles();
@@ -238,11 +281,20 @@ public sealed class VideoAssetsTests : IDisposable
         Directory.CreateDirectory(_root);
         var output = Path.Combine(_root, audio ? "keep.wav" : "keep.png");
         await File.WriteAllTextAsync(output, "keep");
-        var processor = new VideoProcessor(new() { FfprobePath = "not-installed" });
+        var processor = new VideoProcessor(new()
+        {
+            FfprobePath = "not-installed"
+        });
         async Task Run(string input, string target)
         {
-            if (audio) await processor.ExtractAudioAsync(input, target);
-            else await processor.CaptureFrameAsync(input, target);
+            if (audio)
+            {
+                await processor.ExtractAudioAsync(input, target);
+            }
+            else
+            {
+                await processor.CaptureFrameAsync(input, target);
+            }
         }
         await Assert.ThrowsAsync<ArgumentException>(() => Run(output, output));
         await Assert.ThrowsAsync<IOException>(() => Run("missing.mkv", output));
@@ -257,18 +309,27 @@ public sealed class VideoAssetsTests : IDisposable
     [Fact]
     public async Task InvalidOptionsAndFormatsFailBeforeProcessesOrDirectoriesAreCreated()
     {
-        var processor = new VideoProcessor(new() { FfprobePath = "not-installed" });
+        var processor = new VideoProcessor(new()
+        {
+            FfprobePath = "not-installed"
+        });
         var image = Path.Combine(_root, "out.png");
         var audio = Path.Combine(_root, "out.wav");
         await Assert.ThrowsAsync<ArgumentException>(() => processor.CaptureFrameAsync("input.mkv", image, TimeSpan.FromTicks(-1)));
         await Assert.ThrowsAsync<ArgumentException>(() => processor.CaptureFrameAsync("input.mkv", image,
-            imageOptions: new() { Format = ImageOutputFormat.Jpeg }));
+            imageOptions: new()
+            {
+                Format = ImageOutputFormat.Jpeg
+            }));
         await Assert.ThrowsAsync<NotSupportedException>(() => processor.CaptureFrameAsync("input.mkv", Path.Combine(_root, "out.bmp")));
         await Assert.ThrowsAsync<NotSupportedException>(() => processor.ExtractAudioAsync("input.mkv", Path.Combine(_root, "out.aac")));
         AudioExtractionOptions[] invalid =
         [new() { AudioTrackIndex = -1 }, new() { Start = TimeSpan.FromTicks(-1) }, new() { Duration = TimeSpan.Zero }];
         foreach (var options in invalid)
+        {
             await Assert.ThrowsAsync<ArgumentException>(() => processor.ExtractAudioAsync("input.mkv", audio, options));
+        }
+
         Assert.False(Directory.Exists(_root));
     }
 
@@ -277,13 +338,21 @@ public sealed class VideoAssetsTests : IDisposable
     [InlineData(true)]
     public async Task PreCancellationStartsNoProcessAndCreatesNoFiles(bool audio)
     {
-        var processor = new VideoProcessor(new() { FfprobePath = "not-installed" });
+        var processor = new VideoProcessor(new()
+        {
+            FfprobePath = "not-installed"
+        });
         if (audio)
+        {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processor.ExtractAudioAsync("input.mkv",
-                Path.Combine(_root, "cancel.wav"), cancellationToken: new CancellationToken(true)));
+                        Path.Combine(_root, "cancel.wav"), cancellationToken: new CancellationToken(true)));
+        }
         else
+        {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processor.CaptureFrameAsync("input.mkv",
-                Path.Combine(_root, "cancel.png"), cancellationToken: new CancellationToken(true)));
+                        Path.Combine(_root, "cancel.png"), cancellationToken: new CancellationToken(true)));
+        }
+
         Assert.False(Directory.Exists(_root));
     }
 
@@ -297,16 +366,34 @@ public sealed class VideoAssetsTests : IDisposable
             "-f", "lavfi", "-i", "color=c=blue:s=80x60:r=10:d=0.4"
         };
         if (withAudio)
+        {
             arguments.AddRange(["-f", "lavfi", "-i", surround
                 ? FormattableString.Invariant($"anullsrc=r={sampleRate}:cl=5.1:d=0.8")
                 : FormattableString.Invariant($"sine=frequency=440:sample_rate={sampleRate}:duration=0.8")]);
+        }
+
         if (secondTrack)
+        {
             arguments.AddRange(["-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=0.8"]);
+        }
+
         arguments.AddRange(["-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]"]);
-        if (withAudio) arguments.AddRange(["-map", "2:a"]);
-        if (secondTrack) arguments.AddRange(["-map", "3:a"]);
+        if (withAudio)
+        {
+            arguments.AddRange(["-map", "2:a"]);
+        }
+
+        if (secondTrack)
+        {
+            arguments.AddRange(["-map", "3:a"]);
+        }
+
         arguments.AddRange(["-c:v", "ffv1", "-pix_fmt", "yuv420p"]);
-        if (withAudio) arguments.AddRange(["-c:a", "pcm_s16le"]);
+        if (withAudio)
+        {
+            arguments.AddRange(["-c:a", "pcm_s16le"]);
+        }
+
         arguments.AddRange(["-t", "0.8", input]);
         await Runner().RunAsync("ffmpeg", arguments, default);
         return input;
@@ -330,9 +417,21 @@ public sealed class VideoAssetsTests : IDisposable
         var armed = false;
         for (var index = 0; index < samples.Length; index++)
         {
-            if (samples[index] <= -threshold) armed = true;
-            if (!armed || samples[index] < threshold) continue;
-            if (crossings++ == 0) first = index;
+            if (samples[index] <= -threshold)
+            {
+                armed = true;
+            }
+
+            if (!armed || samples[index] < threshold)
+            {
+                continue;
+            }
+
+            if (crossings++ == 0)
+            {
+                first = index;
+            }
+
             last = index;
             armed = false;
         }
@@ -348,6 +447,8 @@ public sealed class VideoAssetsTests : IDisposable
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.VideoAssetsTests"))
             .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(_root))
+        {
             Directory.Delete(_root, recursive: true);
+        }
     }
 }

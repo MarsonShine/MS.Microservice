@@ -108,7 +108,13 @@ public sealed class PdfProcessorTests
         using var output = new MemoryStream();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _processor.MergeAsync([first, second, third], output,
-            new() { Limits = new() { MaximumMergedInputBytes = bytes.Length * 3L } }, cancellation.Token));
+            new()
+            {
+                Limits = new()
+                {
+                    MaximumMergedInputBytes = bytes.Length * 3L
+                }
+            }, cancellation.Token));
 
         Assert.Equal(bytes.Length, first.BytesRead);
         Assert.InRange(second.BytesRead, 1, 7);
@@ -140,7 +146,10 @@ public sealed class PdfProcessorTests
     {
         using var input = new MemoryStream(CreatePdf(["First", "Second", "Third"]));
         var parts = new List<PdfPart>();
-        await foreach (var part in _processor.SplitAsync(input)) parts.Add(part);
+        await foreach (var part in _processor.SplitAsync(input))
+        {
+            parts.Add(part);
+        }
 
         Assert.Equal(new[] { 1, 2, 3 }, parts.Select(part => part.PageNumber));
         foreach (var part in parts)
@@ -162,7 +171,13 @@ public sealed class PdfProcessorTests
         page.Height = XUnit.FromPoint(80);
         using var png = new MemoryStream(Png(4, 4, (_, _) => SKColors.Blue));
         using (var image = XImage.FromStream(png))
-        using (var graphics = XGraphics.FromPdfPage(page)) graphics.DrawImage(image, 0, 0, 100, 80);
+        {
+            using (var graphics = XGraphics.FromPdfPage(page))
+            {
+                graphics.DrawImage(image, 0, 0, 100, 80);
+            }
+        }
+
         using var bytes = new MemoryStream();
         document.Save(bytes, closeStream: false);
         bytes.Position = 0;
@@ -246,7 +261,10 @@ public sealed class PdfProcessorTests
     public async Task Encryption_AllRewritePathsRefuseImplicitCleartext(string operation)
     {
         await Assert.ThrowsAsync<InvalidOperationException>(() => Rewrite(operation, CreatePdf(["Protected"], encrypted: true),
-            new() { Password = "owner-password" }));
+            new()
+            {
+                Password = "owner-password"
+            }));
     }
 
     [Theory]
@@ -258,21 +276,32 @@ public sealed class PdfProcessorTests
     {
         var bytes = await Rewrite(operation, CreatePdf(["Protected"], encrypted: true), new()
         {
-            Password = "owner-password", OutputUserPassword = "新-reader", OutputOwnerPassword = "new-owner"
+            Password = "owner-password",
+            OutputUserPassword = "新-reader",
+            OutputOwnerPassword = "new-owner"
         });
         using var noPassword = new MemoryStream(bytes);
         await Assert.ThrowsAnyAsync<Exception>(() => _processor.InspectAsync(noPassword));
         foreach (var password in new[] { "新-reader", "new-owner" })
         {
             using var input = new MemoryStream(bytes);
-            Assert.True((await _processor.InspectAsync(input, new() { Password = password })).IsEncrypted);
+            Assert.True((await _processor.InspectAsync(input, new()
+            {
+                Password = password
+            })).IsEncrypted);
             input.Position = 0;
-            Assert.Contains(await _processor.ExtractTextAsync(input, new() { Password = password }),
+            Assert.Contains(await _processor.ExtractTextAsync(input, new()
+            {
+                Password = password
+            }),
                 page => page.Text.Contains("Protected", StringComparison.Ordinal));
         }
         using var rasterInput = new MemoryStream(bytes);
         using var raster = new MemoryStream();
-        Assert.NotEmpty((await _processor.RenderPageAsync(rasterInput, 1, raster, 72, new() { Password = "新-reader" })).Png);
+        Assert.NotEmpty((await _processor.RenderPageAsync(rasterInput, 1, raster, 72, new()
+        {
+            Password = "新-reader"
+        })).Png);
     }
 
     [Theory]
@@ -283,7 +312,11 @@ public sealed class PdfProcessorTests
     public async Task Encryption_AllRewritePathsAllowExplicitCleartextOptIn(string operation)
     {
         var bytes = await Rewrite(operation, CreatePdf(["Protected"], encrypted: true),
-            new() { Password = "owner-password", AllowUnencryptedOutput = true });
+            new()
+            {
+                Password = "owner-password",
+                AllowUnencryptedOutput = true
+            });
         using var input = new MemoryStream(bytes);
         Assert.False((await _processor.InspectAsync(input)).IsEncrypted);
         input.Position = 0;
@@ -296,9 +329,16 @@ public sealed class PdfProcessorTests
         var bytes = CreatePdf(["Original"]);
         foreach (var password in new[] { new string('a', 127), new string('密', 42) })
         {
-            var encrypted = await Rewrite("select", bytes, new() { OutputUserPassword = password, OutputOwnerPassword = "owner" });
+            var encrypted = await Rewrite("select", bytes, new()
+            {
+                OutputUserPassword = password,
+                OutputOwnerPassword = "owner"
+            });
             using var input = new MemoryStream(encrypted);
-            Assert.True((await _processor.InspectAsync(input, new() { Password = password })).IsEncrypted);
+            Assert.True((await _processor.InspectAsync(input, new()
+            {
+                Password = password
+            })).IsEncrypted);
         }
         PdfOptions[] invalid =
         [
@@ -329,7 +369,8 @@ public sealed class PdfProcessorTests
     {
         await Assert.ThrowsAsync<ArgumentException>(() => Rewrite("select", CreatePdf(["Private"]), new()
         {
-            OutputUserPassword = owner ? "reader" : password, OutputOwnerPassword = owner ? password : "owner"
+            OutputUserPassword = owner ? "reader" : password,
+            OutputOwnerPassword = owner ? password : "owner"
         }));
     }
 
@@ -338,17 +379,27 @@ public sealed class PdfProcessorTests
     {
         var output = await Rewrite("select", CreatePdf(["Private"]), new()
         {
-            OutputUserPassword = "rea\uFB00der", OutputOwnerPassword = "own\u2167er"
+            OutputUserPassword = "rea\uFB00der",
+            OutputOwnerPassword = "own\u2167er"
         });
         foreach (var password in new[] { "rea\uFB00der", "reaffder", "own\u2167er", "ownVIIIer" })
         {
             using var input = new MemoryStream(output);
-            Assert.True((await _processor.InspectAsync(input, new() { Password = password })).IsEncrypted);
+            Assert.True((await _processor.InspectAsync(input, new()
+            {
+                Password = password
+            })).IsEncrypted);
             input.Position = 0;
-            Assert.Contains("Private", (await _processor.ExtractTextAsync(input, new() { Password = password }))[0].Text, StringComparison.Ordinal);
+            Assert.Contains("Private", (await _processor.ExtractTextAsync(input, new()
+            {
+                Password = password
+            }))[0].Text, StringComparison.Ordinal);
             input.Position = 0;
             using var raster = new MemoryStream();
-            Assert.NotEmpty((await _processor.RenderPageAsync(input, 1, raster, 72, new() { Password = password })).Png);
+            Assert.NotEmpty((await _processor.RenderPageAsync(input, 1, raster, 72, new()
+            {
+                Password = password
+            })).Png);
         }
     }
 
@@ -357,7 +408,8 @@ public sealed class PdfProcessorTests
     {
         await Assert.ThrowsAsync<ArgumentException>(() => Rewrite("select", CreatePdf(["Private"]), new()
         {
-            OutputUserPassword = "rea\u00ADder", OutputOwnerPassword = "own\u034Fer"
+            OutputUserPassword = "rea\u00ADder",
+            OutputOwnerPassword = "own\u034Fer"
         }));
     }
 
@@ -366,12 +418,21 @@ public sealed class PdfProcessorTests
     {
         const string original = "raw\u00B5";
         using var input = new MemoryStream(CreatePdf(["Legacy"], encrypted: true, legacyUserPassword: original));
-        Assert.True((await _processor.InspectAsync(input, new() { Password = original })).IsEncrypted);
+        Assert.True((await _processor.InspectAsync(input, new()
+        {
+            Password = original
+        })).IsEncrypted);
         input.Position = 0;
-        Assert.Contains("Legacy", (await _processor.ExtractTextAsync(input, new() { Password = original }))[0].Text, StringComparison.Ordinal);
+        Assert.Contains("Legacy", (await _processor.ExtractTextAsync(input, new()
+        {
+            Password = original
+        }))[0].Text, StringComparison.Ordinal);
         input.Position = 0;
         using var raster = new MemoryStream();
-        Assert.NotEmpty((await _processor.RenderPageAsync(input, 1, raster, 72, new() { Password = original })).Png);
+        Assert.NotEmpty((await _processor.RenderPageAsync(input, 1, raster, 72, new()
+        {
+            Password = original
+        })).Png);
         input.Position = 0;
         await Assert.ThrowsAnyAsync<Exception>(() => _processor.InspectAsync(input, new() { Password = "raw\u03BC" }));
     }
@@ -381,7 +442,10 @@ public sealed class PdfProcessorTests
     {
         using var input = new MemoryStream(CreatePdf(["First", "Second"], width: 72, height: 72));
         var rendered = new List<PdfRenderedPage>();
-        await foreach (var page in _processor.RenderPagesAsync(input, [2, 1, 2], dpi: 144)) rendered.Add(page);
+        await foreach (var page in _processor.RenderPagesAsync(input, [2, 1, 2], dpi: 144))
+        {
+            rendered.Add(page);
+        }
 
         Assert.Equal(new[] { 2, 1, 2 }, rendered.Select(page => page.PageNumber));
         Assert.All(rendered, page => Assert.Equal((144, 144), (page.Width, page.Height)));
@@ -394,7 +458,14 @@ public sealed class PdfProcessorTests
         using var input = new MemoryStream(CreatePdf(["Fraction"], width: 100.9, height: 80.9));
         using var output = new MemoryStream();
         var result = await _processor.RenderPageAsync(input, 1, output, 72,
-            new() { Limits = new() { MaximumRasterDimension = 100, MaximumRasterPixels = 8000 } });
+            new()
+            {
+                Limits = new()
+                {
+                    MaximumRasterDimension = 100,
+                    MaximumRasterPixels = 8000
+                }
+            });
         Assert.Equal((100, 80), (result.Width, result.Height));
         using var tiny = new MemoryStream(CreatePdf(["Tiny"], width: 1, height: 1));
         using var rejected = new MemoryStream();
@@ -408,7 +479,11 @@ public sealed class PdfProcessorTests
         using var document = new PdfDocument();
         var page = document.AddPage();
         page.MediaBox = new PdfRectangle(new XRect(10, 20, 100, 80));
-        using (var graphics = XGraphics.FromPdfPage(page)) graphics.DrawRectangle(XBrushes.Blue, 10, -20, 100, 80);
+        using (var graphics = XGraphics.FromPdfPage(page))
+        {
+            graphics.DrawRectangle(XBrushes.Blue, 10, -20, 100, 80);
+        }
+
         using var input = new MemoryStream();
         document.Save(input, closeStream: false);
         input.Position = 0;
@@ -443,7 +518,13 @@ public sealed class PdfProcessorTests
     {
         var bytes = CreatePdf(["First", "Second"]);
         using var exact = new MemoryStream(bytes);
-        Assert.Equal(2, (await _processor.InspectAsync(exact, new() { Limits = new() { MaximumInputBytes = bytes.Length } })).Pages.Count);
+        Assert.Equal(2, (await _processor.InspectAsync(exact, new()
+        {
+            Limits = new()
+            {
+                MaximumInputBytes = bytes.Length
+            }
+        })).Pages.Count);
         PdfOptions[] invalid =
         [
             new() { Limits = new() { MaximumInputBytes = bytes.Length - 1 } },
@@ -471,7 +552,13 @@ public sealed class PdfProcessorTests
         using var repeated = new MemoryStream(bytes);
         using var repeatedOutput = new MemoryStream();
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.SelectPagesAsync(repeated, repeatedOutput, [1, 1, 2],
-            new() { Limits = new() { MaximumPages = 2 } }));
+            new()
+            {
+                Limits = new()
+                {
+                    MaximumPages = 2
+                }
+            }));
     }
 
     [Fact]
@@ -481,7 +568,13 @@ public sealed class PdfProcessorTests
         using var second = new MemoryStream(CreatePdf(["Third"]));
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.MergeAsync([first, second], output,
-            new() { Limits = new() { MaximumPages = 2 } }));
+            new()
+            {
+                Limits = new()
+                {
+                    MaximumPages = 2
+                }
+            }));
         first.Position = 0;
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.SelectPagesAsync(first, output, []));
         await Assert.ThrowsAsync<InvalidDataException>(() => _processor.MergeAsync([], output));
@@ -517,7 +610,11 @@ public sealed class PdfProcessorTests
         using var cancellation = new CancellationTokenSource();
         using var input = new ShortReadStream(CreatePdf(["First"])) { AfterRead = duringRead ? cancellation.Cancel : null };
         using var output = new MemoryStream();
-        if (!duringRead) cancellation.Cancel();
+        if (!duringRead)
+        {
+            cancellation.Cancel();
+        }
+
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _processor.SelectPagesAsync(input, output, [1], cancellationToken: cancellation.Token));
         Assert.True(input.CanRead);
         Assert.True(output.CanWrite);
@@ -558,13 +655,24 @@ public sealed class PdfProcessorTests
         {
             switch (operation)
             {
-                case "overlay": await _processor.AddOverlayAsync(input, overlay, output, options); break;
-                case "select": await _processor.SelectPagesAsync(input, output, [1], options); break;
-                case "merge": await _processor.MergeAsync([plain, input], output, options); break;
-                case "split":
-                    await foreach (var part in _processor.SplitAsync(input, options)) await output.WriteAsync(part.Content);
+                case "overlay":
+                    await _processor.AddOverlayAsync(input, overlay, output, options);
                     break;
-                default: throw new ArgumentOutOfRangeException(nameof(operation));
+                case "select":
+                    await _processor.SelectPagesAsync(input, output, [1], options);
+                    break;
+                case "merge":
+                    await _processor.MergeAsync([plain, input], output, options);
+                    break;
+                case "split":
+                    await foreach (var part in _processor.SplitAsync(input, options))
+                    {
+                        await output.WriteAsync(part.Content);
+                    }
+
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(operation));
             }
             return output.ToArray();
         }
@@ -583,7 +691,11 @@ public sealed class PdfProcessorTests
     {
         using var builder = new PdfDocumentBuilder();
         var font = builder.AddStandard14Font(Standard14Font.Helvetica);
-        foreach (var label in labels) builder.AddPage(width, height).AddText(label, 12, new PdfPoint(5, height - 18), font);
+        foreach (var label in labels)
+        {
+            builder.AddPage(width, height).AddText(label, 12, new PdfPoint(5, height - 18), font);
+        }
+
         using var bytes = new MemoryStream(builder.Build());
         using var document = PdfReader.Open(bytes, PdfDocumentOpenMode.Modify);
         document.Info.Title = "Fixture title";
@@ -593,7 +705,10 @@ public sealed class PdfProcessorTests
             using var graphics = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Prepend);
             graphics.DrawRectangle(XBrushes.Blue, 0, 0, width, height);
             page.Rotate = rotation;
-            if (crop) page.CropBox = new PdfRectangle(new XRect(20, 20, 60, 60));
+            if (crop)
+            {
+                page.CropBox = new PdfRectangle(new XRect(20, 20, 60, 60));
+            }
         }
         if (encrypted)
         {
@@ -609,7 +724,13 @@ public sealed class PdfProcessorTests
     {
         using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) bitmap.SetPixel(x, y, color(x, y));
+        {
+            for (var x = 0; x < width; x++)
+            {
+                bitmap.SetPixel(x, y, color(x, y));
+            }
+        }
+
         using var image = SKImage.FromBitmap(bitmap);
         using var png = image.Encode(SKEncodedImageFormat.Png, 100);
         return png.ToArray();
@@ -618,15 +739,30 @@ public sealed class PdfProcessorTests
     private sealed class ShortReadStream(byte[] bytes) : Stream
     {
         private readonly MemoryStream _inner = new(bytes);
-        public Action? AfterRead { get; init; }
-        public int ReadCalls { get; private set; }
-        public int BytesRead { get; private set; }
-        public int MaximumRequestedRead { get; private set; }
+        public Action? AfterRead
+        {
+            get; init;
+        }
+        public int ReadCalls
+        {
+            get; private set;
+        }
+        public int BytesRead
+        {
+            get; private set;
+        }
+        public int MaximumRequestedRead
+        {
+            get; private set;
+        }
         public override bool CanRead => _inner.CanRead;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, Math.Min(count, 7));
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -642,6 +778,14 @@ public sealed class PdfProcessorTests
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        protected override void Dispose(bool disposing) { if (disposing) _inner.Dispose(); base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

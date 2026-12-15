@@ -104,9 +104,12 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
                         invoked = true;
                         var captured = await CaptureAsync(http, invokeEndpoint);
                         if (captured.StatusCode is < 200 or >= 300)
+                        {
                             throw new NonSuccessfulResponse(captured);
+                        }
+
                         return new IdempotencyResponse(captured.StatusCode,
-                            captured.ContentType, captured.Body, captured.Location);
+                                                    captured.ContentType, captured.Body, captured.Location);
                     }, token), http.RequestAborted);
                 await WriteStoredAsync(http, response);
                 return invoked;
@@ -151,14 +154,22 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
 
     private static async Task<bool> ReadBodyAsync(HttpRequest request, MemoryStream destination, CancellationToken token)
     {
-        if (request.ContentLength > IdempotencyRequest.MaximumRequestBytes) return false;
+        if (request.ContentLength > IdempotencyRequest.MaximumRequestBytes)
+        {
+            return false;
+        }
+
         var rented = ArrayPool<byte>.Shared.Rent(8192);
         try
         {
             int count;
             while ((count = await request.Body.ReadAsync(rented.AsMemory(), token)) != 0)
             {
-                if (destination.Length + count > IdempotencyRequest.MaximumRequestBytes) return false;
+                if (destination.Length + count > IdempotencyRequest.MaximumRequestBytes)
+                {
+                    return false;
+                }
+
                 await destination.WriteAsync(rented.AsMemory(0, count), token);
             }
             return true;
@@ -194,7 +205,11 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
                 canonical.Clear();
             }
         }
-        else AppendField(hash, body.Span);
+        else
+        {
+            AppendField(hash, body.Span);
+        }
+
         return hash.GetHashAndReset();
     }
 
@@ -202,7 +217,11 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
     {
         var mediaType = contentType.AsSpan();
         var separator = mediaType.IndexOf(';');
-        if (separator >= 0) mediaType = mediaType[..separator];
+        if (separator >= 0)
+        {
+            mediaType = mediaType[..separator];
+        }
+
         return mediaType.Trim();
     }
 
@@ -238,7 +257,10 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
             {
                 if (index > 0 && string.Equals(properties[index - 1].Name, properties[index].Name,
                     StringComparison.OrdinalIgnoreCase))
+                {
                     throw new JsonException("Duplicate JSON property names are not supported.");
+                }
+
                 writer.WritePropertyName(properties[index].Name);
                 WriteCanonicalJson(writer, properties[index].Value);
             }
@@ -247,10 +269,17 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
         else if (element.ValueKind == JsonValueKind.Array)
         {
             writer.WriteStartArray();
-            foreach (var item in element.EnumerateArray()) WriteCanonicalJson(writer, item);
+            foreach (var item in element.EnumerateArray())
+            {
+                WriteCanonicalJson(writer, item);
+            }
+
             writer.WriteEndArray();
         }
-        else element.WriteTo(writer);
+        else
+        {
+            element.WriteTo(writer);
+        }
     }
 
     private static void AppendField(IncrementalHash hash, ReadOnlySpan<byte> value)
@@ -291,15 +320,27 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
     {
         http.Response.StatusCode = response.StatusCode;
         http.Response.ContentType = response.ContentType;
-        if (response.Location is { } location) http.Response.Headers.Location = location;
+        if (response.Location is { } location)
+        {
+            http.Response.Headers.Location = location;
+        }
+
         await http.Response.Body.WriteAsync(response.Body, http.RequestAborted);
     }
 
     private static async Task WriteCapturedAsync(HttpContext http, CapturedResponse response)
     {
         http.Response.StatusCode = response.StatusCode;
-        if (response.ContentType is { } contentType) http.Response.ContentType = contentType;
-        if (!string.IsNullOrEmpty(response.Location)) http.Response.Headers.Location = response.Location;
+        if (response.ContentType is { } contentType)
+        {
+            http.Response.ContentType = contentType;
+        }
+
+        if (!string.IsNullOrEmpty(response.Location))
+        {
+            http.Response.Headers.Location = response.Location;
+        }
+
         await http.Response.Body.WriteAsync(response.Body, http.RequestAborted);
     }
 
@@ -308,7 +349,10 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
     {
         http.Response.StatusCode = status;
         http.Response.Headers.Clear();
-        foreach (var header in headers) http.Response.Headers[header.Key] = header.Value;
+        foreach (var header in headers)
+        {
+            http.Response.Headers[header.Key] = header.Value;
+        }
     }
 
     private readonly record struct CapturedResponse(int StatusCode, string? ContentType, string? Location, byte[] Body);
@@ -322,7 +366,9 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
         private void EnsureCapacityFor(int count)
         {
             if (Position + count > IdempotencyResponse.MaximumBodyBytes)
+            {
                 throw new InvalidOperationException("Idempotent response exceeds the stored body limit.");
+            }
         }
 
         public override void Write(byte[] buffer, int offset, int count)
@@ -358,7 +404,10 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
         public override void SetLength(long value)
         {
             if (value > IdempotencyResponse.MaximumBodyBytes)
+            {
                 throw new InvalidOperationException("Idempotent response exceeds the stored body limit.");
+            }
+
             base.SetLength(value);
         }
     }

@@ -5,7 +5,10 @@ namespace MS.Microservice.Core.Functional
     /// </summary>
     public readonly struct ExceptionThrown
     {
-        internal Exception Value { get; }
+        internal Exception Value
+        {
+            get;
+        }
 
         internal ExceptionThrown(Exception value)
         {
@@ -21,7 +24,10 @@ namespace MS.Microservice.Core.Functional
     /// </summary>
     public readonly struct Success<T>
     {
-        internal T Value { get; }
+        internal T Value
+        {
+            get;
+        }
 
         internal Success(T value)
         {

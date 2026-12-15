@@ -12,7 +12,10 @@ public sealed class StringChoiceAnalyzer : DiagnosticAnalyzer
         ChoiceSyntax.DiagnosticId, "字符串选项拼写有误", "{0} 不在可用选项中，请使用 {1}",
         "StringSyntax", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
+    {
+        get;
+    } =
         ImmutableArray.Create(InvalidChoice);
 
     public override void Initialize(AnalysisContext context)

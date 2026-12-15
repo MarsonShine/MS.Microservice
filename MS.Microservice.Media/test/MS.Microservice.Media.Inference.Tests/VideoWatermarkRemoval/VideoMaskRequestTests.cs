@@ -30,7 +30,9 @@ public sealed class VideoMaskRequestTests
         var request = Request(count, rectangles);
         var limits = new VideoRepairLimits
         {
-            MaximumMaskKeyframes = maximumFrames, MaximumRectanglesPerKeyframe = maximumPerFrame, MaximumMaskRectangles = maximumTotal
+            MaximumMaskKeyframes = maximumFrames,
+            MaximumRectanglesPerKeyframe = maximumPerFrame,
+            MaximumMaskRectangles = maximumTotal
         };
         if (succeeds)
         {
@@ -38,7 +40,10 @@ public sealed class VideoMaskRequestTests
             Assert.Equal(count, snapshot.RectangleKeyframes!.Length);
             Assert.All(snapshot.RectangleKeyframes, frame => Assert.Equal(rectangles, frame.Rectangles.Length));
         }
-        else Assert.Throws<ArgumentException>(() => request.Snapshot(limits));
+        else
+        {
+            Assert.Throws<ArgumentException>(() => request.Snapshot(limits));
+        }
     }
 
     [Fact]
@@ -46,7 +51,10 @@ public sealed class VideoMaskRequestTests
     {
         var request = new VideoWatermarkRemovalRequest { RectangleKeyframes = new CountOnlyList<VideoMaskKeyframe>(int.MaxValue) };
         Assert.Throws<ArgumentException>(() => request.Snapshot());
-        request = new() { RectangleKeyframes = [new(TimeSpan.Zero, new CountOnlyList<VideoMaskRectangle>(int.MaxValue))] };
+        request = new()
+        {
+            RectangleKeyframes = [new(TimeSpan.Zero, new CountOnlyList<VideoMaskRectangle>(int.MaxValue))]
+        };
         Assert.Throws<ArgumentException>(() => request.Snapshot());
         Assert.Throws<ArgumentException>(() => request.Snapshot(new() { MaximumRectanglesPerKeyframe = int.MaxValue, MaximumMaskRectangles = 6 }));
     }
@@ -60,7 +68,12 @@ public sealed class VideoMaskRequestTests
         Assert.Equal(limits.MaximumMaskRectangles, snapshot.RectangleKeyframes!.Sum(frame => frame.Rectangles.Length));
         var json = JsonSerializer.SerializeToUtf8Bytes(snapshot);
         Assert.True(json.Length <= 1024L + limits.MaximumMaskKeyframes * 128L + limits.MaximumMaskRectangles * 128L);
-        var largeBudgets = limits with { MaximumMaskKeyframes = int.MaxValue, MaximumRectanglesPerKeyframe = int.MaxValue, MaximumMaskRectangles = int.MaxValue };
+        var largeBudgets = limits with
+        {
+            MaximumMaskKeyframes = int.MaxValue,
+            MaximumRectanglesPerKeyframe = int.MaxValue,
+            MaximumMaskRectangles = int.MaxValue
+        };
         Assert.Equal(2, Request(2, 2).Snapshot(largeBudgets).RectangleKeyframes!.Length);
     }
 
@@ -89,7 +102,12 @@ public sealed class VideoMaskRequestTests
             var parent = Path.Combine(directory, "uncreated-parent");
             foreach (var limits in new[] { new VideoRepairLimits { MaximumMaskKeyframes = 2 }, new() { MaximumRectanglesPerKeyframe = 1 }, new() { MaximumMaskRectangles = 5 } })
             {
-                await using var remover = new VideoWatermarkRemover(new() { PythonExecutablePath = Environment.ProcessPath!, MiganModelPath = model, Limits = limits });
+                await using var remover = new VideoWatermarkRemover(new()
+                {
+                    PythonExecutablePath = Environment.ProcessPath!,
+                    MiganModelPath = model,
+                    Limits = limits
+                });
                 await Assert.ThrowsAsync<ArgumentException>(() => remover.RemoveAsync(Path.Combine(directory, "missing-source"), Path.Combine(parent, "result"), Request(3, 2)));
                 Assert.False(Directory.Exists(parent));
             }

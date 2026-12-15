@@ -3,9 +3,15 @@ namespace MS.Microservice.Search;
 public sealed record SearchIndexOptions
 {
     internal const int DefaultMaximumContentCharacters = 2_000_000;
-    public required string DirectoryPath { get; init; }
+    public required string DirectoryPath
+    {
+        get; init;
+    }
     /// <summary>Reject a missing index instead of creating an empty one.</summary>
-    public bool RequireExistingIndex { get; init; }
+    public bool RequireExistingIndex
+    {
+        get; init;
+    }
     public int MaximumBatchSize { get; init; } = 10_000;
     public int MaximumContentCharacters { get; init; } = DefaultMaximumContentCharacters;
     public long MaximumBatchContentCharacters { get; init; } = 16_000_000;
@@ -16,16 +22,34 @@ public sealed record SearchIndexOptions
 public sealed record SearchDocument(string Scope, string DocumentId, long Version, string FileName, string Path,
     string Content = "", long LengthBytes = 0, DateTimeOffset? ModifiedAtUtc = null);
 
-public enum SearchChangeKind { Upsert, Delete }
+public enum SearchChangeKind
+{
+    Upsert, Delete
+}
 
 /// <summary>A higher revision replaces the indexed state; deletion retains a revision tombstone.</summary>
 public sealed record SearchChange
 {
-    public SearchChangeKind Kind { get; }
-    public string Scope { get; }
-    public string DocumentId { get; }
-    public long Version { get; }
-    public SearchDocument? Document { get; }
+    public SearchChangeKind Kind
+    {
+        get;
+    }
+    public string Scope
+    {
+        get;
+    }
+    public string DocumentId
+    {
+        get;
+    }
+    public long Version
+    {
+        get;
+    }
+    public SearchDocument? Document
+    {
+        get;
+    }
     private SearchChange(SearchChangeKind kind, string scope, string documentId, long version, SearchDocument? document)
         => (Kind, Scope, DocumentId, Version, Document) = (kind, scope, documentId, version, document);
     public static SearchChange Upsert(SearchDocument document)
@@ -38,10 +62,22 @@ public sealed record SearchChange
 }
 
 public sealed record SearchBatchResult(int Applied, int Stale, int Unchanged);
-public enum SearchTarget { FileName, Path, Content }
-public enum SearchMatch { Contains, Prefix, AllTerms, Phrase }
-public enum SearchCountMode { Fast, Exact }
-public enum SearchSort { Path, Relevance }
+public enum SearchTarget
+{
+    FileName, Path, Content
+}
+public enum SearchMatch
+{
+    Contains, Prefix, AllTerms, Phrase
+}
+public enum SearchCountMode
+{
+    Fast, Exact
+}
+public enum SearchSort
+{
+    Path, Relevance
+}
 
 /// <summary>Scope is mandatory; all targets default to path order, with substring metadata or all-terms content matching.</summary>
 public sealed record SearchRequest(string Scope, string Query, SearchTarget Target = SearchTarget.FileName,

@@ -265,7 +265,10 @@ public sealed class QwenMediaProviderTests
         var provider = CreateImageEditProviderInstance(handler);
 
         var response = await provider.EditReferenceAsync(
-            CreateImageModel(AICapability.ImageEdit) with { Count = 2 },
+            CreateImageModel(AICapability.ImageEdit) with
+            {
+                Count = 2
+            },
             new QwenImageReferenceEditRequest { Prompt = "edit", ReferenceImageUrl = "https://example.com/src.png", Count = 2 });
 
         response.Images.Should().HaveCount(2);

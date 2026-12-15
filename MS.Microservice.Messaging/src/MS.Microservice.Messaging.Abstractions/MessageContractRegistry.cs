@@ -24,10 +24,15 @@ public sealed class MessageContractRegistry
             if (!MessageRoutingKey.IsValid(contract.Name, contract.Version)
                 || !typeof(IIntegrationEvent).IsAssignableFrom(contract.MessageType)
                 || contract.MessageType.IsAbstract || contract.MessageType.ContainsGenericParameters)
+            {
                 throw new ArgumentException($"Invalid message contract: {contract.Name} v{contract.Version}.");
+            }
+
             if (!_byType.TryAdd(contract.MessageType, contract)
-                || !_byName.TryAdd((contract.Name, contract.Version), contract))
+                            || !_byName.TryAdd((contract.Name, contract.Version), contract))
+            {
                 throw new ArgumentException($"Duplicate message contract: {contract.Name} v{contract.Version}.");
+            }
         }
     }
 
@@ -61,7 +66,10 @@ public sealed class MessageContractRegistry
             var value = (IIntegrationEvent?)JsonSerializer.Deserialize(message.Payload, contract.MessageType, _json)
                 ?? throw new MessageContractException("Event payload is null.");
             if (value.Id != message.Id || value.OccurredAtUtc != message.OccurredAtUtc)
+            {
                 throw new MessageContractException("Event identity does not match its envelope.");
+            }
+
             return value;
         }
         catch (JsonException exception)
@@ -74,6 +82,8 @@ public sealed class MessageContractRegistry
     private static void ValidateIdentity(Guid id, DateTimeOffset occurredAt)
     {
         if (id == Guid.Empty || occurredAt == default || occurredAt.Offset != TimeSpan.Zero)
+        {
             throw new MessageContractException("Events require a nonempty Id and a UTC occurrence time.");
+        }
     }
 }

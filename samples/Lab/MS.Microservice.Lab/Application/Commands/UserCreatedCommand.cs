@@ -24,12 +24,18 @@ namespace MS.Microservice.Lab.Application.Commands
         /// 账号
         /// </summary>
         [JsonInclude]
-        public string Account { get; private set; }
+        public string Account
+        {
+            get; private set;
+        }
         /// <summary>
         /// 用户名称
         /// </summary>
         [JsonInclude]
-        public string UserName { get; private set; }
+        public string UserName
+        {
+            get; private set;
+        }
         /// <summary>
         /// 密码
         /// </summary>
@@ -50,22 +56,37 @@ namespace MS.Microservice.Lab.Application.Commands
         /// 电话
         /// </summary>
         [JsonInclude]
-        public string Telephone { get; private set; }
+        public string Telephone
+        {
+            get; private set;
+        }
         /// <summary>
         /// 邮箱
         /// </summary>
         [JsonInclude]
-        public string Email { get; private set; }
+        public string Email
+        {
+            get; private set;
+        }
         /// <summary>
         /// 角色
         /// </summary>
         [JsonInclude]
-        public List<RoleDto> Roles { get; private set; }
+        public List<RoleDto> Roles
+        {
+            get; private set;
+        }
     }
 
     public class RoleDto
     {
-        public int Id { get; set; }
-        public string? Name { get; set; }
+        public int Id
+        {
+            get; set;
+        }
+        public string? Name
+        {
+            get; set;
+        }
     }
 }

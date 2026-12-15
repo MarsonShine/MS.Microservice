@@ -17,19 +17,43 @@ internal sealed class AzureOptions
 internal class AzureResourceOptions
 {
     public bool Enabled { get; set; } = true;
-    public string? Endpoint { get; set; }
-    public string? ApiKey { get; set; }
-    public string? ApiKeySecretName { get; set; }
+    public string? Endpoint
+    {
+        get; set;
+    }
+    public string? ApiKey
+    {
+        get; set;
+    }
+    public string? ApiKeySecretName
+    {
+        get; set;
+    }
 }
 
 internal sealed class AzureDeploymentOptions
 {
     public bool Enabled { get; set; } = true;
-    public string? Resource { get; set; }
-    public string? Deployment { get; set; }
-    public AzureDeploymentApi? Api { get; set; }
-    public string? ApiVersion { get; set; }
-    public string? MaxTokenParameter { get; set; }
+    public string? Resource
+    {
+        get; set;
+    }
+    public string? Deployment
+    {
+        get; set;
+    }
+    public AzureDeploymentApi? Api
+    {
+        get; set;
+    }
+    public string? ApiVersion
+    {
+        get; set;
+    }
+    public string? MaxTokenParameter
+    {
+        get; set;
+    }
 }
 
 internal enum AzureDeploymentApi

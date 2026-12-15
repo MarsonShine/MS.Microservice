@@ -17,8 +17,10 @@ public sealed class CacheToolsApiTests
         using var update = await host.Client.PutAsJsonAsync("/api/lab/tools/cache", new CacheDemoWriteRequest { Value = "new-value" });
         Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
         var refreshed = (await host.Client.GetFromJsonAsync<CacheDemoResult>("/api/lab/tools/cache"))!;
-        Assert.Equal("new-value", refreshed.Value); Assert.Equal(first.SourceReads + 1, refreshed.SourceReads);
-        host.Client.DefaultRequestHeaders.Remove("X-Test-User"); host.Client.DefaultRequestHeaders.Add("X-Test-User", "bob");
+        Assert.Equal("new-value", refreshed.Value);
+        Assert.Equal(first.SourceReads + 1, refreshed.SourceReads);
+        host.Client.DefaultRequestHeaders.Remove("X-Test-User");
+        host.Client.DefaultRequestHeaders.Add("X-Test-User", "bob");
         var other = (await host.Client.GetFromJsonAsync<CacheDemoResult>("/api/lab/tools/cache"))!;
         Assert.Equal("初始示例值", other.Value);
     }

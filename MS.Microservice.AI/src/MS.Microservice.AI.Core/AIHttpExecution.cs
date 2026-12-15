@@ -15,7 +15,10 @@ internal static class AIHttpExecution
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             Exception failure;
             TimeSpan? retryAfter = null;
-            try { return await send(linked.Token).ConfigureAwait(false); }
+            try
+            {
+                return await send(linked.Token).ConfigureAwait(false);
+            }
             // 调用方主动结束请求不代表服务不可用，必须先于超时分类处理，且不能重试。
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (OperationCanceledException exception)
@@ -35,9 +38,15 @@ internal static class AIHttpExecution
                 retryAfter = exception.RetryAfter;
             }
             if (attempt >= model.MaxRetryAttempts)
+            {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+
             var delay = retryAfter ?? TimeSpan.FromMilliseconds(Math.Min(500 * Math.Pow(2, attempt), 2000));
-            if (delay > TimeSpan.Zero) await Task.Delay(delay, clock, cancellationToken).ConfigureAwait(false);
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, clock, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 }

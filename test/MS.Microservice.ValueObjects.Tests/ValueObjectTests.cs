@@ -84,8 +84,14 @@ public sealed class ValueObjectTests
 [ValueObject(nameof(Day), nameof(Time))]
 internal sealed partial class ScheduleKey : IEquatable<DateOnly>
 {
-    public TimeOnly? Time { get; }
-    public DateOnly Day { get; }
+    public TimeOnly? Time
+    {
+        get;
+    }
+    public DateOnly Day
+    {
+        get;
+    }
 
     bool IEquatable<DateOnly>.Equals(DateOnly other) => Day == other;
 

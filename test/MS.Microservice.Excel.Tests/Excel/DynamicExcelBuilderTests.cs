@@ -146,22 +146,40 @@ public sealed class DynamicExcelBuilderTests
     private sealed class TemplateRow
     {
         [ExcelColumn(Name = "编号")]
-        public int Id { get; set; }
+        public int Id
+        {
+            get; set;
+        }
 
         [ExcelColumn(Name = "名称")]
-        public string? Name { get; set; }
+        public string? Name
+        {
+            get; set;
+        }
 
         [ExcelColumn(Name = "启用")]
-        public bool Enabled { get; set; }
+        public bool Enabled
+        {
+            get; set;
+        }
 
         [ExcelColumn(Name = "金额")]
-        public decimal Amount { get; set; }
+        public decimal Amount
+        {
+            get; set;
+        }
 
         [ExcelColumn(Name = "日期")]
-        public DateTime Date { get; set; }
+        public DateTime Date
+        {
+            get; set;
+        }
 
         [ExcelColumn(Name = "状态")]
-        public RowStatus Status { get; set; }
+        public RowStatus Status
+        {
+            get; set;
+        }
     }
 
     private enum RowStatus

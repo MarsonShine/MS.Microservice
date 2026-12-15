@@ -8,13 +8,22 @@ public sealed class SwaggerOptions
     public const string SectionName = "SwaggerOptions";
     public bool IsEnabled { get; set; } = true;
 
-    public bool EnabledSecurity { get; set; }
+    public bool EnabledSecurity
+    {
+        get; set;
+    }
 
-    public string? SwaggerXmlFile { get; set; }
+    public string? SwaggerXmlFile
+    {
+        get; set;
+    }
 
     public string? RoutePrefix { get; set; } = SwaggerDefaults.DefaultRoutePrefix;
 
-    public bool IsAuth { get; set; }
+    public bool IsAuth
+    {
+        get; set;
+    }
 
     public string? Name { get; set; } = SwaggerDefaults.DefaultDisplayName;
 
@@ -24,5 +33,8 @@ public sealed class SwaggerOptions
 
     public string DocumentVersion { get; set; } = SwaggerDefaults.DefaultDocumentVersion;
 
-    public string? CustomJavascriptPath { get; set; }
+    public string? CustomJavascriptPath
+    {
+        get; set;
+    }
 }

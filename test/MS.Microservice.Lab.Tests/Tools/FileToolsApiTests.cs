@@ -28,7 +28,10 @@ public sealed class FileToolsApiTests
         var hash = await Json<DemoFileHash>(hashResponse);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), hash.Sha256);
         using var duplicateResponse = await host.Client.PostAsJsonAsync("/api/lab/tools/files/duplicates",
-            new { keys = new[] { first.Key, second.Key, different.Key, first.Key } });
+            new
+            {
+                keys = new[] { first.Key, second.Key, different.Key, first.Key }
+            });
         var group = Assert.Single(await Json<DemoDuplicateGroup[]>(duplicateResponse));
         Assert.Equal(2, group.Keys.Count);
         Assert.Contains(first.Key, group.Keys);
@@ -75,7 +78,10 @@ public sealed class FileToolsApiTests
         var file = await Upload(host, "large.bin", [1]);
         var path = Directory.GetFiles(host.Root, file.Key, SearchOption.AllDirectories).Single();
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write))
+        {
             stream.SetLength(MS.Microservice.Lab.Application.Tools.ToolDemoFiles.MaximumOutputBytes + 1L);
+        }
+
         using var response = await host.Client.GetAsync(file.DownloadUrl);
         await Status(response, HttpStatusCode.RequestEntityTooLarge);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -102,8 +108,13 @@ public sealed class FileToolsApiTests
         Assert.Equal("application/zip", created.Content.Headers.ContentType?.MediaType);
         var archiveBytes = await created.Content.ReadAsByteArrayAsync();
         using (var input = new MemoryStream(archiveBytes))
-        using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
-            Assert.Equal(new[] { "hello.txt", "values.bin" }, archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+        {
+            using (var archive = new ZipArchive(input, ZipArchiveMode.Read))
+            {
+                Assert.Equal(new[] { "hello.txt", "values.bin" }, archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+            }
+        }
+
         using var upload = Form("File", "archive.zip", archiveBytes);
         using var extracted = await host.Client.PostAsync("/api/lab/tools/files/zip/extract", upload);
         var result = await Json<DemoExtractionResult>(extracted);

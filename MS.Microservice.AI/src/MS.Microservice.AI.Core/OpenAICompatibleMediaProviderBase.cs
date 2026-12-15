@@ -49,13 +49,25 @@ internal abstract class OpenAICompatibleMediaProviderBase
         _concurrencyGate = concurrency.GetRequired(Name);
     }
 
-    public abstract string Name { get; }
+    public abstract string Name
+    {
+        get;
+    }
 
-    protected abstract string HttpClientName { get; }
+    protected abstract string HttpClientName
+    {
+        get;
+    }
 
-    protected abstract string DefaultBaseAddress { get; }
+    protected abstract string DefaultBaseAddress
+    {
+        get;
+    }
 
-    protected TimeProvider TimeProvider { get; }
+    protected TimeProvider TimeProvider
+    {
+        get;
+    }
 
     /// <summary>
     /// The resolved provider registration options, including <see cref="AIProviderRegistrationOptions.Endpoints"/>.
@@ -203,7 +215,7 @@ internal abstract class OpenAICompatibleMediaProviderBase
         catch (Exception exception)
         {
             activity?.SetStatus(ActivityStatusCode.Error, exception.GetType().Name);
-            _logger.LogWarning( "AI provider {Provider} {Operation} request failed for model {Model}.", Name, operationName, model.Model);
+            _logger.LogWarning("AI provider {Provider} {Operation} request failed for model {Model}.", Name, operationName, model.Model);
             throw;
         }
         finally

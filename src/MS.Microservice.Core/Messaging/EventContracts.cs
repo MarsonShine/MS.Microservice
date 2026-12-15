@@ -45,8 +45,14 @@ public class IntegrationEvent : IIntegrationEvent
     }
 
     /// <summary>Stable event identifier used across retries and transports.</summary>
-    public Guid Id { get; private set; }
+    public Guid Id
+    {
+        get; private set;
+    }
 
     /// <summary>UTC time at which the integration event was created.</summary>
-    public DateTime CreationDate { get; private set; }
+    public DateTime CreationDate
+    {
+        get; private set;
+    }
 }

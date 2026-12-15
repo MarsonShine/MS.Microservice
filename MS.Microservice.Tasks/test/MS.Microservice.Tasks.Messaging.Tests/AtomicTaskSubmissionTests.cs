@@ -25,7 +25,11 @@ public sealed class AtomicTaskSubmissionTests
             var publisher = services.GetRequiredService<IIntegrationEventPublisher>();
             await services.GetRequiredService<IUnitOfWork>().ExecuteAsync(async token =>
             {
-                context.Exports.Add(new() { Id = exportId, Revision = 1 });
+                context.Exports.Add(new()
+                {
+                    Id = exportId,
+                    Revision = 1
+                });
                 var staged = await store.StageAsync(submission, token);
                 Assert.Equal(JobState.Queued, staged.State);
                 Assert.Equal(staged, await store.StageAsync(submission, token));
@@ -56,7 +60,11 @@ public sealed class AtomicTaskSubmissionTests
         var failure = new InvalidOperationException("The business operation failed after its SQL writes.");
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(async token =>
         {
-            context.Exports.Add(new() { Id = exportId, Revision = 1 });
+            context.Exports.Add(new()
+            {
+                Id = exportId,
+                Revision = 1
+            });
             await store.StageAsync(submission, token);
             await services.GetRequiredService<IIntegrationEventPublisher>().EnqueueAsync(Requested(submission.JobId, exportId), token);
             await context.SaveChangesAsync(token);
@@ -69,7 +77,11 @@ public sealed class AtomicTaskSubmissionTests
 
         await unit.ExecuteAsync(async token =>
         {
-            context.Exports.Add(new() { Id = exportId, Revision = 2 });
+            context.Exports.Add(new()
+            {
+                Id = exportId,
+                Revision = 2
+            });
             await store.StageAsync(submission, token);
         });
         Assert.Equal(2, (await context.Exports.SingleAsync()).Revision);
@@ -91,8 +103,19 @@ public sealed class AtomicTaskSubmissionTests
             await services.GetRequiredService<IUnitOfWork>().ExecuteAsync(async token =>
             {
                 var record = await context.Exports.SingleOrDefaultAsync(record => record.Id == exportId, token);
-                if (record is null) context.Exports.Add(new() { Id = exportId, Revision = revision });
-                else record.Revision = revision;
+                if (record is null)
+                {
+                    context.Exports.Add(new()
+                    {
+                        Id = exportId,
+                        Revision = revision
+                    });
+                }
+                else
+                {
+                    record.Revision = revision;
+                }
+
                 await services.GetRequiredService<IJobStore>().StageAsync(submission, token);
                 await services.GetRequiredService<IIntegrationEventPublisher>().EnqueueAsync(Requested(submission.JobId, exportId), token);
             });

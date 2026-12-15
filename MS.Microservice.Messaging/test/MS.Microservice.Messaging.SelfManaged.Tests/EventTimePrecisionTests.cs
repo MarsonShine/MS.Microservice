@@ -18,7 +18,10 @@ public sealed class EventTimePrecisionTests
         await using var context = new BusinessContext(connection);
         await context.Database.EnsureCreatedAsync();
         var occurredAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(subMicrosecondTicks);
-        var message = Registry().Serialize(NewEvent() with { OccurredAtUtc = occurredAt });
+        var message = Registry().Serialize(NewEvent() with
+        {
+            OccurredAtUtc = occurredAt
+        });
         context.Add(OutboxEntry.From(message, DateTime.UtcNow));
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();

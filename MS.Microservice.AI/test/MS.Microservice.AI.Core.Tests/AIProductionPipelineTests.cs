@@ -17,8 +17,15 @@ public sealed class AIProductionPipelineTests
         var original = new AIProviderException("provider failed", AIErrorCodes.ProviderUnavailable);
         var call = pipeline.ExecuteAsync<int>(Context, _ => providerFails
             ? ValueTask.FromException<int>(original) : ValueTask.FromResult(42), _ => AIUsage.Zero, default).AsTask();
-        if (providerFails) Assert.Same(original, await Assert.ThrowsAsync<AIProviderException>(() => call));
-        else Assert.Equal(42, await call);
+        if (providerFails)
+        {
+            Assert.Same(original, await Assert.ThrowsAsync<AIProviderException>(() => call));
+        }
+        else
+        {
+            Assert.Equal(42, await call);
+        }
+
         Assert.Equal(providerFails ? 0 : 1, state.Successes);
         Assert.Equal(providerFails ? 1 : 0, state.Failures);
         Assert.Equal(1, state.Releases);
@@ -58,11 +65,21 @@ public sealed class AIProductionPipelineTests
                 _ => mode == "factory" ? throw new FormatException("factory") : Chunks(mode),
                 _ => mode == "usage" ? throw new FormatException("usage") : AIUsage.Zero, default))
             {
-                if (mode == "break") break;
+                if (mode == "break")
+                {
+                    break;
+                }
             }
         }
-        if (mode is "provider" or "factory" or "usage") await Assert.ThrowsAsync<FormatException>(Consume);
-        else await Consume();
+        if (mode is "provider" or "factory" or "usage")
+        {
+            await Assert.ThrowsAsync<FormatException>(Consume);
+        }
+        else
+        {
+            await Consume();
+        }
+
         Assert.Equal(mode == "complete" ? 1 : 0, state.Successes);
         Assert.Equal(mode is "provider" or "factory" or "usage" ? 1 : 0, state.Failures);
         Assert.Equal(1, state.Releases);
@@ -73,7 +90,11 @@ public sealed class AIProductionPipelineTests
     {
         yield return 1;
         await Task.Yield();
-        if (mode == "provider") throw new FormatException("provider");
+        if (mode == "provider")
+        {
+            throw new FormatException("provider");
+        }
+
         yield return 2;
     }
 
@@ -95,10 +116,19 @@ public sealed class AIProductionPipelineTests
             => ValueTask.FromResult(new AIRateLimitLease(() => { Releases++; return ValueTask.CompletedTask; }));
         public ValueTask EnsureAllowedAsync(AIRequestContext context, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
         public ValueTask RecordSuccessAsync(AIRequestContext context, CancellationToken cancellationToken = default)
-        { Successes++; return ValueTask.CompletedTask; }
+        {
+            Successes++;
+            return ValueTask.CompletedTask;
+        }
         public ValueTask RecordFailureAsync(AIRequestContext context, Exception exception, CancellationToken cancellationToken = default)
-        { Failures++; return ValueTask.CompletedTask; }
+        {
+            Failures++;
+            return ValueTask.CompletedTask;
+        }
         public ValueTask ReportAsync(AICostRecord record, CancellationToken cancellationToken = default)
-        { Reports++; return ReportFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(ReportFailure); }
+        {
+            Reports++;
+            return ReportFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(ReportFailure);
+        }
     }
 }

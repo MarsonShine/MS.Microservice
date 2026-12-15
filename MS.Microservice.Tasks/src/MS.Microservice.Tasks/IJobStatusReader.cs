@@ -3,22 +3,70 @@ namespace MS.Microservice.Tasks;
 /// <summary>Public status fields without the job payload, owner scope, or execution token.</summary>
 public interface IJobStatus
 {
-    Guid JobId { get; }
-    string HandlerName { get; }
-    int HandlerVersion { get; }
-    string Queue { get; }
-    int MaximumAttempts { get; }
-    JobState State { get; }
-    int AttemptCount { get; }
-    int Progress { get; }
-    string? ProgressMessage { get; }
-    bool CancellationRequested { get; }
-    DateTimeOffset CreatedAtUtc { get; }
-    DateTimeOffset UpdatedAtUtc { get; }
-    DateTimeOffset NextRunAtUtc { get; }
-    DateTimeOffset? FinishedAtUtc { get; }
-    string? ErrorCode { get; }
-    string? ResultReference { get; }
+    Guid JobId
+    {
+        get;
+    }
+    string HandlerName
+    {
+        get;
+    }
+    int HandlerVersion
+    {
+        get;
+    }
+    string Queue
+    {
+        get;
+    }
+    int MaximumAttempts
+    {
+        get;
+    }
+    JobState State
+    {
+        get;
+    }
+    int AttemptCount
+    {
+        get;
+    }
+    int Progress
+    {
+        get;
+    }
+    string? ProgressMessage
+    {
+        get;
+    }
+    bool CancellationRequested
+    {
+        get;
+    }
+    DateTimeOffset CreatedAtUtc
+    {
+        get;
+    }
+    DateTimeOffset UpdatedAtUtc
+    {
+        get;
+    }
+    DateTimeOffset NextRunAtUtc
+    {
+        get;
+    }
+    DateTimeOffset? FinishedAtUtc
+    {
+        get;
+    }
+    string? ErrorCode
+    {
+        get;
+    }
+    string? ResultReference
+    {
+        get;
+    }
 }
 
 /// <summary>Optional scope-bound reads for stores that can select status fields before materializing jobs.</summary>

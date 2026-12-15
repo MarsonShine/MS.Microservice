@@ -27,7 +27,10 @@ namespace MS.Microservice.Core.Tests.Functional
             var error = Assert.Throws<InvalidOperationException>(() => list.ForEach(value =>
             {
                 Assert.Equal(visited++, value);
-                if (value == count - 2) throw stop;
+                if (value == count - 2)
+                {
+                    throw stop;
+                }
             }));
             Assert.Same(stop, error);
             Assert.Equal(count - 1, visited);

@@ -138,13 +138,20 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                 var backend = section["Backend"] ?? "Memory";
                 if (!section.GetValue(nameof(CachingOptions.Enabled), true)
                     || string.Equals(backend, "Memory", StringComparison.OrdinalIgnoreCase))
+                {
                     return services.AddGovernedCaching(options => section.Bind(options));
+                }
 
                 if (!string.Equals(backend, "Redis", StringComparison.OrdinalIgnoreCase))
+                {
                     throw new InvalidOperationException("Caching:Backend must be Memory or Redis.");
+                }
+
                 var connection = configuration.GetConnectionString("CacheRedis");
                 if (string.IsNullOrWhiteSpace(connection))
+                {
                     throw new InvalidOperationException("ConnectionStrings:CacheRedis is required when Caching:Backend is Redis.");
+                }
 
                 return services.AddGovernedRedisCaching(redis =>
                 {
@@ -158,7 +165,10 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                 services.AddMicroserviceSqlSugarPersistence(configuration);
                 var eventStore = configuration.GetConnectionString("EventStoreConnection");
                 if (string.IsNullOrWhiteSpace(eventStore))
+                {
                     throw new InvalidOperationException("ConnectionStrings:EventStoreConnection is required.");
+                }
+
                 services.AddPostgresEventSourcing(eventStore);
                 services.AddMsOpenTelemetry(configuration);
                 services.AddScoped<IOrderWorkflowAppService, OrderWorkflowAppService>();

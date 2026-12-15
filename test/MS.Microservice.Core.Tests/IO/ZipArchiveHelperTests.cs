@@ -129,17 +129,27 @@ public sealed class ZipArchiveHelperTests : IDisposable
     {
         var output = Path.Combine(_root, "output");
         if (directory)
+        {
             Directory.CreateDirectory(output);
+        }
         else
+        {
             await File.WriteAllTextAsync(output, "original");
+        }
+
         using var zip = CreateArchive(("file", "new"));
 
         await Assert.ThrowsAsync<IOException>(() => ZipArchiveHelper.ExtractZipAsync(zip, output));
 
         if (directory)
+        {
             Assert.Empty(Directory.EnumerateFileSystemEntries(output));
+        }
         else
+        {
             Assert.Equal("original", await File.ReadAllTextAsync(output));
+        }
+
         AssertNoStaging();
     }
 
@@ -177,7 +187,9 @@ public sealed class ZipArchiveHelperTests : IDisposable
         {
             var signature = BitConverter.ToUInt32(bytes, index);
             if (signature is 0x04034b50 or 0x02014b50)
+            {
                 BitConverter.GetBytes(1).CopyTo(bytes, index + (signature == 0x04034b50 ? 22 : 24));
+            }
         }
         using var forged = new MemoryStream(bytes);
         var options = new ZipExtractionOptions
@@ -252,7 +264,10 @@ public sealed class ZipArchiveHelperTests : IDisposable
     {
         using var zip = CreateArchive(("file", "target"));
         using (var editable = new ZipArchive(zip, ZipArchiveMode.Update, leaveOpen: true))
+        {
             editable.Entries[0].ExternalAttributes = attributes;
+        }
+
         zip.Position = 0;
         await Assert.ThrowsAsync<InvalidDataException>(() => ZipArchiveHelper.ExtractZipAsync(zip, Path.Combine(_root, "output")));
         AssertNoStaging();
@@ -280,7 +295,10 @@ public sealed class ZipArchiveHelperTests : IDisposable
     public async Task RejectsLiteralBackslashesInUnixSourceNamesRatherThanChangingTheTree()
     {
         if (OperatingSystem.IsWindows())
+        {
             return;
+        }
+
         var input = Directory.CreateDirectory(Path.Combine(_root, "input"));
         await File.WriteAllTextAsync(Path.Combine(input.FullName, "literal\\name"), "content");
         using var zip = new MemoryStream();
@@ -369,7 +387,10 @@ public sealed class ZipArchiveHelperTests : IDisposable
         var input = Directory.CreateDirectory(Path.Combine(_root, "input"));
         var link = Path.Combine(input.FullName, "link");
         if (!TryCreateLink(link, outside.FullName))
+        {
             return; // Windows requires Developer Mode or the symbolic-link privilege.
+        }
+
         using var zip = new MemoryStream();
         await Assert.ThrowsAsync<IOException>(() => ZipArchiveHelper.CreateZipAsync(input.FullName, zip));
         using var archive = CreateArchive(("file", "content"));
@@ -442,13 +463,19 @@ public sealed class ZipArchiveHelperTests : IDisposable
         {
             var signature = BitConverter.ToUInt32(bytes, index);
             if (signature is 0x04034b50 or 0x02014b50)
+            {
                 modify(signature, index);
+            }
         }
     }
 
     private static bool TryCreateLink(string path, string target)
     {
-        try { Directory.CreateSymbolicLink(path, target); return true; }
+        try
+        {
+            Directory.CreateSymbolicLink(path, target);
+            return true;
+        }
         catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows()) { return false; }
         catch (IOException) when (OperatingSystem.IsWindows()) { return false; }
     }
@@ -459,7 +486,10 @@ public sealed class ZipArchiveHelperTests : IDisposable
 
     private sealed class NonSeekableStream : MemoryStream
     {
-        public bool WasRead { get; private set; }
+        public bool WasRead
+        {
+            get; private set;
+        }
         public override bool CanSeek => false;
         public override int Read(byte[] buffer, int offset, int count)
         {

@@ -35,16 +35,27 @@ public sealed class ImageBatchesControllerTests
     [Fact]
     public async Task ValidationRejectsBadFileBeforeCreatingAnyJobOrOpeningSubmissionStreams()
     {
-        await using var scope = new ImageBatchTestScope(new() { Enabled = true, StorageDirectory = "batches", MaximumJobs = 1 });
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches",
+            MaximumJobs = 1
+        });
         var valid = Form(ImageBatchTestScope.Png(SKColors.Red));
         var invalid = Form("bad-file"u8.ToArray());
         var controller = Controller(scope);
-        var response = Assert.IsType<ObjectResult>(await controller.Submit(new() { Files = [valid, invalid] }));
+        var response = Assert.IsType<ObjectResult>(await controller.Submit(new()
+        {
+            Files = [valid, invalid]
+        }));
         Assert.Equal(StatusCodes.Status415UnsupportedMediaType, response.StatusCode);
         Assert.Equal(1, valid.OpenCount); // Validation only: the batch never owns another stream.
         Assert.Equal(1, invalid.OpenCount);
         Assert.False(Directory.Exists(scope.StorageRoot));
-        var accepted = Assert.IsType<AcceptedAtActionResult>(await controller.Submit(new() { Files = [Form(ImageBatchTestScope.Png(SKColors.Blue))] }));
+        var accepted = Assert.IsType<AcceptedAtActionResult>(await controller.Submit(new()
+        {
+            Files = [Form(ImageBatchTestScope.Png(SKColors.Blue))]
+        }));
         var job = Assert.IsType<ImageBatchSnapshot>(accepted.Value);
         Assert.Equal(nameof(ImageBatchesController.Get), accepted.ActionName);
         Assert.Equal(ImageBatchState.Queued, job.State);
@@ -62,11 +73,31 @@ public sealed class ImageBatchesControllerTests
         await using var scope = new ImageBatchTestScope();
         var file = Form(ImageBatchTestScope.Png(SKColors.Red));
         var form = new ImageBatchForm { Files = [file] };
-        if (kind == "format") form.Format = (MS.Microservice.Media.Images.ImageOutputFormat)99;
-        if (kind == "size") { form.Width = 4096; form.Height = 4096; }
-        if (kind == "pair") form.Width = 10;
-        if (kind == "quality") form.Quality = 101;
-        if (kind == "empty") form.Files.Clear();
+        if (kind == "format")
+        {
+            form.Format = (MS.Microservice.Media.Images.ImageOutputFormat)99;
+        }
+
+        if (kind == "size")
+        {
+            form.Width = 4096;
+            form.Height = 4096;
+        }
+        if (kind == "pair")
+        {
+            form.Width = 10;
+        }
+
+        if (kind == "quality")
+        {
+            form.Quality = 101;
+        }
+
+        if (kind == "empty")
+        {
+            form.Files.Clear();
+        }
+
         Assert.IsType<BadRequestObjectResult>(await Controller(scope).Submit(form));
         Assert.Equal(0, file.OpenCount);
         Assert.False(Directory.Exists(scope.StorageRoot));
@@ -77,11 +108,23 @@ public sealed class ImageBatchesControllerTests
     [InlineData(true)]
     public async Task FullRegistryOrUndrainedQueue_Returns429AndDisposesControllerOwnedInputs(bool queueOnly)
     {
-        await using var scope = new ImageBatchTestScope(new() { Enabled = true, StorageDirectory = "batches", MaximumJobs = 1 });
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches",
+            MaximumJobs = 1
+        });
         var existing = await scope.SubmitAsync([1]);
-        if (queueOnly) { scope.Jobs.Cancel("alice", existing.Id); scope.Jobs.Delete("alice", existing.Id); }
+        if (queueOnly)
+        {
+            scope.Jobs.Cancel("alice", existing.Id);
+            scope.Jobs.Delete("alice", existing.Id);
+        }
         var file = Form(ImageBatchTestScope.Png(SKColors.Red));
-        var response = Assert.IsType<ObjectResult>(await Controller(scope).Submit(new() { Files = [file] }));
+        var response = Assert.IsType<ObjectResult>(await Controller(scope).Submit(new()
+        {
+            Files = [file]
+        }));
         Assert.Equal(StatusCodes.Status429TooManyRequests, response.StatusCode);
         Assert.Equal(2, file.OpenCount);
         Assert.All(file.Opened, s => Assert.False(s.CanRead));
@@ -91,11 +134,19 @@ public sealed class ImageBatchesControllerTests
     public async Task ActualTotalBudget_Returns413AndDisposesEveryOwnedStream()
     {
         var content = ImageBatchTestScope.Png(SKColors.Red);
-        await using var scope = new ImageBatchTestScope(new() { Enabled = true, StorageDirectory = "batches",
-            MaximumFileBytes = content.Length, MaximumBatchBytes = content.Length * 2 - 1 });
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches",
+            MaximumFileBytes = content.Length,
+            MaximumBatchBytes = content.Length * 2 - 1
+        });
         var first = Form(content);
         var second = Form(content);
-        var response = Assert.IsType<ObjectResult>(await Controller(scope).Submit(new() { Files = [first, second] }));
+        var response = Assert.IsType<ObjectResult>(await Controller(scope).Submit(new()
+        {
+            Files = [first, second]
+        }));
         Assert.Equal(StatusCodes.Status413PayloadTooLarge, response.StatusCode);
         Assert.All(first.Opened.Concat(second.Opened), s => Assert.False(s.CanRead));
         Assert.Empty(Directory.GetDirectories(scope.StorageRoot));
@@ -119,7 +170,10 @@ public sealed class ImageBatchesControllerTests
         Assert.IsType<UnauthorizedResult>(await missing.Retry(job.Id));
         Assert.IsType<UnauthorizedResult>(await missing.Download(job.Id, 0));
         Assert.IsType<UnauthorizedResult>(missing.Delete(job.Id));
-        Assert.IsType<UnauthorizedResult>(await missing.Submit(new() { Files = [Form(ImageBatchTestScope.Png(SKColors.Red))] }));
+        Assert.IsType<UnauthorizedResult>(await missing.Submit(new()
+        {
+            Files = [Form(ImageBatchTestScope.Png(SKColors.Red))]
+        }));
         var owner = Controller(scope);
         Assert.IsType<OkObjectResult>(owner.Get(job.Id));
         Assert.IsType<ConflictObjectResult>(owner.Delete(job.Id));
@@ -132,11 +186,17 @@ public sealed class ImageBatchesControllerTests
     [Fact]
     public async Task DisabledFeature_DoesNotOpenFilesOrExposeRetainedJobActions()
     {
-        await using var scope = new ImageBatchTestScope(new() { StorageDirectory = "batches" });
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            StorageDirectory = "batches"
+        });
         var controller = Controller(scope);
         var file = Form(ImageBatchTestScope.Png(SKColors.Red));
         var id = Guid.NewGuid();
-        Assert.IsType<NotFoundResult>(await controller.Submit(new() { Files = [file] }));
+        Assert.IsType<NotFoundResult>(await controller.Submit(new()
+        {
+            Files = [file]
+        }));
         Assert.IsType<NotFoundResult>(controller.Get(id));
         Assert.IsType<NotFoundResult>(controller.Cancel(id));
         Assert.IsType<NotFoundResult>(await controller.Retry(id));
@@ -151,8 +211,17 @@ public sealed class ImageBatchesControllerTests
     [InlineData(true)]
     public async Task MappedSubmissionFailure_AndMultipleDisposalFailuresPreserveOriginalCause(bool capacity)
     {
-        await using var scope = new ImageBatchTestScope(new() { Enabled = true, StorageDirectory = "batches", MaximumJobs = 1 });
-        if (capacity) await scope.SubmitAsync([1]);
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches",
+            MaximumJobs = 1
+        });
+        if (capacity)
+        {
+            await scope.SubmitAsync([1]);
+        }
+
         var primary = new InvalidDataException("source actual byte failure");
         var cleanup1 = new IOException("cleanup-one");
         var cleanup2 = new IOException("cleanup-two");
@@ -161,8 +230,15 @@ public sealed class ImageBatchesControllerTests
         var second = Form(content, count => count == 1 ? new MemoryStream(content) : new DisposalFailureStream(cleanup2, content));
         var error = await Assert.ThrowsAsync<AggregateException>(() => Controller(scope).Submit(new() { Files = [first, second] }));
         Assert.Equal(3, error.InnerExceptions.Count);
-        if (capacity) Assert.IsType<ImageBatchCapacityException>(error.InnerExceptions[0]);
-        else Assert.Same(primary, error.InnerExceptions[0]);
+        if (capacity)
+        {
+            Assert.IsType<ImageBatchCapacityException>(error.InnerExceptions[0]);
+        }
+        else
+        {
+            Assert.Same(primary, error.InnerExceptions[0]);
+        }
+
         Assert.Contains(cleanup1, error.InnerExceptions);
         Assert.Contains(cleanup2, error.InnerExceptions);
         Assert.All(first.Opened.Concat(second.Opened), s => Assert.False(s.CanRead));
@@ -209,8 +285,18 @@ public sealed class ImageBatchesControllerTests
     private static ImageBatchesController Controller(ImageBatchTestScope scope, string? owner = "alice")
     {
         var context = new DefaultHttpContext();
-        if (owner is not null) context.User = new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, owner)], "test"));
-        return new(scope.Jobs, new FileUploadValidator()) { ControllerContext = new() { HttpContext = context } };
+        if (owner is not null)
+        {
+            context.User = new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, owner)], "test"));
+        }
+
+        return new(scope.Jobs, new FileUploadValidator())
+        {
+            ControllerContext = new()
+            {
+                HttpContext = context
+            }
+        };
     }
     private static TestFormFile Form(byte[] bytes, Func<int, Stream>? factory = null) => new(bytes, factory);
 
@@ -222,7 +308,10 @@ public sealed class ImageBatchesControllerTests
         public long Length => bytes.Length;
         public string Name => "files";
         public string FileName => "image.png";
-        internal int OpenCount { get; private set; }
+        internal int OpenCount
+        {
+            get; private set;
+        }
         internal List<Stream> Opened { get; } = [];
         public Stream OpenReadStream()
         {
@@ -237,7 +326,11 @@ public sealed class ImageBatchesControllerTests
     private sealed class ReadAndDisposalFailureStream(Exception primary, Exception cleanup) : MemoryStream
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromException<int>(primary);
-        public override ValueTask DisposeAsync() { base.Dispose(true); return ValueTask.FromException(cleanup); }
+        public override ValueTask DisposeAsync()
+        {
+            base.Dispose(true);
+            return ValueTask.FromException(cleanup);
+        }
     }
     private sealed class CallbackLifetimeFeature(Func<Task> callback) : IHttpRequestLifetimeFeature
     {
@@ -245,7 +338,11 @@ public sealed class ImageBatchesControllerTests
         private CancellationToken _token;
         public CancellationToken RequestAborted
         {
-            get { Interlocked.Exchange(ref _callback, null)?.Invoke().GetAwaiter().GetResult(); return _token; }
+            get
+            {
+                Interlocked.Exchange(ref _callback, null)?.Invoke().GetAwaiter().GetResult();
+                return _token;
+            }
             set => _token = value;
         }
         public void Abort() => _token = new CancellationToken(true);

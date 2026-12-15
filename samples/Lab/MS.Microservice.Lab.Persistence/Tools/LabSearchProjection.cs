@@ -29,11 +29,17 @@ public sealed class LabSearchProjection : IDisposable
                 throw new SearchCursorExpiredException();
             }
 
-            request = request with { Cursor = cursor[33..] };
+            request = request with
+            {
+                Cursor = cursor[33..]
+            };
         }
 
         var result = UseIndex(state, index => index.Search(request, token));
-        return result.NextCursor is null ? result : result with { NextCursor = state.Generation + "." + result.NextCursor };
+        return result.NextCursor is null ? result : result with
+        {
+            NextCursor = state.Generation + "." + result.NextCursor
+        };
     }
 
     public Task SynchronizeAsync(long throughSequence, CancellationToken token) => DrainAsync(int.MaxValue, throughSequence, token);
@@ -168,7 +174,11 @@ public sealed class LabSearchProjection : IDisposable
             throw new InvalidDataException("Invalid search generation in the catalog.");
         }
 
-        return new(new() { DirectoryPath = Path.Combine(root, generation), RequireExistingIndex = requireExisting });
+        return new(new()
+        {
+            DirectoryPath = Path.Combine(root, generation),
+            RequireExistingIndex = requireExisting
+        });
     }
 
     public void Dispose()

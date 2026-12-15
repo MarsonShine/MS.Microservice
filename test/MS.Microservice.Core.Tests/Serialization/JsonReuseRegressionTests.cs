@@ -11,7 +11,11 @@ public sealed class JsonReuseRegressionTests(ITestOutputHelper output)
     public async Task HttpReadsAvoidRepeatedConfigurationAllocations()
     {
         using var client = Client("{\"name\":\"中文\",\"count\":7}");
-        for (var index = 0; index < 32; index++) await client.GetAsync<Payload>("/item", body: null!);
+        for (var index = 0; index < 32; index++)
+        {
+            await client.GetAsync<Payload>("/item", body: null!);
+        }
+
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var index = 0; index < 64; index++)
         {
@@ -28,7 +32,8 @@ public sealed class JsonReuseRegressionTests(ITestOutputHelper output)
     {
         using var client = Client("{\"nAmE\":\"value\",\"cOuNt\":3}");
         var value = await client.GetAsync<Payload>("/item", body: null!);
-        Assert.Equal("value", value.Name); Assert.Equal(3, value.Count);
+        Assert.Equal("value", value.Name);
+        Assert.Equal(3, value.Count);
     }
     [Theory]
     [InlineData("{broken")]

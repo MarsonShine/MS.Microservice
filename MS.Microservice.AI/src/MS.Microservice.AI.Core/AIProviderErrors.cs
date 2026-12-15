@@ -197,19 +197,31 @@ internal static class AIProviderErrors
     private sealed class OpenAICompatibleErrorEnvelope
     {
         [JsonPropertyName("error")]
-        public OpenAICompatibleError? Error { get; init; }
+        public OpenAICompatibleError? Error
+        {
+            get; init;
+        }
     }
 
     private sealed class OpenAICompatibleError
     {
         [JsonPropertyName("message")]
-        public string? Message { get; init; }
+        public string? Message
+        {
+            get; init;
+        }
 
         [JsonPropertyName("type")]
-        public string? Type { get; init; }
+        public string? Type
+        {
+            get; init;
+        }
 
         [JsonPropertyName("code")]
-        public string? Code { get; init; }
+        public string? Code
+        {
+            get; init;
+        }
     }
 
     /// <summary>
@@ -219,12 +231,21 @@ internal static class AIProviderErrors
     private sealed class TopLevelProviderError
     {
         [JsonPropertyName("code")]
-        public string? Code { get; init; }
+        public string? Code
+        {
+            get; init;
+        }
 
         [JsonPropertyName("message")]
-        public string? Message { get; init; }
+        public string? Message
+        {
+            get; init;
+        }
 
         [JsonPropertyName("request_id")]
-        public string? RequestId { get; init; }
+        public string? RequestId
+        {
+            get; init;
+        }
     }
 }

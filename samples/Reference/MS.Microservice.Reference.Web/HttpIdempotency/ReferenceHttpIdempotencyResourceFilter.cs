@@ -26,8 +26,13 @@ public sealed class ReferenceHttpIdempotencyResourceFilter : IAsyncResourceFilte
             {
                 var executed = await next();
                 if (executed.Exception is { } exception && !executed.ExceptionHandled)
+                {
                     ExceptionDispatchInfo.Capture(exception).Throw();
+                }
             });
-        if (!invoked) context.Result = new EmptyResult();
+        if (!invoked)
+        {
+            context.Result = new EmptyResult();
+        }
     }
 }

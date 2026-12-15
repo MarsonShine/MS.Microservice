@@ -23,21 +23,27 @@ public sealed class AutomaticAuditingTests
     [Fact]
     public async Task ProtectedAuditComparesRawValuesAndPersistsOnlyMasksOrChangeFacts()
     {
-        await using var fixture = await Fixture.Create(); await using var context = fixture.Context();
+        await using var fixture = await Fixture.Create();
+        await using var context = fixture.Context();
         using var operation = fixture.Operation.Begin("scope", "actor", "protected.change");
         var order = await context.Orders.SingleAsync();
-        order.Phone = "13899118000"; order.InternalNote = "never-store-in-audit";
+        order.Phone = "13899118000";
+        order.InternalNote = "never-store-in-audit";
         await context.SaveChangesAsync();
         var record = await context.ForAuditScope("scope").SingleAsync();
-        Assert.DoesNotContain("13800138000", record.ChangesJson); Assert.DoesNotContain(order.Phone, record.ChangesJson);
+        Assert.DoesNotContain("13800138000", record.ChangesJson);
+        Assert.DoesNotContain(order.Phone, record.ChangesJson);
         Assert.DoesNotContain(order.InternalNote, record.ChangesJson);
         using var json = JsonDocument.Parse(record.ChangesJson);
         Assert.Equal(2, json.RootElement.GetArrayLength());
-        var phone = json.RootElement[0]; Assert.Equal("Masked", phone.GetProperty("protection").GetString());
+        var phone = json.RootElement[0];
+        Assert.Equal("Masked", phone.GetProperty("protection").GetString());
         Assert.Equal("138****8000", phone.GetProperty("before").GetString());
         Assert.Equal(phone.GetProperty("before").GetString(), phone.GetProperty("after").GetString());
-        var secret = json.RootElement[1]; Assert.Equal("ChangedOnly", secret.GetProperty("protection").GetString());
-        Assert.False(secret.TryGetProperty("before", out _)); Assert.False(secret.TryGetProperty("after", out _));
+        var secret = json.RootElement[1];
+        Assert.Equal("ChangedOnly", secret.GetProperty("protection").GetString());
+        Assert.False(secret.TryGetProperty("before", out _));
+        Assert.False(secret.TryGetProperty("after", out _));
         Assert.Equal("13899118000", (await context.Orders.AsNoTracking().SingleAsync()).Phone);
     }
     [Fact]
@@ -48,9 +54,12 @@ public sealed class AutomaticAuditingTests
         var suppliedId = Guid.NewGuid();
         using var operation = fixture.Operation.Begin("scope", "actor", "lifecycle", suppliedId);
         var row = new AuditStock { Id = Guid.NewGuid(), Available = 10 };
-        context.Stock.Add(row); context.SaveChanges();
-        row.Available = 9; context.SaveChanges();
-        context.Stock.Remove(row); context.SaveChanges();
+        context.Stock.Add(row);
+        context.SaveChanges();
+        row.Available = 9;
+        context.SaveChanges();
+        context.Stock.Remove(row);
+        context.SaveChanges();
         var records = context.ForAuditScope("scope").OrderBy(value => value.SaveSequence).ToArray();
         Assert.All(records, value => { Assert.Equal(suppliedId, value.OperationId); Assert.Equal(7, value.Id.Version); });
         Assert.Equal(new[] { AuditChangeKind.Created, AuditChangeKind.Updated, AuditChangeKind.Deleted }, records.Select(value => value.Kind));
@@ -78,7 +87,9 @@ public sealed class AutomaticAuditingTests
         {
             using (fixture.Operation.Begin("tenant-a", "alice", "nested"))
             {
-                order.Status = "Approved"; order.Secret = "never-serialize-this"; stock.Available -= 2;
+                order.Status = "Approved";
+                order.Secret = "never-serialize-this";
+                stock.Available -= 2;
                 await context.SaveChangesAsync();
             }
             var records = await context.ForAuditScope("tenant-a").OrderBy(record => record.ResourceType).ToListAsync();
@@ -124,7 +135,8 @@ public sealed class AutomaticAuditingTests
         await using var context = fixture.Context();
         var order = await context.Orders.SingleAsync();
         using var operation = fixture.Operation.Begin("scope", "actor", "edit");
-        order.Status = "Approved"; failure.Fail = true;
+        order.Status = "Approved";
+        failure.Fail = true;
         await Assert.ThrowsAsync<IOException>(() => context.SaveChangesAsync());
         Assert.True(context.ChangeTracker.AutoDetectChangesEnabled);
         Assert.DoesNotContain(context.ChangeTracker.Entries<AuditRecord>(), entry => entry.State == EntityState.Added);
@@ -162,7 +174,8 @@ public sealed class AutomaticAuditingTests
         var order = await context.Orders.SingleAsync();
         context.ChangeTracker.Clear();
         order.Status = "Approved";
-        context.Attach(order); context.Entry(order).Property(value => value.Status).IsModified = true;
+        context.Attach(order);
+        context.Entry(order).Property(value => value.Status).IsModified = true;
         context.ChangeTracker.AutoDetectChangesEnabled = false;
         using var operation = fixture.Operation.Begin("scope", "actor", "edit");
         await context.SaveChangesAsync();
@@ -243,7 +256,10 @@ public sealed class AutomaticAuditingTests
     public async Task BudgetMissingIdentityAndCancellationFailBeforePublishingAndRestoreState()
     {
         await using var fixture = await Fixture.Create();
-        await using var context = fixture.Context(new() { MaximumRecordBytes = 128 });
+        await using var context = fixture.Context(new()
+        {
+            MaximumRecordBytes = 128
+        });
         var order = await context.Orders.SingleAsync();
         order.Status = "Approved";
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
@@ -306,7 +322,8 @@ public sealed class AutomaticAuditingTests
         await using var fixture = await Fixture.Create();
         await using var context = fixture.Context();
         using var operation = fixture.Operation.Begin("scope", "actor", "create");
-        var generated = new GeneratedRow { Name = "new" }; context.Generated.Add(generated);
+        var generated = new GeneratedRow { Name = "new" };
+        context.Generated.Add(generated);
         await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
         context.Entry(generated).State = EntityState.Detached;
         (await context.Orders.SingleAsync()).Status = "Approved";
@@ -325,7 +342,11 @@ public sealed class AutomaticAuditingTests
         : AuditedDbContext(options, operation)
     {
         protected override void OnModelCreating(ModelBuilder model)
-        { model.AddAuditRecords(); model.Entity<SensitiveKeyEntity>().HasKey(value => value.Id); model.Entity<SensitiveKeyEntity>().AuditChanges("sample", value => value.Name); }
+        {
+            model.AddAuditRecords();
+            model.Entity<SensitiveKeyEntity>().HasKey(value => value.Id);
+            model.Entity<SensitiveKeyEntity>().AuditChanges("sample", value => value.Name);
+        }
     }
     private sealed class Fixture : IAsyncDisposable
     {
@@ -336,17 +357,32 @@ public sealed class AutomaticAuditingTests
         private Fixture(IInterceptor? interceptor) => _interceptor = interceptor;
         internal static async Task<Fixture> Create(IInterceptor? interceptor = null)
         {
-            var fixture = new Fixture(interceptor); await fixture._connection.OpenAsync();
-            await using var context = fixture.Context(); context.AuditingEnabled = false;
+            var fixture = new Fixture(interceptor);
+            await fixture._connection.OpenAsync();
+            await using var context = fixture.Context();
+            context.AuditingEnabled = false;
             await context.Database.EnsureCreatedAsync();
-            context.Orders.Add(new() { Id = fixture.OrderId, Code = "order" });
-            context.Stock.Add(new() { Id = Guid.NewGuid(), Available = 100 });
-            await context.SaveChangesAsync(); return fixture;
+            context.Orders.Add(new()
+            {
+                Id = fixture.OrderId,
+                Code = "order"
+            });
+            context.Stock.Add(new()
+            {
+                Id = Guid.NewGuid(),
+                Available = 100
+            });
+            await context.SaveChangesAsync();
+            return fixture;
         }
         internal AuditTestContext Context(AuditCollectionOptions? limits = null)
         {
             var builder = new DbContextOptionsBuilder<AuditTestContext>().UseSqlite(_connection);
-            if (_interceptor is not null) builder.AddInterceptors(_interceptor);
+            if (_interceptor is not null)
+            {
+                builder.AddInterceptors(_interceptor);
+            }
+
             return new(builder.Options, Operation, limits);
         }
         public ValueTask DisposeAsync() => _connection.DisposeAsync();
@@ -380,10 +416,35 @@ public sealed class AutomaticAuditingTests
     }
     private sealed class AuditOrder
     {
-        public Guid Id { get; set; } public string Code { get; set; } = ""; public string Status { get; set; } = "Pending"; public string Secret { get; set; } = "";
+        public Guid Id
+        {
+            get; set;
+        }
+        public string Code { get; set; } = ""; public string Status { get; set; } = "Pending"; public string Secret { get; set; } = "";
         [Sensitive(SensitiveKind.Phone)] public string? Phone { get; set; } = "13800138000";
-        [Sensitive(SensitiveKind.Secret)] public string? InternalNote { get; set; }
+        [Sensitive(SensitiveKind.Secret)]
+        public string? InternalNote
+        {
+            get; set;
+        }
     }
-    private sealed class AuditStock { public Guid Id { get; set; } public int Available { get; set; } }
-    private sealed class GeneratedRow { public int Id { get; set; } public string Name { get; set; } = ""; }
+    private sealed class AuditStock
+    {
+        public Guid Id
+        {
+            get; set;
+        }
+        public int Available
+        {
+            get; set;
+        }
+    }
+    private sealed class GeneratedRow
+    {
+        public int Id
+        {
+            get; set;
+        }
+        public string Name { get; set; } = "";
+    }
 }

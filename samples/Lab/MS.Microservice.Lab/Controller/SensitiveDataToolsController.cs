@@ -60,7 +60,9 @@ public sealed class SensitiveDataToolsController(ToolDemoFiles files, ILogger<Se
     public async Task<IActionResult> Create(SensitiveDemoRequest request)
     {
         var row = new SensitiveDemoEntity { Id = Guid.CreateVersion7(), Scope = Scope };
-        Apply(row, request); Database.Records.Add(row); await Database.SaveChangesAsync(Token);
+        Apply(row, request);
+        Database.Records.Add(row);
+        await Database.SaveChangesAsync(Token);
         return Created($"/api/lab/tools/sensitive-data/records/{row.Id}", new SensitiveWriteResult(OperationId, View(row)));
     }
 
@@ -71,8 +73,13 @@ public sealed class SensitiveDataToolsController(ToolDemoFiles files, ILogger<Se
     public async Task<IActionResult> Update(Guid id, SensitiveDemoRequest request)
     {
         var row = await Database.Records.SingleOrDefaultAsync(value => value.Id == id && value.Scope == Scope, Token);
-        if (row is null) return NotFound();
-        Apply(row, request); await Database.SaveChangesAsync(Token);
+        if (row is null)
+        {
+            return NotFound();
+        }
+
+        Apply(row, request);
+        await Database.SaveChangesAsync(Token);
         return Ok(new SensitiveWriteResult(OperationId, View(row)));
     }
 
@@ -93,16 +100,29 @@ public sealed class SensitiveDataToolsController(ToolDemoFiles files, ILogger<Se
     public async Task<IActionResult> Audit(Guid operationId)
     {
         var records = await Database.ForAuditScope(Scope).Where(value => value.OperationId == operationId).Take(100).ToArrayAsync(Token);
-        if (records.Length == 0) return NotFound();
+        if (records.Length == 0)
+        {
+            return NotFound();
+        }
+
         return Ok(records.Select(AuditDemoRecordMapper.ToResponse).ToArray());
     }
 
     private static void Apply(SensitiveDemoEntity row, SensitiveDemoRequest request)
-    { row.Name = request.Name; row.Phone = request.Phone; row.Email = request.Email; row.InternalNote = request.InternalNote; }
+    {
+        row.Name = request.Name;
+        row.Phone = request.Phone;
+        row.Email = request.Email;
+        row.InternalNote = request.InternalNote;
+    }
     private static SensitiveDemoView View(SensitiveDemoEntity row) => new(row.Id, row.Name, row.Phone, row.Email);
     private static string? SpreadsheetText(string? value)
     {
-        if (value is null) return null;
+        if (value is null)
+        {
+            return null;
+        }
+
         var candidate = value.AsSpan().TrimStart();
         return candidate.Length > 0 && (candidate[0] is '=' or '+' or '-' or '@' || value[0] is '\t' or '\r' or '\n') ? "'" + value : value;
     }

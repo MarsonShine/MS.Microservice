@@ -18,12 +18,19 @@ public static partial class TaskDashboardEndpoints
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
         if (services.Any(entry => entry.ServiceType == typeof(TaskDashboardOptions)))
+        {
             throw new InvalidOperationException("Register the task dashboard once per host.");
+        }
+
         var options = new TaskDashboardOptions();
         configure(options);
         ArgumentNullException.ThrowIfNull(options.ResolveScope);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Title);
-        if (options.Title.Length > 100) throw new ArgumentOutOfRangeException(nameof(configure));
+        if (options.Title.Length > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(configure));
+        }
+
         services.AddSingleton(options);
         services.AddSingleton<CoravelScheduleCatalog>();
         services.AddAntiforgery();
@@ -69,8 +76,14 @@ public static partial class TaskDashboardEndpoints
                 var tokens = antiforgery.GetAndStoreTokens(context);
                 var canControl = !options.ReadOnly && await Allowed(authorization, context, options.ControlAuthorizationPolicy);
                 var canViewSchedules = await Allowed(authorization, context, options.SchedulesAuthorizationPolicy);
-                return Data(new { options.Title, CanControl = canControl, CanViewSchedules = canViewSchedules,
-                    CsrfHeaderName = header, CsrfRequestToken = tokens.RequestToken });
+                return Data(new
+                {
+                    options.Title,
+                    CanControl = canControl,
+                    CanViewSchedules = canViewSchedules,
+                    CsrfHeaderName = header,
+                    CsrfRequestToken = tokens.RequestToken
+                });
             });
             MapJobReads(api);
             var schedules = api.MapGet("/schedules", (CoravelScheduleCatalog catalog) => Data(catalog.GetSchedules()));
@@ -95,7 +108,10 @@ public static partial class TaskDashboardEndpoints
                 }
                 catch (AntiforgeryValidationException)
                 {
-                    return Results.BadRequest(new { detail = "页面验证已失效，请重新连接后重试。" });
+                    return Results.BadRequest(new
+                    {
+                        detail = "页面验证已失效，请重新连接后重试。"
+                    });
                 }
                 return await next(context);
             });
@@ -114,13 +130,20 @@ public static partial class TaskDashboardEndpoints
             var count = take ?? 100;
             if (count is < 1 or > 200 || state is { } value && !Enum.IsDefined(value))
             {
-                return Results.BadRequest(new { detail = "take must be 1–200 and state must be a known job state." });
+                return Results.BadRequest(new
+                {
+                    detail = "take must be 1–200 and state must be a known job state."
+                });
             }
             var scope = Scope(context);
             IReadOnlyList<IJobStatus> jobs = store is IJobStatusReader reader
                 ? await reader.ListStatusAsync(scope, state, count + 1, context.RequestAborted)
                 : await store.ListAsync(scope, state, count + 1, context.RequestAborted);
-            return Data(new { Items = jobs.Take(count).Select(DashboardJob.From), HasMore = jobs.Count > count });
+            return Data(new
+            {
+                Items = jobs.Take(count).Select(DashboardJob.From),
+                HasMore = jobs.Count > count
+            });
         });
         api.MapGet("/jobs/{jobId:guid}", async (HttpContext context, IJobStore store, Guid jobId) =>
         {
@@ -156,12 +179,20 @@ public static partial class TaskDashboardEndpoints
     private static string Scope(HttpContext context) => (string)context.Items[typeof(TaskDashboardOptions)]!;
     private static IResult Updated(JobUpdateResult result) => result switch
     {
-        JobUpdateResult.Applied => Results.NoContent(), JobUpdateResult.NotFound => Results.NotFound(),
+        JobUpdateResult.Applied => Results.NoContent(),
+        JobUpdateResult.NotFound => Results.NotFound(),
         _ => Results.Conflict(new { detail = "当前状态或剩余执行次数不允许此操作。" })
     };
     private static void Authorize(RouteGroupBuilder group, string? policy)
     {
-        if (policy is null) group.RequireAuthorization(); else group.RequireAuthorization(policy);
+        if (policy is null)
+        {
+            group.RequireAuthorization();
+        }
+        else
+        {
+            group.RequireAuthorization(policy);
+        }
     }
     private static async Task<bool> Allowed(IAuthorizationService authorization, HttpContext context, string? policy)
         => policy is null || (await authorization.AuthorizeAsync(context.User, null, policy)).Succeeded;

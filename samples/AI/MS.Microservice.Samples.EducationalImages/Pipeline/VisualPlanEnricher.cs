@@ -19,7 +19,9 @@ public static class VisualPlanEnricher
         plan.SettingCues ??= [];
 
         if (input.ContentType is not (WordImageCardType.Sentence or WordImageCardType.Phrase))
+        {
             return;
+        }
 
         if (SentenceSemanticAnalyzer.IsProhibitive(text))
         {
@@ -46,7 +48,9 @@ public static class VisualPlanEnricher
                 : plan.RequiredAction;
 
             if (SentenceSemanticAnalyzer.IsProhibitive(text))
+            {
                 plan.ProhibitedAction = string.IsNullOrWhiteSpace(plan.ProhibitedAction) ? "running" : plan.ProhibitedAction;
+            }
 
             PromptNormalizer.AddDistinct(plan.MustShow, "a child clearly running or about to run, with a visible running pose");
         }

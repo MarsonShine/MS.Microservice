@@ -36,19 +36,29 @@ internal static class WordPdfFixtures
             picture.FeedData(png);
             body.Append(new Paragraph(new Run(Picture(main.GetIdOfPart(picture)))));
             for (var page = 2; page <= pages; page++)
+            {
                 body.Append(new Paragraph(new Run(new Break { Type = BreakValues.Page })), Paragraph($"第{page}页正文 Page {page}"));
+            }
+
             body.Append(new SectionProperties(new HeaderReference { Id = main.GetIdOfPart(header), Type = HeaderFooterValues.Default },
-                new FooterReference { Id = main.GetIdOfPart(footer), Type = HeaderFooterValues.Default }, new PageSize { Width = 11906, Height = 16838 },
-                new PageMargin { Top = 720, Bottom = 720, Left = 720, Right = 720, Header = 360, Footer = 360 }));
+                            new FooterReference { Id = main.GetIdOfPart(footer), Type = HeaderFooterValues.Default }, new PageSize { Width = 11906, Height = 16838 },
+                            new PageMargin { Top = 720, Bottom = 720, Left = 720, Right = 720, Header = 360, Footer = 360 }));
             edit?.Invoke(document);
             var errors = new OpenXmlValidator(FileFormatVersions.Microsoft365).Validate(document).ToArray();
-            if (errors.Length > 0) throw new InvalidDataException(string.Join("\n", errors.Select(error => error.Description)));
+            if (errors.Length > 0)
+            {
+                throw new InvalidDataException(string.Join("\n", errors.Select(error => error.Description)));
+            }
         }
         return stream.ToArray();
     }
 
     internal static Paragraph Paragraph(string value) => new(new Run(new RunProperties(new RunFonts
-    { Ascii = "Microsoft YaHei", HighAnsi = "Microsoft YaHei", EastAsia = "Microsoft YaHei" }, new FontSize { Val = "28" }), new Text(value) { Space = SpaceProcessingModeValues.Preserve }));
+    {
+        Ascii = "Microsoft YaHei",
+        HighAnsi = "Microsoft YaHei",
+        EastAsia = "Microsoft YaHei"
+    }, new FontSize { Val = "28" }), new Text(value) { Space = SpaceProcessingModeValues.Preserve }));
 
     internal static Paragraph ComplexField(params string[] pieces) => new(
         new[] { new Run(new FieldChar { FieldCharType = FieldCharValues.Begin }) }.Cast<OpenXmlElement>()
@@ -68,7 +78,11 @@ internal static class WordPdfFixtures
     {
         using var stream = new MemoryStream();
         stream.Write(bytes);
-        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true)) edit(archive);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            edit(archive);
+        }
+
         return stream.ToArray();
     }
 
@@ -76,7 +90,11 @@ internal static class WordPdfFixtures
     {
         var entry = archive.GetEntry(entryName)!;
         string xml;
-        using (var reader = new StreamReader(entry.Open())) xml = reader.ReadToEnd();
+        using (var reader = new StreamReader(entry.Open()))
+        {
+            xml = reader.ReadToEnd();
+        }
+
         entry.Delete();
         using var writer = new StreamWriter(archive.CreateEntry(entryName).Open(), new UTF8Encoding(false));
         writer.Write(edit(xml));
@@ -88,6 +106,14 @@ internal static class WordPdfFixtures
         new A.Graphic(new A.GraphicData(new PIC.Picture(new PIC.NonVisualPictureProperties(new PIC.NonVisualDrawingProperties { Id = 0, Name = "proof.png" }, new PIC.NonVisualPictureDrawingProperties()),
             new PIC.BlipFill(new A.Blip { Embed = id }, new A.Stretch(new A.FillRectangle())),
             new PIC.ShapeProperties(new A.Transform2D(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = 914400, Cy = 457200 }),
-                new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle }))) { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))
-        { DistanceFromTop = 0, DistanceFromBottom = 0, DistanceFromLeft = 0, DistanceFromRight = 0 });
+                new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle })))
+        {
+            Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+        }))
+    {
+        DistanceFromTop = 0,
+        DistanceFromBottom = 0,
+        DistanceFromLeft = 0,
+        DistanceFromRight = 0
+    });
 }

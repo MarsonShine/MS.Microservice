@@ -17,7 +17,9 @@ public sealed class WolverineMessagingOptions
 
     internal RabbitMqOptions BrokerOptions() => new()
     {
-        ConnectionString = BrokerConnectionString, Exchange = Exchange, QueuePrefix = QueuePrefix
+        ConnectionString = BrokerConnectionString,
+        Exchange = Exchange,
+        QueuePrefix = QueuePrefix
     };
 
     public void Validate()
@@ -28,6 +30,8 @@ public sealed class WolverineMessagingOptions
             || !System.Text.RegularExpressions.Regex.IsMatch(Schema, "^[a-z_][a-z0-9_]{0,62}$")
             || string.IsNullOrWhiteSpace(ServiceName) || MaxRetryAttempts is < 0 or > 100
             || ProcessingTimeout <= TimeSpan.Zero || ProcessedRetention <= TimeSpan.Zero)
+        {
             throw new ArgumentException("Wolverine requires a business database, safe schema, service identity and positive durations.");
+        }
     }
 }

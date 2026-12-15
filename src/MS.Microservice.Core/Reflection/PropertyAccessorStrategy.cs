@@ -18,8 +18,15 @@ public abstract class PropertyAccessorStrategy : IPropertyAccessorStrategy
         var result = new List<PropertyAccessor>();
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (!property.CanRead || property.GetMethod?.IsPublic != true) continue;
-            if (property.GetIndexParameters().Length != 0) continue;
+            if (!property.CanRead || property.GetMethod?.IsPublic != true)
+            {
+                continue;
+            }
+
+            if (property.GetIndexParameters().Length != 0)
+            {
+                continue;
+            }
 
             result.Add(new PropertyAccessor(
                 property,

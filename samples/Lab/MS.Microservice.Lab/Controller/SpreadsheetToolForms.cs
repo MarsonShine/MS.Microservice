@@ -10,13 +10,25 @@ public sealed record SpreadsheetImportSummary(int ProductCount, long TotalQuanti
 public sealed class SpreadsheetDemoRow
 {
     /// <summary>商品编号，对应必填列“编号”。</summary>
-    [ExcelColumn("编号", Required = true, Order = 0)] public int Id { get; set; }
+    [ExcelColumn("编号", Required = true, Order = 0)]
+    public int Id
+    {
+        get; set;
+    }
     /// <summary>商品名称，对应必填列“名称”。</summary>
     [ExcelColumn("名称", Required = true, Order = 1)] public string Name { get; set; } = "";
     /// <summary>非负数量，对应必填列“数量”。</summary>
-    [ExcelColumn("数量", Required = true, Order = 2)] public int Quantity { get; set; }
+    [ExcelColumn("数量", Required = true, Order = 2)]
+    public int Quantity
+    {
+        get; set;
+    }
     /// <summary>非负单价，对应必填列“单价”。</summary>
-    [ExcelColumn("单价", Required = true, Order = 3)] public decimal UnitPrice { get; set; }
+    [ExcelColumn("单价", Required = true, Order = 3)]
+    public decimal UnitPrice
+    {
+        get; set;
+    }
 }
 
 /// <summary>将商品行导出为 XLSX。</summary>
@@ -25,7 +37,11 @@ public sealed class SpreadsheetExportRequest
     /// <summary>工作表名称，默认“商品”，最多 31 个字符。</summary>
     [Required, StringLength(31)] public string SheetName { get; set; } = "商品";
     /// <summary>导出的商品行，最多 10000 行；省略时使用两条示例商品。</summary>
-    [Required, MaxLength(10000)] public List<SpreadsheetDemoRow> Rows { get; set; } =
+    [Required, MaxLength(10000)]
+    public List<SpreadsheetDemoRow> Rows
+    {
+        get; set;
+    } =
         [new() { Id = 1, Name = "键盘", Quantity = 2, UnitPrice = 199.50m }, new() { Id = 2, Name = "鼠标", Quantity = 3, UnitPrice = 89.90m }];
 }
 
@@ -35,9 +51,17 @@ public sealed class SpreadsheetImportForm
     /// <summary>必填 XLS／XLSX 文件，可先下载 excel/sample 示例，单文件最多 20 MiB。</summary>
     [Required] public IFormFile File { get; set; } = null!;
     /// <summary>工作表索引，从 0 开始，默认 0。</summary>
-    [Range(0, int.MaxValue)] public int SheetIndex { get; set; }
+    [Range(0, int.MaxValue)]
+    public int SheetIndex
+    {
+        get; set;
+    }
     /// <summary>表头行索引，从 0 开始，默认 0。</summary>
-    [Range(0, int.MaxValue)] public int HeaderRowIndex { get; set; }
+    [Range(0, int.MaxValue)]
+    public int HeaderRowIndex
+    {
+        get; set;
+    }
     /// <summary>数据起始行索引，从 0 开始，默认 1。</summary>
     [Range(0, int.MaxValue)] public int FirstDataRowIndex { get; set; } = 1;
 }

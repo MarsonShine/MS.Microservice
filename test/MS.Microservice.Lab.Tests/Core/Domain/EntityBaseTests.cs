@@ -6,12 +6,18 @@ namespace MS.Microservice.Core.Tests.Domain
     {
         private class TestEntityBase : EntityBase<int>
         {
-            public TestEntityBase(int id) { Id = id; }
+            public TestEntityBase(int id)
+            {
+                Id = id;
+            }
         }
 
         private class TestEntityBaseLong : EntityBase<long>
         {
-            public TestEntityBaseLong(long id) { Id = id; }
+            public TestEntityBaseLong(long id)
+            {
+                Id = id;
+            }
         }
 
         [Fact]

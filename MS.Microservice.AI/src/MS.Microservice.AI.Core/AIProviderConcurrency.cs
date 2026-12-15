@@ -13,9 +13,16 @@ internal sealed class AIProviderConcurrency(IOptions<AIOptions> options)
         ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
         lock (_gates)
         {
-            if (_gates.TryGetValue(providerName, out var gate)) return gate;
+            if (_gates.TryGetValue(providerName, out var gate))
+            {
+                return gate;
+            }
+
             if (!AIOptionsLookup.TryGetProvider(options.Value, providerName, out var registration))
+            {
                 throw new AIConfigurationException($"AI provider '{providerName}' is not configured under AI:Providers.");
+            }
+
             gate = new SemaphoreSlim(registration.ConcurrencyLimit, registration.ConcurrencyLimit);
             _gates.Add(providerName, gate);
             return gate;

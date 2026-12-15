@@ -67,9 +67,14 @@ public sealed class AsyncDataAnnotationsImportTests
         try
         {
             if (cancel)
+            {
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Import(csv, helper, input, probe, cancellation.Token));
+            }
             else
+            {
                 Assert.Equal("validator failed", (await Assert.ThrowsAsync<InvalidOperationException>(() => Import(csv, helper, input, probe))).Message);
+            }
+
             Assert.True(input.CanRead);
         }
         finally { helper.Workbook?.Dispose(); }
@@ -158,13 +163,19 @@ public sealed class AsyncDataAnnotationsImportTests
     private static MemoryStream Input(bool csv, string[] header, params string[][] rows)
     {
         if (csv)
+        {
             return new MemoryStream(Encoding.UTF8.GetBytes(string.Join('\n', new[] { header }.Concat(rows).Select(row => string.Join(',', row)))));
+        }
+
         using var workbook = new XSSFWorkbook();
         var sheet = workbook.CreateSheet("Data");
         foreach (var (values, rowIndex) in new[] { header }.Concat(rows).Select((values, index) => (values, index)))
         {
             var row = sheet.CreateRow(rowIndex);
-            for (var column = 0; column < values.Length; column++) row.CreateCell(column).SetCellValue(values[column]);
+            for (var column = 0; column < values.Length; column++)
+            {
+                row.CreateCell(column).SetCellValue(values[column]);
+            }
         }
         var output = new MemoryStream();
         workbook.Write(output, leaveOpen: true);
@@ -175,7 +186,11 @@ public sealed class AsyncDataAnnotationsImportTests
     public sealed class Row : IAsyncValidatableObject
     {
         [ExcelColumn("Name", Required = true), RemoteCheck] public string Name { get; set; } = "";
-        [ExcelColumn("Id", Required = true)] public int Id { get; set; }
+        [ExcelColumn("Id", Required = true)]
+        public int Id
+        {
+            get; set;
+        }
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
             => throw new InvalidOperationException("Use asynchronous validation.");
@@ -185,14 +200,25 @@ public sealed class AsyncDataAnnotationsImportTests
         {
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
-            if (Id == 3) yield return new ValidationResult("pair error", [nameof(Name), nameof(Id), "Unknown"]);
-            if (Id == 4) yield return new ValidationResult("row error");
+            if (Id == 3)
+            {
+                yield return new ValidationResult("pair error", [nameof(Name), nameof(Id), "Unknown"]);
+            }
+
+            if (Id == 4)
+            {
+                yield return new ValidationResult("row error");
+            }
         }
     }
 
     public sealed class PlainRow
     {
-        [ExcelColumn("Id", Required = true)] public int Id { get; set; }
+        [ExcelColumn("Id", Required = true)]
+        public int Id
+        {
+            get; set;
+        }
     }
 
     public sealed class UnlocatedRow
@@ -215,7 +241,10 @@ public sealed class AsyncDataAnnotationsImportTests
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
             => inner.ReadAsync(buffer, cancellationToken);
@@ -228,8 +257,14 @@ public sealed class AsyncDataAnnotationsImportTests
     private sealed class Probe : IServiceProvider
     {
         public List<string> Names { get; } = [];
-        public Exception? Failure { get; init; }
-        public CancellationTokenSource? Cancel { get; init; }
+        public Exception? Failure
+        {
+            get; init;
+        }
+        public CancellationTokenSource? Cancel
+        {
+            get; init;
+        }
         public object? GetService(Type serviceType) => serviceType == typeof(Probe) ? this : null;
     }
 
@@ -244,7 +279,11 @@ public sealed class AsyncDataAnnotationsImportTests
             var probe = (Probe?)validationContext.GetService(typeof(Probe)) ?? throw new InvalidOperationException("Probe is required.");
             await Task.Yield();
             probe.Names.Add((string)value!);
-            if (probe.Failure is not null) throw probe.Failure;
+            if (probe.Failure is not null)
+            {
+                throw probe.Failure;
+            }
+
             probe.Cancel?.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
             return (string)value! == "bad" ? new ValidationResult("remote error", [validationContext.MemberName!]) : ValidationResult.Success;

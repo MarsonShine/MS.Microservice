@@ -17,7 +17,10 @@ public sealed partial class VideoProcessor
         ArgumentException.ThrowIfNullOrWhiteSpace(_options.FfmpegPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(_options.FfprobePath);
         if (_options.Timeout <= TimeSpan.Zero && _options.Timeout != Timeout.InfiniteTimeSpan)
+        {
             throw new ArgumentOutOfRangeException(nameof(options), "The process timeout must be positive or infinite.");
+        }
+
         _runner = new MediaProcessRunner(_options.Timeout);
     }
 
@@ -27,13 +30,16 @@ public sealed partial class VideoProcessor
         cancellationToken.ThrowIfCancellationRequested();
         var input = Path.GetFullPath(inputFile);
         if (!File.Exists(input))
+        {
             throw new FileNotFoundException("The media input file does not exist.", input);
+        }
+
         var json = await _runner.RunAsync(_options.FfprobePath,
-        [
-            "-v", "error", "-show_entries",
+                [
+                    "-v", "error", "-show_entries",
             "stream=codec_type,codec_name,width,height,avg_frame_rate,duration:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation:format=duration",
             "-of", "json", input
-        ], cancellationToken).ConfigureAwait(false);
+                ], cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(json);
         return ParseMetadata(document.RootElement);
     }
@@ -41,14 +47,22 @@ public sealed partial class VideoProcessor
     internal static VideoInfo ParseMetadata(JsonElement root)
     {
         if (!root.TryGetProperty("streams", out var streams) || streams.ValueKind != JsonValueKind.Array)
+        {
             throw new InvalidDataException("The media contains no stream metadata.");
+        }
+
         var video = streams.EnumerateArray().FirstOrDefault(stream =>
-            Text(stream, "codec_type") == "video" && !IsAttachedPicture(stream));
+                    Text(stream, "codec_type") == "video" && !IsAttachedPicture(stream));
         if (video.ValueKind == JsonValueKind.Undefined)
+        {
             throw new NotSupportedException("The media contains no video track.");
+        }
+
         if (!video.TryGetProperty("width", out var widthValue) || !widthValue.TryGetInt32(out var width) || width < 1
-            || !video.TryGetProperty("height", out var heightValue) || !heightValue.TryGetInt32(out var height) || height < 1)
+                    || !video.TryGetProperty("height", out var heightValue) || !heightValue.TryGetInt32(out var height) || height < 1)
+        {
             throw new InvalidDataException("The video dimensions are invalid.");
+        }
 
         var rotation = 0;
         var hasRotation = false;
@@ -64,14 +78,23 @@ public sealed partial class VideoProcessor
             }
         }
         if (!hasRotation && video.TryGetProperty("tags", out var tags))
+        {
             int.TryParse(Text(tags, "rotate"), NumberStyles.Integer, CultureInfo.InvariantCulture, out rotation);
+        }
+
         rotation = (rotation % 360 + 360) % 360;
         if (rotation is 90 or 270)
+        {
             (width, height) = (height, width);
+        }
+
         var seconds = root.TryGetProperty("format", out var format) ? Number(Text(format, "duration")) : null;
         seconds ??= Number(Text(video, "duration"));
         if (seconds is < 0 || seconds > TimeSpan.MaxValue.TotalSeconds)
+        {
             throw new InvalidDataException("The video duration is outside the supported range.");
+        }
+
         var duration = seconds is { } finite ? TimeSpan.FromSeconds(finite) : (TimeSpan?)null;
         var fpsParts = Text(video, "avg_frame_rate")?.Split('/');
         double? fps = null;
@@ -79,7 +102,10 @@ public sealed partial class VideoProcessor
             && Number(fpsParts[1]) is { } denominator && denominator > 0)
         {
             var rate = numerator / denominator;
-            if (double.IsFinite(rate) && rate > 0) fps = rate;
+            if (double.IsFinite(rate) && rate > 0)
+            {
+                fps = rate;
+            }
         }
         return new(width, height, Text(video, "codec_name"), duration, fps,
             streams.EnumerateArray().Any(stream => Text(stream, "codec_type") == "audio"), rotation);

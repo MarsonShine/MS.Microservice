@@ -32,10 +32,28 @@ public sealed class IdempotencyRecord
     public string ScopeHash { get; set; } = "";
     public string KeyHash { get; set; } = "";
     public string RequestHash { get; set; } = "";
-    public long ExpiresAtUtcTicks { get; set; }
-    public long? CompletedAtUtcTicks { get; set; }
-    public int? StatusCode { get; set; }
-    public string? ContentType { get; set; }
-    public string? Location { get; set; }
-    public byte[]? Body { get; set; }
+    public long ExpiresAtUtcTicks
+    {
+        get; set;
+    }
+    public long? CompletedAtUtcTicks
+    {
+        get; set;
+    }
+    public int? StatusCode
+    {
+        get; set;
+    }
+    public string? ContentType
+    {
+        get; set;
+    }
+    public string? Location
+    {
+        get; set;
+    }
+    public byte[]? Body
+    {
+        get; set;
+    }
 }

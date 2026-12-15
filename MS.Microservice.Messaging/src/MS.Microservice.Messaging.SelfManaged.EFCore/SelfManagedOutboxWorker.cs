@@ -29,13 +29,19 @@ internal sealed class SelfManagedOutboxWorker<TContext>(IServiceScopeFactory sco
                     nextSnapshot = clock.GetUtcNow() + options.DiagnosticsInterval;
                 }
                 failures = 0;
-                if (count == 0) await Task.Delay(options.PollInterval, clock, stoppingToken);
+                if (count == 0)
+                {
+                    await Task.Delay(options.PollInterval, clock, stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception) when (exception is DbException or DbUpdateException or TimeoutException)
             {
                 logger.LogWarning("Messaging storage unavailable: {ErrorType}", exception.GetType().Name);
-                try { await Task.Delay(options.RetryDelay(++failures), clock, stoppingToken); }
+                try
+                {
+                    await Task.Delay(options.RetryDelay(++failures), clock, stoppingToken);
+                }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             }
         }

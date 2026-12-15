@@ -35,7 +35,9 @@ public sealed class JobExecutor
         _queues = options.Queues.ToDictionary(queue => queue.Key,
             queue => new SemaphoreSlim(queue.Value, queue.Value), StringComparer.Ordinal);
         if (_handlers.Values.Any(handler => !_queues.ContainsKey(handler.Queue)))
+        {
             throw new InvalidOperationException("Every registered handler must use a configured execution queue.");
+        }
     }
 
     /// <summary>Recovers abandoned executions before dispatch; only explicitly safe handlers may restart.</summary>
@@ -44,12 +46,24 @@ public sealed class JobExecutor
         await _tickGate.WaitAsync(cancellationToken);
         try
         {
-            if (_stopping.IsCancellationRequested) throw new InvalidOperationException("A stopped job executor cannot restart.");
-            if (_started) return;
+            if (_stopping.IsCancellationRequested)
+            {
+                throw new InvalidOperationException("A stopped job executor cannot restart.");
+            }
+
+            if (_started)
+            {
+                return;
+            }
+
             while (true)
             {
                 var running = await WithStoreAsync((store, token) => store.GetRunningExecutionsAsync(100, token), cancellationToken);
-                if (running.Count == 0) break;
+                if (running.Count == 0)
+                {
+                    break;
+                }
+
                 foreach (var execution in running)
                 {
                     var safe = _handlers.TryGetValue((execution.Job.HandlerName, execution.Job.HandlerVersion), out var handler)
@@ -68,27 +82,52 @@ public sealed class JobExecutor
         await _tickGate.WaitAsync(cancellationToken);
         try
         {
-            if (!_started || _stopping.IsCancellationRequested) return;
+            if (!_started || _stopping.IsCancellationRequested)
+            {
+                return;
+            }
+
             using var dispatch = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stopping.Token);
             foreach (var queue in _queues)
             {
                 var available = queue.Value.CurrentCount;
-                if (available == 0) continue;
+                if (available == 0)
+                {
+                    continue;
+                }
+
                 var candidates = await WithStoreAsync((store, token) => store.GetDueAsync(queue.Key, available, token), dispatch.Token);
                 foreach (var candidate in candidates)
                 {
-                    if (_stopping.IsCancellationRequested || !queue.Value.Wait(0)) break;
+                    if (_stopping.IsCancellationRequested || !queue.Value.Wait(0))
+                    {
+                        break;
+                    }
+
                     var dispatched = false;
                     try
                     {
                         var execution = await WithStoreAsync((store, token) => store.TryStartAsync(candidate.Scope, candidate.JobId, token), dispatch.Token);
-                        if (execution is null) continue;
+                        if (execution is null)
+                        {
+                            continue;
+                        }
+
                         _handlers.TryGetValue((execution.Job.HandlerName, execution.Job.HandlerVersion), out var handler);
                         lock (_active)
+                        {
                             _active.Add(execution.Attempt.Token, Task.Run(() => ExecuteAsync(execution, handler, queue.Value)));
+                        }
+
                         dispatched = true;
                     }
-                    finally { if (!dispatched) queue.Value.Release(); }
+                    finally
+                    {
+                        if (!dispatched)
+                        {
+                            queue.Value.Release();
+                        }
+                    }
                 }
             }
         }
@@ -99,12 +138,21 @@ public sealed class JobExecutor
     /// <summary>Stops new claims and cooperatively cancels handlers; capacity remains held until handlers and scopes finish.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        try { await _stopping.CancelAsync().WaitAsync(cancellationToken); }
+        try
+        {
+            await _stopping.CancelAsync().WaitAsync(cancellationToken);
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception error) { _logger.LogWarning(error, "A task cancellation callback failed during shutdown."); }
         await _tickGate.WaitAsync(cancellationToken);
         Task[] pending;
-        try { lock (_active) pending = _active.Values.ToArray(); }
+        try
+        {
+            lock (_active)
+            {
+                pending = _active.Values.ToArray();
+            }
+        }
         finally { _tickGate.Release(); }
         await Task.WhenAll(pending).WaitAsync(cancellationToken);
     }
@@ -113,8 +161,10 @@ public sealed class JobExecutor
     {
         using var logScope = _logger.BeginScope(new Dictionary<string, object?>
         {
-            ["JobId"] = execution.Job.JobId, ["JobScope"] = execution.Job.Scope,
-            ["Handler"] = execution.Job.HandlerName, ["Attempt"] = execution.Job.AttemptCount
+            ["JobId"] = execution.Job.JobId,
+            ["JobScope"] = execution.Job.Scope,
+            ["Handler"] = execution.Job.HandlerName,
+            ["Attempt"] = execution.Job.AttemptCount
         });
         try
         {
@@ -131,59 +181,71 @@ public sealed class JobExecutor
             bool timedOut;
             bool workCanceled;
             using (var timeout = new CancellationTokenSource(handler.Timeout, _clock))
-            using (var work = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token))
             {
-                // Handler callbacks run during cancellation; their failures must not escape the deadline timer.
-                using var timeoutRegistration = timeout.Token.Register(() =>
+                using (var work = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token))
                 {
+                    // Handler callbacks run during cancellation; their failures must not escape the deadline timer.
+                    using var timeoutRegistration = timeout.Token.Register(() =>
+                    {
+                        try
+                        {
+                            work.Cancel();
+                        }
+                        catch (AggregateException error)
+                        {
+                            _logger.LogWarning(error, "A task cancellation callback failed during execution timeout.");
+                        }
+                    });
+                    using var observerStop = new CancellationTokenSource();
+                    var observer = ObserveCancellationAsync(execution, work, observerStop.Token, () => observationFailed = true);
                     try
                     {
-                        work.Cancel();
+                        await using var scope = _scopes.CreateAsyncScope();
+                        var context = new JobExecutionContext(execution.Job, (progress, message) =>
+                            WithStoreAsync((store, token) => store.ReportProgressAsync(execution.Attempt, progress, message, token), work.Token));
+                        work.Token.ThrowIfCancellationRequested();
+                        result = await handler.ExecuteAsync(scope.ServiceProvider, execution.Job.PayloadJson, context, work.Token);
                     }
-                    catch (AggregateException error)
+                    catch (Exception error) { failure = error; }
+                    finally
                     {
-                        _logger.LogWarning(error, "A task cancellation callback failed during execution timeout.");
+                        await observerStop.CancelAsync();
+                        await observer;
                     }
-                });
-                using var observerStop = new CancellationTokenSource();
-                var observer = ObserveCancellationAsync(execution, work, observerStop.Token, () => observationFailed = true);
-                try
-                {
-                    await using var scope = _scopes.CreateAsyncScope();
-                    var context = new JobExecutionContext(execution.Job, (progress, message) =>
-                        WithStoreAsync((store, token) => store.ReportProgressAsync(execution.Attempt, progress, message, token), work.Token));
-                    work.Token.ThrowIfCancellationRequested();
-                    result = await handler.ExecuteAsync(scope.ServiceProvider, execution.Job.PayloadJson, context, work.Token);
+                    timedOut = timeout.IsCancellationRequested;
+                    workCanceled = work.IsCancellationRequested;
                 }
-                catch (Exception error) { failure = error; }
-                finally
-                {
-                    await observerStop.CancelAsync();
-                    await observer;
-                }
-                timedOut = timeout.IsCancellationRequested;
-                workCanceled = work.IsCancellationRequested;
             }
 
             // Fix the outcome after work and scope cleanup; later retries must only repeat this storage operation.
             if (_stopping.IsCancellationRequested)
+            {
                 await PublishFinalStateAsync(execution.Attempt,
-                    (store, token) => store.RecoverAsync(execution.Attempt, handler.SafeToRetry, token));
+                                (store, token) => store.RecoverAsync(execution.Attempt, handler.SafeToRetry, token));
+            }
             else if (timedOut || observationFailed || failure is not null)
             {
                 var code = timedOut ? "execution_timeout"
                     : observationFailed ? "cancellation_observation_failed"
                     : failure is JsonException ? "payload_invalid" : "handler_failed";
                 if (failure is not null && !workCanceled)
+                {
                     _logger.LogWarning(failure, "Task handler failed with {ErrorCode}.", code);
+                }
+
                 await PublishFinalStateAsync(execution.Attempt,
-                    (store, token) => store.FailAsync(execution.Attempt, code, token));
+                                    (store, token) => store.FailAsync(execution.Attempt, code, token));
             }
             else if (result is not null && (string.IsNullOrWhiteSpace(result) || result.Length > 4096))
+            {
                 await PublishFinalStateAsync(execution.Attempt,
-                    (store, token) => store.FailAsync(execution.Attempt, "result_reference_invalid", token));
-            else await PublishFinalStateAsync(execution.Attempt,
-                (store, token) => store.CompleteAsync(execution.Attempt, result, token));
+                                (store, token) => store.FailAsync(execution.Attempt, "result_reference_invalid", token));
+            }
+            else
+            {
+                await PublishFinalStateAsync(execution.Attempt,
+                            (store, token) => store.CompleteAsync(execution.Attempt, result, token));
+            }
         }
         catch (Exception error)
         {
@@ -193,7 +255,10 @@ public sealed class JobExecutor
         finally
         {
             capacity.Release();
-            lock (_active) _active.Remove(execution.Attempt.Token);
+            lock (_active)
+            {
+                _active.Remove(execution.Attempt.Token);
+            }
         }
     }
 
@@ -208,21 +273,35 @@ public sealed class JobExecutor
             failure = null;
             try
             {
-                if (await WithStoreAsync(publish)) return;
+                if (await WithStoreAsync(publish))
+                {
+                    return;
+                }
             }
             catch (Exception error) { failure = error; }
-            if (_stopping.IsCancellationRequested) break;
+            if (_stopping.IsCancellationRequested)
+            {
+                break;
+            }
 
             try
             {
                 if (await WithStoreAsync((store, token) => store.GetExecutionStatusAsync(attempt, token)) == JobExecutionStatus.Ended)
+                {
                     return; // Ended proves only that this token no longer owns the execution, not that it succeeded.
+                }
             }
             catch (Exception error) { failure ??= error; }
-            if (_stopping.IsCancellationRequested) break;
+            if (_stopping.IsCancellationRequested)
+            {
+                break;
+            }
 
             _logger.LogWarning(failure, "Task final state could not be confirmed; retrying in {RetryDelay}.", delay);
-            try { await Task.Delay(delay, _clock, _stopping.Token); }
+            try
+            {
+                await Task.Delay(delay, _clock, _stopping.Token);
+            }
             catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { break; }
             delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, _maximumFinalizationRetryDelay.Ticks));
         } while (!_stopping.IsCancellationRequested);
@@ -251,7 +330,10 @@ public sealed class JobExecutor
         {
             failed();
             _logger.LogWarning(error, "Task cancellation observation failed; cancelling the handler.");
-            try { await work.CancelAsync(); }
+            try
+            {
+                await work.CancelAsync();
+            }
             catch (Exception callbackError) { _logger.LogWarning(callbackError, "A task cancellation callback failed."); }
         }
     }

@@ -4,19 +4,34 @@ namespace MS.Microservice.AI.Abstractions;
 public sealed record AIRequestContext
 {
     /// <summary>Logical provider name.</summary>
-    public required string Provider { get; init; }
+    public required string Provider
+    {
+        get; init;
+    }
 
     /// <summary>Resolved model name.</summary>
-    public required string Model { get; init; }
+    public required string Model
+    {
+        get; init;
+    }
 
     /// <summary>AI capability being invoked.</summary>
-    public required AICapability Capability { get; init; }
+    public required AICapability Capability
+    {
+        get; init;
+    }
 
     /// <summary>Scenario key resolved for the request.</summary>
-    public string? Scenario { get; init; }
+    public string? Scenario
+    {
+        get; init;
+    }
 
     /// <summary>Caller-supplied request id.</summary>
-    public string? RequestId { get; init; }
+    public string? RequestId
+    {
+        get; init;
+    }
 }
 
 /// <summary>Represents a granted AI rate-limit lease.</summary>
@@ -71,10 +86,16 @@ public interface IAILogSanitizer
 public sealed record AISecretRequest
 {
     /// <summary>Logical provider name.</summary>
-    public required string Provider { get; init; }
+    public required string Provider
+    {
+        get; init;
+    }
 
     /// <summary>Optional configured secret name.</summary>
-    public string? SecretName { get; init; }
+    public string? SecretName
+    {
+        get; init;
+    }
 }
 
 /// <summary>Provider-neutral AI secret source.</summary>
@@ -88,37 +109,70 @@ public interface IAISecretProvider
 public sealed record AICostRecord
 {
     /// <summary>Logical provider name.</summary>
-    public required string Provider { get; init; }
+    public required string Provider
+    {
+        get; init;
+    }
 
     /// <summary>Resolved model name.</summary>
-    public required string Model { get; init; }
+    public required string Model
+    {
+        get; init;
+    }
 
     /// <summary>AI capability invoked.</summary>
-    public required AICapability Capability { get; init; }
+    public required AICapability Capability
+    {
+        get; init;
+    }
 
     /// <summary>Scenario key resolved for the request.</summary>
-    public string? Scenario { get; init; }
+    public string? Scenario
+    {
+        get; init;
+    }
 
     /// <summary>Caller-supplied request id.</summary>
-    public string? RequestId { get; init; }
+    public string? RequestId
+    {
+        get; init;
+    }
 
     /// <summary>Input token count.</summary>
-    public int InputTokens { get; init; }
+    public int InputTokens
+    {
+        get; init;
+    }
 
     /// <summary>Output token count.</summary>
-    public int OutputTokens { get; init; }
+    public int OutputTokens
+    {
+        get; init;
+    }
 
     /// <summary>Total token count.</summary>
-    public int TotalTokens { get; init; }
+    public int TotalTokens
+    {
+        get; init;
+    }
 
     /// <summary>Request duration.</summary>
-    public TimeSpan Duration { get; init; }
+    public TimeSpan Duration
+    {
+        get; init;
+    }
 
     /// <summary>Whether the provider call succeeded.</summary>
-    public bool Succeeded { get; init; }
+    public bool Succeeded
+    {
+        get; init;
+    }
 
     /// <summary>Canonical exception category, when failed.</summary>
-    public string? ExceptionCategory { get; init; }
+    public string? ExceptionCategory
+    {
+        get; init;
+    }
 }
 
 /// <summary>Receives provider/model usage records for metrics, billing, or audit sinks.</summary>

@@ -34,7 +34,9 @@ internal sealed class AzureResponsesChatAdapter(
             await AIResponseReader.BufferAsync(response, registration, Provider, AICapability.Chat,
                 model, request.RequestId, token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
+            {
                 throw await AIProviderErrors.CreateAsync(Provider, response, AICapability.Chat, model, request.RequestId, token).ConfigureAwait(false);
+            }
 
             var responseId = AIProviderErrors.GetProviderRequestId(response);
             var json = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -65,9 +67,16 @@ internal sealed class AzureResponsesChatAdapter(
         while (true)
         {
             bool next;
-            try { next = await events.MoveNextAsync().ConfigureAwait(false); }
+            try
+            {
+                next = await events.MoveNextAsync().ConfigureAwait(false);
+            }
             catch (OperationCanceledException exception) when (HasTimedOut()) { throw StreamTimeout(exception); }
-            if (!next) yield break;
+            if (!next)
+            {
+                yield break;
+            }
+
             yield return events.Current;
         }
 
@@ -79,7 +88,10 @@ internal sealed class AzureResponsesChatAdapter(
                 {
                     var result = await SendAsync(client, target, registration, model, request, true, token).ConfigureAwait(false);
                     if (result.IsSuccessStatusCode)
+                    {
                         return result;
+                    }
+
                     using (result)
                     {
                         await AIResponseReader.BufferAsync(result, registration, Provider, AICapability.Chat,
@@ -123,7 +135,10 @@ internal sealed class AzureResponsesChatAdapter(
             max_output_tokens = model.MaxOutputTokens,
             store = false,
             stream = streaming,
-            text = format is null ? null : new { format },
+            text = format is null ? null : new
+            {
+                format
+            },
         }, options: JsonOptions);
         return await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
     }
@@ -140,14 +155,19 @@ internal sealed class AzureResponsesChatAdapter(
         while (true)
         {
             string? data;
-            try { data = await ReadSseDataAsync(lines, limit, token).ConfigureAwait(false); }
+            try
+            {
+                data = await ReadSseDataAsync(lines, limit, token).ConfigureAwait(false);
+            }
             catch (HttpRequestException exception) when (exception.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
             {
                 throw AIResponseReader.LimitExceeded(Provider, AICapability.Chat, model, request.RequestId,
                     response, providerRequestId, "streaming event character", exception);
             }
             if (data is null or "[DONE]")
+            {
                 throw InvalidResponse(model, request, providerRequestId, "Azure Responses stream ended before a completion event.");
+            }
 
             using var document = ParseEvent(data, model, request, providerRequestId);
             var json = document.RootElement;
@@ -174,7 +194,10 @@ internal sealed class AzureResponsesChatAdapter(
                 case "response.completed" or "response.incomplete":
                     var terminal = ParseResponse(envelope, model, request, providerRequestId);
                     if (!emittedText && terminal.Text.Length > 0)
+                    {
                         yield return CreateChunk(terminal.Text);
+                    }
+
                     yield return CreateChunk(string.Empty) with
                     {
                         IsFinal = true,
@@ -200,9 +223,14 @@ internal sealed class AzureResponsesChatAdapter(
         while (await lines.ReadLineAsync(token).ConfigureAwait(false) is { } line)
         {
             if (line.Length == 0 && data is not null)
+            {
                 return data.ToString();
+            }
+
             if (!line.StartsWith("data:", StringComparison.Ordinal))
+            {
                 continue;
+            }
 
             var start = line.Length > 5 && line[5] == ' ' ? 6 : 5;
             if (data is null)
@@ -212,8 +240,11 @@ internal sealed class AzureResponsesChatAdapter(
             else
             {
                 if (data.Length >= limit - (line.Length - start))
+                {
                     throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded,
-                        "The Azure Responses streaming event exceeds its configured character limit.");
+                                        "The Azure Responses streaming event exceeds its configured character limit.");
+                }
+
                 data.Append('\n');
             }
             data.Append(line, start, line.Length - start);
@@ -223,7 +254,10 @@ internal sealed class AzureResponsesChatAdapter(
 
     private static JsonDocument ParseEvent(string data, AIResolvedModel model, AIChatRequest request, string? responseId)
     {
-        try { return JsonDocument.Parse(data); }
+        try
+        {
+            return JsonDocument.Parse(data);
+        }
         catch (JsonException exception)
         {
             throw InvalidResponse(model, request, responseId, "Azure Responses returned an invalid streaming event.", exception);
@@ -235,7 +269,9 @@ internal sealed class AzureResponsesChatAdapter(
         responseId ??= GetString(json, "id");
         var status = GetString(json, "status");
         if (status is "failed" or "cancelled")
+        {
             throw ResponseFailure(GetProperty(json, "error"), model, request, responseId);
+        }
 
         var incompleteReason = GetString(GetProperty(json, "incomplete_details"), "reason");
         var finish = (status, incompleteReason) switch
@@ -248,21 +284,30 @@ internal sealed class AzureResponsesChatAdapter(
 
         var output = GetProperty(json, "output");
         if (output.ValueKind != JsonValueKind.Array)
+        {
             throw InvalidResponse(model, request, responseId, "Azure Responses omitted its output array.");
+        }
 
         var text = new StringBuilder();
         foreach (var item in output.EnumerateArray())
         {
             if (GetString(item, "type") != "message")
+            {
                 continue;
+            }
+
             var content = GetProperty(item, "content");
             if (content.ValueKind != JsonValueKind.Array)
+            {
                 throw InvalidResponse(model, request, responseId, "Azure Responses returned a malformed output message.");
+            }
+
             foreach (var part in content.EnumerateArray())
             {
                 switch (GetString(part, "type"))
                 {
-                    case "refusal": throw Refusal(model, request, responseId);
+                    case "refusal":
+                        throw Refusal(model, request, responseId);
                     case "output_text":
                         text.Append(GetString(part, "text")
                             ?? throw InvalidResponse(model, request, responseId, "Azure Responses returned a malformed text output."));

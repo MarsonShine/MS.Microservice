@@ -21,7 +21,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2],
+            GroupId = "G1",
+            RowIds = [1, 2],
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         var response = new SentenceEditDeltaAgent.SentenceEditDeltaResponse
@@ -55,7 +56,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2],
+            GroupId = "G1",
+            RowIds = [1, 2],
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         var response = new SentenceEditDeltaAgent.SentenceEditDeltaResponse
@@ -89,7 +91,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2],
+            GroupId = "G1",
+            RowIds = [1, 2],
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         // LLM incorrectly references row 3 which doesn't exist as anchor
@@ -127,7 +130,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2],
+            GroupId = "G1",
+            RowIds = [1, 2],
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         var response = new SentenceEditDeltaAgent.SentenceEditDeltaResponse
@@ -163,7 +167,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2],
+            GroupId = "G1",
+            RowIds = [1, 2],
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         var response = new SentenceEditDeltaAgent.SentenceEditDeltaResponse
@@ -195,7 +200,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2],
+            GroupId = "G1",
+            RowIds = [1, 2],
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         var response = new SentenceEditDeltaAgent.SentenceEditDeltaResponse
@@ -237,7 +243,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2],
+            GroupId = "G1",
+            RowIds = [1, 2],
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         var planClient = new ThrowingPlanGeneratorClient();
@@ -261,7 +268,8 @@ public sealed class SentenceEditDeltaAgentTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1],
+            GroupId = "G1",
+            RowIds = [1],
             Members = [new() { RowId = 1 }]
         };
         var planClient = new NullReturningPlanGeneratorClient();

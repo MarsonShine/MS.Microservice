@@ -44,9 +44,9 @@ public sealed class RoutingAIChatClientTests
 
         var chunks = new List<AIChatStreamChunk>();
         await foreach (var chunk in client.StreamAsync(new AIChatRequest
-                       {
-                           Messages = [new AIChatMessage("user", "hello")],
-                       }))
+        {
+            Messages = [new AIChatMessage("user", "hello")],
+        }))
         {
             chunks.Add(chunk);
         }
@@ -124,11 +124,20 @@ public sealed class RoutingAIChatClientTests
             Name = name;
         }
 
-        public string Name { get; }
+        public string Name
+        {
+            get;
+        }
 
-        public int GetResponseCallCount { get; private set; }
+        public int GetResponseCallCount
+        {
+            get; private set;
+        }
 
-        public int StreamCallCount { get; private set; }
+        public int StreamCallCount
+        {
+            get; private set;
+        }
 
         public ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
         {

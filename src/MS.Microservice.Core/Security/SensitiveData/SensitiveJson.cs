@@ -15,20 +15,39 @@ public static class SensitiveJson
     }
     private static void Apply(JsonTypeInfo type)
     {
-        if (type.Kind != JsonTypeInfoKind.Object) return;
+        if (type.Kind != JsonTypeInfoKind.Object)
+        {
+            return;
+        }
+
         foreach (var member in type.Type.GetProperties(BindingFlags.Instance | BindingFlags.Public))
         {
             var classification = SensitiveValues.ClassificationOf(member);
-            if (classification is null) continue;
+            if (classification is null)
+            {
+                continue;
+            }
+
             var name = member.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
-                ?? type.Options.PropertyNamingPolicy?.ConvertName(member.Name) ?? member.Name;
+                            ?? type.Options.PropertyNamingPolicy?.ConvertName(member.Name) ?? member.Name;
             var property = type.Properties.FirstOrDefault(candidate => candidate.Name == name);
-            if (property?.Get is not { } get) continue;
+            if (property?.Get is not { } get)
+            {
+                continue;
+            }
+
             if (classification == SensitiveKind.Secret)
-            { property.Get = static _ => null; property.ShouldSerialize = static (_, _) => false; }
+            {
+                property.Get = static _ => null;
+                property.ShouldSerialize = static (_, _) => false;
+            }
             else
             {
-                if (property.PropertyType != typeof(string)) throw new InvalidOperationException("Phone and email classifications require string properties.");
+                if (property.PropertyType != typeof(string))
+                {
+                    throw new InvalidOperationException("Phone and email classifications require string properties.");
+                }
+
                 property.Get = instance => SensitiveValues.Protect((string?)get(instance), classification.Value);
             }
         }

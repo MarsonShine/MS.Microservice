@@ -11,10 +11,25 @@ namespace MS.Microservice.Lab.Infrastructure.Applications.Users
             RoleIds = roleIds;
         }
 
-        public int Id { get; }
-        public string UserName { get; }
-        public string Email { get; }
-        public string Phone { get; }
-        public int[] RoleIds { get; }
+        public int Id
+        {
+            get;
+        }
+        public string UserName
+        {
+            get;
+        }
+        public string Email
+        {
+            get;
+        }
+        public string Phone
+        {
+            get;
+        }
+        public int[] RoleIds
+        {
+            get;
+        }
     }
 }

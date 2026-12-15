@@ -3,7 +3,10 @@ using System.ComponentModel.DataAnnotations;
 namespace MS.Microservice.Lab.Controller;
 
 /// <summary>音频下载格式。</summary>
-public enum AudioToolFormat { Wav, Mp3 }
+public enum AudioToolFormat
+{
+    Wav, Mp3
+}
 
 /// <summary>上传待处理的 WAV 或 MP3。</summary>
 public class AudioInputForm
@@ -18,15 +21,31 @@ public sealed class AudioEditForm : AudioInputForm
     /// <summary>输出格式，默认 Wav；WAV 编辑结果为 32 位浮点采样。</summary>
     [EnumDataType(typeof(AudioToolFormat))] public AudioToolFormat Format { get; set; } = AudioToolFormat.Wav;
     /// <summary>从第几秒开始，默认 0。</summary>
-    [Range(0d, double.MaxValue)] public double StartSeconds { get; set; }
+    [Range(0d, double.MaxValue)]
+    public double StartSeconds
+    {
+        get; set;
+    }
     /// <summary>保留时长（秒）；省略时保留到音频末尾。</summary>
-    [Range(double.Epsilon, double.MaxValue)] public double? DurationSeconds { get; set; }
+    [Range(double.Epsilon, double.MaxValue)]
+    public double? DurationSeconds
+    {
+        get; set;
+    }
     /// <summary>音量倍数，默认 1；0 表示静音。</summary>
     [Range(0d, float.MaxValue)] public float Gain { get; set; } = 1;
     /// <summary>淡入时长（秒），默认 0；不得超过保留片段。</summary>
-    [Range(0d, double.MaxValue)] public double FadeInSeconds { get; set; }
+    [Range(0d, double.MaxValue)]
+    public double FadeInSeconds
+    {
+        get; set;
+    }
     /// <summary>淡出时长（秒），默认 0；不得超过保留片段。</summary>
-    [Range(0d, double.MaxValue)] public double FadeOutSeconds { get; set; }
+    [Range(0d, double.MaxValue)]
+    public double FadeOutSeconds
+    {
+        get; set;
+    }
 }
 
 /// <summary>多文件音频处理参数。</summary>
@@ -67,13 +86,28 @@ public sealed class AudioToolInfo
     /// <summary>探测到的音频格式。</summary>
     public string Format { get; init; } = "";
     /// <summary>音频时长，单位秒。</summary>
-    public double DurationSeconds { get; init; }
+    public double DurationSeconds
+    {
+        get; init;
+    }
     /// <summary>采样率，单位 Hz。</summary>
-    public int SampleRate { get; init; }
+    public int SampleRate
+    {
+        get; init;
+    }
     /// <summary>声道数。</summary>
-    public int Channels { get; init; }
+    public int Channels
+    {
+        get; init;
+    }
     /// <summary>解码采样位数。</summary>
-    public int BitsPerSample { get; init; }
+    public int BitsPerSample
+    {
+        get; init;
+    }
     /// <summary>源文件编码字节数。</summary>
-    public long FileBytes { get; init; }
+    public long FileBytes
+    {
+        get; init;
+    }
 }

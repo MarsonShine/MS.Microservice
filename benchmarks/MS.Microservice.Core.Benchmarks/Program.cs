@@ -29,11 +29,19 @@ internal static class Bench
         T RunBatch()
         {
             var last = operation();
-            for (var i = 1; i < iterations; i++) last = operation();
+            for (var i = 1; i < iterations; i++)
+            {
+                last = operation();
+            }
+
             return last;
         }
 
-        if (!verify(RunBatch())) throw new InvalidOperationException(name);
+        if (!verify(RunBatch()))
+        {
+            throw new InvalidOperationException(name);
+        }
+
         var times = new double[7];
         var allocations = new double[7];
         for (var round = 0; round < times.Length; round++)
@@ -43,7 +51,10 @@ internal static class Bench
             var result = RunBatch();
             times[round] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / iterations;
             allocations[round] = (GC.GetTotalAllocatedBytes(precise: true) - before) / (double)iterations;
-            if (!verify(result)) throw new InvalidOperationException(name);
+            if (!verify(result))
+            {
+                throw new InvalidOperationException(name);
+            }
         }
         Array.Sort(times);
         Array.Sort(allocations);

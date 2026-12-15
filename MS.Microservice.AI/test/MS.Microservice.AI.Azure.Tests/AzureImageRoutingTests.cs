@@ -164,7 +164,10 @@ public sealed class AzureImageRoutingTests
 
     private sealed class ImageResponseHandler(Func<HttpRequestMessage, CancellationToken, Task>? inspect = null) : HttpMessageHandler
     {
-        public int RequestCount { get; private set; }
+        public int RequestCount
+        {
+            get; private set;
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

@@ -14,9 +14,15 @@ public sealed partial class PdfProcessor
         var limits = options.Limits;
         if (limits.MaximumInputBytes < 1 || limits.MaximumMergedInputBytes < 1 || limits.MaximumOutputBytes < 1 || limits.MaximumPages < 1
             || limits.MaximumRasterDimension < 1 || limits.MaximumRasterPixels < 1)
+        {
             throw new ArgumentException("PDF limits must be positive.", nameof(options));
+        }
+
         if ((options.OutputUserPassword is null) != (options.OutputOwnerPassword is null))
+        {
             throw new ArgumentException("Provide both output user and owner passwords.", nameof(options));
+        }
+
         if (options.OutputUserPassword is not null)
         {
             ValidatePassword(options.OutputUserPassword);
@@ -30,18 +36,27 @@ public sealed partial class PdfProcessor
         var utf8 = new UTF8Encoding(false, true);
         if (password.Length == 0 || utf8.GetByteCount(password) > 127
             || utf8.GetByteCount(password.Normalize(NormalizationForm.FormKC)) > 127)
+        {
             throw new ArgumentException("PDF output passwords must contain 1 to 127 UTF-8 bytes, including after normalization.");
+        }
     }
 
     private static UglyToad.PdfPig.PdfDocument OpenContent(ReadOnlyMemory<byte> bytes, string? password, out string? resolvedPassword)
     {
         resolvedPassword = password;
-        try { return UglyToad.PdfPig.PdfDocument.Open(bytes, new UglyToad.PdfPig.ParsingOptions { Password = password ?? string.Empty }); }
+        try
+        {
+            return UglyToad.PdfPig.PdfDocument.Open(bytes, new UglyToad.PdfPig.ParsingOptions { Password = password ?? string.Empty });
+        }
         catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException) when (password is not null)
         {
             // Older encryption may depend on exact password bytes; normalize only after refusal.
             var normalized = password.Normalize(NormalizationForm.FormKC);
-            if (normalized == password) throw;
+            if (normalized == password)
+            {
+                throw;
+            }
+
             resolvedPassword = normalized;
             return UglyToad.PdfPig.PdfDocument.Open(bytes, new UglyToad.PdfPig.ParsingOptions { Password = normalized });
         }
@@ -50,27 +65,44 @@ public sealed partial class PdfProcessor
     private static void CheckPages(int count, PdfLimits limits)
     {
         if (count < 1 || count > limits.MaximumPages)
+        {
             throw new InvalidDataException("The PDF page count exceeds the configured range.");
+        }
     }
 
     private static int[] Selection(IReadOnlyList<int>? pages, int count, PdfLimits limits)
     {
         CheckPages(count, limits);
-        if (pages is null) return Enumerable.Range(1, count).ToArray();
+        if (pages is null)
+        {
+            return Enumerable.Range(1, count).ToArray();
+        }
+
         CheckPages(pages.Count, limits);
         var selected = pages.ToArray();
-        if (selected.Any(page => page < 1 || page > count)) throw new ArgumentOutOfRangeException(nameof(pages));
+        if (selected.Any(page => page < 1 || page > count))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pages));
+        }
+
         return selected;
     }
 
     private static void Destination(Stream output, params Stream[] inputs)
     {
         ArgumentNullException.ThrowIfNull(output);
-        if (!output.CanWrite) throw new ArgumentException("Output must be writable.", nameof(output));
+        if (!output.CanWrite)
+        {
+            throw new ArgumentException("Output must be writable.", nameof(output));
+        }
+
         foreach (var input in inputs)
         {
             ArgumentNullException.ThrowIfNull(input);
-            if (ReferenceEquals(input, output)) throw new ArgumentException("Input and output must be distinct streams.");
+            if (ReferenceEquals(input, output))
+            {
+                throw new ArgumentException("Input and output must be distinct streams.");
+            }
         }
     }
 
@@ -78,7 +110,11 @@ public sealed partial class PdfProcessor
         Stream input, PdfLimits limits, CancellationToken cancellationToken, long? remainingMergeBytes = null)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (!input.CanRead) throw new ArgumentException("Input must be readable.", nameof(input));
+        if (!input.CanRead)
+        {
+            throw new ArgumentException("Input must be readable.", nameof(input));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         var maximumBytes = (int)Math.Min(limits.MaximumInputBytes, remainingMergeBytes ?? limits.MaximumInputBytes);
         return BoundedBuffer.ReadSnapshotAsync(input, maximumBytes, "PDF", cancellationToken);
@@ -88,7 +124,10 @@ public sealed partial class PdfProcessor
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (sourceEncrypted && options.OutputUserPassword is null && !options.AllowUnencryptedOutput)
+        {
             throw new InvalidOperationException("Encrypted PDF inputs require output passwords or explicit AllowUnencryptedOutput.");
+        }
+
         if (options.OutputUserPassword is not null)
         {
             document.SecurityHandler.SetEncryptionToV5();
@@ -104,10 +143,16 @@ public sealed partial class PdfProcessor
         if (options.OutputUserPassword is not null)
         {
             var requiresPassword = false;
-            try { using var plaintext = OpenContent(bytes, null, out _); }
+            try
+            {
+                using var plaintext = OpenContent(bytes, null, out _);
+            }
             catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException) { requiresPassword = true; }
             if (!requiresPassword)
+            {
                 throw new ArgumentException("Output passwords must prevent passwordless access after PDF normalization.");
+            }
+
             foreach (var password in new[] { options.OutputUserPassword, options.OutputOwnerPassword })
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -115,7 +160,9 @@ public sealed partial class PdfProcessor
                 {
                     using var verified = OpenContent(bytes, password, out _);
                     if (!verified.IsEncrypted || verified.NumberOfPages != expectedPages)
+                    {
                         throw new InvalidDataException("The protected PDF output failed verification.");
+                    }
                 }
                 catch (UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException error)
                 {
@@ -130,8 +177,14 @@ public sealed partial class PdfProcessor
     private sealed class OwnedPdf : IDisposable
     {
         private readonly MemoryStream _input;
-        public PdfDocument Document { get; }
-        public bool IsEncrypted { get; }
+        public PdfDocument Document
+        {
+            get;
+        }
+        public bool IsEncrypted
+        {
+            get;
+        }
         public OwnedPdf(byte[] bytes, PdfOptions options, PdfDocumentOpenMode mode = PdfDocumentOpenMode.Import)
         {
             _input = new MemoryStream(bytes, writable: false);
@@ -140,7 +193,10 @@ public sealed partial class PdfProcessor
             {
                 string? password;
                 using (var content = OpenContent(bytes, options.Password, out password))
+                {
                     IsEncrypted = content.IsEncrypted;
+                }
+
                 document = PdfReader.Open(_input, password, mode);
                 CheckPages(document.PageCount, options.Limits);
                 Document = document;
@@ -149,7 +205,10 @@ public sealed partial class PdfProcessor
         }
         public void Dispose()
         {
-            try { Document.Dispose(); }
+            try
+            {
+                Document.Dispose();
+            }
             finally { _input.Dispose(); }
         }
     }

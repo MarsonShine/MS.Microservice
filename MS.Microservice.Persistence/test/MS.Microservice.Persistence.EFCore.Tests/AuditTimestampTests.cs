@@ -46,8 +46,41 @@ public sealed class AuditTimestampTests
             modelBuilder.Entity<Both>();
         }
     }
-    private sealed class Created : ICreatedAt { public int Id { get; set; } public DateTime CreatedAt { get; set; } }
-    private sealed class Updated : IUpdatedAt { public int Id { get; set; } public DateTime? UpdatedAt { get; set; } }
+    private sealed class Created : ICreatedAt
+    {
+        public int Id
+        {
+            get; set;
+        }
+        public DateTime CreatedAt
+        {
+            get; set;
+        }
+    }
+    private sealed class Updated : IUpdatedAt
+    {
+        public int Id
+        {
+            get; set;
+        }
+        public DateTime? UpdatedAt
+        {
+            get; set;
+        }
+    }
     private sealed class Both : ICreatedAt, IUpdatedAt
-    { public int Id { get; set; } public DateTime CreatedAt { get; set; } public DateTime? UpdatedAt { get; set; } }
+    {
+        public int Id
+        {
+            get; set;
+        }
+        public DateTime CreatedAt
+        {
+            get; set;
+        }
+        public DateTime? UpdatedAt
+        {
+            get; set;
+        }
+    }
 }

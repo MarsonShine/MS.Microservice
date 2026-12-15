@@ -26,7 +26,8 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
         private string? _fzAccount;
         private string? _fzId;
 
-        private User() {
+        private User()
+        {
             Roles = new List<Role>();
         }
         [JsonConstructor]
@@ -56,27 +57,72 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
             => !string.IsNullOrWhiteSpace(_password)
                 && string.Equals(_salt, ModernPasswordSaltMarker, StringComparison.Ordinal);
 
-        public string? Account { get => _account; private set => _account = value; }
-        public string? Name { get => _name; private set => _name = value; }
-        public string? Password { get => _password; private set => _password = value; }
-        public string? Salt { get => _salt; private set => _salt = value; }
-        public string? Telephone { get => _telephone; private set => _telephone = value; }
-        public string? Email { get => _email; private set => _email = value; }
-        public bool IsDisabled { get => _isDisabled; private set => _isDisabled = value; }
-        public DateTime CreatedAt { get; set; }
-        public DateTime? UpdatedAt { get; set; }
-        public DateTime? DeletedAt { get => _deletedAt; private set => _deletedAt = value; }
+        public string? Account
+        {
+            get => _account; private set => _account = value;
+        }
+        public string? Name
+        {
+            get => _name; private set => _name = value;
+        }
+        public string? Password
+        {
+            get => _password; private set => _password = value;
+        }
+        public string? Salt
+        {
+            get => _salt; private set => _salt = value;
+        }
+        public string? Telephone
+        {
+            get => _telephone; private set => _telephone = value;
+        }
+        public string? Email
+        {
+            get => _email; private set => _email = value;
+        }
+        public bool IsDisabled
+        {
+            get => _isDisabled; private set => _isDisabled = value;
+        }
+        public DateTime CreatedAt
+        {
+            get; set;
+        }
+        public DateTime? UpdatedAt
+        {
+            get; set;
+        }
+        public DateTime? DeletedAt
+        {
+            get => _deletedAt; private set => _deletedAt = value;
+        }
 
-        public int CreatorId { get => _creatorId; private set => _creatorId = value; }
+        public int CreatorId
+        {
+            get => _creatorId; private set => _creatorId = value;
+        }
 
         public int UpdaterId => _updatorId;
 
         [Obsolete("Use UpdaterId instead. The legacy name remains mapped to the existing database column.")]
-        public int UpdatorId { get => UpdaterId; private set => _updatorId = value; }
+        public int UpdatorId
+        {
+            get => UpdaterId; private set => _updatorId = value;
+        }
 
-        public ICollection<Role> Roles { get; private set; }
-        public string? FzAccount { get => _fzAccount; private set => _fzAccount = value; }
-        public string? FzId { get => _fzId; private set => _fzId = value; }
+        public ICollection<Role> Roles
+        {
+            get; private set;
+        }
+        public string? FzAccount
+        {
+            get => _fzAccount; private set => _fzAccount = value;
+        }
+        public string? FzId
+        {
+            get => _fzId; private set => _fzId = value;
+        }
 
         public override bool IsTransient()
         {
@@ -110,14 +156,22 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
         /// <param name="email">邮箱 空 不更新</param>
         /// <param name="password">密码 空 不更新</param>
         /// <param name="salt">密码盐 空 不更新</param>
-        internal void Update(string? name, string? telephone, string? email,string? password,string? salt)
+        internal void Update(string? name, string? telephone, string? email, string? password, string? salt)
         {
             if (name.IsNullOrEmpty() == false)
+            {
                 _name = name;
+            }
+
             if (telephone.IsNullOrEmpty() == false)
+            {
                 _telephone = telephone;
+            }
+
             if (email.IsNullOrEmpty() == false)
+            {
                 _email = email;
+            }
 
             if (password.IsNullOrEmpty() == false && salt.IsNullOrEmpty() == false)
             {

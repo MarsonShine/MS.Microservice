@@ -157,7 +157,10 @@ public sealed class RoutingAICapabilityClientTests
     {
         public string Name => "OpenAI";
 
-        public int CallCount { get; private set; }
+        public int CallCount
+        {
+            get; private set;
+        }
 
         public ValueTask<AITtsResponse> SynthesizeAsync(AIResolvedModel model, AITtsRequest request, CancellationToken cancellationToken = default)
         {
@@ -176,7 +179,10 @@ public sealed class RoutingAICapabilityClientTests
     {
         public string Name => "OpenAI";
 
-        public int CallCount { get; private set; }
+        public int CallCount
+        {
+            get; private set;
+        }
 
         public ValueTask<AIAsrResponse> RecognizeAsync(AIResolvedModel model, AIAsrRequest request, CancellationToken cancellationToken = default)
         {
@@ -194,7 +200,10 @@ public sealed class RoutingAICapabilityClientTests
     {
         public string Name => "OpenAI";
 
-        public int CallCount { get; private set; }
+        public int CallCount
+        {
+            get; private set;
+        }
 
         public ValueTask<AIImageResponse> GenerateAsync(AIResolvedModel model, AIImageGenerationRequest request, CancellationToken cancellationToken = default)
         {
@@ -212,7 +221,10 @@ public sealed class RoutingAICapabilityClientTests
     {
         public string Name => "OpenAI";
 
-        public int CallCount { get; private set; }
+        public int CallCount
+        {
+            get; private set;
+        }
 
         public ValueTask<AIImageResponse> EditAsync(AIResolvedModel model, AIImageEditRequest request, CancellationToken cancellationToken = default)
         {

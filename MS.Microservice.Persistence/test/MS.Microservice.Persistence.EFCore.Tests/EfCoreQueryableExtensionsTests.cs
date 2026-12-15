@@ -119,9 +119,15 @@ public sealed class EfCoreQueryableExtensionsTests
 
     private sealed class TestOrder
     {
-        public int Id { get; init; }
+        public int Id
+        {
+            get; init;
+        }
         public string Category { get; init; } = string.Empty;
-        public decimal Total { get; init; }
+        public decimal Total
+        {
+            get; init;
+        }
         public string Description { get; init; } = string.Empty;
     }
 }

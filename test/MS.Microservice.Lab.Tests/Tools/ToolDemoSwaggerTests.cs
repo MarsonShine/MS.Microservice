@@ -17,11 +17,14 @@ public sealed class ToolDemoSwaggerTests
         var tools = paths.EnumerateObject().Where(path => path.Name.StartsWith("/api/lab/tools/", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(tools);
         foreach (var path in tools)
-        foreach (var operation in path.Value.EnumerateObject())
         {
-            Assert.True(operation.Value.TryGetProperty("summary", out var summary) && !string.IsNullOrWhiteSpace(summary.GetString()), path.Name);
-            Assert.True(operation.Value.TryGetProperty("description", out var description) && !string.IsNullOrWhiteSpace(description.GetString()), path.Name);
+            foreach (var operation in path.Value.EnumerateObject())
+            {
+                Assert.True(operation.Value.TryGetProperty("summary", out var summary) && !string.IsNullOrWhiteSpace(summary.GetString()), path.Name);
+                Assert.True(operation.Value.TryGetProperty("description", out var description) && !string.IsNullOrWhiteSpace(description.GetString()), path.Name);
+            }
         }
+
         var image = paths.GetProperty("/api/lab/tools/images/process").GetProperty("post");
         Assert.True(image.GetProperty("requestBody").GetProperty("content").TryGetProperty("multipart/form-data", out _));
         var code = paths.GetProperty("/api/lab/tools/codes/generate").GetProperty("post");

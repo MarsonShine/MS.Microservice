@@ -9,7 +9,14 @@ internal static class ToolDemoHttpFiles
     {
         using var form = new MultipartFormDataContent();
         AddFile(form, bytes, "File", filename, mime);
-        if (fields is not null) foreach (var (name, value) in fields) form.Add(new StringContent(value), name);
+        if (fields is not null)
+        {
+            foreach (var (name, value) in fields)
+            {
+                form.Add(new StringContent(value), name);
+            }
+        }
+
         using var response = await client.PostAsync(route, form);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsByteArrayAsync();

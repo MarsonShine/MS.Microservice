@@ -40,7 +40,11 @@ public class WeakEvictionCache<TKey, TValue> where TValue : class
 
     public void DoWeakEviction()
     {
-        if (_items.Count == 0) return;
+        if (_items.Count == 0)
+        {
+            return;
+        }
+
         var now = DateTime.Now;
         foreach (var (key, reference) in _items)
         {

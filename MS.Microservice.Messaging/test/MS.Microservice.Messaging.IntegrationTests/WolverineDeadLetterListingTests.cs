@@ -25,7 +25,9 @@ public sealed class WolverineDeadLetterListingTests(MessagingRecoveryFixture fix
         using var host = Host.CreateDefaultBuilder().UseWolverineMessaging<NativeProbeContext>(
             ProbeHost.Topology(twoConsumers: true), new WolverineMessagingOptions
             {
-                Schema = schema, ConnectionString = connectionString, BrokerConnectionString = "amqp://localhost"
+                Schema = schema,
+                ConnectionString = connectionString,
+                BrokerConnectionString = "amqp://localhost"
             }).Build();
         var storage = host.Services.GetRequiredService<IWolverineRuntime>().Storage;
         var migration = Path.GetTempFileName();
@@ -91,8 +93,12 @@ public sealed class WolverineDeadLetterListingTests(MessagingRecoveryFixture fix
             string messageType = "probe.changed.v1") =>
             storage.Inbox.MoveToDeadLetterStorageAsync(new Envelope
             {
-                Id = id, Destination = new Uri($"rabbitmq://queue/{queue}"), MessageType = messageType,
-                ContentType = "application/json", Data = "{}"u8.ToArray(), ScheduledTime = scheduledTime
+                Id = id,
+                Destination = new Uri($"rabbitmq://queue/{queue}"),
+                MessageType = messageType,
+                ContentType = "application/json",
+                Data = "{}"u8.ToArray(),
+                ScheduledTime = scheduledTime
             }, error);
     }
 }

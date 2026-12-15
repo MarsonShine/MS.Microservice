@@ -8,9 +8,18 @@ internal sealed partial class CatalogRevisionSource
 {
     internal static CatalogRevisionSource Tombstone { get; } = Create(false, null, null);
 
-    public bool IsDocument { get; }
-    public string? FileKey { get; }
-    public string? Source { get; }
+    public bool IsDocument
+    {
+        get;
+    }
+    public string? FileKey
+    {
+        get;
+    }
+    public string? Source
+    {
+        get;
+    }
 
     private static string? NormalizeAndValidate(ref bool isDocument, ref string? fileKey, ref string? source)
     {

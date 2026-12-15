@@ -12,18 +12,28 @@ internal static class ToolDemoDefaults
     {
         if (Value(configuration, "FontFilePath") is { } configured)
         {
-            if (!File.Exists(configured)) throw new ToolDependencyException("ToolDemos:FontFilePath");
+            if (!File.Exists(configured))
+            {
+                throw new ToolDependencyException("ToolDemos:FontFilePath");
+            }
+
             return configured;
         }
 
         // The platform default typeface may lack Chinese glyphs on Windows.
         var directory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         if (!string.IsNullOrEmpty(directory))
+        {
             foreach (var name in new[] { "msyh.ttc", "simhei.ttf", "simsun.ttc" })
             {
                 var path = Path.Combine(directory, name);
-                if (File.Exists(path)) return path;
+                if (File.Exists(path))
+                {
+                    return path;
+                }
             }
+        }
+
         return null;
     }
 
@@ -32,7 +42,11 @@ internal static class ToolDemoDefaults
         const string key = "ToolDemos:LibreOfficeExecutablePath";
         if (Value(configuration, "LibreOfficeExecutablePath") is { } configured)
         {
-            if (!Path.IsPathFullyQualified(configured) || !File.Exists(configured)) throw new ToolDependencyException(key);
+            if (!Path.IsPathFullyQualified(configured) || !File.Exists(configured))
+            {
+                throw new ToolDependencyException(key);
+            }
+
             return configured;
         }
 

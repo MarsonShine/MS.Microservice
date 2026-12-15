@@ -212,11 +212,15 @@ public sealed class ApiEncryptedModelBindingTests
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
             builder.Configuration["ApiEncryptOptions:IsEnabled"] = enabled.ToString();
-            if (enabled) builder.Configuration["ApiEncryptOptions:PrivateKey"] = Keys.Value.Private;
+            if (enabled)
+            {
+                builder.Configuration["ApiEncryptOptions:PrivateKey"] = Keys.Value.Private;
+            }
+
             builder.Services.AddControllers()
-                .AddApplicationPart(typeof(EncryptionController).Assembly)
-                .AddApiDecryptModelBinding(builder.Configuration,
-                    static models => models.Add(LabApiEncryptionJsonContext.Default.EncryptedEchoRequest));
+                            .AddApplicationPart(typeof(EncryptionController).Assembly)
+                            .AddApiDecryptModelBinding(builder.Configuration,
+                                static models => models.Add(LabApiEncryptionJsonContext.Default.EncryptedEchoRequest));
             var app = builder.Build();
             app.MapControllers();
             await app.StartAsync();

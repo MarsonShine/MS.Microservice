@@ -72,7 +72,10 @@ namespace MS.Microservice.Core.Domain.Repository
         }
 
         [AllowNull]
-        public IUnitOfWork UnitOfWork { get;}
+        public IUnitOfWork UnitOfWork
+        {
+            get;
+        }
 
         public abstract Task<bool> DeleteAsync([NotNull] TKey id, CancellationToken cancellationToken = default);
 

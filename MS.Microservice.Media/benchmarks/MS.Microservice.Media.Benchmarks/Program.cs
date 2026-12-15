@@ -30,12 +30,18 @@ static async Task MeasureQrAsync(int width, int height)
     var processor = new CodeProcessor();
     var options = new CodeReadingOptions
     {
-        Formats = [CodeFormat.Qr], AutoRotate = false, TryInverted = false, TryHarder = true,
+        Formats = [CodeFormat.Qr],
+        AutoRotate = false,
+        TryInverted = false,
+        TryHarder = true,
     };
     using var input = new MemoryStream();
     await processor.GenerateAsync(text, input, new CodeGenerationOptions
     {
-        Width = width, Height = height, Foreground = new(15, 60, 99), Background = new(255, 241, 210),
+        Width = width,
+        Height = height,
+        Foreground = new(15, 60, 99),
+        Background = new(255, 241, 210),
     });
 
     Task<IReadOnlyList<DecodedCode>> Decode()

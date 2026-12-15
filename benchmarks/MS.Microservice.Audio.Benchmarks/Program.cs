@@ -20,7 +20,11 @@ using var wav = new MemoryStream([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41
 using var id3 = new MemoryStream([0x49, 0x44, 0x33, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 using var unknown = new MemoryStream(new byte[1024]);
 var falseSyncBytes = new byte[1024];
-for (int i = 0; i < falseSyncBytes.Length; i += 2) falseSyncBytes[i] = 0xff;
+for (int i = 0; i < falseSyncBytes.Length; i += 2)
+{
+    falseSyncBytes[i] = 0xff;
+}
+
 using var falseSync = new MemoryStream(falseSyncBytes);
 
 Measure("WAV header", wav);
@@ -30,7 +34,10 @@ Measure("repeated false MP3 sync", falseSync);
 
 void Measure(string name, Stream stream)
 {
-    for (var i = 0; i < iterations / 10; i++) _ = AudioFileFormatDetector.DetectFormatFromStream(stream);
+    for (var i = 0; i < iterations / 10; i++)
+    {
+        _ = AudioFileFormatDetector.DetectFormatFromStream(stream);
+    }
 
     var times = new double[rounds];
     var allocations = new double[rounds];
@@ -43,7 +50,10 @@ void Measure(string name, Stream stream)
         var start = Stopwatch.GetTimestamp();
         var result = AudioFormat.Auto;
         for (var i = 0; i < iterations; i++)
+        {
             result = AudioFileFormatDetector.DetectFormatFromStream(stream);
+        }
+
         times[round] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / iterations;
         allocations[round] = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
         GC.KeepAlive(result);

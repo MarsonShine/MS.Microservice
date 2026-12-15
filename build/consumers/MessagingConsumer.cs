@@ -40,13 +40,19 @@ public static class MessagingConsumer
                 await unit.ExecuteAsync(async token =>
                 {
                     context.Add(new ProfileRow { Name = "must roll back" });
-                    await publisher.EnqueueAsync(message with { Id = Guid.NewGuid() }, token);
+                    await publisher.EnqueueAsync(message with
+                    {
+                        Id = Guid.NewGuid()
+                    }, token);
                     throw new InvalidOperationException("intentional rollback");
                 });
                 throw new Exception("The failing operation unexpectedly committed.");
             }
             catch (InvalidOperationException exception) when (exception.Message == "intentional rollback") { }
-            if (await context.Set<ProfileRow>().CountAsync() != 1) throw new Exception("Business rollback failed.");
+            if (await context.Set<ProfileRow>().CountAsync() != 1)
+            {
+                throw new Exception("Business rollback failed.");
+            }
         }
         await using (var command = connection.CreateCommand())
         {
@@ -54,18 +60,32 @@ public static class MessagingConsumer
             var payload = (string)(await command.ExecuteScalarAsync())!;
             var persisted = System.Text.Json.JsonSerializer.Deserialize<ProfileChanged>(payload,
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
-            if (persisted != message) throw new Exception("Persisted message identity or data changed.");
+            if (persisted != message)
+            {
+                throw new Exception("Persisted message identity or data changed.");
+            }
+
             command.CommandText = "SELECT COUNT(*) FROM Outbox";
-            if (Convert.ToInt64(await command.ExecuteScalarAsync()) != 1) throw new Exception("Outgoing rollback failed.");
+            if (Convert.ToInt64(await command.ExecuteScalarAsync()) != 1)
+            {
+                throw new Exception("Outgoing rollback failed.");
+            }
         }
         var receiver = provider.GetRequiredService<IMessageReceiver>();
         var serialized = topology.Registry.Serialize(message);
         for (var index = 0; index < 2; index++)
+        {
             if (await receiver.ReceiveAsync(serialized, "audit", default) != DeliveryResult.Acknowledge)
+            {
                 throw new Exception("Consumption was not acknowledged.");
+            }
+        }
+
         using var check = provider.CreateScope();
         if (await check.ServiceProvider.GetRequiredService<TContext>().Set<AuditRow>().CountAsync() != 1)
+        {
             throw new Exception("Duplicate business effect.");
+        }
     }
 }
 
@@ -80,8 +100,22 @@ public abstract class ConsumerContext(DbContextOptions options) : DbContext(opti
 }
 public sealed class FirstContext(DbContextOptions<FirstContext> options) : ConsumerContext(options);
 public sealed class SecondContext(DbContextOptions<SecondContext> options) : ConsumerContext(options);
-public sealed class ProfileRow { public int Id { get; set; } public string Name { get; set; } = ""; }
-public sealed class AuditRow { public Guid Id { get; set; } public string Name { get; set; } = ""; }
+public sealed class ProfileRow
+{
+    public int Id
+    {
+        get; set;
+    }
+    public string Name { get; set; } = "";
+}
+public sealed class AuditRow
+{
+    public Guid Id
+    {
+        get; set;
+    }
+    public string Name { get; set; } = "";
+}
 public sealed record ProfileChanged(Guid Id, DateTimeOffset OccurredAtUtc, string Name, decimal Amount) : IIntegrationEvent;
 public sealed class AuditHandler<TContext>(TContext context) : IIntegrationEventHandler<ProfileChanged> where TContext : ConsumerContext
 {

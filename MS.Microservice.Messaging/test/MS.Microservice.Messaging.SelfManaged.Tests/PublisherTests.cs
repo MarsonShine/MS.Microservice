@@ -73,7 +73,11 @@ public sealed class PublisherTests
         var pendingDuringFirstSend = -1;
         var transport = new Transport("confirmed", () =>
         {
-            if (++sends != 1) return;
+            if (++sends != 1)
+            {
+                return;
+            }
+
             using var observation = new BusinessContext(connection);
             pendingDuringFirstSend = observation.Set<OutboxEntry>().Count(entry => entry.State == OutboxState.Pending);
             clock.Advance(TimeSpan.FromMinutes(2));

@@ -38,7 +38,12 @@ public sealed class HandlerDiscoveryTests
     }
 
     public sealed record LocalCommand(string Value);
-    public sealed class LocalCommandHandler { public void Handle(LocalCommand command) { } }
+    public sealed class LocalCommandHandler
+    {
+        public void Handle(LocalCommand command)
+        {
+        }
+    }
     public sealed class AuditConsumer : IIntegrationEventHandler<Changed>
     {
         public Task HandleAsync(Changed message, MessageContext context, CancellationToken token) => Task.CompletedTask;

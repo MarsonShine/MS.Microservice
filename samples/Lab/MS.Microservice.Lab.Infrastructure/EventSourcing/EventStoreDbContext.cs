@@ -93,15 +93,24 @@ namespace MS.Microservice.Infrastructure.EventSourcing
 
     public sealed class EventStoreRecord
     {
-        public long GlobalPosition { get; set; }
+        public long GlobalPosition
+        {
+            get; set;
+        }
 
-        public Guid EventId { get; set; }
+        public Guid EventId
+        {
+            get; set;
+        }
 
         public string StreamId { get; set; } = string.Empty;
 
         public string StreamType { get; set; } = string.Empty;
 
-        public int Version { get; set; }
+        public int Version
+        {
+            get; set;
+        }
 
         public string EventType { get; set; } = string.Empty;
 
@@ -109,7 +118,10 @@ namespace MS.Microservice.Infrastructure.EventSourcing
 
         public string Metadata { get; set; } = "{}";
 
-        public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset CreatedAt
+        {
+            get; set;
+        }
     }
 
     public sealed class SnapshotRecord
@@ -118,20 +130,32 @@ namespace MS.Microservice.Infrastructure.EventSourcing
 
         public string StreamType { get; set; } = string.Empty;
 
-        public int Version { get; set; }
+        public int Version
+        {
+            get; set;
+        }
 
         public string State { get; set; } = "{}";
 
-        public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset CreatedAt
+        {
+            get; set;
+        }
     }
 
     public sealed class ProjectionCheckpointRecord
     {
         public string ProjectionName { get; set; } = string.Empty;
 
-        public long LastGlobalPosition { get; set; }
+        public long LastGlobalPosition
+        {
+            get; set;
+        }
 
-        public DateTimeOffset UpdatedAt { get; set; }
+        public DateTimeOffset UpdatedAt
+        {
+            get; set;
+        }
     }
 
     public sealed class OrderReadModel
@@ -144,12 +168,24 @@ namespace MS.Microservice.Infrastructure.EventSourcing
 
         public string Status { get; set; } = "Draft";
 
-        public int ItemCount { get; set; }
+        public int ItemCount
+        {
+            get; set;
+        }
 
-        public decimal TotalAmount { get; set; }
+        public decimal TotalAmount
+        {
+            get; set;
+        }
 
-        public int Version { get; set; }
+        public int Version
+        {
+            get; set;
+        }
 
-        public DateTimeOffset UpdatedAt { get; set; }
+        public DateTimeOffset UpdatedAt
+        {
+            get; set;
+        }
     }
 }

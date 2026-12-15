@@ -1,8 +1,6 @@
 <Project>
   <PropertyGroup>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <!-- Report existing formatting violations without blocking unrelated builds. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IDE0011;IDE0055</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />

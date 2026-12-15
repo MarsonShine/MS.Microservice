@@ -12,7 +12,11 @@ public static class WolverineIntegrationEventHandler<TEvent, TContext>
         MessageTopology topology, WolverineMessagingOptions options, WolverineUnitOfWork<TContext> unit,
         IServiceProvider services, CancellationToken cancellationToken)
     {
-        if (message.Id != envelope.Id) throw new MessageContractException("Event identity does not match the native envelope.");
+        if (message.Id != envelope.Id)
+        {
+            throw new MessageContractException("Event identity does not match the native envelope.");
+        }
+
         topology.Registry.Serialize(message);
         var destination = Uri.UnescapeDataString(envelope.Destination?.Segments.LastOrDefault()?.Trim('/') ?? "");
         var subscription = topology.Subscriptions.SingleOrDefault(x => x.MessageType == typeof(TEvent)

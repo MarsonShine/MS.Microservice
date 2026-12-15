@@ -12,9 +12,18 @@ public interface IJobHandler<in TPayload>
 public sealed class JobExecutionContext
 {
     private readonly Func<int, string?, Task<bool>> _report;
-    public Guid JobId { get; }
-    public string Scope { get; }
-    public int AttemptNumber { get; }
+    public Guid JobId
+    {
+        get;
+    }
+    public string Scope
+    {
+        get;
+    }
+    public int AttemptNumber
+    {
+        get;
+    }
 
     internal JobExecutionContext(JobSnapshot job, Func<int, string?, Task<bool>> report)
     {
@@ -31,8 +40,14 @@ public sealed class JobHandlerOptions
 {
     public string Queue { get; set; } = "default";
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
-    public bool SafeToRetry { get; set; }
-    public JsonSerializerOptions? SerializerOptions { get; set; }
+    public bool SafeToRetry
+    {
+        get; set;
+    }
+    public JsonSerializerOptions? SerializerOptions
+    {
+        get; set;
+    }
 }
 
 public sealed class JobExecutionOptions
@@ -48,7 +63,11 @@ public sealed class JobExecutionOptions
     public void AddQueue(string queue, int concurrency)
     {
         JobSubmission.ValidateName(queue, 64, nameof(queue));
-        if (concurrency is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(concurrency));
+        if (concurrency is < 1 or > 1000)
+        {
+            throw new ArgumentOutOfRangeException(nameof(concurrency));
+        }
+
         _queues[queue] = concurrency;
     }
 }

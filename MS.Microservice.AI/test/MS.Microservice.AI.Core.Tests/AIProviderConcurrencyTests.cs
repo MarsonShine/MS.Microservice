@@ -15,7 +15,10 @@ public sealed class AIProviderConcurrencyTests
     public async Task ProviderNamesShareSlotsIgnoringCaseAndDifferentProvidersRemainIndependent()
     {
         var options = CreateOptions();
-        options.Providers["other"] = new() { ConcurrencyLimit = 1 };
+        options.Providers["other"] = new()
+        {
+            ConcurrencyLimit = 1
+        };
         var concurrency = new AIProviderConcurrency(Options.Create(options));
         using var deadline = new CancellationTokenSource(TestTimeout);
         using var held = await concurrency.GetRequired("OPENAI").AcquireAsync(deadline.Token);
@@ -75,7 +78,10 @@ public sealed class AIProviderConcurrencyTests
         {
             handler.Release.TrySetResult();
             await first;
-            if (next is not null) await next;
+            if (next is not null)
+            {
+                await next;
+            }
         }
         Assert.Equal(2, handler.Calls);
     }
@@ -133,7 +139,11 @@ public sealed class AIProviderConcurrencyTests
     public async Task UnusedDisabledConfigurationDoesNotCreateAnAdditionalGate()
     {
         var options = CreateOptions();
-        options.Providers["unused"] = new() { Enabled = false, ConcurrencyLimit = 0 };
+        options.Providers["unused"] = new()
+        {
+            Enabled = false,
+            ConcurrencyLimit = 0
+        };
         using var handler = new RecordingHandler();
         // Supplying IOptions directly preserves the existing caller-owned validation contract.
         using var container = CreateContainer(handler, Options.Create(options));
@@ -152,7 +162,11 @@ public sealed class AIProviderConcurrencyTests
         }).Build();
         var services = new ServiceCollection();
         services.AddMicroserviceAI(configuration).AddOpenAI();
-        if (options is not null) services.AddSingleton(options);
+        if (options is not null)
+        {
+            services.AddSingleton(options);
+        }
+
         services.AddSingleton<IHttpClientFactory>(_ => new ClientFactory(handler));
         return services.BuildServiceProvider();
     }
@@ -160,13 +174,20 @@ public sealed class AIProviderConcurrencyTests
     private static AIOptions CreateOptions()
     {
         var options = new AIOptions();
-        options.Providers["oPeNaI"] = new() { ApiKey = "test-key", ConcurrencyLimit = 1, MaxRetryAttempts = 0 };
+        options.Providers["oPeNaI"] = new()
+        {
+            ApiKey = "test-key",
+            ConcurrencyLimit = 1,
+            MaxRetryAttempts = 0
+        };
         return options;
     }
 
     private static AIChatRequest ChatRequest() => new()
     {
-        Provider = "openai", Model = "test", Messages = [new("user", "hello")]
+        Provider = "openai",
+        Model = "test",
+        Messages = [new("user", "hello")]
     };
 
     private static Task Invoke(IServiceProvider services, string capability, CancellationToken token) => capability switch
@@ -174,19 +195,37 @@ public sealed class AIProviderConcurrencyTests
         "chat" => services.GetRequiredService<IAIChatClient>().GetResponseAsync(ChatRequest(), token).AsTask(),
         "tts" => services.GetRequiredService<IAITtsClient>().SynthesizeAsync(new()
         {
-            Provider = "OPENAI", Model = "test", Voice = "alloy", Input = "hello"
+            Provider = "OPENAI",
+            Model = "test",
+            Voice = "alloy",
+            Input = "hello"
         }, token).AsTask(),
         "asr" => services.GetRequiredService<IAIAsrClient>().RecognizeAsync(new()
         {
-            Provider = "openai", Model = "test", Audio = new() { Content = [1], FileName = "audio.wav" }
+            Provider = "openai",
+            Model = "test",
+            Audio = new()
+            {
+                Content = [1],
+                FileName = "audio.wav"
+            }
         }, token).AsTask(),
         "image" => services.GetRequiredService<IAIImageGenerationClient>().GenerateAsync(new()
         {
-            Provider = "openai", Model = "test", Prompt = "image"
+            Provider = "openai",
+            Model = "test",
+            Prompt = "image"
         }, token).AsTask(),
         "edit" => services.GetRequiredService<IAIImageEditClient>().EditAsync(new()
         {
-            Provider = "openai", Model = "test", Prompt = "image", Image = new() { Content = [1], FileName = "image.png" }
+            Provider = "openai",
+            Model = "test",
+            Prompt = "image",
+            Image = new()
+            {
+                Content = [1],
+                FileName = "image.png"
+            }
         }, token).AsTask(),
         _ => throw new ArgumentOutOfRangeException(nameof(capability))
     };
@@ -209,7 +248,11 @@ public sealed class AIProviderConcurrencyTests
         {
             var call = Interlocked.Increment(ref _calls);
             Started.TrySetResult();
-            if (blockFirst && call == 1) await Release.Task.WaitAsync(token);
+            if (blockFirst && call == 1)
+            {
+                await Release.Task.WaitAsync(token);
+            }
+
             HttpContent content = request.RequestUri!.AbsolutePath switch
             {
                 "/v1/audio/speech" => new ByteArrayContent([1]),
@@ -218,7 +261,10 @@ public sealed class AIProviderConcurrencyTests
                 _ when streamChat => new StringContent("data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n"),
                 _ => new StringContent("""{"choices":[{"message":{"content":"hello"},"finish_reason":"stop"}]}""")
             };
-            return new(HttpStatusCode.OK) { Content = content };
+            return new(HttpStatusCode.OK)
+            {
+                Content = content
+            };
         }
     }
 }

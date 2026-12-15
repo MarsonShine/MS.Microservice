@@ -20,7 +20,11 @@ public sealed class ProfileAuditHandler(IProfileAuditRepository audits) : IInteg
 {
     public async Task HandleAsync(UserProfileChangedV1 message, MessageContext context, CancellationToken cancellationToken)
     {
-        if (await audits.HasEffectAsync(message.ProfileId, message.Version, context.Consumer, cancellationToken)) return;
+        if (await audits.HasEffectAsync(message.ProfileId, message.Version, context.Consumer, cancellationToken))
+        {
+            return;
+        }
+
         try
         {
             audits.Add(new(message.Id, context.Consumer, message.ProfileId, message.Version, message.Action,

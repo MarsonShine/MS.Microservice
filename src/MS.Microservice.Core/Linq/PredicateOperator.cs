@@ -30,7 +30,7 @@ namespace System.Linq
             }
         }
 
-        public static ExpressionStarter<T> New<T>([AllowNull]Expression<Func<T, bool>> expr = null)
+        public static ExpressionStarter<T> New<T>([AllowNull] Expression<Func<T, bool>> expr = null)
         {
             return new ExpressionStarter<T>(expr!);
         }

@@ -8,7 +8,10 @@ namespace MS.Microservice.AI.Abstractions;
 public interface IAIChatProvider
 {
     /// <summary>The unique provider name (e.g. "OpenAI", "DeepSeek").</summary>
-    string Name { get; }
+    string Name
+    {
+        get;
+    }
 
     /// <summary>
     /// Sends a non-streaming chat completion request to the provider.

@@ -23,13 +23,25 @@ public static class Program
             Console.WriteLine("READY");
             while (await Console.In.ReadLineAsync() is { } command)
             {
-                if (command == "stop") break;
-                if (command != "produce") throw new ArgumentException("Unknown worker command.");
+                if (command == "stop")
+                {
+                    break;
+                }
+
+                if (command != "produce")
+                {
+                    throw new ArgumentException("Unknown worker command.");
+                }
+
                 using var scope = host.Services.CreateScope();
                 var result = await scope.ServiceProvider.GetRequiredService<ProfileService>().CreateAsync(
                     new("https://identity.example", Guid.NewGuid().ToString(), "故障恢复档案", ["reader"]),
                     new("https://identity.example", "operator"));
-                if (!result.IsRight) throw new InvalidOperationException("Business operation failed.");
+                if (!result.IsRight)
+                {
+                    throw new InvalidOperationException("Business operation failed.");
+                }
+
                 Console.WriteLine($"COMMITTED|{result.Right.Id:D}");
             }
             await host.StopAsync();

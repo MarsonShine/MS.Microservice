@@ -66,7 +66,12 @@ public sealed class AzureChatRoutingTests
         });
         using var services = BuildServices(CreateSettings(), handler);
         var client = services.GetRequiredService<IAIChatClient>();
-        var request = CreateRequest() with { Provider = "azure", Model = "reasoning", Scenario = "Default" };
+        var request = CreateRequest() with
+        {
+            Provider = "azure",
+            Model = "reasoning",
+            Scenario = "Default"
+        };
 
         var chunks = new List<AIChatStreamChunk>();
         await foreach (var chunk in client.StreamAsync(request))
@@ -129,7 +134,11 @@ public sealed class AzureChatRoutingTests
         using var handler = new RecordingHandler();
         using var services = BuildServices(CreateSettings(), handler);
         var client = services.GetRequiredService<IAIChatClient>();
-        var request = CreateRequest() with { Provider = "Azure", Model = "missing-alias" };
+        var request = CreateRequest() with
+        {
+            Provider = "Azure",
+            Model = "missing-alias"
+        };
 
         var error = await Assert.ThrowsAsync<AIConfigurationException>(async () => await client.GetResponseAsync(request));
 

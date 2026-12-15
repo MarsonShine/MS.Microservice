@@ -21,11 +21,15 @@ public sealed class ToolDemoDefaultsTests
             foreach (var value in new string?[] { null, "", "   " })
             {
                 var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-                { ["ToolDemos:LibreOfficeExecutablePath"] = value }).Build();
+                {
+                    ["ToolDemos:LibreOfficeExecutablePath"] = value
+                }).Build();
                 Assert.Equal(executable, ToolDemoDefaults.LibreOfficeExecutable(configuration));
             }
             var overridden = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            { ["ToolDemos:LibreOfficeExecutablePath"] = Path.Combine(host.Root, "missing.com") }).Build();
+            {
+                ["ToolDemos:LibreOfficeExecutablePath"] = Path.Combine(host.Root, "missing.com")
+            }).Build();
             Assert.Throws<ToolDependencyException>(() => ToolDemoDefaults.LibreOfficeExecutable(overridden));
             overridden["ToolDemos:LibreOfficeExecutablePath"] = executable;
             Assert.Equal(executable, ToolDemoDefaults.LibreOfficeExecutable(overridden));

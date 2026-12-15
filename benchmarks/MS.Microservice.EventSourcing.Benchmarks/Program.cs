@@ -25,9 +25,15 @@ for (var index = 1; index <= 1024; index++)
     var encoded = serializer.Serialize(envelope.Data, envelope.Metadata);
     context.Add(new EventStoreRecord
     {
-        GlobalPosition = envelope.GlobalPosition, EventId = envelope.EventId, StreamId = envelope.StreamId,
-        StreamType = envelope.StreamType, Version = envelope.Version, CreatedAt = envelope.CreatedAt,
-        EventType = encoded.EventType, Payload = encoded.Payload, Metadata = encoded.Metadata
+        GlobalPosition = envelope.GlobalPosition,
+        EventId = envelope.EventId,
+        StreamId = envelope.StreamId,
+        StreamType = envelope.StreamType,
+        Version = envelope.Version,
+        CreatedAt = envelope.CreatedAt,
+        EventType = encoded.EventType,
+        Payload = encoded.Payload,
+        Metadata = encoded.Metadata
     });
 }
 await context.SaveChangesAsync();
@@ -50,25 +56,48 @@ for (var start = 0; start < history.Count; start += 32)
     var last = history[start + 31].GlobalPosition;
     await context.EventStore.Where(row => row.GlobalPosition >= first && row.GlobalPosition <= last)
         .ExecuteUpdateAsync(set => set.SetProperty(row => row.Metadata, json));
-    for (var i = start; i < start + 32; i++) history[i] = history[i] with { Metadata = metadata };
+    for (var i = start; i < start + 32; i++)
+    {
+        history[i] = history[i] with
+        {
+            Metadata = metadata
+        };
+    }
 }
 await Measure("ReadAll (metadata shared per 32)", 4, () => store.ReadAllAsync<QuantityChanged>(0), history);
 var defaultMetadata = new EventMetadata();
 var defaultJson = serializer.Serialize(history[0].Data, defaultMetadata).Metadata;
 await context.EventStore.ExecuteUpdateAsync(set => set.SetProperty(row => row.Metadata, defaultJson));
-for (var i = 0; i < history.Count; i++) history[i] = history[i] with { Metadata = defaultMetadata };
+for (var i = 0; i < history.Count; i++)
+{
+    history[i] = history[i] with
+    {
+        Metadata = defaultMetadata
+    };
+}
+
 await Measure("ReadAll (default metadata)", 4, () => store.ReadAllAsync<QuantityChanged>(0), history);
-if (context.ChangeTracker.Entries().Any()) throw new InvalidOperationException("The read paths tracked entities.");
+if (context.ChangeTracker.Entries().Any())
+{
+    throw new InvalidOperationException("The read paths tracked entities.");
+}
 
 static async Task Measure(string name, int iterations, Func<Task<IReadOnlyList<EventEnvelope<QuantityChanged>>>> read,
     IReadOnlyList<EventEnvelope<QuantityChanged>> expected)
 {
     void Check(IReadOnlyList<EventEnvelope<QuantityChanged>> result)
     {
-        if (!result.SequenceEqual(expected)) throw new InvalidOperationException(name);
+        if (!result.SequenceEqual(expected))
+        {
+            throw new InvalidOperationException(name);
+        }
     }
 
-    for (var i = 0; i < iterations; i++) Check(await read());
+    for (var i = 0; i < iterations; i++)
+    {
+        Check(await read());
+    }
+
     var microseconds = new double[7];
     var allocations = new double[7];
     for (var round = 0; round < microseconds.Length; round++)
@@ -76,7 +105,11 @@ static async Task Measure(string name, int iterations, Func<Task<IReadOnlyList<E
         var before = GC.GetTotalAllocatedBytes(precise: true);
         var start = Stopwatch.GetTimestamp();
         var result = await read();
-        for (var i = 1; i < iterations; i++) result = await read();
+        for (var i = 1; i < iterations; i++)
+        {
+            result = await read();
+        }
+
         microseconds[round] = Stopwatch.GetElapsedTime(start).TotalMicroseconds / iterations;
         allocations[round] = (GC.GetTotalAllocatedBytes(precise: true) - before) / (double)iterations;
         Check(result);

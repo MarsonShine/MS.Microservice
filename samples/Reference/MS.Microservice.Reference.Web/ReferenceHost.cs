@@ -31,7 +31,11 @@ public static class ReferenceHost
     public static void AddServices(WebApplicationBuilder builder)
     {
         var connection = builder.Configuration.GetConnectionString("ReferenceDatabase");
-        if (string.IsNullOrWhiteSpace(connection)) throw new ArgumentException("ConnectionStrings:ReferenceDatabase is required.");
+        if (string.IsNullOrWhiteSpace(connection))
+        {
+            throw new ArgumentException("ConnectionStrings:ReferenceDatabase is required.");
+        }
+
         var provider = builder.Configuration["Messaging:Provider"] ?? "SelfManaged";
         var idempotency = new ReferenceIdempotencyOptions(Enabled(builder.Configuration, "Http:Idempotency:Enabled"));
         builder.Services.AddSingleton(idempotency);
@@ -51,13 +55,19 @@ public static class ReferenceHost
         {
             var settings = new WolverineMessagingOptions
             {
-                ConnectionString = connection, BrokerConnectionString = broker.ConnectionString,
-                Exchange = broker.Exchange, QueuePrefix = broker.QueuePrefix
+                ConnectionString = connection,
+                BrokerConnectionString = broker.ConnectionString,
+                Exchange = broker.Exchange,
+                QueuePrefix = broker.QueuePrefix
             };
             builder.Host.UseWolverineMessaging<WolverineReferenceDbContext>(topology, settings);
             builder.Services.AddReferenceRepositories<WolverineReferenceDbContext>();
         }
-        else throw new ArgumentException("Messaging:Provider must be SelfManaged or Wolverine.");
+        else
+        {
+            throw new ArgumentException("Messaging:Provider must be SelfManaged or Wolverine.");
+        }
+
         if (idempotency.Enabled)
         {
             builder.Services.AddScoped(services => new EfCoreIdempotencyStore<ReferenceDbContext>(
@@ -119,7 +129,10 @@ public static class ReferenceHost
         }
         builder.Services.AddMsRequestLogging();
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
-        if (builder.Configuration.GetValue("OpenTelemetry:Enabled", true)) builder.Services.AddMsOpenTelemetry(builder.Configuration);
+        if (builder.Configuration.GetValue("OpenTelemetry:Enabled", true))
+        {
+            builder.Services.AddMsOpenTelemetry(builder.Configuration);
+        }
     }
 
     public static void MapApplication(WebApplication app)
@@ -128,10 +141,18 @@ public static class ReferenceHost
         var requestTimeouts = Enabled(app.Configuration, "Http:RequestTimeouts:Enabled");
         app.UseMsRequestLogging();
         app.UsePlatformHttp();
-        if (requestTimeouts) app.UsePlatformRequestTimeouts();
+        if (requestTimeouts)
+        {
+            app.UsePlatformRequestTimeouts();
+        }
+
         app.UseAuthentication();
         app.UseAuthorization();
-        if (rateLimiting) app.UsePlatformRateLimiting();
+        if (rateLimiting)
+        {
+            app.UsePlatformRateLimiting();
+        }
+
         app.MapPlatformHealthChecks(WriteReadinessAsync);
         var api = app.MapGroup("");
         if (rateLimiting)
@@ -154,17 +175,32 @@ public static class ReferenceHost
     private static bool Enabled(IConfiguration configuration, string key)
     {
         var setting = configuration[key];
-        if (setting is null) return false;
-        if (bool.TryParse(setting, out var enabled)) return enabled;
+        if (setting is null)
+        {
+            return false;
+        }
+
+        if (bool.TryParse(setting, out var enabled))
+        {
+            return enabled;
+        }
+
         throw new ArgumentException($"{key} must be true or false.");
     }
 
     private static int PositiveInt(IConfiguration configuration, string key, int fallback)
     {
         var setting = configuration[key];
-        if (setting is null) return fallback;
+        if (setting is null)
+        {
+            return fallback;
+        }
+
         if (int.TryParse(setting, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0)
+        {
             return value;
+        }
+
         throw new ArgumentException($"{key} must be a positive integer.");
     }
 
@@ -185,7 +221,11 @@ public static class ReferenceHost
                 && storage.Description == "pending_migrations";
             writer.WriteString("reason", pendingMigrations ? "pending_migrations" : "storage_unavailable");
         }
-        else writer.WriteString("messaging", context.RequestServices.GetRequiredService<MessagingProviderRegistration>().Name);
+        else
+        {
+            writer.WriteString("messaging", context.RequestServices.GetRequiredService<MessagingProviderRegistration>().Name);
+        }
+
         writer.WriteEndObject();
         await writer.FlushAsync(context.RequestAborted);
     }
@@ -198,7 +238,11 @@ internal sealed class ReferenceConflictHandler(IProblemDetailsService problems) 
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
         if (exception is not DbUpdateConcurrencyException && exception is not DbUpdateException
-            { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }) return false;
+            { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } })
+        {
+            return false;
+        }
+
         context.Response.StatusCode = 409;
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {

@@ -123,7 +123,8 @@ public sealed class PlatformHealthChecksTests
         {
             Interlocked.Increment(ref writerCalls);
             return context.Response.WriteAsync(report.Status.ToString());
-        } : null);
+        }
+        : null);
         await app.StartAsync();
         using var client = app.GetTestClient();
 
@@ -149,7 +150,10 @@ public sealed class PlatformHealthChecksTests
         builder.Services.AddPlatformHealthChecks().Add(Registration("slow", [PlatformHealthChecks.ReadyTag], async token =>
         {
             started.TrySetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
             finally { canceled.TrySetResult(token.IsCancellationRequested); }
             return HealthCheckResult.Healthy();
         }));
@@ -177,7 +181,9 @@ public sealed class PlatformHealthChecksTests
             PartitionedRateLimiter.Create<HttpContext, string>(_ =>
                 RateLimitPartition.GetFixedWindowLimiter("all", _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 2, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                    PermitLimit = 2,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
                 })));
         builder.Services.AddPlatformRequestTimeouts(options => options.DefaultPolicy = new RequestTimeoutPolicy
         {

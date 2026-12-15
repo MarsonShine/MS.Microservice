@@ -20,7 +20,9 @@ public static class FileHashHelper
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead)
+        {
             throw new ArgumentException("The stream must be readable.", nameof(stream));
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         var digest = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
@@ -56,7 +58,9 @@ public static class FileHashHelper
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
             var fullPath = Path.GetFullPath(path);
             if (!uniquePaths.TryGetValue(fullPath, out var previous) || StringComparer.Ordinal.Compare(fullPath, previous) < 0)
+            {
                 uniquePaths[fullPath] = fullPath;
+            }
         }
 
         var files = new List<FileSnapshot>(uniquePaths.Count);
@@ -71,21 +75,28 @@ public static class FileHashHelper
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (lengthGroup.Count() < 2)
+            {
                 continue;
+            }
 
             var byDigest = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             foreach (var file in lengthGroup)
             {
                 var digest = await ComputeFileHashAsync(file, cancellationToken).ConfigureAwait(false);
                 if (!byDigest.TryGetValue(digest, out var matches))
+                {
                     byDigest[digest] = matches = [];
+                }
+
                 matches.Add(file.Path);
             }
 
             foreach (var (digest, matches) in byDigest)
             {
                 if (matches.Count >= 2)
+                {
                     result.Add(new FileDuplicateGroup(lengthGroup.Key, digest, matches.AsReadOnly()));
+                }
             }
         }
 
@@ -110,7 +121,10 @@ public static class FileHashHelper
         var digest = await ComputeSha256Async(stream, cancellationToken).ConfigureAwait(false);
         VerifyUnchanged(expected, stream.Length);
         if (stream.Position != expected.Length)
+        {
             throw new IOException($"File length changed while hashing: {expected.Path}");
+        }
+
         return digest;
     }
 
@@ -124,7 +138,9 @@ public static class FileHashHelper
     {
         var actual = ReadSnapshot(expected.Path);
         if (openFileLength != expected.Length || actual.Length != expected.Length || actual.LastWriteTimeUtc != expected.LastWriteTimeUtc)
+        {
             throw new IOException($"File changed while hashing: {expected.Path}");
+        }
     }
 
     private readonly record struct FileSnapshot(string Path, long Length, DateTime LastWriteTimeUtc);

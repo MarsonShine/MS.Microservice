@@ -17,7 +17,10 @@ public sealed class HtmlPdfDemoRequest
     /// <summary>四边页边距，单位毫米，默认 10。</summary>
     [Range(0d, 499d)] public double MarginMillimeters { get; set; } = 10;
     /// <summary>是否优先采用 CSS @page 尺寸，默认 false。</summary>
-    public bool PreferCssPageSize { get; set; }
+    public bool PreferCssPageSize
+    {
+        get; set;
+    }
     /// <summary>是否打印背景，默认 true。</summary>
     public bool PrintBackground { get; set; } = true;
     /// <summary>最大 PDF 页数，默认 20；超过时失败，不截断。</summary>

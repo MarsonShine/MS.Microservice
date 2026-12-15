@@ -8,6 +8,10 @@ internal sealed class CacheDemo
     private long _reads;
     internal long Reads => Interlocked.Read(ref _reads);
     internal ValueTask<string> Read(string scope, CancellationToken token)
-    { token.ThrowIfCancellationRequested(); Interlocked.Increment(ref _reads); return ValueTask.FromResult(_source.GetOrAdd(scope, "初始示例值")); }
+    {
+        token.ThrowIfCancellationRequested();
+        Interlocked.Increment(ref _reads);
+        return ValueTask.FromResult(_source.GetOrAdd(scope, "初始示例值"));
+    }
     internal void Write(string scope, string value) => _source[scope] = value;
 }

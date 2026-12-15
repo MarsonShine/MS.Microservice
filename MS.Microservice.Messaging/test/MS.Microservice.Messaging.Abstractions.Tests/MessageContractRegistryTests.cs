@@ -36,7 +36,10 @@ public sealed class MessageContractRegistryTests
     [InlineData("{}")]
     public void RejectsInvalidOrUnidentifiedPayload(string payload)
     {
-        var message = _registry.Serialize(NewEvent()) with { Payload = payload };
+        var message = _registry.Serialize(NewEvent()) with
+        {
+            Payload = payload
+        };
         Assert.Throws<MessageContractException>(() => _registry.Deserialize(message));
     }
 
@@ -89,7 +92,9 @@ public sealed class MessageContractRegistryTests
                 new(message.Id, "audit", correlationId, traceParent, traceState)));
             Assert.Throws<MessageContractException>(() => _registry.Deserialize(serialized with
             {
-                CorrelationId = correlationId, TraceParent = traceParent, TraceState = traceState
+                CorrelationId = correlationId,
+                TraceParent = traceParent,
+                TraceState = traceState
             }));
         }
     }
@@ -104,7 +109,9 @@ public sealed class MessageContractRegistryTests
         var serialized = _registry.Serialize(message);
         var incoming = serialized with
         {
-            CorrelationId = correlationId, TraceParent = traceParent, TraceState = traceState
+            CorrelationId = correlationId,
+            TraceParent = traceParent,
+            TraceState = traceState
         };
         Assert.Equal(valid, MessageMetadataLimits.AreValid(correlationId, traceParent, traceState));
         if (valid)
@@ -146,7 +153,10 @@ public sealed class MessageContractRegistryTests
             var registry = new MessageContractRegistry([contract]);
             Assert.Equal(name, registry.Get(typeof(Changed)).Name);
         }
-        else Assert.Throws<ArgumentException>(() => new MessageContractRegistry([contract]));
+        else
+        {
+            Assert.Throws<ArgumentException>(() => new MessageContractRegistry([contract]));
+        }
     }
 
     [Fact]
@@ -174,7 +184,10 @@ public sealed class MessageContractRegistryTests
     }
 
     private static Changed NewEvent() => new(Guid.NewGuid(), DateTimeOffset.UtcNow, "value", 1, State.Active, null);
-    public enum State { Inactive, Active }
+    public enum State
+    {
+        Inactive, Active
+    }
     public sealed record Details(string Value);
     public sealed record Changed(Guid Id, DateTimeOffset OccurredAtUtc, string? Name, int Count, State State,
         Details? Details) : IIntegrationEvent;

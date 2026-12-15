@@ -62,13 +62,20 @@ internal sealed class DashboardTestHost : IAsyncDisposable
             options.SchedulesAuthorizationPolicy = "Operators";
         });
         host._app = builder.Build();
-        if (pathBase is not null) host._app.UsePathBase(pathBase);
+        if (pathBase is not null)
+        {
+            host._app.UsePathBase(pathBase);
+        }
+
         host._app.UseRouting();
         host._app.UseAuthentication();
         host._app.UseAuthorization();
         host._app.MapTaskDashboard();
         await using (var scope = host.Services.CreateAsyncScope())
+        {
             await scope.ServiceProvider.GetRequiredService<DashboardContext>().Database.EnsureCreatedAsync();
+        }
+
         await host._app.StartAsync();
         host.Client = host._app.GetTestClient();
         return host;
@@ -79,7 +86,10 @@ internal sealed class DashboardTestHost : IAsyncDisposable
         Client.DefaultRequestHeaders.Remove("X-Test-User");
         Client.DefaultRequestHeaders.Remove("X-Test-Operator");
         Client.DefaultRequestHeaders.Add("X-Test-User", name);
-        if (isOperator) Client.DefaultRequestHeaders.Add("X-Test-Operator", "true");
+        if (isOperator)
+        {
+            Client.DefaultRequestHeaders.Add("X-Test-Operator", "true");
+        }
     }
 
     internal async Task ConnectAsync()
@@ -113,10 +123,22 @@ internal sealed class DashboardTestHost : IAsyncDisposable
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var name = Request.Headers["X-Test-User"].ToString();
-            if (name.Length == 0) return Task.FromResult(AuthenticateResult.NoResult());
+            if (name.Length == 0)
+            {
+                return Task.FromResult(AuthenticateResult.NoResult());
+            }
+
             var claims = new List<Claim>();
-            if (name != "no-scope") claims.Add(new(ClaimTypes.NameIdentifier, name));
-            if (Request.Headers["X-Test-Operator"] == "true") claims.Add(new(ClaimTypes.Role, "Operator"));
+            if (name != "no-scope")
+            {
+                claims.Add(new(ClaimTypes.NameIdentifier, name));
+            }
+
+            if (Request.Headers["X-Test-Operator"] == "true")
+            {
+                claims.Add(new(ClaimTypes.Role, "Operator"));
+            }
+
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));
         }
     }

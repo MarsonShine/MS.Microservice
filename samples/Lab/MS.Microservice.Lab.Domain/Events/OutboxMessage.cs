@@ -64,7 +64,10 @@ public sealed class OutboxMessage
     }
 
     /// <summary>Message identifier used for idempotency and tracing.</summary>
-    public Guid MessageId { get; set; }
+    public Guid MessageId
+    {
+        get; set;
+    }
 
     /// <summary>CLR or integration contract type name.</summary>
     public string MessageType { get; set; } = string.Empty;
@@ -76,49 +79,91 @@ public sealed class OutboxMessage
     public string ContentType { get; set; } = "application/json";
 
     /// <summary>UTC time when the event occurred.</summary>
-    public DateTimeOffset OccurredAtUtc { get; set; }
+    public DateTimeOffset OccurredAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>UTC time when the outbox record was created.</summary>
-    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset CreatedAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>Current publishing status.</summary>
-    public OutboxMessageStatus Status { get; set; }
+    public OutboxMessageStatus Status
+    {
+        get; set;
+    }
 
     /// <summary>Number of failed publishing attempts.</summary>
-    public int RetryCount { get; set; }
+    public int RetryCount
+    {
+        get; set;
+    }
 
     /// <summary>Maximum allowed retry attempts before dead-lettering.</summary>
     public int MaxRetryCount { get; set; } = 10;
 
     /// <summary>UTC time when the message can be retried.</summary>
-    public DateTimeOffset? NextAttemptAtUtc { get; set; }
+    public DateTimeOffset? NextAttemptAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>Token owned by the publisher that claimed this message.</summary>
-    public Guid? LockToken { get; set; }
+    public Guid? LockToken
+    {
+        get; set;
+    }
 
     /// <summary>UTC time after which another publisher may reclaim this message.</summary>
-    public DateTimeOffset? LockedUntilUtc { get; set; }
+    public DateTimeOffset? LockedUntilUtc
+    {
+        get; set;
+    }
 
     /// <summary>UTC time of the latest publishing attempt.</summary>
-    public DateTimeOffset? LastAttemptAtUtc { get; set; }
+    public DateTimeOffset? LastAttemptAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>UTC time when publishing completed.</summary>
-    public DateTimeOffset? PublishedAtUtc { get; set; }
+    public DateTimeOffset? PublishedAtUtc
+    {
+        get; set;
+    }
 
     /// <summary>Last sanitized publishing error.</summary>
-    public string? LastError { get; set; }
+    public string? LastError
+    {
+        get; set;
+    }
 
     /// <summary>Distributed trace id associated with the message.</summary>
-    public string? TraceId { get; set; }
+    public string? TraceId
+    {
+        get; set;
+    }
 
     /// <summary>Application correlation id associated with the message.</summary>
-    public string? CorrelationId { get; set; }
+    public string? CorrelationId
+    {
+        get; set;
+    }
 
     /// <summary>W3C parent context captured with the business transaction.</summary>
-    public string? TraceParent { get; set; }
+    public string? TraceParent
+    {
+        get; set;
+    }
 
     /// <summary>W3C vendor trace state captured with the business transaction.</summary>
-    public string? TraceState { get; set; }
+    public string? TraceState
+    {
+        get; set;
+    }
 
     /// <summary>Marks the message as currently being published.</summary>
     public void MarkPublishing(DateTimeOffset nowUtc)

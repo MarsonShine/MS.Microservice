@@ -33,7 +33,10 @@ public static class CsvHelper
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!source.CanRead)
+        {
             throw new ArgumentException("The stream must be readable.", nameof(source));
+        }
+
         options ??= new CsvOptions();
         options.Validate();
         cancellationToken.ThrowIfCancellationRequested();
@@ -61,13 +64,17 @@ public static class CsvHelper
                 {
                     firstCharacter = false;
                     if (character == '\uFEFF')
+                    {
                         continue;
+                    }
                 }
                 if (skipLineFeed)
                 {
                     skipLineFeed = false;
                     if (character == '\n')
+                    {
                         continue;
+                    }
                 }
 
                 if (state != FieldState.Quoted && character is '\r' or '\n')
@@ -83,15 +90,22 @@ public static class CsvHelper
                 }
 
                 if (++recordChars > options.MaxRecordChars)
+                {
                     throw Error("The record exceeds MaxRecordChars.");
+                }
+
                 hasRecord = true;
                 switch (state)
                 {
                     case FieldState.Start:
                         if (character == '"')
+                        {
                             state = FieldState.Quoted;
+                        }
                         else if (character == options.Delimiter)
+                        {
                             AddField();
+                        }
                         else
                         {
                             field.Append(character);
@@ -105,15 +119,25 @@ public static class CsvHelper
                             state = FieldState.Start;
                         }
                         else if (character == '"')
+                        {
                             throw Error("A quote must start at the beginning of a field.");
+                        }
                         else
+                        {
                             field.Append(character);
+                        }
+
                         break;
                     case FieldState.Quoted:
                         if (character == '"')
+                        {
                             state = FieldState.AfterQuote;
+                        }
                         else
+                        {
                             field.Append(character);
+                        }
+
                         break;
                     case FieldState.AfterQuote:
                         if (character == '"')
@@ -127,7 +151,10 @@ public static class CsvHelper
                             state = FieldState.Start;
                         }
                         else
+                        {
                             throw Error("Only a delimiter or record ending may follow a closing quote.");
+                        }
+
                         break;
                 }
             }
@@ -135,7 +162,10 @@ public static class CsvHelper
 
         cancellationToken.ThrowIfCancellationRequested();
         if (state == FieldState.Quoted)
+        {
             throw Error("The quoted field has no closing quote.");
+        }
+
         if (hasRecord)
         {
             AddField();
@@ -145,7 +175,10 @@ public static class CsvHelper
         void AddField()
         {
             if (fields.Count >= options.MaxColumns)
+            {
                 throw Error("The record exceeds MaxColumns.");
+            }
+
             fields.Add(field.ToString());
             field.Clear();
         }
@@ -176,7 +209,10 @@ public static class CsvHelper
             ArgumentNullException.ThrowIfNull(asyncRows, nameof(rows));
         }
         if (!destination.CanWrite)
+        {
             throw new ArgumentException("The stream must be writable.", nameof(destination));
+        }
+
         options ??= new CsvOptions();
         options.Validate();
         cancellationToken.ThrowIfCancellationRequested();
@@ -207,9 +243,14 @@ public static class CsvHelper
                 var row = enumerator is not null ? enumerator.Current : asyncEnumerator!.Current;
                 rowNumber++;
                 if (row is null || row.Count == 0)
+                {
                     throw new CsvFormatException("A record must contain at least one field.", rowNumber, 1);
+                }
+
                 if (row.Count > options.MaxColumns)
+                {
                     throw new CsvFormatException("The record exceeds MaxColumns.", rowNumber, options.MaxColumns + 1);
+                }
 
                 long recordChars = 0;
                 for (var column = 0; column < row.Count; column++)
@@ -218,7 +259,10 @@ public static class CsvHelper
                     var value = row[column] ?? string.Empty;
                     recordChars += (long)value.Length + (column == 0 ? 0 : 1);
                     if (recordChars > options.MaxRecordChars)
+                    {
                         throw new CsvFormatException("The record exceeds MaxRecordChars.", rowNumber, column + 1);
+                    }
+
                     var quote = value.StartsWith('\uFEFF');
                     int quotes = 0;
                     for (int offset = 0; offset < value.Length;)
@@ -226,22 +270,49 @@ public static class CsvHelper
                         cancellationToken.ThrowIfCancellationRequested();
                         var part = value.AsSpan(offset, Math.Min(value.Length - offset, WriteBlockSize));
                         quote = quote || part.ContainsAny(syntax);
-                        if (quote) quotes += part.Count('"');
+                        if (quote)
+                        {
+                            quotes += part.Count('"');
+                        }
+
                         offset += part.Length;
                     }
                     if (quote)
+                    {
                         recordChars += (long)quotes + 2;
-                    if (recordChars > options.MaxRecordChars)
-                        throw new CsvFormatException("The record exceeds MaxRecordChars.", rowNumber, column + 1);
+                    }
 
-                    if (WriteBlockSize - used < 2) await WriteBlockAsync().ConfigureAwait(false);
-                    if (column != 0) block[used++] = delimiter;
-                    if (quote) block[used++] = '"';
+                    if (recordChars > options.MaxRecordChars)
+                    {
+                        throw new CsvFormatException("The record exceeds MaxRecordChars.", rowNumber, column + 1);
+                    }
+
+                    if (WriteBlockSize - used < 2)
+                    {
+                        await WriteBlockAsync().ConfigureAwait(false);
+                    }
+
+                    if (column != 0)
+                    {
+                        block[used++] = delimiter;
+                    }
+
+                    if (quote)
+                    {
+                        block[used++] = '"';
+                    }
+
                     if (quotes == 0)
                     {
-                        if (value.Length > WriteBlockSize - used) await WriteBlockAsync().ConfigureAwait(false);
+                        if (value.Length > WriteBlockSize - used)
+                        {
+                            await WriteBlockAsync().ConfigureAwait(false);
+                        }
+
                         if (value.Length > WriteBlockSize)
+                        {
                             await writer.WriteAsync(value.AsMemory(), cancellationToken).ConfigureAwait(false);
+                        }
                         else
                         {
                             value.CopyTo(0, block, used, value.Length);
@@ -255,7 +326,11 @@ public static class CsvHelper
                             cancellationToken.ThrowIfCancellationRequested();
                             // Even an all-quote piece fits once every quote has been doubled.
                             int count = Math.Min(value.Length - offset, WriteBlockSize / 2);
-                            if (2 * count > WriteBlockSize - used) await WriteBlockAsync().ConfigureAwait(false);
+                            if (2 * count > WriteBlockSize - used)
+                            {
+                                await WriteBlockAsync().ConfigureAwait(false);
+                            }
+
                             var part = value.AsSpan(offset, count);
                             var destinationPart = block.AsSpan(used);
                             used += quotes <= value.Length / MinCharsPerSparseQuote
@@ -266,15 +341,27 @@ public static class CsvHelper
                     }
                     if (quote)
                     {
-                        if (used == WriteBlockSize) await WriteBlockAsync().ConfigureAwait(false);
+                        if (used == WriteBlockSize)
+                        {
+                            await WriteBlockAsync().ConfigureAwait(false);
+                        }
+
                         block[used++] = '"';
                     }
                 }
 
-                if (options.NewLine.Length > WriteBlockSize - used) await WriteBlockAsync().ConfigureAwait(false);
+                if (options.NewLine.Length > WriteBlockSize - used)
+                {
+                    await WriteBlockAsync().ConfigureAwait(false);
+                }
+
                 options.NewLine.CopyTo(0, block, used, options.NewLine.Length);
                 used += options.NewLine.Length;
-                if (used == WriteBlockSize) await WriteBlockAsync().ConfigureAwait(false);
+                if (used == WriteBlockSize)
+                {
+                    await WriteBlockAsync().ConfigureAwait(false);
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
@@ -326,7 +413,11 @@ public static class CsvHelper
 
         Task WriteBlockAsync()
         {
-            if (used == 0) return Task.CompletedTask;
+            if (used == 0)
+            {
+                return Task.CompletedTask;
+            }
+
             int count = used;
             maximumUsed = Math.Max(maximumUsed, count);
             used = 0;
@@ -353,7 +444,10 @@ public static class CsvHelper
         foreach (char c in source)
         {
             destination[written++] = c;
-            if (c == '"') destination[written++] = c;
+            if (c == '"')
+            {
+                destination[written++] = c;
+            }
         }
         return written;
     }
@@ -373,5 +467,8 @@ public static class CsvHelper
         return written + source.Length;
     }
 
-    private enum FieldState { Start, Unquoted, Quoted, AfterQuote }
+    private enum FieldState
+    {
+        Start, Unquoted, Quoted, AfterQuote
+    }
 }

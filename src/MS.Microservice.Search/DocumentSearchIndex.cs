@@ -43,12 +43,21 @@ public sealed partial class DocumentSearchIndex : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.DirectoryPath);
         if (!System.IO.Path.IsPathFullyQualified(options.DirectoryPath))
+        {
             throw new ArgumentException("Use an absolute, trusted index directory.", nameof(options));
+        }
+
         if (options.MaximumBatchSize is < 1 or > 100_000 || options.MaximumContentCharacters is < 1 or > 16_000_000
-            || options.MaximumBatchContentCharacters is < 1 or > 256_000_000
-            || !double.IsFinite(options.WriteBufferMegabytes) || options.WriteBufferMegabytes is < 16 or > 1024)
+                    || options.MaximumBatchContentCharacters is < 1 or > 256_000_000
+                    || !double.IsFinite(options.WriteBufferMegabytes) || options.WriteBufferMegabytes is < 16 or > 1024)
+        {
             throw new ArgumentOutOfRangeException(nameof(options));
-        _options = options with { DirectoryPath = System.IO.Path.GetFullPath(options.DirectoryPath) };
+        }
+
+        _options = options with
+        {
+            DirectoryPath = System.IO.Path.GetFullPath(options.DirectoryPath)
+        };
         _directory = FSDirectory.Open(_options.DirectoryPath);
         IndexWriter? writer = null;
         Analyzer? analyzer = null;
@@ -65,9 +74,14 @@ public sealed partial class DocumentSearchIndex : IDisposable
             {
                 using var reader = DirectoryReader.Open(_directory);
                 if (!reader.IndexCommit.UserData.TryGetValue("schema", out var schema) || schema != Schema)
+                {
                     throw new InvalidDataException("This directory contains an incompatible index; choose a new index directory.");
+                }
+
                 if (!reader.IndexCommit.UserData.TryGetValue("identity", out identity) || !Guid.TryParseExact(identity, "N", out _))
+                {
                     throw new InvalidDataException("The index identity is missing or invalid.");
+                }
             }
             analyzer = CreateAnalyzer();
             writer = new IndexWriter(_directory, new IndexWriterConfig(LuceneVersion.LUCENE_48, analyzer)
@@ -78,7 +92,11 @@ public sealed partial class DocumentSearchIndex : IDisposable
                 MergePolicy = new SortingMergePolicy(new TieredMergePolicy(), PathSort)
             });
             writer.SetCommitData(new Dictionary<string, string> { ["schema"] = Schema, ["identity"] = identity });
-            if (!exists) writer.Commit();
+            if (!exists)
+            {
+                writer.Commit();
+            }
+
             _analyzer = analyzer;
             _identity = identity;
             _writer = writer;
@@ -87,7 +105,10 @@ public sealed partial class DocumentSearchIndex : IDisposable
         }
         catch
         {
-            try { writer?.Rollback(); }
+            try
+            {
+                writer?.Rollback();
+            }
             finally { analyzer?.Dispose(); _directory.Dispose(); }
             throw;
         }
@@ -104,12 +125,18 @@ public sealed partial class DocumentSearchIndex : IDisposable
         {
             ArgumentNullException.ThrowIfNull(change);
             cancellationToken.ThrowIfCancellationRequested();
-            if (prepared.Count == _options.MaximumBatchSize) throw new ArgumentOutOfRangeException(nameof(changes), "The batch exceeds MaximumBatchSize.");
+            if (prepared.Count == _options.MaximumBatchSize)
+            {
+                throw new ArgumentOutOfRangeException(nameof(changes), "The batch exceeds MaximumBatchSize.");
+            }
+
             if (change.Document is { } source)
             {
                 contentCharacters = checked(contentCharacters + (source.Content?.Length ?? 0));
                 if (contentCharacters > _options.MaximumBatchContentCharacters)
+                {
                     throw new ArgumentOutOfRangeException(nameof(changes), "The batch exceeds MaximumBatchContentCharacters.");
+                }
             }
             prepared.Add(Prepare(change));
         }
@@ -126,12 +153,22 @@ public sealed partial class DocumentSearchIndex : IDisposable
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!planned.TryGetValue(item.Key, out var current) && !_pending.TryGetValue(item.Key, out current))
+                    {
                         current = ReadRevision(searcher, item.Key);
-                    if (current is not null && item.Change.Version < current.Version) { stale++; continue; }
+                    }
+
+                    if (current is not null && item.Change.Version < current.Version)
+                    {
+                        stale++;
+                        continue;
+                    }
                     if (current is not null && item.Change.Version == current.Version)
                     {
                         if (item.Fingerprint != current.Fingerprint)
+                        {
                             throw new SearchVersionConflictException(item.Change.Scope, item.Change.DocumentId, item.Change.Version);
+                        }
+
                         unchanged++;
                         continue;
                     }
@@ -179,7 +216,10 @@ public sealed partial class DocumentSearchIndex : IDisposable
         _searchers.MaybeRefreshBlocking();
         _pending.Clear();
         var searcher = _searchers.Acquire();
-        try { return ((DirectoryReader)searcher.IndexReader).Version; }
+        try
+        {
+            return ((DirectoryReader)searcher.IndexReader).Version;
+        }
         finally { _searchers.Release(searcher); }
     }
 
@@ -190,14 +230,21 @@ public sealed partial class DocumentSearchIndex : IDisposable
         ArgumentNullException.ThrowIfNull(change);
         ValidateText(change.Scope, 256, nameof(change.Scope));
         ValidateText(change.DocumentId, 256, nameof(change.DocumentId));
-        if (change.Version < 1) throw new ArgumentOutOfRangeException(nameof(change.Version));
+        if (change.Version < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(change.Version));
+        }
+
         var document = change.Document;
         if (document is not null)
         {
             ValidateText(document.FileName, 512, nameof(document.FileName));
             ValidateText(document.Path, 4096, nameof(document.Path));
             ValidateText(document.Content, maximumContentCharacters, nameof(document.Content), allowEmpty: true);
-            if (document.LengthBytes < 0) throw new ArgumentOutOfRangeException(nameof(document.LengthBytes));
+            if (document.LengthBytes < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(document.LengthBytes));
+            }
         }
     }
 
@@ -233,12 +280,20 @@ public sealed partial class DocumentSearchIndex : IDisposable
             new SortedDocValuesField("path_sort", new BytesRef(prepared.IndexedPath)),
             new SortedDocValuesField("id_sort", new BytesRef(change.DocumentId))
         };
-        if (source is null) return document;
+        if (source is null)
+        {
+            return document;
+        }
+
         document.Add(new StoredField("name", source.FileName));
         document.Add(new StoredField("path", source.Path));
         document.Add(new StoredField("length", source.LengthBytes));
         document.Add(new StringField("extension", prepared.IndexedExtension, Field.Store.NO));
-        if (source.ModifiedAtUtc is { } modified) document.Add(new Int64Field("modified", modified.UtcTicks, Field.Store.YES));
+        if (source.ModifiedAtUtc is { } modified)
+        {
+            document.Add(new Int64Field("modified", modified.UtcTicks, Field.Store.YES));
+        }
+
         for (var gram = 1; gram <= 3; gram++)
         {
             document.Add(new TextField($"name_g{gram}", prepared.IndexedName, Field.Store.NO));
@@ -251,9 +306,17 @@ public sealed partial class DocumentSearchIndex : IDisposable
 
     private static Revision? ReadRevision(IndexSearcher searcher, string key)
     {
-        if (searcher.IndexReader.NumDocs == 0) return null;
+        if (searcher.IndexReader.NumDocs == 0)
+        {
+            return null;
+        }
+
         var hits = searcher.Search(new TermQuery(new Term("key", key)), 1).ScoreDocs;
-        if (hits.Length == 0) return null;
+        if (hits.Length == 0)
+        {
+            return null;
+        }
+
         var document = searcher.Doc(hits[0].Doc, new HashSet<string> { "version", "fingerprint" });
         return new(long.Parse(document.Get("version"), CultureInfo.InvariantCulture), document.Get("fingerprint"));
     }
@@ -262,7 +325,13 @@ public sealed partial class DocumentSearchIndex : IDisposable
     {
         var fields = new Dictionary<string, Analyzer>(StringComparer.Ordinal);
         foreach (var field in new[] { "name", "path" })
-            for (var gram = 1; gram <= 3; gram++) fields[$"{field}_g{gram}"] = new FixedGramAnalyzer(gram);
+        {
+            for (var gram = 1; gram <= 3; gram++)
+            {
+                fields[$"{field}_g{gram}"] = new FixedGramAnalyzer(gram);
+            }
+        }
+
         fields["body"] = new StandardAnalyzer(LuceneVersion.LUCENE_48, CharArraySet.Empty);
         return new PerFieldAnalyzerWrapper(new KeywordAnalyzer(), fields);
     }
@@ -271,7 +340,10 @@ public sealed partial class DocumentSearchIndex : IDisposable
     {
         ArgumentNullException.ThrowIfNull(value, parameter);
         if ((!allowEmpty && string.IsNullOrWhiteSpace(value)) || value.Length > maximum)
+        {
             throw new ArgumentOutOfRangeException(parameter);
+        }
+
         _ = Utf8.GetByteCount(value);
     }
 
@@ -310,7 +382,13 @@ public sealed partial class DocumentSearchIndex : IDisposable
 
     private void Leave()
     {
-        lock (_lifetime) { if (--_operations == 0) Monitor.PulseAll(_lifetime); }
+        lock (_lifetime)
+        {
+            if (--_operations == 0)
+            {
+                Monitor.PulseAll(_lifetime);
+            }
+        }
     }
 
     /// <summary>Waits for active operations, then discards unpublished changes and releases the writer lock.</summary>
@@ -320,17 +398,31 @@ public sealed partial class DocumentSearchIndex : IDisposable
         {
             if (_closing)
             {
-                while (!_closed) Monitor.Wait(_lifetime);
+                while (!_closed)
+                {
+                    Monitor.Wait(_lifetime);
+                }
+
                 return;
             }
             _closing = true;
-            while (_operations != 0) Monitor.Wait(_lifetime);
+            while (_operations != 0)
+            {
+                Monitor.Wait(_lifetime);
+            }
+
             try
             {
-                try { _searchers.Dispose(); }
+                try
+                {
+                    _searchers.Dispose();
+                }
                 finally
                 {
-                    try { _writer.Rollback(); }
+                    try
+                    {
+                        _writer.Rollback();
+                    }
                     finally { _analyzer.Dispose(); _directory.Dispose(); }
                 }
             }

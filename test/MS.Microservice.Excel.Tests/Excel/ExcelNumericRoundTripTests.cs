@@ -74,9 +74,15 @@ public sealed class ExcelNumericRoundTripTests
     private sealed class NumberRow
     {
         [ExcelColumn("Id")]
-        public long Id { get; set; }
+        public long Id
+        {
+            get; set;
+        }
 
         [ExcelColumn("Amount")]
-        public decimal Amount { get; set; }
+        public decimal Amount
+        {
+            get; set;
+        }
     }
 }

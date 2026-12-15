@@ -59,9 +59,21 @@ public sealed class RegistrationTests
     public void InvalidConfigurationFailsBeforeAnyConnection(string invalid)
     {
         var options = Options();
-        if (invalid == "schema") options.Schema = "unsafe;schema";
-        if (invalid == "database") options.ConnectionString = "";
-        if (invalid == "broker") options.BrokerConnectionString = "https://localhost";
+        if (invalid == "schema")
+        {
+            options.Schema = "unsafe;schema";
+        }
+
+        if (invalid == "database")
+        {
+            options.ConnectionString = "";
+        }
+
+        if (invalid == "broker")
+        {
+            options.BrokerConnectionString = "https://localhost";
+        }
+
         Assert.Throws<ArgumentException>(() => options.Validate());
     }
 

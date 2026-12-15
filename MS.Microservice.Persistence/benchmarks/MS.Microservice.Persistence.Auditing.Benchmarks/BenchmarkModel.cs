@@ -5,7 +5,13 @@ using MS.Microservice.Persistence.EFCore.Auditing;
 
 namespace MS.Microservice.Persistence.Auditing.Benchmarks;
 
-internal interface ISchemaContext { string Schema { get; } }
+internal interface ISchemaContext
+{
+    string Schema
+    {
+        get;
+    }
+}
 internal sealed class PlainContext(DbContextOptions<PlainContext> options, string schema) : DbContext(options), ISchemaContext
 {
     public string Schema => schema;
@@ -44,23 +50,50 @@ internal static class BenchmarkModel
 }
 internal sealed class Order
 {
-    public Guid Id { get; set; }
-    public int Worker { get; set; }
-    public int Number { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
+    public int Worker
+    {
+        get; set;
+    }
+    public int Number
+    {
+        get; set;
+    }
     public int Quantity { get; set; } = 1;
     public decimal Amount { get; set; } = 12.5m;
-    public bool Approved { get; set; }
-    public int LastSeen { get; set; }
+    public bool Approved
+    {
+        get; set;
+    }
+    public int LastSeen
+    {
+        get; set;
+    }
 }
 internal sealed class Stock
 {
-    public Guid Id { get; set; }
-    public Guid OrderId { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
+    public Guid OrderId
+    {
+        get; set;
+    }
     public int Available { get; set; } = 100000;
 }
 internal sealed class Approval
 {
-    public Guid Id { get; set; }
-    public Guid OrderId { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
+    public Guid OrderId
+    {
+        get; set;
+    }
     public string Note { get; set; } = "Approved by benchmark";
 }

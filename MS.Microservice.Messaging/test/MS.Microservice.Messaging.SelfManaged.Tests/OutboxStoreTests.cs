@@ -124,12 +124,17 @@ public sealed class OutboxStoreTests
         await context.Database.EnsureCreatedAsync();
         var clock = new Clock();
         for (var i = 0; i < 3; i++)
+        {
             context.Add(OutboxEntry.From(Registry().Serialize(NewEvent()), clock.GetUtcNow().UtcDateTime));
+        }
+
         await context.SaveChangesAsync();
         var store = new OutboxStore<BusinessContext>(context, new SelfManagedOptions(), clock);
 
         await using (var claims = store.ClaimAsync(Guid.NewGuid(), default).GetAsyncEnumerator())
+        {
             Assert.True(await claims.MoveNextAsync());
+        }
 
         var entries = await context.Set<OutboxEntry>().AsNoTracking().ToListAsync();
         Assert.Single(entries, entry => entry.State == OutboxState.Publishing);
@@ -156,7 +161,10 @@ public sealed class OutboxStoreTests
 
     private sealed class AdvanceClockAfterRead(Clock clock, TimeSpan elapsed) : DbCommandInterceptor
     {
-        public bool Armed { get; set; }
+        public bool Armed
+        {
+            get; set;
+        }
 
         public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)

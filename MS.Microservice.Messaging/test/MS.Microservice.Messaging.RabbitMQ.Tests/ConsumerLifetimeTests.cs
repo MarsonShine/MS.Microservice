@@ -43,7 +43,11 @@ public sealed class ConsumerLifetimeTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await service.StopAsync(timeout.Token);
         }
-        if (delivery is not null) await delivery.WaitAsync(TimeSpan.FromSeconds(5));
+        if (delivery is not null)
+        {
+            await delivery.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
         await channel.Received().DisposeAsync();
         await connection.Received().DisposeAsync();
         await channel.DidNotReceive().BasicAckAsync(Arg.Any<ulong>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());

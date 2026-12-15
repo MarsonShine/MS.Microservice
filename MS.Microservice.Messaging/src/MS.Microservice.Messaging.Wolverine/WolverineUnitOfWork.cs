@@ -20,10 +20,17 @@ public sealed class WolverineUnitOfWork<TContext>(TContext context,
     {
         ArgumentNullException.ThrowIfNull(message);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_active && _incoming is null) throw new InvalidOperationException("Enqueue requires an active unit of work.");
+        if (!_active && _incoming is null)
+        {
+            throw new InvalidOperationException("Enqueue requires an active unit of work.");
+        }
+
         var snapshot = registry.Serialize(message);
         if (_pending.TryGetValue(message.Id, out var existing) && existing != snapshot)
+        {
             throw new MessageContractException("A message Id cannot identify different payloads in one transaction.");
+        }
+
         _pending[message.Id] = snapshot;
         return ValueTask.CompletedTask;
     }
@@ -35,11 +42,17 @@ public sealed class WolverineUnitOfWork<TContext>(TContext context,
         cancellationToken.ThrowIfCancellationRequested();
         if (_active || _incoming is not null)
         {
-            try { return await operation(cancellationToken); }
+            try
+            {
+                return await operation(cancellationToken);
+            }
             catch { _rollbackOnly = true; throw; }
         }
         if (context.Database.CurrentTransaction is not null)
+        {
             throw new InvalidOperationException("The messaging unit of work must own the outer transaction.");
+        }
+
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var outbox = createOutbox();
         _active = true;
@@ -48,15 +61,26 @@ public sealed class WolverineUnitOfWork<TContext>(TContext context,
         {
             var result = await operation(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (_rollbackOnly) throw new InvalidOperationException("A nested operation failed; this transaction cannot commit.");
+            if (_rollbackOnly)
+            {
+                throw new InvalidOperationException("A nested operation failed; this transaction cannot commit.");
+            }
+
             foreach (var snapshot in _pending.Values)
+            {
                 await outbox.PublishAsync(registry.Deserialize(snapshot));
+            }
+
             await outbox.SaveChangesAndFlushMessagesAsync(cancellationToken);
             return result;
         }
         catch
         {
-            if (outbox is NativeContext native) await native.ClearAllAsync();
+            if (outbox is NativeContext native)
+            {
+                await native.ClearAllAsync();
+            }
+
             context.ChangeTracker.Clear();
             throw;
         }
@@ -66,7 +90,10 @@ public sealed class WolverineUnitOfWork<TContext>(TContext context,
     internal void BeginIncoming(IMessageContext incoming)
     {
         if (_active || _incoming is not null || context.Database.CurrentTransaction is null)
+        {
             throw new InvalidOperationException("The native Wolverine transaction middleware must own incoming work.");
+        }
+
         _incoming = incoming;
         _rollbackOnly = false;
     }
@@ -74,9 +101,21 @@ public sealed class WolverineUnitOfWork<TContext>(TContext context,
     internal async Task FlushIncomingAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (_incoming is null || _rollbackOnly) throw new InvalidOperationException("Incoming transaction cannot commit.");
-        foreach (var snapshot in _pending.Values) await _incoming.PublishAsync(registry.Deserialize(snapshot));
+        if (_incoming is null || _rollbackOnly)
+        {
+            throw new InvalidOperationException("Incoming transaction cannot commit.");
+        }
+
+        foreach (var snapshot in _pending.Values)
+        {
+            await _incoming.PublishAsync(registry.Deserialize(snapshot));
+        }
     }
 
-    internal void EndIncoming() { _incoming = null; _pending.Clear(); _rollbackOnly = false; }
+    internal void EndIncoming()
+    {
+        _incoming = null;
+        _pending.Clear();
+        _rollbackOnly = false;
+    }
 }

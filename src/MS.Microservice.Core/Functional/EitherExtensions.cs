@@ -93,9 +93,9 @@ namespace MS.Microservice.Core.Functional
 
         extension<L, R>(Either<L, R> either)
         {
-            public Either<LL,RR> Map<LL,RR>(Func<L,LL> left, Func<R,RR> right) 
+            public Either<LL, RR> Map<LL, RR>(Func<L, LL> left, Func<R, RR> right)
                 => either.Match<Either<LL, RR>>(
-                    left: l => F.Left(left(l)), 
+                    left: l => F.Left(left(l)),
                     right: r => F.Right(right(r)));
 
             public Either<L, RR> Map<RR>(Func<R, RR> mapper)

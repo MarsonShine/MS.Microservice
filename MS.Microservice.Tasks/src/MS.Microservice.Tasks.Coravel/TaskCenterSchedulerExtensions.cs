@@ -13,7 +13,10 @@ public static class TaskCenterSchedulerExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         if (!services.Any(entry => entry.ServiceType == typeof(JobExecutor)))
+        {
             throw new InvalidOperationException("Call AddTaskExecution before AddCoravelTaskCenter.");
+        }
+
         services.TryAddScoped<TaskCenterTick>();
         services.AddHostedService<TaskCenterLifetime>();
         return services;
@@ -23,7 +26,11 @@ public static class TaskCenterSchedulerExtensions
     public static IScheduledEventConfiguration ScheduleTaskCenter(this IScheduler scheduler, int intervalSeconds = 1)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
-        if (intervalSeconds is < 1 or > 59) throw new ArgumentOutOfRangeException(nameof(intervalSeconds));
+        if (intervalSeconds is < 1 or > 59)
+        {
+            throw new ArgumentOutOfRangeException(nameof(intervalSeconds));
+        }
+
         return scheduler.Schedule<TaskCenterTick>().EverySeconds(intervalSeconds).PreventOverlapping("MS.Microservice.TaskCenter.Tick");
     }
 }

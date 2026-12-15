@@ -23,10 +23,16 @@ public sealed class LocalFileStorageCleanupTests : IDisposable
             File.SetAttributes(temporary, FileAttributes.ReadOnly);
             switch (variant)
             {
-                case 0: throw new IOException("source I/O failure");
-                case 1: throw new InvalidDataException("source format failure");
-                case 2: cancellation.Cancel(); break;
-                case 3: File.WriteAllText(Path.Combine(_root, key), "keep"); break;
+                case 0:
+                    throw new IOException("source I/O failure");
+                case 1:
+                    throw new InvalidDataException("source format failure");
+                case 2:
+                    cancellation.Cancel();
+                    break;
+                case 3:
+                    File.WriteAllText(Path.Combine(_root, key), "keep");
+                    break;
             }
         });
         try
@@ -35,18 +41,38 @@ public sealed class LocalFileStorageCleanupTests : IDisposable
             Assert.Equal(2, error.InnerExceptions.Count);
             switch (variant)
             {
-                case 0: Assert.Equal("source I/O failure", Assert.IsType<IOException>(error.InnerExceptions[0]).Message); break;
-                case 1: Assert.Equal("source format failure", Assert.IsType<InvalidDataException>(error.InnerExceptions[0]).Message); break;
-                case 2: Assert.IsAssignableFrom<OperationCanceledException>(error.InnerExceptions[0]); break;
-                case 3: Assert.IsType<IOException>(error.InnerExceptions[0]); break;
+                case 0:
+                    Assert.Equal("source I/O failure", Assert.IsType<IOException>(error.InnerExceptions[0]).Message);
+                    break;
+                case 1:
+                    Assert.Equal("source format failure", Assert.IsType<InvalidDataException>(error.InnerExceptions[0]).Message);
+                    break;
+                case 2:
+                    Assert.IsAssignableFrom<OperationCanceledException>(error.InnerExceptions[0]);
+                    break;
+                case 3:
+                    Assert.IsType<IOException>(error.InnerExceptions[0]);
+                    break;
             }
             Assert.IsType<UnauthorizedAccessException>(error.InnerExceptions[1]);
             Assert.True(input.CanRead);
             Assert.True(File.Exists(temporary));
-            if (variant == 3) Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(_root, key)));
-            else Assert.False(File.Exists(Path.Combine(_root, key)));
+            if (variant == 3)
+            {
+                Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(_root, key)));
+            }
+            else
+            {
+                Assert.False(File.Exists(Path.Combine(_root, key)));
+            }
         }
-        finally { if (temporary is not null && File.Exists(temporary)) File.SetAttributes(temporary, FileAttributes.Normal); }
+        finally
+        {
+            if (temporary is not null && File.Exists(temporary))
+            {
+                File.SetAttributes(temporary, FileAttributes.Normal);
+            }
+        }
     }
 
     private sealed class CallbackStream(Action callback) : MemoryStream
@@ -62,7 +88,9 @@ public sealed class LocalFileStorageCleanupTests : IDisposable
     {
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.LocalFileStorageCleanupTests")) + Path.DirectorySeparatorChar;
         if (Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal) && Directory.Exists(_root))
+        {
             Directory.Delete(_root, recursive: true);
+        }
     }
 }
 
@@ -70,6 +98,9 @@ internal sealed class WindowsStorageTheoryAttribute : TheoryAttribute
 {
     public WindowsStorageTheoryAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Uses Windows readonly-file deletion semantics to force a real cleanup failure.";
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Uses Windows readonly-file deletion semantics to force a real cleanup failure.";
+        }
     }
 }

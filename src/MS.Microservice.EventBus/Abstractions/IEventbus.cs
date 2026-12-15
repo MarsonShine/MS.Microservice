@@ -7,22 +7,22 @@ namespace MS.Microservice.EventBus.Abstractions;
 /// </summary>
 public interface IEventBus
 {
-	void Publish(IntegrationEvent @event);
+    void Publish(IntegrationEvent @event);
 
-	/// <summary>Publishes an event. Existing synchronous adapters use their Publish implementation.</summary>
-	Task PublishAsync(IntegrationEvent @event)
-	{
-		Publish(@event);
-		return Task.CompletedTask;
-	}
+    /// <summary>Publishes an event. Existing synchronous adapters use their Publish implementation.</summary>
+    Task PublishAsync(IntegrationEvent @event)
+    {
+        Publish(@event);
+        return Task.CompletedTask;
+    }
 
-	void Subscribe<TEvent, THandler>()
-		where TEvent : IntegrationEvent
-		where THandler : IIntegrationEventHandler<TEvent>;
+    void Subscribe<TEvent, THandler>()
+        where TEvent : IntegrationEvent
+        where THandler : IIntegrationEventHandler<TEvent>;
 
-	void Unsubscribe<TEvent, THandler>()
-		where THandler : IIntegrationEventHandler<TEvent>
-		where TEvent : IntegrationEvent;
+    void Unsubscribe<TEvent, THandler>()
+        where THandler : IIntegrationEventHandler<TEvent>
+        where TEvent : IntegrationEvent;
 }
 
 /// <summary>

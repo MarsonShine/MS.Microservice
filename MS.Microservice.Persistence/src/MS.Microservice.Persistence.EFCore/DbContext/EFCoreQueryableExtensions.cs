@@ -19,13 +19,19 @@ public static partial class EfCoreQueryableExtensions
         public IQueryable<T> ApplySpecification(ISpecification<T> spec, bool evaluateCriteriaOnly = false)
         {
             if (spec.IgnoreQueryFilters)
+            {
                 query = query.IgnoreQueryFilters();
+            }
 
             if (spec.Criteria is not null)
+            {
                 query = query.Where(spec.Criteria);
+            }
 
             if (evaluateCriteriaOnly)
+            {
                 return query;
+            }
 
             var includeVisitor = new EfCoreIncludeVisitor<T>();
             foreach (var include in spec.Includes)
@@ -59,8 +65,15 @@ public static partial class EfCoreQueryableExtensions
 
             if (spec.IsPagingEnabled)
             {
-                if (spec.Skip.HasValue) query = query.Skip(spec.Skip.Value);
-                if (spec.Take.HasValue) query = query.Take(spec.Take.Value);
+                if (spec.Skip.HasValue)
+                {
+                    query = query.Skip(spec.Skip.Value);
+                }
+
+                if (spec.Take.HasValue)
+                {
+                    query = query.Take(spec.Take.Value);
+                }
             }
 
             return query;
@@ -77,7 +90,9 @@ public static partial class EfCoreQueryableExtensions
             var appliedQuery = ApplySpecification(query, spec, evaluateCriteriaOnly: false);
 
             if (spec.Selector is null)
+            {
                 throw new InvalidOperationException("Projection specification requires a Selector.");
+            }
 
             return appliedQuery.Select(spec.Selector);
         }

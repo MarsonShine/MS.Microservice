@@ -10,8 +10,14 @@ public sealed record ProcessRunOptions
     /// <summary>Positive finite cleanup deadline within the CancellationTokenSource timer range.</summary>
     public TimeSpan CleanupTimeout { get; init; } = TimeSpan.FromSeconds(10);
     public int MaximumOutputCharacters { get; init; } = 262144;
-    public string? WorkingDirectory { get; init; }
-    public IReadOnlyDictionary<string, string?>? Environment { get; init; }
+    public string? WorkingDirectory
+    {
+        get; init;
+    }
+    public IReadOnlyDictionary<string, string?>? Environment
+    {
+        get; init;
+    }
 }
 
 public sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
@@ -27,24 +33,53 @@ public static class ProcessRunner
         options ??= new();
         if ((options.Timeout != Timeout.InfiniteTimeSpan && !IsValidFiniteTimeout(options.Timeout))
             || !IsValidFiniteTimeout(options.CleanupTimeout) || options.MaximumOutputCharacters < 1)
+        {
             throw new ArgumentOutOfRangeException(nameof(options));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
         {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
         };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        if (options.WorkingDirectory is not null) start.WorkingDirectory = options.WorkingDirectory;
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        if (options.WorkingDirectory is not null)
+        {
+            start.WorkingDirectory = options.WorkingDirectory;
+        }
+
         if (options.Environment is not null)
+        {
             foreach (var pair in options.Environment)
-                if (pair.Value is null) start.Environment.Remove(pair.Key);
-                else start.Environment[pair.Key] = pair.Value;
+            {
+                if (pair.Value is null)
+                {
+                    start.Environment.Remove(pair.Key);
+                }
+                else
+                {
+                    start.Environment[pair.Key] = pair.Value;
+                }
+            }
+        }
+
         using var process = new Process { StartInfo = start };
         using var deadline = new CancellationTokenSource(options.Timeout);
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
-        if (!process.Start()) throw new IOException("The process could not be started.");
+        if (!process.Start())
+        {
+            throw new IOException("The process could not be started.");
+        }
+
         var fault = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
         var output = CaptureAsync(process.StandardOutput);
         var errors = CaptureAsync(process.StandardError);
@@ -123,7 +158,10 @@ public static class ProcessRunner
                 while ((read = await reader.ReadAsync(buffer.AsMemory(), operation.Token).ConfigureAwait(false)) != 0)
                 {
                     if (result.Length > options.MaximumOutputCharacters - read)
+                    {
                         throw new InvalidDataException("Process diagnostic output exceeded the character limit.");
+                    }
+
                     result.Append(buffer, 0, read);
                 }
                 return result.ToString();

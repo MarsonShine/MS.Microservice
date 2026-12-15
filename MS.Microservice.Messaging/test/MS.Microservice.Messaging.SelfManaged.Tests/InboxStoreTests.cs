@@ -109,7 +109,10 @@ public sealed class InboxStoreTests
         var message = Registry().Serialize(NewEvent());
         await store.AcquireAsync(message, "audit", Guid.NewGuid(), default);
         await Assert.ThrowsAsync<MessageContractException>(() => store.AcquireAsync(
-            message with { Payload = "{}" }, "audit", Guid.NewGuid(), default));
+            message with
+            {
+                Payload = "{}"
+            }, "audit", Guid.NewGuid(), default));
         Assert.Equal(message.Payload, (await store.FindAsync(message.Id, "audit", default))!.Payload);
     }
 
@@ -148,7 +151,8 @@ public sealed class InboxStoreTests
         var message = Registry().Serialize(NewEvent()) with
         {
             CorrelationId = unicodeCorrelation ? new string('中', 85) : new string('a', 200),
-            TraceParent = new string('p', 128), TraceState = new string('中', 512)
+            TraceParent = new string('p', 128),
+            TraceState = new string('中', 512)
         };
         Assert.Equal(InboxAcquisition.Acquired,
             (await store.AcquireAsync(message, "audit", Guid.NewGuid(), default)).Result);

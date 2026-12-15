@@ -38,8 +38,14 @@ public sealed class MigrationCommandTests
         {
             var fullPath = Path.GetFullPath(path);
             if (!fullPath.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
+            {
                 throw new InvalidOperationException("Temporary output escaped its expected root.");
-            if (Directory.Exists(fullPath)) Directory.Delete(fullPath, recursive: true);
+            }
+
+            if (Directory.Exists(fullPath))
+            {
+                Directory.Delete(fullPath, recursive: true);
+            }
         }
     }
 

@@ -104,7 +104,10 @@ public sealed class OcrProcessorTests
             new(99, 60, [region]), new(100, 60, [region, region]), new(100, 60, [region with { Text = "123" }]),
             new(100, 60, [region with { Confidence = .49 }]), new(100, 60, [region with { Confidence = double.NaN }]),
             new(100, 60, [region with { Text = "" }]), new(100, 60, [region with { Corners = [new(1, 1)] }])
-        }) Assert.Throws<InvalidDataException>(() => OcrProcessor.ValidateResult(result, 100, 60, options));
+        })
+        {
+            Assert.Throws<InvalidDataException>(() => OcrProcessor.ValidateResult(result, 100, 60, options));
+        }
     }
 
     [Fact]
@@ -257,7 +260,11 @@ public sealed class OcrProcessorTests
         input.Position = 0;
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => Create(root.Path, o => o with
         {
-            Limits = new() { MaximumEncodedBytes = bytes.Length }, MaximumIntermediateBytes = 100
+            Limits = new()
+            {
+                MaximumEncodedBytes = bytes.Length
+            },
+            MaximumIntermediateBytes = 100
         }).RecognizeAsync(input));
         Assert.Contains("intermediate byte budget", error.Message, StringComparison.Ordinal);
         Assert.True(input.CanRead);
@@ -274,10 +281,21 @@ public sealed class OcrProcessorTests
         await File.WriteAllTextAsync(keep, "keep");
         using var input = new MemoryStream(Fixture("bilingual.png"));
         using var token = new CancellationTokenSource();
-        if (cancel) token.CancelAfter(TimeSpan.FromMilliseconds(100));
+        if (cancel)
+        {
+            token.CancelAfter(TimeSpan.FromMilliseconds(100));
+        }
+
         var task = Create(root.Path, o => cancel ? o : o with { Timeout = TimeSpan.FromMilliseconds(10) }).RecognizeAsync(input, token.Token);
-        if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
-        else await Assert.ThrowsAsync<TimeoutException>(() => task);
+        if (cancel)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<TimeoutException>(() => task);
+        }
+
         Assert.True(input.CanRead);
         Assert.Equal("keep", await File.ReadAllTextAsync(keep));
         Assert.Single(Directory.GetFileSystemEntries(root.Path));
@@ -290,9 +308,15 @@ public sealed class OcrProcessorTests
         var modelRoot = Path.Combine(root.Path, "models");
         Directory.CreateDirectory(modelRoot);
         foreach (var name in new[] { OcrProcessor.DetectionFile, OcrProcessor.RecognitionFile, OcrProcessor.DictionaryFile })
+        {
             File.Copy(Path.Combine(Environment.GetEnvironmentVariable(OcrFactAttribute.Models)!, name), Path.Combine(modelRoot, name));
+        }
+
         await using (var file = new FileStream(Path.Combine(modelRoot, OcrProcessor.DetectionFile), FileMode.Open, FileAccess.Write))
+        {
             await file.WriteAsync(new byte[] { 0 });
+        }
+
         using var input = new MemoryStream(Fixture("bilingual.png"));
         var error = await Assert.ThrowsAsync<MediaProcessException>(() => Create(root.Path, o => o with { ModelDirectory = modelRoot }).RecognizeAsync(input));
         Assert.Contains("SHA-256 mismatch", error.StandardError, StringComparison.Ordinal);
@@ -303,16 +327,29 @@ public sealed class OcrProcessorTests
     private static void AssertBilingual(OcrResult result) => Assert.Equal(["Hello OCR 2026", "中文识别测试"], result.Regions.Select(r => r.Text));
     private static OcrProcessor Create(string temporary, Func<OcrOptions, OcrOptions>? transform = null)
     {
-        var options = new OcrOptions { PythonExecutablePath = Environment.GetEnvironmentVariable(OcrFactAttribute.Python)!,
-            ModelDirectory = Environment.GetEnvironmentVariable(OcrFactAttribute.Models)!, TemporaryDirectory = temporary, CpuThreads = 2 };
+        var options = new OcrOptions
+        {
+            PythonExecutablePath = Environment.GetEnvironmentVariable(OcrFactAttribute.Python)!,
+            ModelDirectory = Environment.GetEnvironmentVariable(OcrFactAttribute.Models)!,
+            TemporaryDirectory = temporary,
+            CpuThreads = 2
+        };
         return new(transform?.Invoke(options) ?? options);
     }
 
     private static OcrOptions LocalOptions(TestRoot root)
     {
         foreach (var name in new[] { OcrProcessor.DetectionFile, OcrProcessor.RecognitionFile, OcrProcessor.DictionaryFile })
+        {
             File.WriteAllBytes(Path.Combine(root.Path, name), [1]);
-        return new() { PythonExecutablePath = Environment.ProcessPath!, ModelDirectory = root.Path, TemporaryDirectory = root.Path };
+        }
+
+        return new()
+        {
+            PythonExecutablePath = Environment.ProcessPath!,
+            ModelDirectory = root.Path,
+            TemporaryDirectory = root.Path
+        };
     }
 
     private static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(FixtureRoot(), "Fixtures", name));
@@ -329,7 +366,10 @@ public sealed class OcrProcessorTests
     private sealed class NonSeekableStream(byte[] bytes) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
     }
 
@@ -348,7 +388,9 @@ internal sealed class OcrFactAttribute : FactAttribute
     public OcrFactAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Python)) || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Models)))
+        {
             Skip = $"Set {Python} and {Models} for real local PP-OCRv5 CPU inference.";
+        }
     }
 }
 
@@ -357,6 +399,8 @@ internal sealed class OcrTheoryAttribute : TheoryAttribute
     public OcrTheoryAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(OcrFactAttribute.Python)) || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(OcrFactAttribute.Models)))
+        {
             Skip = $"Set {OcrFactAttribute.Python} and {OcrFactAttribute.Models} for real local PP-OCRv5 CPU inference.";
+        }
     }
 }

@@ -45,8 +45,11 @@ public static class FaultHost
         {
             var settings = new WolverineMessagingOptions
             {
-                ConnectionString = environment.ConnectionString, BrokerConnectionString = environment.BrokerConnectionString,
-                Exchange = environment.Prefix, QueuePrefix = environment.Prefix, ServiceName = environment.Prefix
+                ConnectionString = environment.ConnectionString,
+                BrokerConnectionString = environment.BrokerConnectionString,
+                Exchange = environment.Prefix,
+                QueuePrefix = environment.Prefix,
+                ServiceName = environment.Prefix
             };
             builder.ConfigureServices(services =>
             {
@@ -66,7 +69,11 @@ public static class FaultHost
                 options.Durability.ScheduledJobPollingTime = TimeSpan.FromSeconds(1);
             });
         }
-        else throw new ArgumentException("Unknown test provider.");
+        else
+        {
+            throw new ArgumentException("Unknown test provider.");
+        }
+
         return builder.Build();
     }
 }

@@ -25,7 +25,13 @@ public sealed class SqliteRuntimeTests
         await using var reader = await command.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
         Assert.Equal(count, reader.GetInt64(0));
-        if (count > 0) Assert.Equal((long)count * (count + 1) / 2, reader.GetInt64(1));
-        else Assert.True(reader.IsDBNull(1));
+        if (count > 0)
+        {
+            Assert.Equal((long)count * (count + 1) / 2, reader.GetInt64(1));
+        }
+        else
+        {
+            Assert.True(reader.IsDBNull(1));
+        }
     }
 }

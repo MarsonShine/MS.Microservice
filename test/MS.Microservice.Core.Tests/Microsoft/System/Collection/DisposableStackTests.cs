@@ -37,7 +37,10 @@ public sealed class DisposableStackTests
     private sealed class TrackingDisposable(string name) : IDisposable
     {
         public string Name { get; } = name;
-        public bool IsDisposed { get; private set; }
+        public bool IsDisposed
+        {
+            get; private set;
+        }
 
         public void Dispose()
         {

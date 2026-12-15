@@ -44,14 +44,20 @@ internal static class WorkbookCases
             var sheet = book.CreateSheet("Data");
             sheet.CreateRow(0).CreateCell(0).SetCellValue("Id");
             foreach (int row in positions)
+            {
                 sheet.CreateRow(row).CreateCell(0).SetCellValue(row);
+            }
+
             book.Write(input, leaveOpen: true);
         }
 
         Bench.Measure(name, 4, () =>
         {
             var helper = new ExcelHelper().InitSheetIndex(0).InitStartReadRowIndex(0, 1);
-            try { return helper.Import<BenchmarkWorkbookRow>("data.xlsx", input); }
+            try
+            {
+                return helper.Import<BenchmarkWorkbookRow>("data.xlsx", input);
+            }
             finally { helper.Workbook?.Dispose(); }
         }, rows => rows.Select(row => row.Id).SequenceEqual(positions));
     }
@@ -59,6 +65,9 @@ internal static class WorkbookCases
     private sealed class BenchmarkWorkbookRow
     {
         [ExcelColumn(Name = "Id")]
-        public int Id { get; set; }
+        public int Id
+        {
+            get; set;
+        }
     }
 }

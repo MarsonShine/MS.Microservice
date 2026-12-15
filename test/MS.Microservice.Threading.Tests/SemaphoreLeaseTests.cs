@@ -16,7 +16,9 @@ public class SemaphoreLeaseTests
         try
         {
             for (var index = 0; index < capacity; index++)
+            {
                 leases.Add(await semaphore.AcquireAsync().AsTask().WaitAsync(TestTimeout));
+            }
 
             Assert.Equal(0, semaphore.CurrentCount);
             var waiting = semaphore.AcquireAsync().AsTask();
@@ -29,7 +31,9 @@ public class SemaphoreLeaseTests
         finally
         {
             foreach (var lease in leases)
+            {
                 lease.Dispose();
+            }
         }
 
         Assert.Equal(capacity, semaphore.CurrentCount);

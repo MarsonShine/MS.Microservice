@@ -54,7 +54,11 @@ public sealed class MediaToolsApiTests
     {
         using var host = new ToolDemoTestHost();
         const string text = "工具 Demo ✓ 2026";
-        using var generated = await host.Client.PostAsJsonAsync("/api/lab/tools/codes/generate", new { text, format = 0 });
+        using var generated = await host.Client.PostAsJsonAsync("/api/lab/tools/codes/generate", new
+        {
+            text,
+            format = 0
+        });
         Assert.Equal(HttpStatusCode.OK, generated.StatusCode);
         Assert.Equal("image/png", generated.Content.Headers.ContentType?.MediaType);
         using var form = new MultipartFormDataContent();
@@ -179,7 +183,11 @@ public sealed class MediaToolsApiTests
     private static ByteArrayContent Png(int width, int height, Action<SKCanvas> draw)
     {
         using var bitmap = new SKBitmap(width, height);
-        using (var canvas = new SKCanvas(bitmap)) draw(canvas);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            draw(canvas);
+        }
+
         using var image = SKImage.FromBitmap(bitmap);
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
         var content = new ByteArrayContent(encoded.ToArray());
@@ -190,7 +198,9 @@ public sealed class MediaToolsApiTests
     private static void Add(MultipartFormDataContent form, params string[] values)
     {
         for (var index = 0; index < values.Length; index += 2)
+        {
             form.Add(new StringContent(values[index + 1]), values[index]);
+        }
     }
 }
 
@@ -199,6 +209,8 @@ internal sealed class MediaDemoFfmpegFactAttribute : FactAttribute
     public MediaDemoFfmpegFactAttribute()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("RUN_MEDIA_FFMPEG_TESTS"), "true", StringComparison.OrdinalIgnoreCase))
+        {
             Skip = "Set RUN_MEDIA_FFMPEG_TESTS=true to run the installed ffprobe HTTP integration.";
+        }
     }
 }

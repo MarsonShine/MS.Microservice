@@ -25,12 +25,20 @@ public sealed class MessagingDiagnostics : IDisposable
     public void Record(string provider, string outcome, double milliseconds, string? consumer = null)
     {
         var tags = new TagList { { "provider", provider }, { "outcome", outcome } };
-        if (consumer is not null) tags.Add("consumer", consumer);
+        if (consumer is not null)
+        {
+            tags.Add("consumer", consumer);
+        }
+
         _operations.Add(1, tags);
         _duration.Record(milliseconds, tags);
     }
 
     public void SetQueueDepth(string provider, string queue, string state, long count)
         => depths[(provider, queue, state)] = count;
-    public void Dispose() { Activities.Dispose(); _meter.Dispose(); }
+    public void Dispose()
+    {
+        Activities.Dispose();
+        _meter.Dispose();
+    }
 }

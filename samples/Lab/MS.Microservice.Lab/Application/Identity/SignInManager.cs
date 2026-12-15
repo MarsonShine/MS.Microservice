@@ -33,7 +33,7 @@ public class SignInManager
     {
         get
         {
-            var context = (_context ?? _contextAccessor?.HttpContext) 
+            var context = (_context ?? _contextAccessor?.HttpContext)
                 ?? throw new InvalidOperationException("HttpContext must not be null.");
             return context;
         }

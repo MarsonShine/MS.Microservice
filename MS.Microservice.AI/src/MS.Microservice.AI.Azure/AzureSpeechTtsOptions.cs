@@ -7,10 +7,22 @@ internal sealed class AzureSpeechTtsOptions
     private const string TokenHostSuffix = ".api.cognitive.microsoft.com";
     private const string SpeechHostSuffix = ".tts.speech.microsoft.com";
 
-    public string? Secret { get; set; }
-    public string? Region { get; set; }
-    public string? Endpoint { get; set; }
-    public string? Voice { get; set; }
+    public string? Secret
+    {
+        get; set;
+    }
+    public string? Region
+    {
+        get; set;
+    }
+    public string? Endpoint
+    {
+        get; set;
+    }
+    public string? Voice
+    {
+        get; set;
+    }
 
     public static bool IsSpeechModel(string model) => string.Equals(model, ModelAlias, StringComparison.OrdinalIgnoreCase);
 

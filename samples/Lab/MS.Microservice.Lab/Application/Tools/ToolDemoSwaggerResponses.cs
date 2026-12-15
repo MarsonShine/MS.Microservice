@@ -9,12 +9,23 @@ public sealed class ToolDemoSwaggerResponses : IOperationFilter
 {
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        if (context.MethodInfo.DeclaringType is not { } controller || !typeof(ToolDemoControllerBase).IsAssignableFrom(controller)) return;
+        if (context.MethodInfo.DeclaringType is not { } controller || !typeof(ToolDemoControllerBase).IsAssignableFrom(controller))
+        {
+            return;
+        }
+
         foreach (var metadata in context.ApiDescription.SupportedResponseTypes)
         {
-            if (metadata.Type is null || !typeof(ProblemDetails).IsAssignableFrom(metadata.Type)) continue;
+            if (metadata.Type is null || !typeof(ProblemDetails).IsAssignableFrom(metadata.Type))
+            {
+                continue;
+            }
+
             var status = metadata.StatusCode.ToString(CultureInfo.InvariantCulture);
-            if (operation.Responses?.TryGetValue(status, out var value) != true || value is not OpenApiResponse response) continue;
+            if (operation.Responses?.TryGetValue(status, out var value) != true || value is not OpenApiResponse response)
+            {
+                continue;
+            }
             // ApiExplorer applies the action's file MIME to errors too; ProblemDetails always uses JSON here.
             response.Content = new Dictionary<string, OpenApiMediaType>
             {

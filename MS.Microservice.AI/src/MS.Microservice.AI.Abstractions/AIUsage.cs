@@ -10,11 +10,20 @@ public sealed record AIUsage
     public static AIUsage Zero { get; } = new();
 
     /// <summary>Number of tokens in the prompt / input.</summary>
-    public int InputTokens { get; init; }
+    public int InputTokens
+    {
+        get; init;
+    }
 
     /// <summary>Number of tokens in the completion / output.</summary>
-    public int OutputTokens { get; init; }
+    public int OutputTokens
+    {
+        get; init;
+    }
 
     /// <summary>Total tokens consumed by the request.</summary>
-    public int TotalTokens { get; init; }
+    public int TotalTokens
+    {
+        get; init;
+    }
 }

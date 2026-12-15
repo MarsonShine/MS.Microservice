@@ -10,11 +10,27 @@ public sealed class CsvImportReportTests
 {
     public sealed class Product
     {
-        [ExcelColumn("编号", Required = true, Order = 0)] public int Id { get; set; }
+        [ExcelColumn("编号", Required = true, Order = 0)]
+        public int Id
+        {
+            get; set;
+        }
         [ExcelColumn("名称", Required = true, Order = 1)] public string Name { get; set; } = "default";
-        [ExcelColumn("价格", Required = true, Order = 2)] public decimal Price { get; set; }
-        [ExcelColumn("启用", Required = true, Order = 3)] public bool Enabled { get; set; }
-        [ExcelColumn("数量", Order = 4)] public int? Quantity { get; set; }
+        [ExcelColumn("价格", Required = true, Order = 2)]
+        public decimal Price
+        {
+            get; set;
+        }
+        [ExcelColumn("启用", Required = true, Order = 3)]
+        public bool Enabled
+        {
+            get; set;
+        }
+        [ExcelColumn("数量", Order = 4)]
+        public int? Quantity
+        {
+            get; set;
+        }
         [ExcelColumn(Ignore = true)] public string Ignored { get; set; } = "ignored";
     }
 

@@ -31,7 +31,11 @@ internal sealed class TaskMessagingDatabase(SqliteConnection connection, Service
         }
         catch
         {
-            if (provider is not null) await provider.DisposeAsync();
+            if (provider is not null)
+            {
+                await provider.DisposeAsync();
+            }
+
             await connection.DisposeAsync();
             throw;
         }
@@ -67,8 +71,14 @@ internal sealed class WorkflowContext(DbContextOptions<WorkflowContext> options)
 
 internal sealed class ExportRecord
 {
-    public Guid Id { get; set; }
-    public int Revision { get; set; }
+    public Guid Id
+    {
+        get; set;
+    }
+    public int Revision
+    {
+        get; set;
+    }
 }
 
 public sealed record ExportRequested(Guid Id, DateTimeOffset OccurredAtUtc, Guid JobId, Guid ExportId) : IIntegrationEvent;

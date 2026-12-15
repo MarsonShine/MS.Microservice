@@ -96,7 +96,8 @@ public sealed class VideoToolsApiTests
     {
         using var host = new ToolDemoTestHost(new Dictionary<string, string?>
         {
-            ["ToolDemos:FfmpegExecutablePath"] = "", ["ToolDemos:FfprobeExecutablePath"] = "   "
+            ["ToolDemos:FfmpegExecutablePath"] = "",
+            ["ToolDemos:FfprobeExecutablePath"] = "   "
         });
         var source = await SourceAsync(host.Root);
         using var form = VideoForm(source);
@@ -135,7 +136,11 @@ public sealed class VideoToolsApiTests
         var source = await SourceAsync(host.Root);
         using var form = VideoForm(source);
         using var bitmap = new SKBitmap(12, 12);
-        using (var canvas = new SKCanvas(bitmap)) canvas.Clear(SKColors.Lime);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Lime);
+        }
+
         using var image = SKImage.FromBitmap(bitmap);
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
         var logo = new ByteArrayContent(encoded.ToArray());
@@ -173,14 +178,25 @@ public sealed class VideoToolsApiTests
             "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", path
         ];
-        foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
+        foreach (var argument in arguments)
+        {
+            process.StartInfo.ArgumentList.Add(argument);
+        }
+
         Assert.True(process.Start());
         var diagnostics = process.StandardError.ReadToEndAsync();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        try { await process.WaitForExitAsync(deadline.Token); }
+        try
+        {
+            await process.WaitForExitAsync(deadline.Token);
+        }
         catch
         {
-            if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
+            }
             await diagnostics;
             throw;
         }
@@ -205,7 +221,9 @@ public sealed class VideoToolsApiTests
     private static void Add(MultipartFormDataContent form, params string[] values)
     {
         for (var index = 0; index < values.Length; index += 2)
+        {
             form.Add(new StringContent(values[index + 1]), values[index]);
+        }
     }
 
     private static async Task<VideoInfo> ProbeAsync(ToolDemoTestHost host, byte[] video)
@@ -229,12 +247,18 @@ public sealed class VideoToolsApiTests
     {
         var count = 0;
         for (var y = 0; y < image.Height; y++)
+        {
             for (var x = 0; x < image.Width; x++)
             {
                 var color = image.GetPixel(x, y);
                 // Lossy 4:2:0 mixes glyph edges with the background; saturated source frames stay below this contrast.
-                if (color.Red > byte.MaxValue / 2 && color.Green > byte.MaxValue / 2 && color.Blue > byte.MaxValue / 2) count++;
+                if (color.Red > byte.MaxValue / 2 && color.Green > byte.MaxValue / 2 && color.Blue > byte.MaxValue / 2)
+                {
+                    count++;
+                }
             }
+        }
+
         return count;
     }
 

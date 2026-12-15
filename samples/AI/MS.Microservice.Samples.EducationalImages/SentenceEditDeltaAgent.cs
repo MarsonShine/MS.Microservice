@@ -26,7 +26,9 @@ public sealed class SentenceEditDeltaAgent
         CancellationToken ct = default)
     {
         if (group.RowIds.Count == 0)
+        {
             return;
+        }
 
         var orderedRows = group.RowIds
             .Select(rowId => rows.FirstOrDefault(row => row.RowId == rowId))
@@ -36,7 +38,9 @@ public sealed class SentenceEditDeltaAgent
             .ToList();
 
         if (orderedRows.Count == 0)
+        {
             return;
+        }
 
         var response = await TryRunAsync(group, orderedRows, ct);
         ApplyResponse(group, orderedRows, response);
@@ -158,7 +162,9 @@ public sealed class SentenceEditDeltaAgent
         {
             var member = group.FindMember(row.RowId);
             if (member == null)
+            {
                 continue;
+            }
 
             if (row.RowId == anchorReferenceRowId)
             {
@@ -187,7 +193,9 @@ public sealed class SentenceEditDeltaAgent
                                 orderByRowId.TryGetValue(rowId, out var rowOrder) &&
                                 referenceOrder < rowOrder;
         if (!hasValidReference)
+        {
             return BuildNoEditDelta(rowId, anchorReferenceRowId);
+        }
 
         var referenceRowId = delta.ReferenceRowId;
 
@@ -204,7 +212,9 @@ public sealed class SentenceEditDeltaAgent
             .Where(operation => operation.HasConcreteChange())
             .ToList();
         if (operations.Count != 1)
+        {
             return BuildNoEditDelta(rowId, anchorReferenceRowId);
+        }
 
         return new SentenceImageEditDelta
         {
@@ -243,7 +253,9 @@ public sealed class SentenceEditDeltaAgent
     private static string? Clean(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
+        {
             return null;
+        }
 
         return string.Join(' ', value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
@@ -251,6 +263,9 @@ public sealed class SentenceEditDeltaAgent
     internal sealed class SentenceEditDeltaResponse
     {
         [JsonPropertyName("deltas")]
-        public List<SentenceImageEditDelta>? Deltas { get; set; }
+        public List<SentenceImageEditDelta>? Deltas
+        {
+            get; set;
+        }
     }
 }

@@ -16,7 +16,10 @@ public sealed class AIOptions
     public AIModelsOptions Models { get; set; } = new();
 
     /// <summary>Fallback provider name used when a model entry does not specify its own provider.</summary>
-    public string? DefaultProvider { get; set; }
+    public string? DefaultProvider
+    {
+        get; set;
+    }
 }
 
 /// <summary>
@@ -50,13 +53,22 @@ public sealed class AIProviderRegistrationOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>API key or bearer token for authentication.</summary>
-    public string? ApiKey { get; set; }
+    public string? ApiKey
+    {
+        get; set;
+    }
 
     /// <summary>Provider-neutral secret name used to resolve the API key when <see cref="ApiKey" /> is empty.</summary>
-    public string? ApiKeySecretName { get; set; }
+    public string? ApiKeySecretName
+    {
+        get; set;
+    }
 
     /// <summary>Base URL for the provider's API. Falls back to the provider's well-known default when empty.</summary>
-    public string? BaseAddress { get; set; }
+    public string? BaseAddress
+    {
+        get; set;
+    }
 
     /// <summary>
     /// Per-endpoint overrides (e.g. <c>MultimodalGeneration</c> for Qwen reference-image editing).
@@ -99,19 +111,34 @@ public sealed class AIChatModelOptions
     public string Model { get; set; } = string.Empty;
 
     /// <summary>Default sampling temperature.</summary>
-    public double? Temperature { get; set; }
+    public double? Temperature
+    {
+        get; set;
+    }
 
     /// <summary>Default nucleus sampling parameter.</summary>
-    public double? TopP { get; set; }
+    public double? TopP
+    {
+        get; set;
+    }
 
     /// <summary>Default maximum output tokens.</summary>
-    public int? MaxOutputTokens { get; set; }
+    public int? MaxOutputTokens
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario timeout override in seconds.</summary>
-    public int? TimeoutSeconds { get; set; }
+    public int? TimeoutSeconds
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario retry override.</summary>
-    public int? MaxRetryAttempts { get; set; }
+    public int? MaxRetryAttempts
+    {
+        get; set;
+    }
 }
 
 /// <summary>
@@ -126,19 +153,34 @@ public sealed class AITtsModelOptions
     public string Model { get; set; } = string.Empty;
 
     /// <summary>Default voice (e.g. <c>alloy</c>, <c>chelsie</c>).</summary>
-    public string? Voice { get; set; }
+    public string? Voice
+    {
+        get; set;
+    }
 
     /// <summary>Default audio format (e.g. <c>mp3</c>, <c>wav</c>).</summary>
-    public string? ResponseFormat { get; set; }
+    public string? ResponseFormat
+    {
+        get; set;
+    }
 
     /// <summary>Default speech speed multiplier.</summary>
-    public double? Speed { get; set; }
+    public double? Speed
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario timeout override in seconds.</summary>
-    public int? TimeoutSeconds { get; set; }
+    public int? TimeoutSeconds
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario retry override.</summary>
-    public int? MaxRetryAttempts { get; set; }
+    public int? MaxRetryAttempts
+    {
+        get; set;
+    }
 }
 
 /// <summary>
@@ -153,19 +195,34 @@ public sealed class AIAsrModelOptions
     public string Model { get; set; } = string.Empty;
 
     /// <summary>Default input language hint (ISO-639-1).</summary>
-    public string? Language { get; set; }
+    public string? Language
+    {
+        get; set;
+    }
 
     /// <summary>Default guiding prompt for transcription.</summary>
-    public string? Prompt { get; set; }
+    public string? Prompt
+    {
+        get; set;
+    }
 
     /// <summary>Default response format (e.g. <c>json</c>, <c>verbose_json</c>).</summary>
-    public string? ResponseFormat { get; set; }
+    public string? ResponseFormat
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario timeout override in seconds.</summary>
-    public int? TimeoutSeconds { get; set; }
+    public int? TimeoutSeconds
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario retry override.</summary>
-    public int? MaxRetryAttempts { get; set; }
+    public int? MaxRetryAttempts
+    {
+        get; set;
+    }
 }
 
 /// <summary>
@@ -180,20 +237,38 @@ public sealed class AIImageModelOptions
     public string Model { get; set; } = string.Empty;
 
     /// <summary>Default number of images to generate.</summary>
-    public int? Count { get; set; }
+    public int? Count
+    {
+        get; set;
+    }
 
     /// <summary>Default output dimensions (e.g. <c>1024x1024</c>).</summary>
-    public string? Size { get; set; }
+    public string? Size
+    {
+        get; set;
+    }
 
     /// <summary>Default quality setting (e.g. <c>standard</c>, <c>hd</c>).</summary>
-    public string? Quality { get; set; }
+    public string? Quality
+    {
+        get; set;
+    }
 
     /// <summary>Default response format (e.g. <c>url</c>, <c>b64_json</c>).</summary>
-    public string? ResponseFormat { get; set; }
+    public string? ResponseFormat
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario timeout override in seconds.</summary>
-    public int? TimeoutSeconds { get; set; }
+    public int? TimeoutSeconds
+    {
+        get; set;
+    }
 
     /// <summary>Per-scenario retry override.</summary>
-    public int? MaxRetryAttempts { get; set; }
+    public int? MaxRetryAttempts
+    {
+        get; set;
+    }
 }

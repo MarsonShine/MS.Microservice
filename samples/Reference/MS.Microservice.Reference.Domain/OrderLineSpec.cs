@@ -5,8 +5,14 @@ namespace MS.Microservice.Reference.Domain;
 [ValueObject(nameof(Sku), nameof(Quantity))]
 internal sealed partial class OrderLineSpec
 {
-    public string Sku { get; }
-    public int Quantity { get; }
+    public string Sku
+    {
+        get;
+    }
+    public int Quantity
+    {
+        get;
+    }
 
     private static string? NormalizeAndValidate(ref string sku, ref int quantity)
     {

@@ -64,7 +64,10 @@ public sealed class SpreadsheetToolsController(ToolDemoFiles files) : ToolDemoCo
     {
         using var output = new MemoryStream();
         await new ExcelHelper().ExportCsvAsync(request.Rows, output,
-            new() { Encoding = new UTF8Encoding(true, true) }, Token);
+            new()
+            {
+                Encoding = new UTF8Encoding(true, true)
+            }, Token);
         return Download(output.ToArray(), "text/csv; charset=utf-8", "products.csv");
     }
 
@@ -100,9 +103,18 @@ public sealed class SpreadsheetToolsController(ToolDemoFiles files) : ToolDemoCo
     {
         using var input = new MemoryStream(await Files.ReadAsync(form.File, Token), writable: false);
         var rows = new List<CsvRow>();
-        await foreach (var row in CsvHelper.ReadAsync(input, new() { Delimiter = Delimiter(form.Delimiter), MaxColumns = 256, MaxRecordChars = 65536 }, Token))
+        await foreach (var row in CsvHelper.ReadAsync(input, new()
         {
-            if (rows.Count >= form.MaximumRows) throw new InvalidDataException("CSV 记录数超过本次允许返回的数量。");
+            Delimiter = Delimiter(form.Delimiter),
+            MaxColumns = 256,
+            MaxRecordChars = 65536
+        }, Token))
+        {
+            if (rows.Count >= form.MaximumRows)
+            {
+                throw new InvalidDataException("CSV 记录数超过本次允许返回的数量。");
+            }
+
             rows.Add(row);
         }
         return Ok(rows);
@@ -117,8 +129,11 @@ public sealed class SpreadsheetToolsController(ToolDemoFiles files) : ToolDemoCo
         using var output = new MemoryStream();
         await CsvHelper.WriteAsync(output, request.Rows, new()
         {
-            Delimiter = Delimiter(request.Delimiter), NewLine = request.NewLine, Encoding = new UTF8Encoding(request.IncludeUtf8Bom, true),
-            MaxColumns = 256, MaxRecordChars = 65536
+            Delimiter = Delimiter(request.Delimiter),
+            NewLine = request.NewLine,
+            Encoding = new UTF8Encoding(request.IncludeUtf8Bom, true),
+            MaxColumns = 256,
+            MaxRecordChars = 65536
         }, Token);
         return Download(output.ToArray(), "text/csv; charset=utf-8", "records.csv");
     }
@@ -127,7 +142,10 @@ public sealed class SpreadsheetToolsController(ToolDemoFiles files) : ToolDemoCo
     {
         using var input = new MemoryStream(await Files.ReadAsync(form.File, Token, UploadFileKind.Excel), writable: false);
         var helper = new ExcelHelper().InitSheetIndex(form.SheetIndex).InitStartReadRowIndex(form.HeaderRowIndex, form.FirstDataRowIndex);
-        try { return await helper.ImportWithReportAsync<SpreadsheetDemoRow>(Path.GetFileName(form.File.FileName), input, ValidateProduct, Token); }
+        try
+        {
+            return await helper.ImportWithReportAsync<SpreadsheetDemoRow>(Path.GetFileName(form.File.FileName), input, ValidateProduct, Token);
+        }
         finally { helper.Workbook?.Dispose(); }
     }
 
@@ -135,7 +153,11 @@ public sealed class SpreadsheetToolsController(ToolDemoFiles files) : ToolDemoCo
     {
         var helper = new ExcelHelper();
         using var output = new MemoryStream();
-        try { await helper.ExportAsync(rows, sheetName, output, Token); return output.ToArray(); }
+        try
+        {
+            await helper.ExportAsync(rows, sheetName, output, Token);
+            return output.ToArray();
+        }
         finally { helper.Workbook?.Dispose(); }
     }
 
@@ -143,12 +165,21 @@ public sealed class SpreadsheetToolsController(ToolDemoFiles files) : ToolDemoCo
     {
         using var input = new MemoryStream(await Files.ReadAsync(form.File, Token), writable: false);
         return await new ExcelHelper().ImportCsvWithReportAsync<SpreadsheetDemoRow>(input, ValidateProduct,
-            new() { Delimiter = Delimiter(form.Delimiter), MaxColumns = 256, MaxRecordChars = 65536 }, form.MaximumRows, Token);
+            new()
+            {
+                Delimiter = Delimiter(form.Delimiter),
+                MaxColumns = 256,
+                MaxRecordChars = 65536
+            }, form.MaximumRows, Token);
     }
 
     private IActionResult ProcessProducts(ExcelImportReport<SpreadsheetDemoRow> report)
     {
-        if (!report.IsValid) return UnprocessableEntity(report);
+        if (!report.IsValid)
+        {
+            return UnprocessableEntity(report);
+        }
+
         Token.ThrowIfCancellationRequested();
         try
         {
@@ -164,9 +195,20 @@ public sealed class SpreadsheetToolsController(ToolDemoFiles files) : ToolDemoCo
 
     private static IEnumerable<ExcelRowValidationError> ValidateProduct(SpreadsheetDemoRow row)
     {
-        if (string.IsNullOrWhiteSpace(row.Name)) yield return new("商品名称不能为空。", nameof(row.Name));
-        if (row.Quantity < 0) yield return new("数量不能为负数。", nameof(row.Quantity));
-        if (row.UnitPrice < 0) yield return new("单价不能为负数。", nameof(row.UnitPrice));
+        if (string.IsNullOrWhiteSpace(row.Name))
+        {
+            yield return new("商品名称不能为空。", nameof(row.Name));
+        }
+
+        if (row.Quantity < 0)
+        {
+            yield return new("数量不能为负数。", nameof(row.Quantity));
+        }
+
+        if (row.UnitPrice < 0)
+        {
+            yield return new("单价不能为负数。", nameof(row.UnitPrice));
+        }
     }
 
     private static char Delimiter(string value) => value is { Length: 1 } ? value[0] : throw new ArgumentException("分隔符须为单个字符。");

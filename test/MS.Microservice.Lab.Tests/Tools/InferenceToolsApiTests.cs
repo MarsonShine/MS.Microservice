@@ -21,7 +21,11 @@ public sealed class InferenceToolsApiTests
     {
         using var host = new ToolDemoTestHost();
         using var form = ImageForm(Png(8, 8, SKColors.Blue));
-        if (endpoint == "repair") AddImage(form, Png(8, 8, SKColors.Black), "Mask");
+        if (endpoint == "repair")
+        {
+            AddImage(form, Png(8, 8, SKColors.Black), "Mask");
+        }
+
         using var response = await host.Client.PostAsync("/api/lab/tools/inference/" + endpoint, form);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Contains("ToolDemos:", await response.Content.ReadAsStringAsync());
@@ -36,8 +40,16 @@ public sealed class InferenceToolsApiTests
     {
         using var host = new ToolDemoTestHost();
         using var form = new MultipartFormDataContent();
-        if (image) AddImage(form, Png(8, 8, SKColors.Blue), "File");
-        if (mask) AddImage(form, Png(8, 8, SKColors.Black), "Mask");
+        if (image)
+        {
+            AddImage(form, Png(8, 8, SKColors.Blue), "File");
+        }
+
+        if (mask)
+        {
+            AddImage(form, Png(8, 8, SKColors.Black), "Mask");
+        }
+
         using var response = await host.Client.PostAsync("/api/lab/tools/inference/" + endpoint, form);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -119,11 +131,23 @@ public sealed class InferenceToolsApiTests
         {
             foreach (var argument in new[] { "-v", "error", "-y", "-loop", "1", "-framerate", "2", "-i", Fixture("WatermarkRemoval", "positive-repeated.png"),
                 "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=24000", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-threads", "1", "-shortest", source })
+            {
                 process.StartInfo.ArgumentList.Add(argument);
+            }
+
             process.Start();
             var errors = process.StandardError.ReadToEndAsync();
-            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
-            finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            try
+            {
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
             Assert.True(process.ExitCode == 0, await errors);
         }
         using var form = new MultipartFormDataContent();
@@ -157,7 +181,11 @@ public sealed class InferenceToolsApiTests
     private static string RepositoryRoot([System.Runtime.CompilerServices.CallerFilePath] string file = "")
     {
         var directory = new DirectoryInfo(Path.GetDirectoryName(file)!);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MS.Microservice.slnx"))) directory = directory.Parent;
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MS.Microservice.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
         return directory?.FullName ?? throw new DirectoryNotFoundException();
     }
     private static MultipartFormDataContent ImageForm(byte[] image, string name = "source.png", string mime = "image/png")
@@ -193,6 +221,8 @@ internal sealed class LabToolNativeFactAttribute : FactAttribute
     public LabToolNativeFactAttribute()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("RUN_LAB_TOOL_NATIVE_TESTS"), "true", StringComparison.OrdinalIgnoreCase))
+        {
             Skip = "Set RUN_LAB_TOOL_NATIVE_TESTS=true after preparing the fixed local models, Python and FFmpeg.";
+        }
     }
 }

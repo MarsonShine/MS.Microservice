@@ -26,8 +26,10 @@ public partial class ExcelHelper
                 var source = sheet!.SheetName;
                 var errors = ValidateReportColumns(meta, map, count, source, titleRowIndex);
                 if (errors.Count == 0)
+                {
                     ReadRows<T>(meta, map, count, formatter, evaluator,
-                        (number, value) => rows.Add(new(number, value)), errors, cancellationToken: cancellationToken);
+                                        (number, value) => rows.Add(new(number, value)), errors, cancellationToken: cancellationToken);
+                }
                 // ImportCore returns its pooled mapping before asynchronous validation begins.
                 return (meta, map.AsSpan(0, count).ToArray(), source, rows, errors);
             }, wrapErrors: false);
@@ -40,7 +42,10 @@ public partial class ExcelHelper
             var count = parsed.Errors.Count;
             await ValidateAnnotationsRowAsync(row.Value, services, validationResults, parsed.Meta, parsed.Map, parsed.Map.Length,
                 row.RowNumber - 1, parsed.Source, parsed.Errors, cancellationToken).ConfigureAwait(false);
-            if (parsed.Errors.Count == count) accepted.Add(row);
+            if (parsed.Errors.Count == count)
+            {
+                accepted.Add(row);
+            }
         }
         cancellationToken.ThrowIfCancellationRequested();
         // Parsing and asynchronous validation are separate phases; retain source-row order.

@@ -12,7 +12,13 @@ public sealed class S3FileStorageTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "MS.Microservice.S3FileStorageTests", Guid.NewGuid().ToString("N"));
     public S3FileStorageTests() => Directory.CreateDirectory(_root);
     private S3FileStorageOptions Options(long maximum = 64 * 1024 * 1024, string prefix = "tools/files")
-        => new() { BucketName = "test-bucket", Prefix = prefix, TemporaryDirectory = _root, MaximumUploadBytes = maximum };
+        => new()
+        {
+            BucketName = "test-bucket",
+            Prefix = prefix,
+            TemporaryDirectory = _root,
+            MaximumUploadBytes = maximum
+        };
 
     [Fact]
     public async Task RealSdkSignedConditionalPutHeadGetDeleteRoundTripsCurrentPositionAndMetadata()
@@ -90,7 +96,11 @@ public sealed class S3FileStorageTests : IDisposable
         async Task<Exception?> Write(byte value)
         {
             using var source = new MemoryStream([value]);
-            try { await storage.WriteNewAsync(key, source); return null; }
+            try
+            {
+                await storage.WriteNewAsync(key, source);
+                return null;
+            }
             catch (Exception error) { return error; }
         }
         var results = await Task.WhenAll(Write(1), Write(2));
@@ -335,7 +345,11 @@ public sealed class S3FileStorageTests : IDisposable
     [Fact]
     public async Task CleanupFailurePreservesPrimaryUploadErrorAndDoesNotDeleteRemoteObject()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var client = Substitute.For<IAmazonS3>();
         var primary = new IOException("remote transport failed");
         client.PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
@@ -361,14 +375,25 @@ public sealed class S3FileStorageTests : IDisposable
     public void Dispose()
     {
         var parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.S3FileStorageTests")) + Path.DirectorySeparatorChar;
-        if (!Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal)) throw new InvalidOperationException("Unexpected fixture path.");
-        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        if (!Path.GetFullPath(_root).StartsWith(parent, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Unexpected fixture path.");
+        }
+
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
         Directory.Delete(_root, recursive: true);
     }
 
     private sealed class ObservedStream(byte[] bytes, int maximumRead = int.MaxValue) : MemoryStream(bytes)
     {
-        public int BytesRead { get; private set; }
+        public int BytesRead
+        {
+            get; private set;
+        }
         public override bool CanSeek => false;
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
@@ -385,6 +410,10 @@ public sealed class S3FileStorageTests : IDisposable
 
     private sealed class DisposeFailureStream(Exception error) : MemoryStream
     {
-        protected override void Dispose(bool disposing) { base.Dispose(disposing); throw error; }
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            throw error;
+        }
     }
 }

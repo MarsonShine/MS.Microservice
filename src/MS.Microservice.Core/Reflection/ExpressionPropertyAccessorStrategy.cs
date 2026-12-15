@@ -25,8 +25,15 @@ public sealed class ExpressionPropertyAccessorStrategy : PropertyAccessorStrateg
 
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (!property.CanRead || property.GetMethod?.IsPublic != true) continue;
-            if (property.GetIndexParameters().Length != 0) continue;
+            if (!property.CanRead || property.GetMethod?.IsPublic != true)
+            {
+                continue;
+            }
+
+            if (property.GetIndexParameters().Length != 0)
+            {
+                continue;
+            }
 
             var value = Expression.Property(typed, property);
             var expandable = IsExpandable(property.PropertyType);
@@ -39,7 +46,10 @@ public sealed class ExpressionPropertyAccessorStrategy : PropertyAccessorStrateg
         }
 
         // 没有可写属性时仍然返回一个合法委托，调用方通过返回 0 判断无参数。
-        if (!any) expressions.Add(Expression.Assign(appended, Expression.Constant(false)));
+        if (!any)
+        {
+            expressions.Add(Expression.Assign(appended, Expression.Constant(false)));
+        }
 
         expressions.Add(Expression.Property(destination, nameof(ICollection<string>.Count)));
         return Expression.Lambda<Func<object, ICollection<string>, int>>(
@@ -53,7 +63,11 @@ public sealed class ExpressionPropertyAccessorStrategy : PropertyAccessorStrateg
 
     public override Func<object, object?>? CompileGetter(PropertyInfo property)
     {
-        if (property.GetMethod?.IsPublic != true) return null;
+        if (property.GetMethod?.IsPublic != true)
+        {
+            return null;
+        }
+
         var body = Expression.Parameter(typeof(object), "body");
         return Expression.Lambda<Func<object, object?>>(
             Expression.Convert(Expression.Property(Expression.Convert(body, property.DeclaringType!), property), typeof(object)),
@@ -62,7 +76,11 @@ public sealed class ExpressionPropertyAccessorStrategy : PropertyAccessorStrateg
 
     public override Action<object, object?>? CompileSetter(PropertyInfo property)
     {
-        if (!IsWritable(property)) return null;
+        if (!IsWritable(property))
+        {
+            return null;
+        }
+
         var body = Expression.Parameter(typeof(object), "body");
         var value = Expression.Parameter(typeof(object), "value");
         return Expression.Lambda<Action<object, object?>>(
@@ -75,7 +93,11 @@ public sealed class ExpressionPropertyAccessorStrategy : PropertyAccessorStrateg
 
     public override Func<object>? CompileFactory(Type type)
     {
-        if (type.GetConstructor(Type.EmptyTypes) is null) return null;
+        if (type.GetConstructor(Type.EmptyTypes) is null)
+        {
+            return null;
+        }
+
         return Expression.Lambda<Func<object>>(Expression.Convert(Expression.New(type), typeof(object))).Compile();
     }
 }

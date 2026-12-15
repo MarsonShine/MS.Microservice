@@ -22,7 +22,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
     public async Task<SceneGroupingResult> GroupAsync(IReadOnlyList<WordImageRow> rows, CancellationToken ct = default)
     {
         if (rows.Count == 0)
+        {
             return new SceneGroupingResult { Groups = [], UncertainRowIds = [] };
+        }
 
         // ── Check for pre-assigned groups from Excel ──
         var (preAssigned, unassigned) = SplitPreAssigned(rows);
@@ -40,7 +42,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
         // Collect uncertain rows
         var uncertain = new List<long>();
         foreach (var group in allGroups.Where(g => g.Confidence < 0.6))
+        {
             uncertain.AddRange(group.RowIds);
+        }
 
         return new SceneGroupingResult
         {
@@ -259,7 +263,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
             }
 
             if (rowIds.Count == 0)
+            {
                 continue;
+            }
 
             group.GroupId = string.IsNullOrWhiteSpace(group.GroupId)
                 ? $"G{ordinal++}"
@@ -271,7 +277,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
             group.Members = BuildMembers(group, rowIds, rowsById);
 
             foreach (var rowId in rowIds)
+            {
                 covered.Add(rowId);
+            }
 
             normalized.Add(group);
         }
@@ -346,7 +354,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
             .ToList() ?? [];
 
         if (normalized.Count == 0 && !string.IsNullOrWhiteSpace(fallback))
+        {
             normalized.Add(fallback.Trim());
+        }
 
         return normalized;
     }
@@ -354,7 +364,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
     private static string? FirstNonEmpty(string? primary, string? fallback)
     {
         if (!string.IsNullOrWhiteSpace(primary))
+        {
             return primary.Trim();
+        }
 
         return string.IsNullOrWhiteSpace(fallback) ? null : fallback.Trim();
     }
@@ -367,7 +379,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
     private static string SanitizeForGrouping(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
+        {
             return text;
+        }
 
         // 1) Strip negation prefix words only (keep the rest for semantic grouping)
         var cleaned = NegationPrefixRegex().Replace(text.Trim(), "");
@@ -376,7 +390,9 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
         // 2) Also remove the full PromptSanitizer sensitive-word list
         var deepCleaned = PromptSanitizer.Clean(cleaned);
         if (!string.IsNullOrWhiteSpace(deepCleaned))
+        {
             cleaned = deepCleaned;
+        }
 
         // 3) If sanitization destroyed everything, keep the original (accept filter risk)
         return string.IsNullOrWhiteSpace(cleaned) ? text : cleaned;
@@ -404,9 +420,20 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
         foreach (var row in rows)
         {
             var extras = new List<string>();
-            if (!string.IsNullOrWhiteSpace(row.Speaker)) extras.Add($"speaker={row.Speaker}");
-            if (!string.IsNullOrWhiteSpace(row.Addressee)) extras.Add($"addressee={row.Addressee}");
-            if (!string.IsNullOrWhiteSpace(row.SceneHint)) extras.Add($"visualHint={row.SceneHint}");
+            if (!string.IsNullOrWhiteSpace(row.Speaker))
+            {
+                extras.Add($"speaker={row.Speaker}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.Addressee))
+            {
+                extras.Add($"addressee={row.Addressee}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.SceneHint))
+            {
+                extras.Add($"visualHint={row.SceneHint}");
+            }
 
             var extra = extras.Count > 0 ? $" ({string.Join(", ", extras)})" : "";
             lines.Add($"  {row.RowId}: \"{row.English}\" | \"{row.Chinese}\"{extra}");
@@ -416,8 +443,14 @@ public partial class SceneGroupingAgent : ISceneGroupingAgent
 
     private sealed class SceneGroupingLlmResponse
     {
-        public List<VisualContextGroup>? Groups { get; set; }
-        public List<long>? UncertainRowIds { get; set; }
+        public List<VisualContextGroup>? Groups
+        {
+            get; set;
+        }
+        public List<long>? UncertainRowIds
+        {
+            get; set;
+        }
     }
 }
 

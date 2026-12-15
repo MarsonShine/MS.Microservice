@@ -20,8 +20,15 @@ public sealed class ProfileServiceTests
         var publisher = Substitute.For<IIntegrationEventPublisher>();
         var service = new ProfileService(repository, unit, publisher, TimeProvider.System);
         var action = () => service.CreateAsync(new("https://issuer.example", "subject", "name", ["reader"]), new("https://issuer.example", "admin"));
-        if (failCommit) await Assert.ThrowsAsync<IOException>(action);
-        else Assert.True((await action()).IsRight);
+        if (failCommit)
+        {
+            await Assert.ThrowsAsync<IOException>(action);
+        }
+        else
+        {
+            Assert.True((await action()).IsRight);
+        }
+
         Assert.NotNull(added);
         Assert.Equal(failCommit ? 1 : 0, added.DomainEvents.Count);
         await publisher.Received(1).EnqueueAsync(Arg.Is<IIntegrationEvent>(message =>
@@ -141,7 +148,11 @@ public sealed class ProfileServiceTests
         public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default)
         {
             var result = await operation(cancellationToken);
-            if (failCommit) throw new IOException("commit failed");
+            if (failCommit)
+            {
+                throw new IOException("commit failed");
+            }
+
             return result;
         }
     }

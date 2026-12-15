@@ -11,7 +11,11 @@ internal sealed class OutboxStore<TContext>(TContext context, SelfManagedOptions
     public async IAsyncEnumerable<OutboxEntry> ClaimAsync(Guid token,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (token == Guid.Empty) throw new ArgumentException("A claim requires a nonempty token.", nameof(token));
+        if (token == Guid.Empty)
+        {
+            throw new ArgumentException("A claim requires a nonempty token.", nameof(token));
+        }
+
         var now = clock.GetUtcNow().UtcDateTime;
         var ids = await Entries.Where(x => (x.State == OutboxState.Pending && x.NextAttemptAtUtc <= now)
                 || (x.State == OutboxState.Publishing && x.LockedUntilUtc <= now))
@@ -32,7 +36,10 @@ internal sealed class OutboxStore<TContext>(TContext context, SelfManagedOptions
             if (count == 1)
             {
                 var entry = await Entries.SingleOrDefaultAsync(x => x.Id == id && x.LockToken == token, cancellationToken);
-                if (entry is not null) yield return entry;
+                if (entry is not null)
+                {
+                    yield return entry;
+                }
             }
         }
     }

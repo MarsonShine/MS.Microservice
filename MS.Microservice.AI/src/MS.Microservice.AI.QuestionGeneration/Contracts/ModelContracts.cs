@@ -25,7 +25,10 @@ public sealed record QuestionModelCallMetadata(
     TimeSpan Latency,
     decimal EstimatedCost = 0m)
 {
-    public static QuestionModelCallMetadata Empty { get; } =
+    public static QuestionModelCallMetadata Empty
+    {
+        get;
+    } =
         new(null, null, null, null, 0, 0, TimeSpan.Zero);
 
     public int TotalTokens => InputTokens + OutputTokens;
@@ -50,37 +53,73 @@ public sealed record QuestionModelResult<T>(
 
 public abstract record QuestionModelRequest
 {
-    public required QuestionBlueprint Blueprint { get; init; }
+    public required QuestionBlueprint Blueprint
+    {
+        get; init;
+    }
 
-    public required QuestionContextSnapshot Context { get; init; }
+    public required QuestionContextSnapshot Context
+    {
+        get; init;
+    }
 
-    public required QuestionPromptSpecification Prompt { get; init; }
+    public required QuestionPromptSpecification Prompt
+    {
+        get; init;
+    }
 
-    public required Type ResponseType { get; init; }
+    public required Type ResponseType
+    {
+        get; init;
+    }
 }
 
 public sealed record QuestionDraftRequest : QuestionModelRequest;
 
 public sealed record QuestionReviewRequest : QuestionModelRequest
 {
-    public required QuestionCandidate Candidate { get; init; }
+    public required QuestionCandidate Candidate
+    {
+        get; init;
+    }
 
-    public required QuestionValidationResult Validation { get; init; }
+    public required QuestionValidationResult Validation
+    {
+        get; init;
+    }
 
-    public required QuestionReviewRubric Rubric { get; init; }
+    public required QuestionReviewRubric Rubric
+    {
+        get; init;
+    }
 }
 
 public sealed record QuestionRepairRequest : QuestionModelRequest
 {
-    public required QuestionCandidate Candidate { get; init; }
+    public required QuestionCandidate Candidate
+    {
+        get; init;
+    }
 
-    public required IReadOnlyList<QuestionValidationIssue> Issues { get; init; }
+    public required IReadOnlyList<QuestionValidationIssue> Issues
+    {
+        get; init;
+    }
 
-    public QuestionEvaluation? Evaluation { get; init; }
+    public QuestionEvaluation? Evaluation
+    {
+        get; init;
+    }
 
-    public required int RepairAttempt { get; init; }
+    public required int RepairAttempt
+    {
+        get; init;
+    }
 
-    public required IReadOnlyList<string> AllowedFields { get; init; }
+    public required IReadOnlyList<string> AllowedFields
+    {
+        get; init;
+    }
 }
 
 public interface IQuestionModelClient

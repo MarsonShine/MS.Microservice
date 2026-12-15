@@ -13,7 +13,7 @@ namespace MS.Microservice.Lab.Application.BackgroundServices
     /// 后台作业运行超时时间为5秒，如果想手动设置超时时间，请再<see cref="Program"/>设置：WebHost.CreateDefaultBuilder(args).UseShutdownTimeout(TimeSpan.FromSeconds(10))
     /// 注意，此后台作业可能会根据业务量发生大量的任务作业
     /// </summary>
-    public class HighPerformanceBackgroundService: BackgroundService
+    public class HighPerformanceBackgroundService : BackgroundService
     {
         private readonly Timer _timer;
         private readonly Channel<Func<CancellationToken, ValueTask>> _queue;

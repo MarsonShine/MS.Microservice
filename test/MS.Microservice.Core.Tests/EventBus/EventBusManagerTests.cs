@@ -96,9 +96,13 @@ namespace MS.Microservice.Core.Tests.EventBus
             public Task Handle(TestEvent evt) => callback();
         }
 
-        private class TestEvent : IEvent { }
+        private class TestEvent : IEvent
+        {
+        }
 
-        private sealed class DerivedEvent : TestEvent { }
+        private sealed class DerivedEvent : TestEvent
+        {
+        }
 
         [Fact]
         public async Task LegacyPublicationUsesTheDeclaredEventType()
@@ -115,7 +119,10 @@ namespace MS.Microservice.Core.Tests.EventBus
 
         private class TestEventHandler : IEventHandler<TestEvent>
         {
-            public bool HandledEvent { get; private set; }
+            public bool HandledEvent
+            {
+                get; private set;
+            }
 
             public Task Handle(TestEvent evt)
             {

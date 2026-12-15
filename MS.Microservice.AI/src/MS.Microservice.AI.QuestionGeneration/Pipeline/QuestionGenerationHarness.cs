@@ -590,7 +590,10 @@ public sealed class QuestionGenerationHarness(
 
         public IGenerationAttemptObserver? Observer { get; } = observer;
 
-        public bool IsBudgetExceeded { get; set; }
+        public bool IsBudgetExceeded
+        {
+            get; set;
+        }
 
         public int ModelCalls => attempts.Count;
 

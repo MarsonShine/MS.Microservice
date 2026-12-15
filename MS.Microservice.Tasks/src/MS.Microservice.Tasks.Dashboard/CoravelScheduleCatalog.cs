@@ -17,31 +17,62 @@ public sealed class CoravelScheduleCatalog
     private readonly List<ScheduleEntry> _entries = [];
     public IReadOnlyList<DashboardSchedule> GetSchedules()
     {
-        lock (_sync) return _entries.Select(entry => new DashboardSchedule(entry.Id, entry.Name, entry.InvocableType,
-            entry.Worker, entry.Interval, entry.Cron, entry.TimeZoneId, entry.Constraints.ToArray(),
-            entry.PreventOverlapping, entry.RunOnceAtStart, entry.RunOnce)).ToArray();
+        lock (_sync)
+        {
+            return _entries.Select(entry => new DashboardSchedule(entry.Id, entry.Name, entry.InvocableType,
+                    entry.Worker, entry.Interval, entry.Cron, entry.TimeZoneId, entry.Constraints.ToArray(),
+                    entry.PreventOverlapping, entry.RunOnceAtStart, entry.RunOnce)).ToArray();
+        }
     }
     internal ScheduleEntry Add(Type? type, string name, string worker)
     {
         var entry = new ScheduleEntry { InvocableType = type?.FullName, Name = name, Worker = worker };
-        lock (_sync) _entries.Add(entry);
+        lock (_sync)
+        {
+            _entries.Add(entry);
+        }
+
         return entry;
     }
-    internal void Update(ScheduleEntry entry, Action<ScheduleEntry> change) { lock (_sync) change(entry); }
+    internal void Update(ScheduleEntry entry, Action<ScheduleEntry> change)
+    {
+        lock (_sync)
+        {
+            change(entry);
+        }
+    }
 
     internal sealed class ScheduleEntry
     {
         internal Guid Id { get; } = Guid.NewGuid();
         internal string Name { get; set; } = "";
-        internal string? InvocableType { get; set; }
+        internal string? InvocableType
+        {
+            get; set;
+        }
         internal string Worker { get; set; } = "";
-        internal string? Interval { get; set; }
-        internal string? Cron { get; set; }
+        internal string? Interval
+        {
+            get; set;
+        }
+        internal string? Cron
+        {
+            get; set;
+        }
         internal string TimeZoneId { get; set; } = "UTC";
         internal List<string> Constraints { get; } = [];
-        internal bool PreventOverlapping { get; set; }
-        internal bool RunOnceAtStart { get; set; }
-        internal bool RunOnce { get; set; }
+        internal bool PreventOverlapping
+        {
+            get; set;
+        }
+        internal bool RunOnceAtStart
+        {
+            get; set;
+        }
+        internal bool RunOnce
+        {
+            get; set;
+        }
     }
 }
 
@@ -60,9 +91,16 @@ public static class CoravelDashboardExtensions
     public static IScheduledEventConfiguration WithDashboardName(this IScheduledEventConfiguration configuration, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (name.Length > 200) throw new ArgumentOutOfRangeException(nameof(name));
+        if (name.Length > 200)
+        {
+            throw new ArgumentOutOfRangeException(nameof(name));
+        }
+
         if (configuration is not ObservedSchedule observed)
+        {
             throw new InvalidOperationException("Register the schedule inside UseSchedulerWithTaskDashboard to name it.");
+        }
+
         observed.Name(name);
         return configuration;
     }
@@ -106,7 +144,7 @@ public static class CoravelDashboardExtensions
             return this;
         }
         private IScheduledEventConfiguration Day(string name, Func<IScheduledEventConfiguration> apply)
-            => Configure(apply, value => { if (!value.Constraints.Contains(name)) value.Constraints.Add(name); });
+            => Configure(apply, value => { if (!value.Constraints.Contains(name)) { value.Constraints.Add(name); } });
         public IScheduledEventConfiguration EveryMinute() => Interval("每分钟", interval.EveryMinute);
         public IScheduledEventConfiguration EveryFiveMinutes() => Interval("每 5 分钟", interval.EveryFiveMinutes);
         public IScheduledEventConfiguration EveryTenMinutes() => Interval("每 10 分钟", interval.EveryTenMinutes);

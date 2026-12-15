@@ -18,14 +18,18 @@ internal static class QueryCases
 
         var cache = new WeakEvictionCache<int, object>(TimeSpan.FromHours(1));
         var value = new object();
-        for (int i = 0; i < 1024; i++) cache.Add(i, value);
+        for (int i = 0; i < 1024; i++)
+        {
+            cache.Add(i, value);
+        }
+
         Bench.Measure("weak cache: scan 1024 live entries", 128,
-            () =>
-            {
-                cache.DoWeakEviction();
-                return cache;
-            },
-            scanned => scanned.TryGet(1023, out var found) && ReferenceEquals(found, value));
+                    () =>
+                    {
+                        cache.DoWeakEviction();
+                        return cache;
+                    },
+                    scanned => scanned.TryGet(1023, out var found) && ReferenceEquals(found, value));
     }
 
     private sealed class RangeSpec : Specification<int>

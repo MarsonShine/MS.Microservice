@@ -21,11 +21,22 @@ public sealed class IndexDocumentRequest
     /// <summary>用于文件名搜索的原始名称，例如 财务报告.docx；扩展名须与 FileKey 一致。</summary>
     [Required, StringLength(512)] public string FileName { get; set; } = "";
     /// <summary>用于路径搜索的逻辑路径，例如 /finance/2026/财务报告.docx；省略时使用 FileName，不读取服务器路径。</summary>
-    [StringLength(2048)] public string? LogicalPath { get; set; }
+    [StringLength(2048)]
+    public string? LogicalPath
+    {
+        get; set;
+    }
     /// <summary>图片须启用；PDF 只对没有文字层的页面执行 OCR。需提前配置 Python 和本地 OCR 模型。</summary>
-    [DefaultValue(false)] public bool UseOcr { get; set; }
+    [DefaultValue(false)]
+    public bool UseOcr
+    {
+        get; set;
+    }
     /// <summary>可选的稳定任务标识；重放同一标识和参数返回原任务，省略则每次创建新任务。</summary>
-    public Guid? JobId { get; set; }
+    public Guid? JobId
+    {
+        get; set;
+    }
 }
 
 public sealed record DemoJob(Guid JobId, string HandlerName, JobState State, int AttemptCount, int MaximumAttempts,
@@ -51,13 +62,26 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
     {
         StoredFileKey.Validate(request.FileKey);
         var extension = Path.GetExtension(request.FileKey).ToLowerInvariant();
-        if (!DocumentIndexJobHandler.Extensions.Contains(extension)) throw new NotSupportedException("不支持此文件扩展名。");
+        if (!DocumentIndexJobHandler.Extensions.Contains(extension))
+        {
+            throw new NotSupportedException("不支持此文件扩展名。");
+        }
+
         if (!string.Equals(Path.GetExtension(request.FileName), extension, StringComparison.OrdinalIgnoreCase))
+        {
             throw new ArgumentException("fileName 扩展名须与上传文件 key 一致。");
+        }
+
         if (request.FileName.IndexOfAny(['/', '\\']) >= 0 || string.IsNullOrWhiteSpace(request.FileName))
+        {
             throw new ArgumentException("fileName 请填写不含目录的文件名。");
+        }
+
         if (extension is ".png" or ".jpg" or ".jpeg" or ".webp" && !request.UseOcr)
+        {
             throw new ArgumentException("图片正文索引须设置 useOcr=true。");
+        }
+
         var owner = Owner;
         if (HttpContext.RequestServices.GetService<LabSearchCatalog>() is { } catalog)
         {
@@ -69,10 +93,18 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
         }
 
         var metadata = await _store.ForOwner(owner).GetMetadataAsync(request.FileKey, Token);
-        if (metadata is null) return NotFound();
-        if (metadata.Length > ToolDemoFiles.MaximumFileBytes) throw new ToolUploadException(413, "单份索引文件最多 20 MiB。");
+        if (metadata is null)
+        {
+            return NotFound();
+        }
+
+        if (metadata.Length > ToolDemoFiles.MaximumFileBytes)
+        {
+            throw new ToolUploadException(413, "单份索引文件最多 20 MiB。");
+        }
+
         var payload = new DocumentIndexPayload(owner, request.FileKey, request.DocumentId, request.Version,
-            request.FileName, request.LogicalPath ?? request.FileName, request.UseOcr);
+                    request.FileName, request.LogicalPath ?? request.FileName, request.UseOcr);
         try
         {
             var job = await jobs.SubmitAsync(DocumentIndexContract.Create(request.JobId ?? Guid.NewGuid(), Scope,
@@ -127,7 +159,8 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
 
     private IActionResult Update(JobUpdateResult result) => result switch
     {
-        JobUpdateResult.Applied => NoContent(), JobUpdateResult.NotFound => NotFound(),
+        JobUpdateResult.Applied => NoContent(),
+        JobUpdateResult.NotFound => NotFound(),
         _ => Conflict(new ProblemDetails { Status = 409, Detail = "当前任务状态或剩余执行次数不允许此操作。" })
     };
 

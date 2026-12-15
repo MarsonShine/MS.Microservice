@@ -106,10 +106,14 @@ namespace MS.Microservice.Core.Common.Advance.Resilience
         public RetryExecutor Build()
         {
             if (_strategy == null)
+            {
                 throw new InvalidOperationException("Retry strategy must be specified");
+            }
 
             if (_condition == null)
+            {
                 throw new InvalidOperationException("Retry condition must be specified");
+            }
 
             return new RetryExecutor(_strategy, _condition);
         }

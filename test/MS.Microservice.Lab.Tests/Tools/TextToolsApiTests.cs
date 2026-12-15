@@ -15,7 +15,8 @@ public sealed class TextToolsApiTests
         using var host = new ToolDemoTestHost();
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/text/json", new
         {
-            json = "{ \"number\" : 1.2300, \"same\" : 1, \"same\" : 2, \"text\" : \"中文\" }", indented = false
+            json = "{ \"number\" : 1.2300, \"same\" : 1, \"same\" : 2, \"text\" : \"中文\" }",
+            indented = false
         });
 
         await Status(response, HttpStatusCode.OK);
@@ -33,7 +34,11 @@ public sealed class TextToolsApiTests
     {
         using var host = new ToolDemoTestHost();
         using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/text/compare",
-            new { original = "same\r\nold\n", updated = "same\r\nnew\n" });
+            new
+            {
+                original = "same\r\nold\n",
+                updated = "same\r\nnew\n"
+            });
         var lines = await Json<TextDiffLine[]>(response);
 
         Assert.Contains(lines, line => line.Kind == TextDiffKind.Unchanged && line.Text == "same\r\n");
@@ -47,7 +52,11 @@ public sealed class TextToolsApiTests
     public async Task EmptyTextIsAValidSideOfAnActualComparison(string original, string updated, TextDiffKind kind)
     {
         using var host = new ToolDemoTestHost();
-        using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/text/compare", new { original, updated });
+        using var response = await host.Client.PostAsJsonAsync("/api/lab/tools/text/compare", new
+        {
+            original,
+            updated
+        });
 
         Assert.Equal(kind, Assert.Single(await Json<TextDiffLine[]>(response)).Kind);
     }

@@ -4,8 +4,14 @@ namespace MS.Microservice.Media.Video;
 
 public sealed record VideoConcatenationOptions
 {
-    public ImageSize? Canvas { get; init; }
-    public double? FrameRate { get; init; }
+    public ImageSize? Canvas
+    {
+        get; init;
+    }
+    public double? FrameRate
+    {
+        get; init;
+    }
     public int MaximumInputs { get; init; } = 32;
     public int ConstantRateFactor { get; init; } = 23;
     public VideoEncodingSpeed Speed { get; init; } = VideoEncodingSpeed.Fast;

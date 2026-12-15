@@ -37,7 +37,10 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Serialization
     {
         private readonly EventTypeRegistry _eventTypeRegistry;
         private readonly JsonSerializerOptions _serializerOptions;
-        internal bool UsesDefaultOptions { get; }
+        internal bool UsesDefaultOptions
+        {
+            get;
+        }
 
         public SystemTextJsonEventSerializer(EventTypeRegistry eventTypeRegistry, JsonSerializerOptions? serializerOptions = null)
         {

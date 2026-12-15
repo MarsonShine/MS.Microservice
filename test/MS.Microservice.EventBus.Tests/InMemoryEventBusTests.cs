@@ -162,8 +162,14 @@ public sealed class InMemoryEventBusTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => bus.PublishAsync(new Sales.Changed()));
     }
 
-    private static class Sales { internal sealed class Changed : IntegrationEvent; }
-    private static class Stock { internal sealed class Changed : IntegrationEvent; }
+    private static class Sales
+    {
+        internal sealed class Changed : IntegrationEvent;
+    }
+    private static class Stock
+    {
+        internal sealed class Changed : IntegrationEvent;
+    }
     private sealed class Shipped : IntegrationEvent;
 
     private class FirstHandler(Func<IntegrationEvent, Task> consume) : IIntegrationEventHandler<IntegrationEvent>
@@ -191,7 +197,10 @@ public sealed class InMemoryEventBusTests
 
     private sealed class ScopeProbe : IAsyncDisposable
     {
-        public bool Disposed { get; private set; }
+        public bool Disposed
+        {
+            get; private set;
+        }
         public async ValueTask DisposeAsync()
         {
             await Task.Yield();

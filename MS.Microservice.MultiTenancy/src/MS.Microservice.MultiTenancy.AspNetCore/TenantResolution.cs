@@ -14,7 +14,10 @@ public sealed class TenantDirectory
     /// <summary>Tenant identifiers and allowed NameIdentifier subjects from the host's trusted authentication scheme.</summary>
     public Dictionary<string, string[]> Members { get; } = new(StringComparer.Ordinal);
     public string SubjectIssuer { get; set; } = "";
-    public bool TraceTenantId { get; set; }
+    public bool TraceTenantId
+    {
+        get; set;
+    }
 }
 
 public static class TenantResolution

@@ -8,12 +8,27 @@ public sealed class TaskDashboardOptions
     public string Title { get; set; } = "任务中心";
     /// <summary>Resolves a trusted scope from the authenticated request; null or empty denies access.</summary>
     public Func<HttpContext, string?> ResolveScope { get; set; } = null!;
-    public string? AuthorizationPolicy { get; set; }
-    public string? ControlAuthorizationPolicy { get; set; }
-    public string? SchedulesAuthorizationPolicy { get; set; }
-    public bool ReadOnly { get; set; }
+    public string? AuthorizationPolicy
+    {
+        get; set;
+    }
+    public string? ControlAuthorizationPolicy
+    {
+        get; set;
+    }
+    public string? SchedulesAuthorizationPolicy
+    {
+        get; set;
+    }
+    public bool ReadOnly
+    {
+        get; set;
+    }
     /// <summary>Allows the empty UI shell to load before Bearer authentication; API authorization remains required.</summary>
-    public bool AllowAnonymousShell { get; set; }
+    public bool AllowAnonymousShell
+    {
+        get; set;
+    }
 }
 
 /// <summary>A dashboard projection without payload JSON, scope identifiers or execution tokens.</summary>

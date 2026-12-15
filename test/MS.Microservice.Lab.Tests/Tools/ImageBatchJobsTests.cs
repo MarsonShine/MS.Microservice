@@ -33,7 +33,10 @@ public sealed class ImageBatchJobsTests
             using var jobs = new ImageBatchJobs(environment, options, new ControlledImageOperation(), NullLogger<ImageBatchJobs>.Instance);
             Assert.True(jobs.Enabled);
         }
-        else Assert.Throws<ArgumentException>(() => new ImageBatchJobs(environment, options, new ControlledImageOperation(), NullLogger<ImageBatchJobs>.Instance));
+        else
+        {
+            Assert.Throws<ArgumentException>(() => new ImageBatchJobs(environment, options, new ControlledImageOperation(), NullLogger<ImageBatchJobs>.Instance));
+        }
     }
 
     [Fact]
@@ -45,7 +48,10 @@ public sealed class ImageBatchJobsTests
         using var input1 = new MemoryStream(first);
         using var input2 = new MemoryStream(second);
         var job = await scope.Jobs.SubmitAsync("alice", [new(input1, ".png"), new(input2, ".png")],
-            new() { Resize = new(4, 3) });
+            new()
+            {
+                Resize = new(4, 3)
+            });
         await scope.SubmitAsync([255]);
         await scope.StartAsync();
         var call1 = await scope.Operation.NextAsync();
@@ -188,7 +194,12 @@ public sealed class ImageBatchJobsTests
     [InlineData(true)]
     public async Task RegistryAndUndrainedQueueCapacity_RejectWithoutLeavingNewJobs(bool queueOnly)
     {
-        await using var scope = new ImageBatchTestScope(new() { Enabled = true, StorageDirectory = "batches", MaximumJobs = 1 });
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches",
+            MaximumJobs = 1
+        });
         var job = await scope.SubmitAsync([1]);
         if (queueOnly)
         {
@@ -207,7 +218,13 @@ public sealed class ImageBatchJobsTests
     [InlineData(3, 3, 5, false)]
     public async Task ActualInputByteBudgets_RespectExactPerFileAndTotalBounds(int first, int second, int total, bool succeeds)
     {
-        await using var scope = new ImageBatchTestScope(new() { Enabled = true, StorageDirectory = "batches", MaximumFileBytes = 3, MaximumBatchBytes = total });
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches",
+            MaximumFileBytes = 3,
+            MaximumBatchBytes = total
+        });
         using var one = new MemoryStream(new byte[first]);
         using var two = new MemoryStream(new byte[second]);
         var task = scope.Jobs.SubmitAsync("alice", [new(one, ".png"), new(two, ".png")], new());
@@ -251,15 +268,33 @@ public sealed class ImageBatchJobsTests
     [InlineData("length")]
     public async Task OutputBudget_AppliesToEveryStreamContentMutation(string mode)
     {
-        await using var scope = new ImageBatchTestScope(new() { Enabled = true, StorageDirectory = "batches", MaximumOutputBytes = 2 });
+        await using var scope = new ImageBatchTestScope(new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches",
+            MaximumOutputBytes = 2
+        });
         var job = await scope.SubmitAsync([1]);
         await scope.SubmitAsync([255]);
         await scope.StartAsync();
         (await scope.Operation.NextAsync()).Use(async call =>
         {
-            if (mode == "async") await call.Output.WriteAsync(new byte[] { 1, 2, 3 }, call.Token);
-            else if (mode == "byte") for (var index = 0; index < 3; index++) call.Output.WriteByte(1);
-            else call.Output.SetLength(3);
+            if (mode == "async")
+            {
+                await call.Output.WriteAsync(new byte[] { 1, 2, 3 }, call.Token);
+            }
+            else if (mode == "byte")
+            {
+                for (var index = 0; index < 3; index++)
+                {
+                    call.Output.WriteByte(1);
+                }
+            }
+            else
+            {
+                call.Output.SetLength(3);
+            }
+
             return new(1, 1, ImageOutputFormat.Png);
         });
         _ = await scope.Operation.NextAsync();
@@ -293,7 +328,11 @@ public sealed class ImageBatchJobsTests
         using var healthy = new MemoryStream();
         var error = await Assert.ThrowsAsync<AggregateException>(() => ImageBatchJobs.DisposeInputsAsync([one, healthy, two], hasPrimary ? primary : null));
         Assert.Equal(hasPrimary ? 3 : 2, error.InnerExceptions.Count);
-        if (hasPrimary) Assert.Same(primary, error.InnerExceptions[0]);
+        if (hasPrimary)
+        {
+            Assert.Same(primary, error.InnerExceptions[0]);
+        }
+
         Assert.Contains(one.Error, error.InnerExceptions);
         Assert.Contains(two.Error, error.InnerExceptions);
         Assert.False(healthy.CanRead);
@@ -303,20 +342,33 @@ public sealed class ImageBatchJobsTests
     private sealed class NonSeekableStream(byte[] value) : MemoryStream(value)
     {
         public override bool CanSeek => false;
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
     }
 }
 
 internal sealed class ImageBatchTestScope : IAsyncDisposable
 {
     internal string Root { get; } = Path.Combine(Path.GetTempPath(), "MS.Microservice.ImageBatchTests", Guid.NewGuid().ToString("N"));
-    internal string StorageRoot { get; }
-    internal ImageBatchJobs Jobs { get; }
+    internal string StorageRoot
+    {
+        get;
+    }
+    internal ImageBatchJobs Jobs
+    {
+        get;
+    }
     internal ControlledImageOperation Operation { get; } = new();
     internal ImageBatchTestScope(ImageBatchOptions? options = null)
     {
         Directory.CreateDirectory(Root);
-        options ??= new() { Enabled = true, StorageDirectory = "batches" };
+        options ??= new()
+        {
+            Enabled = true,
+            StorageDirectory = "batches"
+        };
         StorageRoot = Path.Combine(Root, options.StorageDirectory);
         var environment = Substitute.For<IWebHostEnvironment>();
         environment.ContentRootPath.Returns(Root);
@@ -326,8 +378,17 @@ internal sealed class ImageBatchTestScope : IAsyncDisposable
     internal async Task<ImageBatchSnapshot> SubmitAsync(params byte[][] contents)
     {
         var streams = contents.Select(value => new MemoryStream(value)).ToArray();
-        try { return await Jobs.SubmitAsync("alice", streams.Select(s => new ImageBatchInput(s, ".png")).ToArray(), new()); }
-        finally { foreach (var stream in streams) await stream.DisposeAsync(); }
+        try
+        {
+            return await Jobs.SubmitAsync("alice", streams.Select(s => new ImageBatchInput(s, ".png")).ToArray(), new());
+        }
+        finally
+        {
+            foreach (var stream in streams)
+            {
+                await stream.DisposeAsync();
+            }
+        }
     }
     internal static byte[] Png(SKColor color)
     {
@@ -343,8 +404,14 @@ internal sealed class ImageBatchTestScope : IAsyncDisposable
         Jobs.Dispose();
         var expected = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "MS.Microservice.ImageBatchTests"));
         if (!string.Equals(Directory.GetParent(Path.GetFullPath(Root))!.FullName, expected, StringComparison.OrdinalIgnoreCase))
+        {
             throw new InvalidOperationException("Unexpected test directory.");
-        if (Directory.Exists(Root)) Directory.Delete(Root, true);
+        }
+
+        if (Directory.Exists(Root))
+        {
+            Directory.Delete(Root, true);
+        }
     }
 }
 
@@ -359,11 +426,17 @@ internal sealed class ControlledImageOperation : IImageBatchOperation
     {
         var active = Interlocked.Increment(ref _active);
         int previous;
-        do { previous = Volatile.Read(ref _maximumActive); }
+        do
+        {
+            previous = Volatile.Read(ref _maximumActive);
+        }
         while (active > previous && Interlocked.CompareExchange(ref _maximumActive, active, previous) != previous);
         var call = new ImageOperationCall(input, output, options, token);
         _calls.Writer.TryWrite(call);
-        try { return await (await call.Action.Task.WaitAsync(token))(call); }
+        try
+        {
+            return await (await call.Action.Task.WaitAsync(token))(call);
+        }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { call.Cancelled.TrySetResult(); throw; }
         finally { Interlocked.Decrement(ref _active); }
     }
@@ -380,12 +453,25 @@ internal sealed class ImageOperationCall(Stream input, Stream output, ImageProce
     internal void Succeed(byte[] bytes) => Use(async call => { await call.Output.WriteAsync(bytes, call.Token); return new(1, 1, ImageOutputFormat.Png); });
     internal void Fail(Exception error) => Action.TrySetException(error);
     internal void UseActualImageProcessor() => Use(_ => new ImageBatchOperation().ProcessAsync(input, output, options, token));
-    internal async Task<byte[]> ReadInputAsync() { using var copy = new MemoryStream(); await input.CopyToAsync(copy); return copy.ToArray(); }
+    internal async Task<byte[]> ReadInputAsync()
+    {
+        using var copy = new MemoryStream();
+        await input.CopyToAsync(copy);
+        return copy.ToArray();
+    }
 }
 
 internal sealed class DisposalFailureStream(Exception error, byte[]? value = null) : MemoryStream(value ?? [])
 {
     internal Exception Error => error;
-    internal bool WasDisposed { get; private set; }
-    public override ValueTask DisposeAsync() { WasDisposed = true; base.Dispose(true); return ValueTask.FromException(error); }
+    internal bool WasDisposed
+    {
+        get; private set;
+    }
+    public override ValueTask DisposeAsync()
+    {
+        WasDisposed = true;
+        base.Dispose(true);
+        return ValueTask.FromException(error);
+    }
 }

@@ -5,36 +5,71 @@ using MS.Microservice.Core.Auditing;
 
 namespace MS.Microservice.Persistence.EFCore.Auditing;
 
-public enum AuditChangeKind { Created, Updated, Deleted }
+public enum AuditChangeKind
+{
+    Created, Updated, Deleted
+}
 
 /// <summary>One entity change in a saved operation; multiple records share OperationId and SaveSequence.</summary>
 public sealed class AuditRecord
 {
-    public Guid Id { get; private set; }
-    public Guid OperationId { get; private set; }
-    public int SaveSequence { get; private set; }
+    public Guid Id
+    {
+        get; private set;
+    }
+    public Guid OperationId
+    {
+        get; private set;
+    }
+    public int SaveSequence
+    {
+        get; private set;
+    }
     public string ScopeHash { get; private set; } = "";
     public string Actor { get; private set; } = "";
     public string Action { get; private set; } = "";
-    public string? CorrelationId { get; private set; }
+    public string? CorrelationId
+    {
+        get; private set;
+    }
     public string ResourceType { get; private set; } = "";
     public string ResourceId { get; private set; } = "";
-    public AuditChangeKind Kind { get; private set; }
-    public long OccurredAtUtcTicks { get; private set; }
+    public AuditChangeKind Kind
+    {
+        get; private set;
+    }
+    public long OccurredAtUtcTicks
+    {
+        get; private set;
+    }
     public string ChangesJson { get; private set; } = "";
-    private AuditRecord() { }
+    private AuditRecord()
+    {
+    }
     internal AuditRecord(AuditOperationInfo operation, string scopeHash, int sequence, string resourceType, string resourceId,
         AuditChangeKind kind, long utcTicks, string changesJson)
     {
-        Id = Guid.CreateVersion7(); OperationId = operation.Id; SaveSequence = sequence;
-        ScopeHash = scopeHash; Actor = operation.Actor; Action = operation.Name;
-        CorrelationId = operation.CorrelationId; ResourceType = resourceType; ResourceId = resourceId;
-        Kind = kind; OccurredAtUtcTicks = utcTicks; ChangesJson = changesJson;
+        Id = Guid.CreateVersion7();
+        OperationId = operation.Id;
+        SaveSequence = sequence;
+        ScopeHash = scopeHash;
+        Actor = operation.Actor;
+        Action = operation.Name;
+        CorrelationId = operation.CorrelationId;
+        ResourceType = resourceType;
+        ResourceId = resourceId;
+        Kind = kind;
+        OccurredAtUtcTicks = utcTicks;
+        ChangesJson = changesJson;
     }
     internal static string HashScope(string scope)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
-        if (scope.Length > 256) throw new ArgumentOutOfRangeException(nameof(scope));
+        if (scope.Length > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scope));
+        }
+
         return Convert.ToHexStringLower(SHA256.HashData(new UTF8Encoding(false, true).GetBytes(scope)));
     }
 }

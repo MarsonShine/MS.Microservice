@@ -2,7 +2,10 @@
 {
     public interface IEntity<TId> : IEntity
     {
-        TId Id { get; set; }
+        TId Id
+        {
+            get; set;
+        }
     }
 
     public interface IEntity

@@ -13,7 +13,10 @@ namespace MS.Microservice.Lab.AutofacModules
 {
     public class AppServiceModule : Module
     {
-        public ConnectionString ConnectionString { get; }
+        public ConnectionString ConnectionString
+        {
+            get;
+        }
         public AppServiceModule(ConnectionString connectionString)
         {
             ConnectionString = connectionString;

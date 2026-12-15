@@ -13,34 +13,52 @@ public sealed class TextComparisonRequest
 {
     /// <summary>原文本，保留空白和换行；最多 256,000 个 UTF-16 单元。</summary>
     [Required(AllowEmptyStrings = true), StringLength(256_000), DefaultValue("第一行\n原内容\n")]
-    public string? Original { get; set; }
+    public string? Original
+    {
+        get; set;
+    }
     /// <summary>新文本，按完整行精确比较；最多 256,000 个 UTF-16 单元。</summary>
     [Required(AllowEmptyStrings = true), StringLength(256_000), DefaultValue("第一行\n新内容\n")]
-    public string? Updated { get; set; }
+    public string? Updated
+    {
+        get; set;
+    }
 }
 
 public sealed class JsonFormatRequest
 {
     /// <summary>一个完整 JSON 值的文本；最多 256,000 个 UTF-16 单元。</summary>
     [Required, StringLength(256_000), DefaultValue("{\"name\":\"示例\",\"enabled\":true}")]
-    public string? Json { get; set; }
+    public string? Json
+    {
+        get; set;
+    }
     /// <summary>true 输出缩进，false 压缩空白；默认 true。</summary>
     public bool Indented { get; set; } = true;
 }
 
-public enum DemoTextEncoding { Utf8, Utf16LittleEndian, Utf16BigEndian, Latin1 }
+public enum DemoTextEncoding
+{
+    Utf8, Utf16LittleEndian, Utf16BigEndian, Latin1
+}
 
 public sealed class TextEncodingForm
 {
     /// <summary>需要转换的文本文件，最多 20 MiB。</summary>
     [Required]
-    public IFormFile? File { get; set; }
+    public IFormFile? File
+    {
+        get; set;
+    }
     /// <summary>源编码：0=UTF-8、1=UTF-16LE、2=UTF-16BE、3=Latin1；默认 0，不猜测编码。</summary>
     public DemoTextEncoding SourceEncoding { get; set; } = DemoTextEncoding.Utf8;
     /// <summary>目标编码：0=UTF-8、1=UTF-16LE、2=UTF-16BE、3=Latin1；默认 1。</summary>
     public DemoTextEncoding TargetEncoding { get; set; } = DemoTextEncoding.Utf16LittleEndian;
     /// <summary>源编码是否声明 BOM，默认 false；仅消费与该编码匹配的 BOM。</summary>
-    public bool SourceBom { get; set; }
+    public bool SourceBom
+    {
+        get; set;
+    }
     /// <summary>目标是否写入 BOM，默认 true；Latin1 不支持 BOM。</summary>
     public bool TargetBom { get; set; } = true;
 }
@@ -76,7 +94,11 @@ public sealed class TextToolsController(ToolDemoFiles files) : ToolDemoControlle
         using var input = new MemoryStream(await Files.ReadAsync(form.File, Token), writable: false);
         using var output = new MemoryStream();
         await TextEncodingConverter.ConvertAsync(input, output, sourceEncoding, targetEncoding, Token);
-        if (output.Length > ToolDemoFiles.MaximumOutputBytes) throw new InvalidDataException("转换结果超过下载大小限制。");
+        if (output.Length > ToolDemoFiles.MaximumOutputBytes)
+        {
+            throw new InvalidDataException("转换结果超过下载大小限制。");
+        }
+
         return Download(output.ToArray(), "application/octet-stream", "converted.txt");
     }
 

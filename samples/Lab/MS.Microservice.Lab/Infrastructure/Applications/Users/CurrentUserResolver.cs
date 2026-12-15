@@ -19,7 +19,9 @@ namespace MS.Microservice.Lab.Infrastructure.Applications.Users
         {
             Check.NotNull(httpContextAccessor, nameof(httpContextAccessor));
             if (httpContextAccessor.HttpContext == null)
+            {
                 throw new ArgumentException(nameof(HttpContext));
+            }
 
             _httpContext = httpContextAccessor.HttpContext;
             _userDomainService = userDomainService;

@@ -17,7 +17,9 @@ public static partial class SentenceImagePromptBranchComposer
     public static string Apply(string imageInput, SentenceImagePromptBranchContext context)
     {
         if (string.IsNullOrWhiteSpace(imageInput))
+        {
             return imageInput;
+        }
 
         var branches = Rules
             .Select(rule => rule.TryBuild(context))
@@ -26,7 +28,9 @@ public static partial class SentenceImagePromptBranchComposer
             .ToList();
 
         if (branches.Count == 0)
+        {
             return imageInput;
+        }
 
         var branchPrompt = string.Join(" ", branches.Select(branch => $"Prompt branch {branch.Name}: {branch.Prompt}"));
         return MergeHint(imageInput, branchPrompt);
@@ -50,7 +54,9 @@ public static partial class SentenceImagePromptBranchComposer
         public SentenceImagePromptBranch? TryBuild(SentenceImagePromptBranchContext context)
         {
             if (string.IsNullOrWhiteSpace(context.SentenceText))
+            {
                 return null;
+            }
 
             var prompt =
                 "Sparse-scene composition. Use one primary action and one primary environmental anchor. " +
@@ -74,7 +80,9 @@ public static partial class SentenceImagePromptBranchComposer
             }
 
             if (string.IsNullOrWhiteSpace(targetObject))
+            {
                 return null;
+            }
 
             var prompt =
                 $"Target-object focus. Depict {targetObject} as the clear central focus for this sentence. " +
@@ -92,7 +100,9 @@ public static partial class SentenceImagePromptBranchComposer
         private static bool IsEllipticalObjectAnswer(string? sentenceText)
         {
             if (string.IsNullOrWhiteSpace(sentenceText))
+            {
                 return false;
+            }
 
             return EllipticalAnswerRegex().IsMatch(NormalizeSentence(sentenceText));
         }
@@ -100,7 +110,9 @@ public static partial class SentenceImagePromptBranchComposer
         private static string? TryExtractTargetObject(string? sentenceText)
         {
             if (string.IsNullOrWhiteSpace(sentenceText))
+            {
                 return null;
+            }
 
             var text = NormalizeSentence(sentenceText);
             return ExtractObject(DeclarativeObjectRegex().Match(text))
@@ -111,7 +123,9 @@ public static partial class SentenceImagePromptBranchComposer
         private static string? TryExtractTargetObjectFromVisualFocus(string? visualFocus)
         {
             if (string.IsNullOrWhiteSpace(visualFocus))
+            {
                 return null;
+            }
 
             var text = NormalizeSentence(visualFocus);
             return ExtractObject(ArticleObjectRegex().Match(text));
@@ -125,12 +139,16 @@ public static partial class SentenceImagePromptBranchComposer
         private static string? ExtractObject(Match match)
         {
             if (!match.Success)
+            {
                 return null;
+            }
 
             var article = match.Groups["article"].Value.Trim().ToLowerInvariant();
             var noun = match.Groups["object"].Value.Trim();
             if (string.IsNullOrWhiteSpace(article) || string.IsNullOrWhiteSpace(noun))
+            {
                 return null;
+            }
 
             noun = TrimObjectTail(noun);
             return string.IsNullOrWhiteSpace(noun) ? null : $"{article} {noun}";

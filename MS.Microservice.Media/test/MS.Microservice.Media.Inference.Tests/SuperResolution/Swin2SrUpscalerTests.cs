@@ -40,7 +40,12 @@ public sealed class Swin2SrUpscalerTests
     [InlineData(1, 128, -8)]
     public async Task InvalidConfigurationFailsBeforeOpeningAModel(int threads, int tile, int context)
         => await Assert.ThrowsAsync<ArgumentException>(() => Swin2SrUpscaler.CreateAsync(new()
-        { ModelPath = "does-not-exist.onnx", CpuThreads = threads, TileSize = tile, ContextPixels = context }));
+        {
+            ModelPath = "does-not-exist.onnx",
+            CpuThreads = threads,
+            TileSize = tile,
+            ContextPixels = context
+        }));
 
     [Fact]
     public async Task VerifiedModelRejectsLengthAndHashAndKeepsItsVerifiedBytes()
@@ -95,8 +100,13 @@ public sealed class Swin2SrUpscalerTests
         await using var upscaler = await CreateAsync();
         using var source = new SKBitmap(19, 13);
         for (var y = 0; y < source.Height; y++)
+        {
             for (var x = 0; x < source.Width; x++)
+            {
                 source.SetPixel(x, y, (x + y) % 2 == 0 ? SKColors.Black : SKColors.White);
+            }
+        }
+
         using var input = Encode(source);
         using var output = new MemoryStream();
         await upscaler.UpscaleAsync(input, output);
@@ -108,7 +118,10 @@ public sealed class Swin2SrUpscalerTests
     public async Task BudgetsAreCheckedBeforeAnyDestinationBytesAreWritten()
     {
         await using var upscaler = await Swin2SrUpscaler.CreateAsync(new()
-        { ModelPath = Model(), MaximumOutputPixels = 35 });
+        {
+            ModelPath = Model(),
+            MaximumOutputPixels = 35
+        });
         using var input = Image(3, 3, SKColors.Gray);
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<InvalidDataException>(() => upscaler.UpscaleAsync(input, output));
@@ -157,7 +170,10 @@ public sealed class Swin2SrUpscalerTests
     public async Task RejectsAliasedOrDamagedInputsAndEnforcesInputBytes()
     {
         await using var upscaler = await Swin2SrUpscaler.CreateAsync(new()
-        { ModelPath = Model(), Limits = new ImageLimits { MaximumEncodedBytes = 8 } });
+        {
+            ModelPath = Model(),
+            Limits = new ImageLimits { MaximumEncodedBytes = 8 }
+        });
         using var stream = Image(4, 3, SKColors.Gray);
         using var output = new MemoryStream();
         await Assert.ThrowsAsync<ArgumentException>(() => upscaler.UpscaleAsync(stream, stream));
@@ -169,7 +185,12 @@ public sealed class Swin2SrUpscalerTests
 
     private static string Model() => Environment.GetEnvironmentVariable(SuperResolutionFactAttribute.Variable)!;
     private static Task<Swin2SrUpscaler> CreateAsync(int tile = 128, int context = 16)
-        => Swin2SrUpscaler.CreateAsync(new() { ModelPath = Model(), TileSize = tile, ContextPixels = context });
+        => Swin2SrUpscaler.CreateAsync(new()
+        {
+            ModelPath = Model(),
+            TileSize = tile,
+            ContextPixels = context
+        });
     private static MemoryStream Image(int width, int height, SKColor color)
     {
         using var bitmap = new SKBitmap(width, height);
@@ -185,7 +206,10 @@ public sealed class Swin2SrUpscalerTests
     private sealed class NonSeekable(byte[] bytes) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
     }
 }
 
@@ -194,7 +218,10 @@ internal sealed class SuperResolutionFactAttribute : FactAttribute
     internal const string Variable = "MS_MEDIA_SWIN2SR_MODEL";
     public SuperResolutionFactAttribute()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable))) Skip = $"Set {Variable} for real local twofold CPU inference.";
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)))
+        {
+            Skip = $"Set {Variable} for real local twofold CPU inference.";
+        }
     }
 }
 
@@ -203,6 +230,8 @@ internal sealed class SuperResolutionTheoryAttribute : TheoryAttribute
     public SuperResolutionTheoryAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SuperResolutionFactAttribute.Variable)))
+        {
             Skip = $"Set {SuperResolutionFactAttribute.Variable} for real local twofold CPU inference.";
+        }
     }
 }

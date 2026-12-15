@@ -1,12 +1,21 @@
 namespace MS.Microservice.Documents.Rendering;
 
-public enum HtmlBrowserChannel { MicrosoftEdge, GoogleChrome }
+public enum HtmlBrowserChannel
+{
+    MicrosoftEdge, GoogleChrome
+}
 
 /// <summary>Trusted host configuration; paths and browser selection must not come from submitted HTML.</summary>
 public sealed record HtmlBrowserOptions
 {
-    public string? ExecutablePath { get; init; }
-    public HtmlBrowserChannel? Channel { get; init; }
+    public string? ExecutablePath
+    {
+        get; init;
+    }
+    public HtmlBrowserChannel? Channel
+    {
+        get; init;
+    }
     public string DotNetHostPath { get; init; } = "dotnet";
     public string TemporaryDirectory { get; init; } = Path.GetTempPath();
 }
@@ -31,7 +40,10 @@ public sealed record HtmlPdfOptions
     public double HeightMillimeters { get; init; } = 297;
     public double MarginMillimeters { get; init; } = 10;
     public bool PrintBackground { get; init; } = true;
-    public bool PreferCssPageSize { get; init; }
+    public bool PreferCssPageSize
+    {
+        get; init;
+    }
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
     public HtmlPdfLimits Limits { get; init; } = new();
 }

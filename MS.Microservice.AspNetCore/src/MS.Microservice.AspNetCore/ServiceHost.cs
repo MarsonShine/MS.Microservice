@@ -39,12 +39,17 @@ public static class ServiceHost
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             foreach (var address in configuration.GetSection("Http:KnownProxies").Get<string[]>() ?? [])
+            {
                 options.KnownProxies.Add(IPAddress.Parse(address));
+            }
         });
         var origins = configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
         services.AddCors(options => options.AddDefaultPolicy(policy =>
         {
-            if (origins.Length > 0) policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
+            if (origins.Length > 0)
+            {
+                policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod();
+            }
         }));
         return services;
     }
@@ -70,8 +75,11 @@ public static class ServiceHost
                 var response = context.HttpContext.Response;
                 response.StatusCode = StatusCodes.Status429TooManyRequests;
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter))
+                {
                     response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(retryAfter.TotalSeconds))
-                        .ToString("0", CultureInfo.InvariantCulture);
+                                        .ToString("0", CultureInfo.InvariantCulture);
+                }
+
                 return ValueTask.CompletedTask;
             };
             configure(options);
@@ -104,9 +112,13 @@ internal sealed class UnhandledExceptionHandler(IProblemDetailsService problems,
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
-        if (exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested) return true;
+        if (exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
+        {
+            return true;
+        }
+
         logger.LogError("Unhandled {ExceptionType}; trace {TraceId}; stack {StackTrace}",
-            exception.GetType().Name, context.TraceIdentifier, exception.StackTrace);
+                    exception.GetType().Name, context.TraceIdentifier, exception.StackTrace);
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {

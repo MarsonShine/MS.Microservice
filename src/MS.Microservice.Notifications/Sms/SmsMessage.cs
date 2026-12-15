@@ -2,8 +2,14 @@ namespace MS.Microservice.Notifications.Sms;
 
 public sealed record SmsMessage(string PhoneNumber, string SignName, string TemplateCode)
 {
-    public IReadOnlyDictionary<string, string>? TemplateParameters { get; init; }
-    public string? OutId { get; init; }
+    public IReadOnlyDictionary<string, string>? TemplateParameters
+    {
+        get; init;
+    }
+    public string? OutId
+    {
+        get; init;
+    }
 }
 
 /// <summary>The provider accepted submission; delivery must be confirmed by its delivery reports.</summary>

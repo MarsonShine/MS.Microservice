@@ -25,15 +25,26 @@ public sealed class UserProfile : IAggregateRoot
 {
     private readonly List<ProfileRole> _roles = [];
     private readonly List<ProfileChanged> _events = [];
-    public Guid Id { get; private set; }
+    public Guid Id
+    {
+        get; private set;
+    }
     public string Issuer { get; private set; } = "";
     public string Subject { get; private set; } = "";
     public string DisplayName { get; private set; } = "";
-    public int Version { get; private set; }
-    public DateTimeOffset UpdatedAtUtc { get; private set; }
+    public int Version
+    {
+        get; private set;
+    }
+    public DateTimeOffset UpdatedAtUtc
+    {
+        get; private set;
+    }
     public IReadOnlyCollection<ProfileRole> Roles => _roles.AsReadOnly();
     public IReadOnlyCollection<ProfileChanged> DomainEvents => _events.AsReadOnly();
-    private UserProfile() { }
+    private UserProfile()
+    {
+    }
 
     public static UserProfile Create(string issuer, string subject, string displayName, IEnumerable<string> roles,
         DateTimeOffset now)
@@ -42,8 +53,12 @@ public sealed class UserProfile : IAggregateRoot
         var names = ValidateProfile(displayName, roles, now);
         var profile = new UserProfile
         {
-            Id = Guid.CreateVersion7(), Issuer = identity.Issuer, Subject = identity.Subject,
-            DisplayName = displayName.Trim(), Version = 1, UpdatedAtUtc = now
+            Id = Guid.CreateVersion7(),
+            Issuer = identity.Issuer,
+            Subject = identity.Subject,
+            DisplayName = displayName.Trim(),
+            Version = 1,
+            UpdatedAtUtc = now
         };
         profile._roles.AddRange(names.Select(name => new ProfileRole(profile.Id, name)));
         profile._events.Add(new(Guid.CreateVersion7(), profile.Id, profile.Version, ProfileActions.Created, now));
@@ -55,11 +70,18 @@ public sealed class UserProfile : IAggregateRoot
         var names = ValidateProfile(displayName, roles, now);
         var normalizedName = displayName.Trim();
         if (DisplayName == normalizedName && names.SequenceEqual(_roles.Select(role => role.Name).Order(StringComparer.Ordinal)))
+        {
             return false;
+        }
+
         var nextVersion = checked(Version + 1);
         DisplayName = normalizedName;
         _roles.RemoveAll(role => !names.Contains(role.Name, StringComparer.Ordinal));
-        foreach (var name in names.Where(name => _roles.All(role => role.Name != name))) _roles.Add(new(Id, name));
+        foreach (var name in names.Where(name => _roles.All(role => role.Name != name)))
+        {
+            _roles.Add(new(Id, name));
+        }
+
         Version = nextVersion;
         UpdatedAtUtc = now;
         _events.Add(new(Guid.CreateVersion7(), Id, Version, ProfileActions.Updated, now));
@@ -74,21 +96,35 @@ public sealed class UserProfile : IAggregateRoot
     private static string[] ValidateProfile(string displayName, IEnumerable<string> roles, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 200)
+        {
             throw new ProfileValidationException("Display name must contain 1..200 characters.");
+        }
+
         if (roles is null || now == default || now.Offset != TimeSpan.Zero)
+        {
             throw new ProfileValidationException("Roles and a UTC change time are required.");
+        }
+
         var names = roles.Select(role => role?.Trim().ToLowerInvariant() ?? "").Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal).ToArray();
+                    .Order(StringComparer.Ordinal).ToArray();
         if (names.Any(name => !ProfileRoles.All.Contains(name, StringComparer.Ordinal)))
+        {
             throw new ProfileValidationException("The profile contains an unknown business role.");
+        }
+
         return names;
     }
 }
 
 public sealed class ProfileRole
 {
-    public Guid ProfileId { get; private set; }
+    public Guid ProfileId
+    {
+        get; private set;
+    }
     public string Name { get; private set; } = "";
-    private ProfileRole() { }
+    private ProfileRole()
+    {
+    }
     internal ProfileRole(Guid profileId, string name) => (ProfileId, Name) = (profileId, name);
 }

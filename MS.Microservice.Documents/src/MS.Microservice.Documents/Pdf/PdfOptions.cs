@@ -12,10 +12,22 @@ public sealed record PdfLimits
 
 public sealed class PdfOptions
 {
-    public string? Password { get; init; }
-    public string? OutputUserPassword { get; init; }
-    public string? OutputOwnerPassword { get; init; }
-    public bool AllowUnencryptedOutput { get; init; }
+    public string? Password
+    {
+        get; init;
+    }
+    public string? OutputUserPassword
+    {
+        get; init;
+    }
+    public string? OutputOwnerPassword
+    {
+        get; init;
+    }
+    public bool AllowUnencryptedOutput
+    {
+        get; init;
+    }
     public PdfLimits Limits { get; init; } = new();
 }
 

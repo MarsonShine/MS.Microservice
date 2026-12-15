@@ -14,7 +14,9 @@ using var listener = new MeterListener
     InstrumentPublished = (instrument, current) =>
     {
         if (instrument.Meter.Name == PlatformMetrics.MeterName)
+        {
             current.EnableMeasurementEvents(instrument);
+        }
     }
 };
 listener.SetMeasurementEventCallback<double>(static (_, _, _, _) => { });
@@ -24,7 +26,10 @@ Measure("listener, outbox dead letter", () => metrics.RecordOutboxFailed(1.5, tr
 
 void Measure(string name, Action record)
 {
-    for (var i = 0; i < iterations / 10; i++) record();
+    for (var i = 0; i < iterations / 10; i++)
+    {
+        record();
+    }
 
     var times = new double[rounds];
     var allocations = new double[rounds];
@@ -35,7 +40,11 @@ void Measure(string name, Action record)
         GC.Collect();
         var before = GC.GetAllocatedBytesForCurrentThread();
         var start = Stopwatch.GetTimestamp();
-        for (var i = 0; i < iterations; i++) record();
+        for (var i = 0; i < iterations; i++)
+        {
+            record();
+        }
+
         times[round] = Stopwatch.GetElapsedTime(start).TotalNanoseconds / iterations;
         allocations[round] = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
     }

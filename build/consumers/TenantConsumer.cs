@@ -52,7 +52,10 @@ internal static class TenantConsumer
     private sealed class Note : ITenantRow
     {
         public string TenantId { get; set; } = null!;
-        public int Id { get; set; }
+        public int Id
+        {
+            get; set;
+        }
     }
 
     private sealed class Notes(DbContextOptions<Notes> options, TenantScope tenant) : TenantDbContext(options, tenant)

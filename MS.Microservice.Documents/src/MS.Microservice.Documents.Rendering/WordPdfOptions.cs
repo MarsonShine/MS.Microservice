@@ -3,7 +3,10 @@ namespace MS.Microservice.Documents.Rendering;
 /// <summary>Trusted host paths for an installed LibreOffice runtime; these must not come from submitted documents.</summary>
 public sealed record WordPdfHostOptions
 {
-    public required string LibreOfficeExecutablePath { get; init; }
+    public required string LibreOfficeExecutablePath
+    {
+        get; init;
+    }
     public string DotNetHostPath { get; init; } = "dotnet";
     public string TemporaryDirectory { get; init; } = Path.GetTempPath();
 }

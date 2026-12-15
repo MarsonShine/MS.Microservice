@@ -35,7 +35,9 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Orders
         {
             if (_dbContext.Database.CurrentTransaction is not null || Transaction.Current is not null
                 || _dbContext.ChangeTracker.HasChanges())
+            {
                 throw new InvalidOperationException("Projection requires a context without pending changes or an external transaction.");
+            }
 
             var lastPosition = await _checkpointStore.GetLastPositionAsync(ProjectionName, cancellationToken);
             while (true)
@@ -43,10 +45,17 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Orders
                 cancellationToken.ThrowIfCancellationRequested();
                 var events = await _eventStore.ReadBatchAsync<OrderEvent>(lastPosition, BatchSize,
                     OrderAggregate.StreamType, cancellationToken);
-                if (events.Count == 0) return lastPosition;
+                if (events.Count == 0)
+                {
+                    return lastPosition;
+                }
+
                 await ProjectBatchAsync(events, cancellationToken);
                 lastPosition = events[^1].GlobalPosition;
-                if (events.Count < BatchSize) return lastPosition;
+                if (events.Count < BatchSize)
+                {
+                    return lastPosition;
+                }
             }
         }
 
@@ -77,7 +86,10 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Orders
                         entry.State = EntityState.Unchanged;
                         models[model.OrderId] = (OrderReadModel)entry.Entity;
                     }
-                    else _dbContext.OrderReadModels.Attach(model);
+                    else
+                    {
+                        _dbContext.OrderReadModels.Attach(model);
+                    }
                 }
 
                 foreach (var envelope in events)
@@ -112,14 +124,22 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Orders
             {
                 // The transaction is disposed (and rolled back when necessary) before tracker cleanup.
                 if (!committed)
+                {
                     foreach (var snapshot in originals)
                     {
                         snapshot.Entry.CurrentValues.SetValues(snapshot.Current);
                         snapshot.Entry.OriginalValues.SetValues(snapshot.Original);
                         snapshot.Entry.State = EntityState.Unchanged;
                     }
+                }
+
                 foreach (var entry in _dbContext.ChangeTracker.Entries().Where(BelongsToBatch).ToArray())
-                    if (!originalEntities.Contains(entry.Entity)) entry.State = EntityState.Detached;
+                {
+                    if (!originalEntities.Contains(entry.Entity))
+                    {
+                        entry.State = EntityState.Detached;
+                    }
+                }
             }
         }
 

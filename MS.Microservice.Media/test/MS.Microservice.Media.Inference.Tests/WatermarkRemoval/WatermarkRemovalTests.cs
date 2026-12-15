@@ -47,7 +47,9 @@ public sealed class WatermarkRemovalTests
         File.WriteAllBytes(model, [0]);
         var options = new PythonWatermarkDetectorOptions
         {
-            PythonExecutablePath = Environment.ProcessPath!, ModelPath = model, Threshold = threshold
+            PythonExecutablePath = Environment.ProcessPath!,
+            ModelPath = model,
+            Threshold = threshold
         };
         Assert.Throws<ArgumentException>(() => options.Validate());
     }
@@ -99,7 +101,11 @@ public sealed class WatermarkRemovalTests
                 await operation;
                 Assert.Equal(3, new FileInfo(workspace.ImagePath).Length);
             }
-            else await Assert.ThrowsAsync<InvalidDataException>(() => operation);
+            else
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => operation);
+            }
+
             Assert.True(input.CanRead);
         }
         finally { workspace.Delete(); }
@@ -174,13 +180,22 @@ public sealed class WatermarkRemovalTests
         using var mask = SKBitmap.Decode(maskOutput.ToArray());
         var selected = 0;
         for (var y = 0; y < actual.Height; y++)
-        for (var x = 0; x < actual.Width; x++)
         {
-            var maskPixel = mask.GetPixel(x, y);
-            Assert.True(maskPixel == SKColors.Black || maskPixel == SKColors.White);
-            if (maskPixel == SKColors.Black) Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
-            else selected++;
+            for (var x = 0; x < actual.Width; x++)
+            {
+                var maskPixel = mask.GetPixel(x, y);
+                Assert.True(maskPixel == SKColors.Black || maskPixel == SKColors.White);
+                if (maskPixel == SKColors.Black)
+                {
+                    Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+                }
+                else
+                {
+                    selected++;
+                }
+            }
         }
+
         Assert.Equal(selected, result.Image.SelectedPixelCount);
         Assert.Equal(selected, result.Detection.SelectedPixelCount);
         Assert.Equal(original, input.ToArray());
@@ -235,7 +250,10 @@ public sealed class WatermarkRemovalTests
         byte[] exif = [.. "Exif"u8, 0, 0, (byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0,
             1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0];
         byte[] original = [0xFF, 0xD8, 0xFF, 0xE1, 0, (byte)(exif.Length + 2), .. exif, .. jpeg.ToArray().AsSpan(2)];
-        await using var remover = await Create(root.Path, limits: new() { MaximumEncodedBytes = original.Length });
+        await using var remover = await Create(root.Path, limits: new()
+        {
+            MaximumEncodedBytes = original.Length
+        });
         using var input = new MemoryStream(original);
         using var image = new MemoryStream();
         using var mask = new MemoryStream();
@@ -250,8 +268,16 @@ public sealed class WatermarkRemovalTests
         using var actual = SKBitmap.Decode(image.ToArray());
         using var selected = SKBitmap.Decode(mask.ToArray());
         for (var y = 0; y < actual.Height; y++)
-        for (var x = 0; x < actual.Width; x++)
-            if (selected.GetPixel(x, y) == SKColors.Black) Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+        {
+            for (var x = 0; x < actual.Width; x++)
+            {
+                if (selected.GetPixel(x, y) == SKColors.Black)
+                {
+                    Assert.Equal(baseline.GetPixel(x, y), actual.GetPixel(x, y));
+                }
+            }
+        }
+
         Assert.Empty(Directory.GetDirectories(root.Path));
     }
 
@@ -384,7 +410,14 @@ public sealed class WatermarkRemovalTests
     private static Task<WatermarkRemover> Create(string temporary, bool automatic = true, string? detectorModel = null, TimeSpan? timeout = null, ImageLimits? limits = null)
     {
         var repair = new MiganInpaintingOptions { ModelPath = Environment.GetEnvironmentVariable(ModelFactAttribute.Variable)!, CpuThreads = 2 };
-        if (limits is not null) repair = repair with { Limits = limits };
+        if (limits is not null)
+        {
+            repair = repair with
+            {
+                Limits = limits
+            };
+        }
+
         return WatermarkRemover.CreateAsync(new()
         {
             Repair = repair,
@@ -392,7 +425,8 @@ public sealed class WatermarkRemovalTests
             {
                 PythonExecutablePath = Environment.GetEnvironmentVariable(DetectorFactAttribute.PythonVariable)!,
                 ModelPath = detectorModel ?? Environment.GetEnvironmentVariable(DetectorFactAttribute.ModelVariable)!,
-                CpuThreads = 2, Timeout = timeout ?? TimeSpan.FromMinutes(2)
+                CpuThreads = 2,
+                Timeout = timeout ?? TimeSpan.FromMinutes(2)
             } : null,
             TemporaryDirectory = temporary
         });
@@ -410,7 +444,13 @@ public sealed class WatermarkRemovalTests
     {
         using var bitmap = new SKBitmap(width, height);
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) bitmap.SetPixel(x, y, select(x, y) ? SKColors.White : SKColors.Black);
+        {
+            for (var x = 0; x < width; x++)
+            {
+                bitmap.SetPixel(x, y, select(x, y) ? SKColors.White : SKColors.Black);
+            }
+        }
+
         using var image = SKImage.FromBitmap(bitmap);
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
         return new MemoryStream(encoded.ToArray());
@@ -450,6 +490,8 @@ public sealed class DetectorFactAttribute : FactAttribute
     public DetectorFactAttribute()
     {
         if (new[] { ModelFactAttribute.Variable, PythonVariable, ModelVariable }.Any(name => string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name))))
+        {
             Skip = $"Set {ModelFactAttribute.Variable}, {PythonVariable} and {ModelVariable} for real local automatic removal.";
+        }
     }
 }

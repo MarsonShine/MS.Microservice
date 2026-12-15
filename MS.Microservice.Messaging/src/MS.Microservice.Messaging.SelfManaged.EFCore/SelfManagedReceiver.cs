@@ -23,18 +23,36 @@ internal sealed class SelfManagedReceiver<TContext>(IServiceScopeFactory scopeFa
         while (true)
         {
             claim = await store.AcquireAsync(message, consumer, token, cancellationToken);
-            if (claim.Result != InboxAcquisition.Busy) break;
-            if (clock.GetElapsedTime(started) >= options.BusyWaitLimit) return Finish("busy", DeliveryResult.Requeue);
+            if (claim.Result != InboxAcquisition.Busy)
+            {
+                break;
+            }
+
+            if (clock.GetElapsedTime(started) >= options.BusyWaitLimit)
+            {
+                return Finish("busy", DeliveryResult.Requeue);
+            }
+
             await Task.Delay(options.BusyRecheckInterval, clock, cancellationToken);
         }
-        if (claim.Result == InboxAcquisition.AlreadyProcessed) return Finish("duplicate", DeliveryResult.Acknowledge);
-        if (claim.Result == InboxAcquisition.DeadLettered) return Finish("dead_letter", DeliveryResult.Reject);
+        if (claim.Result == InboxAcquisition.AlreadyProcessed)
+        {
+            return Finish("duplicate", DeliveryResult.Acknowledge);
+        }
+
+        if (claim.Result == InboxAcquisition.DeadLettered)
+        {
+            return Finish("dead_letter", DeliveryResult.Reject);
+        }
 
         using var activity = diagnostics.Activities.StartActivity("messaging.consume", ActivityKind.Consumer,
             ActivityContext.TryParse(message.TraceParent, message.TraceState, out var parent) ? parent : default);
         using var logScope = logger.BeginScope(new Dictionary<string, object?>
         {
-            ["MessageId"] = message.Id, ["MessageType"] = message.ContractName, ["Consumer"] = consumer, ["CorrelationId"] = message.CorrelationId
+            ["MessageId"] = message.Id,
+            ["MessageType"] = message.ContractName,
+            ["Consumer"] = consumer,
+            ["CorrelationId"] = message.CorrelationId
         });
         await using var guard = new LeaseGuard(async ct =>
         {
@@ -46,7 +64,10 @@ internal sealed class SelfManagedReceiver<TContext>(IServiceScopeFactory scopeFa
         {
             var contract = topology.Registry.Get(subscription.MessageType);
             if (contract.Name != message.ContractName || contract.Version != message.ContractVersion)
+            {
                 throw new MessageContractException("Message contract does not match its subscription.");
+            }
+
             var payload = topology.Registry.Deserialize(message);
             var unit = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
             await unit.ExecuteAsync(async ct =>
@@ -56,7 +77,9 @@ internal sealed class SelfManagedReceiver<TContext>(IServiceScopeFactory scopeFa
                 await guard.StopRenewingAsync();
                 ct.ThrowIfCancellationRequested();
                 if (!await store.CompleteAsync(message.Id, consumer, token, ct))
+                {
                     throw new OperationCanceledException("Inbox ownership was lost.", ct);
+                }
             }, guard.Token);
             logger.LogInformation("Message consumed");
             return Finish("consumed", DeliveryResult.Acknowledge);

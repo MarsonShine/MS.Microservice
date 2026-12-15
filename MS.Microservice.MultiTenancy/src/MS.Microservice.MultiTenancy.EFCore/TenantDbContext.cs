@@ -10,7 +10,10 @@ namespace MS.Microservice.MultiTenancy.EFCore;
 
 public interface ITenantRow
 {
-    string TenantId { get; set; }
+    string TenantId
+    {
+        get; set;
+    }
 }
 
 public abstract class TenantDbContext(DbContextOptions options, TenantScope tenant) : DbContext(options)

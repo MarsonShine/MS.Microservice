@@ -321,7 +321,10 @@ public sealed class CsvHelperTests
         var padding = new string('x', 16_384);
         using var inner = new MemoryStream();
         using var outer = new NestedExportStream(() =>
-            CsvHelper.WriteAsync(inner, [row], plus with { Delimiter = ';' }));
+            CsvHelper.WriteAsync(inner, [row], plus with
+            {
+                Delimiter = ';'
+            }));
 
         await CsvHelper.WriteAsync(outer, PlusRows(), plus);
 
@@ -474,7 +477,10 @@ public sealed class CsvHelperTests
             for (var index = 0; index < 10_000; index++)
             {
                 if (index == 5000)
+                {
                     Assert.True(output.BytesWritten > 0);
+                }
+
                 yield return new[] { index.ToString(), "value" };
             }
         }
@@ -538,7 +544,10 @@ public sealed class CsvHelperTests
             for (var index = 0; index < 3; index++)
             {
                 if (source.IsCancellationRequested)
+                {
                     throw new InvalidOperationException("Requested a record after the destination canceled.");
+                }
+
                 yield return row;
             }
             throw new InvalidOperationException("Expected a full block to reach the destination.");
@@ -731,20 +740,29 @@ public sealed class CsvHelperTests
     {
         var rows = new List<CsvRow>();
         await foreach (var row in CsvHelper.ReadAsync(stream, options, cancellationToken))
+        {
             rows.Add(row);
+        }
+
         return rows;
     }
 
     private sealed class FlushFailingStream(int failOnFlush = 1, bool distinctFailures = false) : MemoryStream
     {
         public IOException Failure { get; } = new("Original flush failure.");
-        public int FlushCount { get; private set; }
+        public int FlushCount
+        {
+            get; private set;
+        }
 
         public override Task FlushAsync(CancellationToken cancellationToken)
         {
             FlushCount++;
             if (FlushCount < failOnFlush)
+            {
                 return base.FlushAsync(cancellationToken);
+            }
+
             return Task.FromException(distinctFailures && FlushCount > failOnFlush ? new IOException("Cleanup failure.") : Failure);
         }
     }
@@ -758,7 +776,10 @@ public sealed class CsvHelperTests
     private sealed class DisposalFailingRows(IReadOnlyList<string?> row, Exception? moveNextFailure = null) : IEnumerable<IReadOnlyList<string?>>
     {
         public IOException Failure { get; } = new("Source cleanup failure.");
-        public int DisposeCount { get; private set; }
+        public int DisposeCount
+        {
+            get; private set;
+        }
         public IEnumerator<IReadOnlyList<string?>> GetEnumerator() => new Enumerator(this, row, moveNextFailure);
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
@@ -772,7 +793,10 @@ public sealed class CsvHelperTests
                 if (_moved)
                 {
                     if (moveNextFailure is not null)
+                    {
                         throw moveNextFailure;
+                    }
+
                     return false;
                 }
                 _moved = true;
@@ -790,12 +814,18 @@ public sealed class CsvHelperTests
     private sealed class ChunkedReadStream(byte[] bytes, int chunkSize, int maxBytesToRead = int.MaxValue, Action? afterRead = null) : Stream
     {
         private bool _disposed;
-        public int BytesRead { get; private set; }
+        public int BytesRead
+        {
+            get; private set;
+        }
         public override bool CanRead => !_disposed;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
         public override void Flush() => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
@@ -808,7 +838,10 @@ public sealed class CsvHelperTests
             ObjectDisposedException.ThrowIf(_disposed, this);
             var count = Math.Min(Math.Min(buffer.Length, chunkSize), bytes.Length - BytesRead);
             if (BytesRead + count > maxBytesToRead)
+            {
                 throw new InvalidOperationException("Read ahead exceeded the test budget.");
+            }
+
             bytes.AsSpan(BytesRead, count).CopyTo(buffer);
             BytesRead += count;
             afterRead?.Invoke();
@@ -846,14 +879,25 @@ public sealed class CsvHelperTests
     private sealed class CountingWriteStream(Action? afterWrite = null, bool honorCancellation = true) : Stream
     {
         private bool _disposed;
-        public long BytesWritten { get; private set; }
-        public bool SawCancelableWrite { get; private set; }
+        public long BytesWritten
+        {
+            get; private set;
+        }
+        public bool SawCancelableWrite
+        {
+            get; private set;
+        }
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override bool CanWrite => !_disposed;
         public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
+        public override long Position
+        {
+            get => throw new NotSupportedException(); set => throw new NotSupportedException();
+        }
+        public override void Flush()
+        {
+        }
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
@@ -870,7 +914,10 @@ public sealed class CsvHelperTests
         {
             SawCancelableWrite |= cancellationToken.CanBeCanceled;
             if (honorCancellation)
+            {
                 cancellationToken.ThrowIfCancellationRequested();
+            }
+
             Write(buffer.Span);
             return ValueTask.CompletedTask;
         }

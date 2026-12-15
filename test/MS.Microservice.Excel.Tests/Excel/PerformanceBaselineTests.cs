@@ -35,11 +35,20 @@ public class PerformanceReportFixture : IDisposable
 {
     private readonly List<AggregatedReport> _reports = [];
 
-    public void Add(AggregatedReport report) { lock (_reports) _reports.Add(report); }
+    public void Add(AggregatedReport report)
+    {
+        lock (_reports)
+        {
+            _reports.Add(report);
+        }
+    }
 
     public void Dispose()
     {
-        if (_reports.Count == 0) return;
+        if (_reports.Count == 0)
+        {
+            return;
+        }
 
         var html = BuildHtmlReport(_reports);
 
@@ -48,7 +57,11 @@ public class PerformanceReportFixture : IDisposable
 
         var workspaceRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         var workspacePath = Path.Combine(workspaceRoot, "PerformanceReport.html");
-        try { File.WriteAllText(workspacePath, html); } catch { /* best effort */ }
+        try
+        {
+            File.WriteAllText(workspacePath, html);
+        }
+        catch { /* best effort */ }
 
         Console.WriteLine($"📊 Performance report: {binPath}");
         Console.WriteLine($"📊 Also copied to:   {workspacePath}");
@@ -161,42 +174,42 @@ public class PerformanceBaselineTests : IClassFixture<PerformanceReportFixture>
     // Export – Object – Narrow (5 cols)
     // ═══════════════════════════════════════════════════════════════════
 
-    [PerformanceFact] public void Export_Obj_Narrow_Small()  => RunSync("Export_Obj_Narrow_Small",  () => ExportCore<ExportDto5>(SmallRows));
+    [PerformanceFact] public void Export_Obj_Narrow_Small() => RunSync("Export_Obj_Narrow_Small", () => ExportCore<ExportDto5>(SmallRows));
     [PerformanceFact] public void Export_Obj_Narrow_Medium() => RunSync("Export_Obj_Narrow_Medium", () => ExportCore<ExportDto5>(MediumRows));
-    [PerformanceFact] public void Export_Obj_Narrow_Large()  => RunSync("Export_Obj_Narrow_Large",  () => ExportCore<ExportDto5>(LargeRows));
+    [PerformanceFact] public void Export_Obj_Narrow_Large() => RunSync("Export_Obj_Narrow_Large", () => ExportCore<ExportDto5>(LargeRows));
 
     // Export – Object – Wide (30 cols)
-    [PerformanceFact] public void Export_Obj_Wide_Small()  => RunSync("Export_Obj_Wide_Small",  () => ExportCore<ExportDto30>(SmallRows));
+    [PerformanceFact] public void Export_Obj_Wide_Small() => RunSync("Export_Obj_Wide_Small", () => ExportCore<ExportDto30>(SmallRows));
     [PerformanceFact] public void Export_Obj_Wide_Medium() => RunSync("Export_Obj_Wide_Medium", () => ExportCore<ExportDto30>(MediumRows));
-    [PerformanceFact] public void Export_Obj_Wide_Large()  => RunSync("Export_Obj_Wide_Large",  () => ExportCore<ExportDto30>(LargeRows));
+    [PerformanceFact] public void Export_Obj_Wide_Large() => RunSync("Export_Obj_Wide_Large", () => ExportCore<ExportDto30>(LargeRows));
 
     // Export – DataTable
-    [PerformanceFact] public void Export_DT_Small()  => RunSync("Export_DT_Small",  () => ExportDTCore(SmallRows));
+    [PerformanceFact] public void Export_DT_Small() => RunSync("Export_DT_Small", () => ExportDTCore(SmallRows));
     [PerformanceFact] public void Export_DT_Medium() => RunSync("Export_DT_Medium", () => ExportDTCore(MediumRows));
-    [PerformanceFact] public void Export_DT_Large()  => RunSync("Export_DT_Large",  () => ExportDTCore(LargeRows));
+    [PerformanceFact] public void Export_DT_Large() => RunSync("Export_DT_Large", () => ExportDTCore(LargeRows));
 
     // ═══════════════════════════════════════════════════════════════════
     // Import – Object – Narrow (5 cols)
     // ═══════════════════════════════════════════════════════════════════
 
-    [PerformanceFact] public void Import_Obj_Narrow_Small()  => RunSync("Import_Obj_Narrow_Small",  () => ImportCore<ImportDto5>(SmallRows));
+    [PerformanceFact] public void Import_Obj_Narrow_Small() => RunSync("Import_Obj_Narrow_Small", () => ImportCore<ImportDto5>(SmallRows));
     [PerformanceFact] public void Import_Obj_Narrow_Medium() => RunSync("Import_Obj_Narrow_Medium", () => ImportCore<ImportDto5>(MediumRows));
-    [PerformanceFact] public void Import_Obj_Narrow_Large()  => RunSync("Import_Obj_Narrow_Large",  () => ImportCore<ImportDto5>(LargeRows));
+    [PerformanceFact] public void Import_Obj_Narrow_Large() => RunSync("Import_Obj_Narrow_Large", () => ImportCore<ImportDto5>(LargeRows));
 
     // Import – Object – Wide (30 cols)
-    [PerformanceFact] public void Import_Obj_Wide_Small()  => RunSync("Import_Obj_Wide_Small",  () => ImportCore<ImportDto30>(SmallRows));
+    [PerformanceFact] public void Import_Obj_Wide_Small() => RunSync("Import_Obj_Wide_Small", () => ImportCore<ImportDto30>(SmallRows));
     [PerformanceFact] public void Import_Obj_Wide_Medium() => RunSync("Import_Obj_Wide_Medium", () => ImportCore<ImportDto30>(MediumRows));
-    [PerformanceFact] public void Import_Obj_Wide_Large()  => RunSync("Import_Obj_Wide_Large",  () => ImportCore<ImportDto30>(LargeRows));
+    [PerformanceFact] public void Import_Obj_Wide_Large() => RunSync("Import_Obj_Wide_Large", () => ImportCore<ImportDto30>(LargeRows));
 
     // ═══════════════════════════════════════════════════════════════════
     // Import – PipeReader / Non-seekable (async, true async measurement)
     // ═══════════════════════════════════════════════════════════════════
 
     [PerformanceFact] public Task Import_PipeReader_Medium() => RunAsync("Import_PipeReader_Medium", () => ImportPipeReaderCore(MediumRows));
-    [PerformanceFact] public Task Import_PipeReader_Large()  => RunAsync("Import_PipeReader_Large",  () => ImportPipeReaderCore(LargeRows));
+    [PerformanceFact] public Task Import_PipeReader_Large() => RunAsync("Import_PipeReader_Large", () => ImportPipeReaderCore(LargeRows));
 
     [PerformanceFact] public void Import_NonSeekable_Medium() => RunSync("Import_NonSeekable_Medium", () => ImportNonSeekableCore(MediumRows));
-    [PerformanceFact] public void Import_NonSeekable_Large()  => RunSync("Import_NonSeekable_Large",  () => ImportNonSeekableCore(LargeRows));
+    [PerformanceFact] public void Import_NonSeekable_Large() => RunSync("Import_NonSeekable_Large", () => ImportNonSeekableCore(LargeRows));
 
     // ═══════════════════════════════════════════════════════════════════
     // Sync measurement runner
@@ -205,7 +218,10 @@ public class PerformanceBaselineTests : IClassFixture<PerformanceReportFixture>
     private void RunSync(string name, Func<PerformanceReport> measuredAction)
     {
         // Warmup
-        for (int i = 0; i < WarmupIterations; i++) measuredAction();
+        for (int i = 0; i < WarmupIterations; i++)
+        {
+            measuredAction();
+        }
 
         var results = new List<PerformanceReport>(MeasureIterations);
         for (int i = 0; i < MeasureIterations; i++)
@@ -224,7 +240,10 @@ public class PerformanceBaselineTests : IClassFixture<PerformanceReportFixture>
     private async Task RunAsync(string name, Func<Task<PerformanceReport>> measuredAction)
     {
         // Warmup
-        for (int i = 0; i < WarmupIterations; i++) await measuredAction();
+        for (int i = 0; i < WarmupIterations; i++)
+        {
+            await measuredAction();
+        }
 
         var results = new List<PerformanceReport>(MeasureIterations);
         for (int i = 0; i < MeasureIterations; i++)
@@ -329,15 +348,33 @@ public class PerformanceBaselineTests : IClassFixture<PerformanceReportFixture>
     private static List<T> GenerateExportDtos<T>(int rows) where T : IBenchmarkDto, new()
     {
         var list = new List<T>(rows);
-        for (int i = 0; i < rows; i++) { var d = new T(); d.Fill(i); list.Add(d); }
+        for (int i = 0; i < rows; i++)
+        {
+            var d = new T();
+            d.Fill(i);
+            list.Add(d);
+        }
         return list;
     }
 
     private static DataTable CreateDataTable(int rows, int cols)
     {
         var dt = new DataTable("Test");
-        for (int c = 0; c < cols; c++) dt.Columns.Add($"Col{c}", typeof(string));
-        for (int r = 0; r < rows; r++) { var row = dt.NewRow(); for (int c = 0; c < cols; c++) row[c] = $"R{r}C{c}"; dt.Rows.Add(row); }
+        for (int c = 0; c < cols; c++)
+        {
+            dt.Columns.Add($"Col{c}", typeof(string));
+        }
+
+        for (int r = 0; r < rows; r++)
+        {
+            var row = dt.NewRow();
+            for (int c = 0; c < cols; c++)
+            {
+                row[c] = $"R{r}C{c}";
+            }
+
+            dt.Rows.Add(row);
+        }
         return dt;
     }
 
@@ -346,16 +383,24 @@ public class PerformanceBaselineTests : IClassFixture<PerformanceReportFixture>
         using var wb = new XSSFWorkbook();
         var sheet = wb.CreateSheet("Sheet1");
         var tr = sheet.CreateRow(0);
-        for (int c = 0; c < colCount; c++) tr.CreateCell(c).SetCellValue($"Col{c}");
+        for (int c = 0; c < colCount; c++)
+        {
+            tr.CreateCell(c).SetCellValue($"Col{c}");
+        }
+
         for (int r = 0; r < rows; r++)
         {
             var row = sheet.CreateRow(r + 1);
             for (int c = 0; c < colCount; c++)
             {
                 if (c == 0)
+                {
                     row.CreateCell(c).SetCellValue($"Name_{r}");
+                }
                 else
+                {
                     row.CreateCell(c).SetCellValue((double)(r + c));
+                }
             }
         }
         using var ms = new MemoryStream();
@@ -379,7 +424,10 @@ public class PerformanceBaselineTests : IClassFixture<PerformanceReportFixture>
             foreach (var phase in report.Phases)
             {
                 if (!phaseMap.TryGetValue(phase.Name, out var list))
+                {
                     phaseMap[phase.Name] = list = [];
+                }
+
                 list.Add(phase);
             }
         }
@@ -449,7 +497,10 @@ public sealed record PhaseSummary(
 // Benchmark DTO interface
 // ═══════════════════════════════════════════════════════════════════════
 
-public interface IBenchmarkDto { void Fill(int rowIndex); }
+public interface IBenchmarkDto
+{
+    void Fill(int rowIndex);
+}
 
 // ═══════════════════════════════════════════════════════════════════════
 // Export DTOs — exactly 5 or 30 ExcelColumn attributes
@@ -462,7 +513,14 @@ public class ExportDto5 : IBenchmarkDto
     [ExcelColumn("Col2", Order = 2)] public string Col2 { get; set; } = "";
     [ExcelColumn("Col3", Order = 3)] public string Col3 { get; set; } = "";
     [ExcelColumn("Col4", Order = 4)] public string Col4 { get; set; } = "";
-    public void Fill(int r) { Col0 = $"R{r}C0"; Col1 = $"R{r}C1"; Col2 = $"R{r}C2"; Col3 = $"R{r}C3"; Col4 = $"R{r}C4"; }
+    public void Fill(int r)
+    {
+        Col0 = $"R{r}C0";
+        Col1 = $"R{r}C1";
+        Col2 = $"R{r}C2";
+        Col3 = $"R{r}C3";
+        Col4 = $"R{r}C4";
+    }
 }
 
 public class ExportDto30 : IBenchmarkDto
@@ -499,12 +557,36 @@ public class ExportDto30 : IBenchmarkDto
     [ExcelColumn("Col29", Order = 29)] public string Col29 { get; set; } = "";
     public void Fill(int r)
     {
-        Col0 = $"R{r}C0"; Col1 = $"R{r}C1"; Col2 = $"R{r}C2"; Col3 = $"R{r}C3"; Col4 = $"R{r}C4";
-        Col5 = $"R{r}C5"; Col6 = $"R{r}C6"; Col7 = $"R{r}C7"; Col8 = $"R{r}C8"; Col9 = $"R{r}C9";
-        Col10 = $"R{r}C10"; Col11 = $"R{r}C11"; Col12 = $"R{r}C12"; Col13 = $"R{r}C13"; Col14 = $"R{r}C14";
-        Col15 = $"R{r}C15"; Col16 = $"R{r}C16"; Col17 = $"R{r}C17"; Col18 = $"R{r}C18"; Col19 = $"R{r}C19";
-        Col20 = $"R{r}C20"; Col21 = $"R{r}C21"; Col22 = $"R{r}C22"; Col23 = $"R{r}C23"; Col24 = $"R{r}C24";
-        Col25 = $"R{r}C25"; Col26 = $"R{r}C26"; Col27 = $"R{r}C27"; Col28 = $"R{r}C28"; Col29 = $"R{r}C29";
+        Col0 = $"R{r}C0";
+        Col1 = $"R{r}C1";
+        Col2 = $"R{r}C2";
+        Col3 = $"R{r}C3";
+        Col4 = $"R{r}C4";
+        Col5 = $"R{r}C5";
+        Col6 = $"R{r}C6";
+        Col7 = $"R{r}C7";
+        Col8 = $"R{r}C8";
+        Col9 = $"R{r}C9";
+        Col10 = $"R{r}C10";
+        Col11 = $"R{r}C11";
+        Col12 = $"R{r}C12";
+        Col13 = $"R{r}C13";
+        Col14 = $"R{r}C14";
+        Col15 = $"R{r}C15";
+        Col16 = $"R{r}C16";
+        Col17 = $"R{r}C17";
+        Col18 = $"R{r}C18";
+        Col19 = $"R{r}C19";
+        Col20 = $"R{r}C20";
+        Col21 = $"R{r}C21";
+        Col22 = $"R{r}C22";
+        Col23 = $"R{r}C23";
+        Col24 = $"R{r}C24";
+        Col25 = $"R{r}C25";
+        Col26 = $"R{r}C26";
+        Col27 = $"R{r}C27";
+        Col28 = $"R{r}C28";
+        Col29 = $"R{r}C29";
     }
 }
 
@@ -515,46 +597,182 @@ public class ExportDto30 : IBenchmarkDto
 public class ImportDto5 : IBenchmarkDto
 {
     [ExcelColumn("Col0", Order = 0)] public string Col0 { get; set; } = "";
-    [ExcelColumn("Col1", Order = 1)] public int Col1 { get; set; }
-    [ExcelColumn("Col2", Order = 2)] public int Col2 { get; set; }
-    [ExcelColumn("Col3", Order = 3)] public int Col3 { get; set; }
-    [ExcelColumn("Col4", Order = 4)] public int Col4 { get; set; }
-    public void Fill(int r) { }
+    [ExcelColumn("Col1", Order = 1)]
+    public int Col1
+    {
+        get; set;
+    }
+    [ExcelColumn("Col2", Order = 2)]
+    public int Col2
+    {
+        get; set;
+    }
+    [ExcelColumn("Col3", Order = 3)]
+    public int Col3
+    {
+        get; set;
+    }
+    [ExcelColumn("Col4", Order = 4)]
+    public int Col4
+    {
+        get; set;
+    }
+    public void Fill(int r)
+    {
+    }
 }
 
 public class ImportDto30 : IBenchmarkDto
 {
     [ExcelColumn("Col0", Order = 0)] public string Col0 { get; set; } = "";
-    [ExcelColumn("Col1", Order = 1)] public int Col1 { get; set; }
-    [ExcelColumn("Col2", Order = 2)] public int Col2 { get; set; }
-    [ExcelColumn("Col3", Order = 3)] public int Col3 { get; set; }
-    [ExcelColumn("Col4", Order = 4)] public int Col4 { get; set; }
-    [ExcelColumn("Col5", Order = 5)] public int Col5 { get; set; }
-    [ExcelColumn("Col6", Order = 6)] public int Col6 { get; set; }
-    [ExcelColumn("Col7", Order = 7)] public int Col7 { get; set; }
-    [ExcelColumn("Col8", Order = 8)] public int Col8 { get; set; }
-    [ExcelColumn("Col9", Order = 9)] public int Col9 { get; set; }
-    [ExcelColumn("Col10", Order = 10)] public int Col10 { get; set; }
-    [ExcelColumn("Col11", Order = 11)] public int Col11 { get; set; }
-    [ExcelColumn("Col12", Order = 12)] public int Col12 { get; set; }
-    [ExcelColumn("Col13", Order = 13)] public int Col13 { get; set; }
-    [ExcelColumn("Col14", Order = 14)] public int Col14 { get; set; }
-    [ExcelColumn("Col15", Order = 15)] public int Col15 { get; set; }
-    [ExcelColumn("Col16", Order = 16)] public int Col16 { get; set; }
-    [ExcelColumn("Col17", Order = 17)] public int Col17 { get; set; }
-    [ExcelColumn("Col18", Order = 18)] public int Col18 { get; set; }
-    [ExcelColumn("Col19", Order = 19)] public int Col19 { get; set; }
-    [ExcelColumn("Col20", Order = 20)] public int Col20 { get; set; }
-    [ExcelColumn("Col21", Order = 21)] public int Col21 { get; set; }
-    [ExcelColumn("Col22", Order = 22)] public int Col22 { get; set; }
-    [ExcelColumn("Col23", Order = 23)] public int Col23 { get; set; }
-    [ExcelColumn("Col24", Order = 24)] public int Col24 { get; set; }
-    [ExcelColumn("Col25", Order = 25)] public int Col25 { get; set; }
-    [ExcelColumn("Col26", Order = 26)] public int Col26 { get; set; }
-    [ExcelColumn("Col27", Order = 27)] public int Col27 { get; set; }
-    [ExcelColumn("Col28", Order = 28)] public int Col28 { get; set; }
-    [ExcelColumn("Col29", Order = 29)] public int Col29 { get; set; }
-    public void Fill(int r) { }
+    [ExcelColumn("Col1", Order = 1)]
+    public int Col1
+    {
+        get; set;
+    }
+    [ExcelColumn("Col2", Order = 2)]
+    public int Col2
+    {
+        get; set;
+    }
+    [ExcelColumn("Col3", Order = 3)]
+    public int Col3
+    {
+        get; set;
+    }
+    [ExcelColumn("Col4", Order = 4)]
+    public int Col4
+    {
+        get; set;
+    }
+    [ExcelColumn("Col5", Order = 5)]
+    public int Col5
+    {
+        get; set;
+    }
+    [ExcelColumn("Col6", Order = 6)]
+    public int Col6
+    {
+        get; set;
+    }
+    [ExcelColumn("Col7", Order = 7)]
+    public int Col7
+    {
+        get; set;
+    }
+    [ExcelColumn("Col8", Order = 8)]
+    public int Col8
+    {
+        get; set;
+    }
+    [ExcelColumn("Col9", Order = 9)]
+    public int Col9
+    {
+        get; set;
+    }
+    [ExcelColumn("Col10", Order = 10)]
+    public int Col10
+    {
+        get; set;
+    }
+    [ExcelColumn("Col11", Order = 11)]
+    public int Col11
+    {
+        get; set;
+    }
+    [ExcelColumn("Col12", Order = 12)]
+    public int Col12
+    {
+        get; set;
+    }
+    [ExcelColumn("Col13", Order = 13)]
+    public int Col13
+    {
+        get; set;
+    }
+    [ExcelColumn("Col14", Order = 14)]
+    public int Col14
+    {
+        get; set;
+    }
+    [ExcelColumn("Col15", Order = 15)]
+    public int Col15
+    {
+        get; set;
+    }
+    [ExcelColumn("Col16", Order = 16)]
+    public int Col16
+    {
+        get; set;
+    }
+    [ExcelColumn("Col17", Order = 17)]
+    public int Col17
+    {
+        get; set;
+    }
+    [ExcelColumn("Col18", Order = 18)]
+    public int Col18
+    {
+        get; set;
+    }
+    [ExcelColumn("Col19", Order = 19)]
+    public int Col19
+    {
+        get; set;
+    }
+    [ExcelColumn("Col20", Order = 20)]
+    public int Col20
+    {
+        get; set;
+    }
+    [ExcelColumn("Col21", Order = 21)]
+    public int Col21
+    {
+        get; set;
+    }
+    [ExcelColumn("Col22", Order = 22)]
+    public int Col22
+    {
+        get; set;
+    }
+    [ExcelColumn("Col23", Order = 23)]
+    public int Col23
+    {
+        get; set;
+    }
+    [ExcelColumn("Col24", Order = 24)]
+    public int Col24
+    {
+        get; set;
+    }
+    [ExcelColumn("Col25", Order = 25)]
+    public int Col25
+    {
+        get; set;
+    }
+    [ExcelColumn("Col26", Order = 26)]
+    public int Col26
+    {
+        get; set;
+    }
+    [ExcelColumn("Col27", Order = 27)]
+    public int Col27
+    {
+        get; set;
+    }
+    [ExcelColumn("Col28", Order = 28)]
+    public int Col28
+    {
+        get; set;
+    }
+    [ExcelColumn("Col29", Order = 29)]
+    public int Col29
+    {
+        get; set;
+    }
+    public void Fill(int r)
+    {
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -568,8 +786,13 @@ public class NonSeekableStream(Stream inner) : Stream
     public override bool CanSeek => false;
     public override bool CanWrite => false;
     public override long Length => throw new NotSupportedException();
-    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-    public override void Flush() { }
+    public override long Position
+    {
+        get => throw new NotSupportedException(); set => throw new NotSupportedException();
+    }
+    public override void Flush()
+    {
+    }
     public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
     public override void SetLength(long value) => throw new NotSupportedException();

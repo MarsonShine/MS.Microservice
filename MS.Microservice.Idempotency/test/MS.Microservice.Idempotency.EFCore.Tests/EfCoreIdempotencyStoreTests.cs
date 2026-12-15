@@ -28,7 +28,9 @@ public sealed class EfCoreIdempotencyStoreTests
                 ScopeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(operation + "\0" + actor))),
                 KeyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))),
                 RequestHash = Convert.ToHexString(SHA256.HashData(body)),
-                CompletedAtUtcTicks = InitialTime.UtcTicks, StatusCode = 201, Body = body
+                CompletedAtUtcTicks = InitialTime.UtcTicks,
+                StatusCode = 201,
+                Body = body
             });
             await context.SaveChangesAsync();
             var result = await store.FindResultAsync(IdempotencyRequest.Create(operation, actor, key, body));
@@ -478,8 +480,14 @@ public sealed class EfCoreIdempotencyStoreTests
 
     private sealed class BusinessRow
     {
-        public int Id { get; set; }
-        public string? Note { get; set; }
+        public int Id
+        {
+            get; set;
+        }
+        public string? Note
+        {
+            get; set;
+        }
     }
 
     private sealed class TestContext(DbContextOptions<TestContext> options, bool hideRecords = false) : DbContext(options)
@@ -511,7 +519,11 @@ public sealed class EfCoreIdempotencyStoreTests
             var anchor = new SqliteConnection(connectionString);
             await anchor.OpenAsync();
             var options = new DbContextOptionsBuilder<TestContext>().UseSqlite(connectionString).Options;
-            await using (var context = new TestContext(options)) await context.Database.EnsureCreatedAsync();
+            await using (var context = new TestContext(options))
+            {
+                await context.Database.EnsureCreatedAsync();
+            }
+
             return new Database(anchor, options);
         }
 

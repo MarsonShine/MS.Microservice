@@ -55,8 +55,15 @@ public static partial class OpenTelemetryExtensions
                     configurationBuilder.AddSource(resourceOptions.ActivitySourceName, "MS.Microservice.Messaging", "Wolverine", "MS.Microservice.AI", "Npgsql")
                         .AddAspNetCoreInstrumentation()
                         .AddHttpClientInstrumentation();
-                    if (resourceOptions.ConsoleExporterEnabled) configurationBuilder.AddConsoleExporter();
-                    if (resourceOptions.OtlpExporterEnabled) configurationBuilder.AddOtlpExporter();
+                    if (resourceOptions.ConsoleExporterEnabled)
+                    {
+                        configurationBuilder.AddConsoleExporter();
+                    }
+
+                    if (resourceOptions.OtlpExporterEnabled)
+                    {
+                        configurationBuilder.AddOtlpExporter();
+                    }
                 })
                 .WithMetrics(configurationBuilder =>
                 {
@@ -64,8 +71,15 @@ public static partial class OpenTelemetryExtensions
                         .AddRuntimeInstrumentation()
                         .AddAspNetCoreInstrumentation()
                         .AddHttpClientInstrumentation();
-                    if (resourceOptions.ConsoleExporterEnabled) configurationBuilder.AddConsoleExporter();
-                    if (resourceOptions.OtlpExporterEnabled) configurationBuilder.AddOtlpExporter();
+                    if (resourceOptions.ConsoleExporterEnabled)
+                    {
+                        configurationBuilder.AddConsoleExporter();
+                    }
+
+                    if (resourceOptions.OtlpExporterEnabled)
+                    {
+                        configurationBuilder.AddOtlpExporter();
+                    }
                 });
             services.TryAddSingleton<PlatformMetrics>();
             services.TryAddSingleton(_ => new PlatformTracing(resourceOptions.ActivitySourceName));

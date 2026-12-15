@@ -12,13 +12,25 @@ public sealed class ExcelImportReportTests
     private sealed class ImportRow
     {
         [ExcelColumn("ID", Required = true)]
-        public int Id { get; set; }
+        public int Id
+        {
+            get; set;
+        }
         [ExcelColumn("名称", Required = true)]
-        public string? Name { get; set; }
+        public string? Name
+        {
+            get; set;
+        }
         [ExcelColumn("启用", Required = true)]
-        public bool Enabled { get; set; }
+        public bool Enabled
+        {
+            get; set;
+        }
         [ExcelColumn("数量")]
-        public int? Quantity { get; set; }
+        public int? Quantity
+        {
+            get; set;
+        }
     }
 
     [Fact]
@@ -194,9 +206,14 @@ public sealed class ExcelImportReportTests
         sheet.CreateRow(0).CreateCell(0).SetCellValue("ID");
         var cell = sheet.CreateRow(1).CreateCell(0);
         if (formula)
+        {
             cell.SetCellFormula("19/10");
+        }
         else
+        {
             cell.SetCellValue(1.9);
+        }
+
         var style = workbook.CreateCellStyle();
         style.DataFormat = workbook.CreateDataFormat().GetFormat("0");
         cell.CellStyle = style;
@@ -286,9 +303,14 @@ public sealed class ExcelImportReportTests
         try
         {
             if (reportMode)
+            {
                 Assert.Single(helper.ImportWithReport<NumberRow>(fileName, input).Rows);
+            }
             else
+            {
                 Assert.Single(helper.Import<NumberRow>(fileName, input));
+            }
+
             Assert.True(input.CanRead);
         }
         finally { helper.Workbook?.Dispose(); }
@@ -307,9 +329,14 @@ public sealed class ExcelImportReportTests
         try
         {
             if (reportMode)
+            {
                 Assert.ThrowsAny<Exception>(() => helper.ImportWithReport<NumberRow>("broken.xlsx", input));
+            }
             else
+            {
                 Assert.Throws<InvalidOperationException>(() => helper.Import<NumberRow>("broken.xlsx", input));
+            }
+
             Assert.True(input.CanRead);
         }
         finally { helper.Workbook?.Dispose(); }
@@ -320,7 +347,10 @@ public sealed class ExcelImportReportTests
     {
         using var input = Workbook(("ID", "unused", "unused2", "unused3"));
         var builder = CreateHelper().OpenExcel<NumberRow>(input, []);
-        try { Assert.True(input.CanRead); }
+        try
+        {
+            Assert.True(input.CanRead);
+        }
         finally { builder.Workbook.Dispose(); }
         Assert.True(input.CanRead);
     }
@@ -413,7 +443,9 @@ public sealed class ExcelImportReportTests
                     current.CreateRow(60).CreateCell(0).SetCellValue(4);
                     current.CreateRow(40).CreateCell(0).SetCellValue(2);
                     if (changeReportedRowNumber)
+                    {
                         current.GetRow(60).RowNum = 90; // NPOI still indexes the row at 60.
+                    }
                 }
                 return [];
             });
@@ -475,26 +507,44 @@ public sealed class ExcelImportReportTests
     private sealed class NumberRow
     {
         [ExcelColumn("ID")]
-        public int Id { get; set; }
+        public int Id
+        {
+            get; set;
+        }
     }
     private sealed class DecimalRow
     {
         [ExcelColumn("Amount")]
-        public decimal Amount { get; set; }
+        public decimal Amount
+        {
+            get; set;
+        }
     }
     private sealed class AliasedColumnsRow
     {
         [ExcelColumn("ID")]
-        public int First { get; set; }
+        public int First
+        {
+            get; set;
+        }
         [ExcelColumn("ID")]
-        public int Second { get; set; }
+        public int Second
+        {
+            get; set;
+        }
     }
     private sealed class CaseDistinctColumnsRow
     {
         [ExcelColumn("ID")]
-        public int First { get; set; }
+        public int First
+        {
+            get; set;
+        }
         [ExcelColumn("id")]
-        public int Second { get; set; }
+        public int Second
+        {
+            get; set;
+        }
     }
     private sealed class ReadOnlyRow
     {
@@ -504,7 +554,10 @@ public sealed class ExcelImportReportTests
     private sealed class ThrowingSetterRow
     {
         [ExcelColumn("ID")]
-        public int Id { get => 0; set => throw new FormatException("setter"); }
+        public int Id
+        {
+            get => 0; set => throw new FormatException("setter");
+        }
     }
     private static ExcelHelper CreateHelper() => new ExcelHelper().InitSheetName("Data").InitStartReadRowIndex(0, 1);
 
@@ -515,18 +568,34 @@ public sealed class ExcelImportReportTests
         var header = sheet.CreateRow(0);
         var names = new[] { headers.Item1, headers.Item2, headers.Item3, headers.Item4 };
         for (var column = 0; column < names.Length; column++)
+        {
             header.CreateCell(column).SetCellValue(names[column]);
+        }
+
         for (var index = 0; index < rows.Length; index++)
         {
             var row = sheet.CreateRow(index + 1);
             for (var column = 0; column < rows[index].Length; column++)
             {
                 var value = rows[index][column];
-                if (value is null) continue;
+                if (value is null)
+                {
+                    continue;
+                }
+
                 var cell = row.CreateCell(column);
-                if (value is bool boolean) cell.SetCellValue(boolean);
-                else if (value is int number) cell.SetCellValue(number);
-                else cell.SetCellValue((string)value);
+                if (value is bool boolean)
+                {
+                    cell.SetCellValue(boolean);
+                }
+                else if (value is int number)
+                {
+                    cell.SetCellValue(number);
+                }
+                else
+                {
+                    cell.SetCellValue((string)value);
+                }
             }
         }
         return Serialize(workbook);

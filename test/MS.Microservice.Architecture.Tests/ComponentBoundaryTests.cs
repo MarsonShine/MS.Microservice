@@ -13,10 +13,12 @@ public sealed class ComponentBoundaryTests
         var root = RepositoryRoot();
         var shared = SharedProjects(root).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var project in shared)
-        foreach (var reference in XDocument.Load(project).Descendants("ProjectReference"))
         {
-            var target = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(project)!, reference.Attribute("Include")!.Value));
-            Assert.Contains(target, shared);
+            foreach (var reference in XDocument.Load(project).Descendants("ProjectReference"))
+            {
+                var target = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(project)!, reference.Attribute("Include")!.Value));
+                Assert.Contains(target, shared);
+            }
         }
     }
 
@@ -42,15 +44,22 @@ public sealed class ComponentBoundaryTests
         Assert.Contains(projects, path => path.StartsWith(Path.Combine(directory, "src") + Path.DirectorySeparatorChar));
         Assert.Contains(projects, path => path.StartsWith(Path.Combine(directory, "test") + Path.DirectorySeparatorChar));
         foreach (var source in new[] { "src", "test" })
-        foreach (var project in Directory.EnumerateFiles(Path.Combine(directory, source), "*.csproj", SearchOption.AllDirectories)
-            .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
-                && !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)))
-            Assert.Contains(Path.GetFullPath(project), projects);
+        {
+            foreach (var project in Directory.EnumerateFiles(Path.Combine(directory, source), "*.csproj", SearchOption.AllDirectories)
+                        .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
+                            && !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)))
+            {
+                Assert.Contains(Path.GetFullPath(project), projects);
+            }
+        }
+
         foreach (var project in projects)
         {
             Assert.True(File.Exists(project), project);
             foreach (var reference in XDocument.Load(project).Descendants("ProjectReference"))
+            {
                 Assert.Contains(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(project)!, reference.Attribute("Include")!.Value)), projects);
+            }
         }
     }
 
@@ -95,16 +104,26 @@ public sealed class ComponentBoundaryTests
         void Visit(string project)
         {
             project = Path.GetFullPath(project);
-            if (!visited.Add(project)) return;
+            if (!visited.Add(project))
+            {
+                return;
+            }
+
             foreach (var reference in XDocument.Load(project).Descendants("ProjectReference"))
+            {
                 Visit(Path.Combine(Path.GetDirectoryName(project)!, reference.Attribute("Include")!.Value));
+            }
         }
     }
 
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MS.Microservice.slnx"))) directory = directory.Parent;
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MS.Microservice.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
         return directory?.FullName ?? throw new InvalidOperationException("Repository root was not found.");
     }
 }

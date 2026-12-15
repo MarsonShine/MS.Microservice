@@ -8,7 +8,10 @@ namespace MS.Microservice.Core.Functional.Data.Tree
         where T : IComparable<T>
     {
         public abstract R Match<R>(Func<R> Empty, Func<Tree<T>, T, Tree<T>, R> Node);
-        public abstract bool IsEmpty { get; }
+        public abstract bool IsEmpty
+        {
+            get;
+        }
         public abstract bool Contains(T value);
         public abstract Tree<T> Insert(T value);
         public abstract IEnumerable<T> AsEnumerable();

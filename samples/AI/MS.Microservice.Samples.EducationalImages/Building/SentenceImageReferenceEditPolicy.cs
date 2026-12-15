@@ -38,17 +38,25 @@ public static class SentenceImageReferenceEditPolicy
     public static bool ShouldUseReferenceEdit(VisualContextGroup? group)
     {
         if (group == null || group.RowIds.Count <= 1)
+        {
             return false;
+        }
 
         var groupType = group.GroupType?.Trim() ?? string.Empty;
         if (IneligibleGroupTypes.Contains(groupType))
+        {
             return false;
+        }
 
         if (EligibleGroupTypes.Contains(groupType))
+        {
             return true;
+        }
 
         if (group.Confidence < 0.8)
+        {
             return false;
+        }
 
         return group.Characters.Count > 0 &&
             !string.IsNullOrWhiteSpace(group.SceneSetting) &&
@@ -58,7 +66,9 @@ public static class SentenceImageReferenceEditPolicy
     private static bool HasStrongContinuityPolicy(string? continuityPolicy)
     {
         if (string.IsNullOrWhiteSpace(continuityPolicy))
+        {
             return false;
+        }
 
         var text = continuityPolicy.ToLowerInvariant();
         return text.Contains("same character") ||

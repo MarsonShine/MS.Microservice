@@ -4,7 +4,10 @@ namespace MS.Microservice.Documents.Internal;
 internal sealed class ExpandedPartStream(Stream source, long limit, CancellationToken operationToken) : Stream
 {
     private bool _finished;
-    public long BytesRead { get; private set; }
+    public long BytesRead
+    {
+        get; private set;
+    }
     public override bool CanRead => source.CanRead;
     public override bool CanSeek => false;
     public override bool CanWrite => false;
@@ -77,7 +80,9 @@ internal sealed class ExpandedPartStream(Stream source, long limit, Cancellation
         base.Dispose(disposing);
     }
 
-    public override void Flush() { }
+    public override void Flush()
+    {
+    }
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
     public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();

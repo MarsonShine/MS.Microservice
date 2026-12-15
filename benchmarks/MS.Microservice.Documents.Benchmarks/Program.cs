@@ -98,7 +98,10 @@ internal sealed class ShortReadInput(byte[] bytes) : MemoryStream(bytes, writabl
 {
     public override bool CanSeek => false;
     public override long Length => throw new NotSupportedException();
-    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override long Position
+    {
+        get => throw new NotSupportedException(); set => throw new NotSupportedException();
+    }
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
     public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
         base.ReadAsync(buffer[..Math.Min(buffer.Length, 17)], cancellationToken);

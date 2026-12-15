@@ -54,13 +54,35 @@ public sealed class AuditToolsController(ToolDemoFiles files) : ToolDemoControll
         var database = Database;
         await using var transaction = await database.Database.BeginTransactionAsync(Token);
         var order = await database.Orders.SingleOrDefaultAsync(value => value.Id == id && value.Scope == Scope, Token);
-        if (order is null) return NotFound();
-        if (order.Status != "Pending") return Conflict(new ProblemDetails { Status = 409, Detail = "订单已审批。" });
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        if (order.Status != "Pending")
+        {
+            return Conflict(new ProblemDetails { Status = 409, Detail = "订单已审批。" });
+        }
+
         var stock = await database.Stock.Where(value => value.OrderId == id).ToListAsync(Token);
-        if (stock.Any(value => value.Available < order.Quantity)) throw new InvalidDataException("演示库存不足。");
-        order.Status = "Approved"; order.Version++;
-        foreach (var item in stock) item.Available -= order.Quantity;
-        database.Approvals.Add(new() { Id = Guid.NewGuid(), OrderId = id, Note = "审批通过" });
+        if (stock.Any(value => value.Available < order.Quantity))
+        {
+            throw new InvalidDataException("演示库存不足。");
+        }
+
+        order.Status = "Approved";
+        order.Version++;
+        foreach (var item in stock)
+        {
+            item.Available -= order.Quantity;
+        }
+
+        database.Approvals.Add(new()
+        {
+            Id = Guid.NewGuid(),
+            OrderId = id,
+            Note = "审批通过"
+        });
         try
         {
             await database.SaveChangesAsync(Token);
@@ -90,8 +112,16 @@ public sealed class AuditToolsController(ToolDemoFiles files) : ToolDemoControll
     {
         var records = await Database.ForAuditScope(Scope).Where(value => value.OperationId == operationId)
             .OrderBy(value => value.SaveSequence).ThenBy(value => value.ResourceType).ThenBy(value => value.ResourceId).Take(1001).ToListAsync(Token);
-        if (records.Count == 0) return NotFound();
-        if (records.Count > 1000) throw new InvalidDataException("演示操作查询最多 1000 条明细。");
+        if (records.Count == 0)
+        {
+            return NotFound();
+        }
+
+        if (records.Count > 1000)
+        {
+            throw new InvalidDataException("演示操作查询最多 1000 条明细。");
+        }
+
         return Ok(records.Select(AuditDemoRecordMapper.ToResponse).ToArray());
     }
     private async Task<AuditDemoOrderView> Describe(AuditDemoOrder order) => new(order.Id, order.Status, order.Quantity, order.Version,

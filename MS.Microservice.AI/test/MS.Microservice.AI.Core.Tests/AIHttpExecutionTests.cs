@@ -15,7 +15,10 @@ public sealed class AIHttpExecutionTests
         var attempts = 0;
         var expected = new AIRateLimitException("limited", capability, retryAfter: TimeSpan.Zero);
         var exception = await Assert.ThrowsAsync<AIRateLimitException>(() => AIHttpExecution.ExecuteAsync<int>(
-            "test", capability, Model with { MaxRetryAttempts = 2 }, "id", TimeProvider.System,
+            "test", capability, Model with
+            {
+                MaxRetryAttempts = 2
+            }, "id", TimeProvider.System,
             _ => { attempts++; return Task.FromException<int>(expected); }, default));
         Assert.Same(expected, exception);
         Assert.Equal(3, attempts);
@@ -37,8 +40,14 @@ public sealed class AIHttpExecutionTests
             "test", AICapability.Chat, Model, "id", TimeProvider.System,
             _ => Task.FromException<int>(original), default));
         Assert.Same(original, exception.InnerException);
-        if (failure == "http") Assert.Equal(AIErrorCodes.ProviderUnavailable, exception.ErrorCode);
-        else Assert.IsType<AITimeoutException>(exception);
+        if (failure == "http")
+        {
+            Assert.Equal(AIErrorCodes.ProviderUnavailable, exception.ErrorCode);
+        }
+        else
+        {
+            Assert.IsType<AITimeoutException>(exception);
+        }
     }
 
     [Fact]
@@ -47,7 +56,10 @@ public sealed class AIHttpExecutionTests
         using var cancellation = new CancellationTokenSource();
         var attempts = 0;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AIHttpExecution.ExecuteAsync<int>(
-            "test", AICapability.Chat, Model with { MaxRetryAttempts = 3 }, "id", TimeProvider.System,
+            "test", AICapability.Chat, Model with
+            {
+                MaxRetryAttempts = 3
+            }, "id", TimeProvider.System,
             token =>
             {
                 attempts++;

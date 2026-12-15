@@ -11,13 +11,23 @@ internal sealed class RabbitMqConsumerService(RabbitMqOptions options, MessageTo
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (topology.Subscriptions.Count == 0) return;
+        if (topology.Subscriptions.Count == 0)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { await ConsumeSessionAsync(stoppingToken); }
+            try
+            {
+                await ConsumeSessionAsync(stoppingToken);
+            }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception) { logger.LogWarning("RabbitMQ consumption unavailable: {ErrorType}", exception.GetType().Name); }
-            try { await Task.Delay(options.ReconnectDelay, stoppingToken); }
+            try
+            {
+                await Task.Delay(options.ReconnectDelay, stoppingToken);
+            }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }
     }

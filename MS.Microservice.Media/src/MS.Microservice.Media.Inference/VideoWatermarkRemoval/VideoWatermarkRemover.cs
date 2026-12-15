@@ -19,8 +19,14 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
-        _options = options with { MiganModelPath = Path.GetFullPath(options.MiganModelPath),
-            Detector = options.Detector is { } detector ? detector with { ModelPath = Path.GetFullPath(detector.ModelPath) } : null };
+        _options = options with
+        {
+            MiganModelPath = Path.GetFullPath(options.MiganModelPath),
+            Detector = options.Detector is { } detector ? detector with
+            {
+                ModelPath = Path.GetFullPath(detector.ModelPath)
+            } : null
+        };
     }
 
     /// <summary>Detects watermarks automatically, then performs the same model repair and validated bundle publication as manual requests.</summary>
@@ -45,11 +51,18 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeRequested) != 0, this);
         var automatic = request is null;
         if (automatic && _options.Detector is null)
+        {
             throw new InvalidOperationException("Automatic video removal requires a configured local repeated-text detector checkpoint; use an explicit manual request for mask-based repair.");
+        }
+
         var input = Path.GetFullPath(inputVideoPath);
         var output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(outputDirectory));
         var parent = Path.GetDirectoryName(output) ?? throw new ArgumentException("The output must have a parent directory.");
-        if (File.Exists(output) || Directory.Exists(output)) throw new IOException("The output directory must not already exist.");
+        if (File.Exists(output) || Directory.Exists(output))
+        {
+            throw new IOException("The output directory must not already exist.");
+        }
+
         var maskRequest = request?.Snapshot(_options.Limits);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         RemovalWorkspace? workspace = null;
@@ -58,7 +71,11 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeRequested) != 0, this);
             var script = Path.Combine(AppContext.BaseDirectory, "media-inference", "video_watermark_worker.py");
-            if (!File.Exists(script)) throw new FileNotFoundException("The packaged video repair worker is missing.", script);
+            if (!File.Exists(script))
+            {
+                throw new FileNotFoundException("The packaged video repair worker is missing.", script);
+            }
+
             Directory.CreateDirectory(parent);
             workspace = new RemovalWorkspace(parent);
             var bundle = Path.Combine(workspace.DirectoryPath, "bundle");
@@ -68,7 +85,10 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
             var originalTime = originalInfo.LastWriteTimeUtc;
             var originalLength = source.Length;
             if ((originalInfo.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            {
                 throw new ArgumentException("The video must be a regular file rather than a directory or symbolic link.");
+            }
+
             var originalHash = await SnapshotAsync(source, workspace.ImagePath, _options.Limits.MaximumInputBytes, cancellationToken).ConfigureAwait(false);
             if (request?.StaticMaskPath is not null)
             {
@@ -77,17 +97,35 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
                 maskRequest = new(workspace.MaskPath, null);
             }
             var jobPath = Path.Combine(workspace.DirectoryPath, "job.json");
-            var job = new { InputPath = workspace.ImagePath, OutputDirectory = bundle, ModelPath = _options.MiganModelPath,
-                _options.CpuThreads, _options.Limits, _options.Flow, Request = maskRequest, Mode = automatic ? "automatic" : "manual",
-                Detector = automatic ? new { _options.Detector!.ModelPath, _options.Detector.Profile, _options.Detector.Threshold } : null };
+            var job = new
+            {
+                InputPath = workspace.ImagePath,
+                OutputDirectory = bundle,
+                ModelPath = _options.MiganModelPath,
+                _options.CpuThreads,
+                _options.Limits,
+                _options.Flow,
+                Request = maskRequest,
+                Mode = automatic ? "automatic" : "manual",
+                Detector = automatic ? new
+                {
+                    _options.Detector!.ModelPath,
+                    _options.Detector.Profile,
+                    _options.Detector.Threshold
+                } : null
+            };
             await File.WriteAllTextAsync(jobPath, JsonSerializer.Serialize(job, JsonOptions), cancellationToken).ConfigureAwait(false);
             var runner = new MediaProcessRunner(_options.ProcessTimeout);
             await runner.RunAsync(_options.PythonExecutablePath, [script, "prepare", jobPath], cancellationToken).ConfigureAwait(false);
             var videoOnly = Path.Combine(bundle, "video-only.mkv");
             var remaining = _options.Limits.MaximumOutputBytes - BundleBytes(bundle) + new FileInfo(videoOnly).Length;
-            if (remaining <= 0) throw new InvalidDataException("Video previews already exhaust the result bundle byte budget.");
+            if (remaining <= 0)
+            {
+                throw new InvalidDataException("Video previews already exhaust the result bundle byte budget.");
+            }
+
             await runner.RunAsync(_options.FfmpegExecutablePath,
-            ["-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-copyts", "-i", videoOnly, "-i", workspace.ImagePath,
+                        ["-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-copyts", "-i", videoOnly, "-i", workspace.ImagePath,
                 "-map", "0:v:0", "-map", "1:a?", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "copy", "-c:a", "pcm_f32le",
                 "-metadata:s:v:0", "rotate=0", "-avoid_negative_ts", "disabled", "-fs", remaining.ToString(CultureInfo.InvariantCulture),
                 Path.Combine(bundle, "result.mkv")], cancellationToken).ConfigureAwait(false);
@@ -104,15 +142,25 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
                 || summary.Audio is null || summary.Audio.Length > _options.Limits.MaximumAudioTracks
                 || !double.IsFinite(summary.FirstVideoSeconds) || summary.FirstVideoSeconds < 0
                 || !double.IsFinite(summary.VideoDurationSeconds) || summary.VideoDurationSeconds <= 0 || summary.VideoDurationSeconds > _options.Limits.MaximumDurationSeconds)
+            {
                 throw new InvalidDataException("The video worker returned invalid result dimensions or frame count.");
+            }
+
             File.Delete(videoOnly);
             var bytes = BundleBytes(bundle);
-            if (bytes > _options.Limits.MaximumOutputBytes) throw new InvalidDataException("The complete video bundle exceeds its byte budget.");
+            if (bytes > _options.Limits.MaximumOutputBytes)
+            {
+                throw new InvalidDataException("The complete video bundle exceeds its byte budget.");
+            }
+
             source.Position = 0;
             var finalHash = Convert.ToHexStringLower(await SHA256.HashDataAsync(source, cancellationToken).ConfigureAwait(false));
             originalInfo.Refresh();
             if (originalLength != source.Length || originalLength != originalInfo.Length || originalTime != originalInfo.LastWriteTimeUtc || originalHash != finalHash)
+            {
                 throw new IOException("The source changed while the video was processed; keep input files stable until completion.");
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(bundle, output);
             return new(input, originalHash, output, summary.Width, summary.Height, summary.FrameCount, summary.SelectedPixelCount,
@@ -127,7 +175,10 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
         catch { failed = true; throw; }
         finally
         {
-            try { workspace?.Delete(); }
+            try
+            {
+                workspace?.Delete();
+            }
             catch when (failed) { }
             finally { _gate.Release(); }
         }
@@ -136,15 +187,24 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
     private void ValidateDetection(string mode, VideoWatermarkDetectionResult? detection, int frames, bool automatic)
     {
         if (mode != (automatic ? "automatic" : "manual") || !automatic && detection is not null)
+        {
             throw new InvalidDataException("The video worker changed the requested manual/automatic mode.");
-        if (!automatic) return;
+        }
+
+        if (!automatic)
+        {
+            return;
+        }
+
         var configured = _options.Detector!;
         if (detection is null || detection.ModelId != WatermarkRemover.DetectorModelId || detection.Sha256 != WatermarkRemover.DetectorSha256
             || detection.Profile != configured.Profile || detection.Threshold != configured.Threshold || detection.FrameCount != frames
             || !double.IsFinite(detection.MaximumProbability) || detection.MaximumProbability is < 0 or > 1
             || !double.IsFinite(detection.MeanProbability) || detection.MeanProbability is < 0 or > 1
             || !double.IsFinite(detection.InferenceSeconds) || detection.InferenceSeconds < 0)
+        {
             throw new InvalidDataException("The detector returned invalid fixed model, profile or uncalibrated probability metadata.");
+        }
     }
 
     internal static long BundleBytes(string path) => Directory.EnumerateFiles(path).Sum(file => new FileInfo(file).Length);
@@ -159,11 +219,19 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
         while ((read = await source.ReadAsync(buffer.AsMemory(0, maximumBytes - total >= buffer.Length ? buffer.Length : (int)(maximumBytes - total + 1)), cancellationToken).ConfigureAwait(false)) != 0)
         {
             total += read;
-            if (total > maximumBytes) throw new InvalidDataException("The input video or mask exceeds its byte budget.");
+            if (total > maximumBytes)
+            {
+                throw new InvalidDataException("The input video or mask exceeds its byte budget.");
+            }
+
             hash.AppendData(buffer, 0, read);
             await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
-        if (total == 0) throw new InvalidDataException("The input video or mask is empty.");
+        if (total == 0)
+        {
+            throw new InvalidDataException("The input video or mask is empty.");
+        }
+
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 

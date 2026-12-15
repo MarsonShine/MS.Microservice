@@ -45,7 +45,9 @@ public sealed partial class DocumentSearchIndex
                 collector = (ICollector)top;
                 // Paging collectors also see hits before their cursor; applying this wrapper there would truncate valid later hits.
                 if (request.CountMode == SearchCountMode.Fast && cursor is null)
+                {
                     collector = new EarlyTerminatingSortingCollector(collector, PathSort, request.Limit + 1);
+                }
             }
             else
             {
@@ -94,7 +96,12 @@ public sealed partial class DocumentSearchIndex
 
     private Query BuildQuery(SearchRequest request, SearchMatch match, string text, string? extension, string? directoryPrefix)
     {
-        var field = request.Target switch { SearchTarget.FileName => "name", SearchTarget.Path => "path", _ => "body" };
+        var field = request.Target switch
+        {
+            SearchTarget.FileName => "name",
+            SearchTarget.Path => "path",
+            _ => "body"
+        };
         Query query;
         if (request.Target != SearchTarget.Content)
         {
@@ -106,18 +113,31 @@ public sealed partial class DocumentSearchIndex
                 SpanQuery span = terms.Length == 1 ? terms[0] : new SpanNearQuery(terms, slop: 0, inOrder: true);
                 query = new SpanFirstQuery(span, tokens.Count);
             }
-            else query = Phrase(field, tokens);
+            else
+            {
+                query = Phrase(field, tokens);
+            }
         }
         else
         {
             var tokens = Tokens(field, text);
-            if (tokens.Count == 0) throw new ArgumentException("The query contains no searchable terms.", nameof(request));
-            if (match == SearchMatch.Phrase) query = Phrase(field, tokens);
+            if (tokens.Count == 0)
+            {
+                throw new ArgumentException("The query contains no searchable terms.", nameof(request));
+            }
+
+            if (match == SearchMatch.Phrase)
+            {
+                query = Phrase(field, tokens);
+            }
             else
             {
                 var all = new BooleanQuery();
                 foreach (var term in tokens.Select(token => token.Term).Distinct(StringComparer.Ordinal))
+                {
                     all.Add(new TermQuery(new Term(field, term)), Occur.MUST);
+                }
+
                 query = all;
             }
         }
@@ -139,8 +159,11 @@ public sealed partial class DocumentSearchIndex
             filtered.Add(new SpanFirstQuery(terms.Length == 1 ? terms[0] : new SpanNearQuery(terms, 0, true), tokens.Count), Occur.MUST);
         }
         if (request.ModifiedFromUtc is not null || request.ModifiedToUtc is not null)
+        {
             filtered.Add(NumericRangeQuery.NewInt64Range("modified", request.ModifiedFromUtc?.UtcTicks,
-                request.ModifiedToUtc?.UtcTicks, true, true), Occur.MUST);
+                        request.ModifiedToUtc?.UtcTicks, true, true), Occur.MUST);
+        }
+
         return filtered;
     }
 
@@ -152,16 +175,28 @@ public sealed partial class DocumentSearchIndex
         var tokens = new List<(string, int)>();
         var absolute = -1;
         stream.Reset();
-        while (stream.IncrementToken()) { absolute += position.PositionIncrement; tokens.Add((term.ToString(), absolute)); }
+        while (stream.IncrementToken())
+        {
+            absolute += position.PositionIncrement;
+            tokens.Add((term.ToString(), absolute));
+        }
         stream.End();
         return tokens;
     }
 
     private static Query Phrase(string field, List<(string Term, int Position)> tokens)
     {
-        if (tokens.Count == 1) return new TermQuery(new Term(field, tokens[0].Term));
+        if (tokens.Count == 1)
+        {
+            return new TermQuery(new Term(field, tokens[0].Term));
+        }
+
         var phrase = new PhraseQuery();
-        foreach (var token in tokens) phrase.Add(new Term(field, token.Term), token.Position);
+        foreach (var token in tokens)
+        {
+            phrase.Add(new Term(field, token.Term), token.Position);
+        }
+
         return phrase;
     }
 
@@ -176,12 +211,29 @@ public sealed partial class DocumentSearchIndex
         }
         if (request.Target != SearchTarget.Content && (match is not (SearchMatch.Contains or SearchMatch.Prefix) || order != SearchSort.Path)
             || request.Target == SearchTarget.Content && match is not (SearchMatch.AllTerms or SearchMatch.Phrase))
+        {
             throw new ArgumentException("Metadata supports Contains/Prefix with Path order; content supports AllTerms/Phrase.", nameof(request));
-        if (request.Extension is not null) ValidateText(request.Extension, 64, nameof(request.Extension), allowEmpty: true);
-        if (request.DirectoryPrefix is not null) ValidateText(request.DirectoryPrefix, 256, nameof(request.DirectoryPrefix));
+        }
+
+        if (request.Extension is not null)
+        {
+            ValidateText(request.Extension, 64, nameof(request.Extension), allowEmpty: true);
+        }
+
+        if (request.DirectoryPrefix is not null)
+        {
+            ValidateText(request.DirectoryPrefix, 256, nameof(request.DirectoryPrefix));
+        }
+
         if (request.ModifiedFromUtc?.UtcTicks > request.ModifiedToUtc?.UtcTicks)
+        {
             throw new ArgumentException("ModifiedFromUtc must not follow ModifiedToUtc.", nameof(request));
-        if (request.Cursor?.Length > 65_536) throw new ArgumentOutOfRangeException(nameof(request.Cursor));
+        }
+
+        if (request.Cursor?.Length > 65_536)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request.Cursor));
+        }
     }
 
     private static string DirectoryPrefix(string value) => NormalizePath(value).TrimEnd('/') + "/";
@@ -189,21 +241,41 @@ public sealed partial class DocumentSearchIndex
     private static string Excerpt(string value, int maximum)
     {
         var end = Math.Min(maximum, value.Length);
-        if (end > 0 && end < value.Length && char.IsHighSurrogate(value[end - 1])) end--;
+        if (end > 0 && end < value.Length && char.IsHighSurrogate(value[end - 1]))
+        {
+            end--;
+        }
+
         return value[..end];
     }
 
     private static CursorData ReadCursor(string value, long generation, string signature, int maxDoc)
     {
         CursorData? cursor;
-        try { cursor = JsonSerializer.Deserialize<CursorData>(Convert.FromBase64String(value)); }
+        try
+        {
+            cursor = JsonSerializer.Deserialize<CursorData>(Convert.FromBase64String(value));
+        }
         catch (Exception error) when (error is FormatException or JsonException)
-        { throw new ArgumentException("The search cursor is invalid.", nameof(value), error); }
+        {
+            throw new ArgumentException("The search cursor is invalid.", nameof(value), error);
+        }
         if (cursor is null || cursor.Signature != signature || cursor.Document < 0
             || !float.IsFinite(cursor.Score) || cursor.Path is null || cursor.Id is null)
+        {
             throw new ArgumentException("The search cursor does not belong to this query.", nameof(value));
-        if (cursor.Generation != generation) throw new SearchCursorExpiredException();
-        if (cursor.Document >= maxDoc) throw new ArgumentException("The search cursor refers to a missing document.", nameof(value));
+        }
+
+        if (cursor.Generation != generation)
+        {
+            throw new SearchCursorExpiredException();
+        }
+
+        if (cursor.Document >= maxDoc)
+        {
+            throw new ArgumentException("The search cursor refers to a missing document.", nameof(value));
+        }
+
         return cursor;
     }
 
@@ -213,10 +285,18 @@ public sealed partial class DocumentSearchIndex
         private int _collected;
         public bool AcceptsDocsOutOfOrder => inner.AcceptsDocsOutOfOrder;
         public void SetScorer(Scorer scorer) => inner.SetScorer(scorer);
-        public void SetNextReader(AtomicReaderContext context) { cancellationToken.ThrowIfCancellationRequested(); inner.SetNextReader(context); }
+        public void SetNextReader(AtomicReaderContext context)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            inner.SetNextReader(context);
+        }
         public void Collect(int doc)
         {
-            if ((_collected++ & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
+            if ((_collected++ & 255) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             inner.Collect(doc);
         }
     }

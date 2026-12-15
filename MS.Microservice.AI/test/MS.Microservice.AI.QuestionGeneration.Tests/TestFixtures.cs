@@ -5,9 +5,15 @@ namespace MS.Microservice.AI.QuestionGeneration.Tests;
 
 internal sealed record ShortAnswerCandidate : QuestionCandidate
 {
-    public required string Stem { get; init; }
+    public required string Stem
+    {
+        get; init;
+    }
 
-    public required string Answer { get; init; }
+    public required string Answer
+    {
+        get; init;
+    }
 }
 
 internal sealed class ShortAnswerDefinition : IQuestionDefinition
@@ -18,10 +24,16 @@ internal sealed class ShortAnswerDefinition : IQuestionDefinition
 
     public Type CandidateType => typeof(ShortAnswerCandidate);
 
-    public QuestionReviewRubric Rubric { get; } =
+    public QuestionReviewRubric Rubric
+    {
+        get;
+    } =
         new(["correctness", "grounding"], 80, 70);
 
-    public IReadOnlySet<string> ImmutableFields { get; } =
+    public IReadOnlySet<string> ImmutableFields
+    {
+        get;
+    } =
         new HashSet<string>(StringComparer.Ordinal) { "answer" };
 
     public QuestionEligibilityResult CheckEligibility(
@@ -64,7 +76,10 @@ internal static class TestData
             ContextId = "context-1",
             Version = "v1",
             Hash = "hash-1",
-            Data = JsonSerializer.SerializeToElement(new { topic = "general" }),
+            Data = JsonSerializer.SerializeToElement(new
+            {
+                topic = "general"
+            }),
             ExistingQuestions = existing ?? [],
         };
 
@@ -77,7 +92,10 @@ internal static class TestData
             ContextVersion = "v1",
             ContextHash = "hash-1",
             SpecificationVersion = "spec-v1",
-            Constraints = JsonSerializer.SerializeToElement(new { maxWords = 20 }),
+            Constraints = JsonSerializer.SerializeToElement(new
+            {
+                maxWords = 20
+            }),
         };
 
     public static ShortAnswerCandidate Candidate(

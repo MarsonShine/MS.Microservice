@@ -24,7 +24,9 @@ public static class ApplicationErrorResults
             ["code"] = publicError ? code : "unexpected"
         };
         if (publicError && details is { Count: > 0 })
+        {
             extensions["details"] = details.ToArray();
+        }
 
         return Results.Problem(
             statusCode: status,

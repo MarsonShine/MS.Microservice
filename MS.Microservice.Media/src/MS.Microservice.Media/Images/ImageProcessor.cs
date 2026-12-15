@@ -9,17 +9,31 @@ public sealed class ImageProcessor
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
-        if (ReferenceEquals(input, output)) throw new ArgumentException("Input and output must be different streams.", nameof(output));
-        if (!output.CanWrite) throw new ArgumentException("Output must be writable.", nameof(output));
+        if (ReferenceEquals(input, output))
+        {
+            throw new ArgumentException("Input and output must be different streams.", nameof(output));
+        }
+
+        if (!output.CanWrite)
+        {
+            throw new ArgumentException("Output must be writable.", nameof(output));
+        }
+
         options ??= new ImageProcessingOptions();
         ImageCodec.ValidateLimits(options.Limits);
         ArgumentNullException.ThrowIfNull(options.JpegBackground);
         if (!Enum.IsDefined(options.Format) || !Enum.IsDefined(options.ResizeMode)
             || options.Quality is < 0 or > 100 || options.RotationDegrees is not (0 or 90 or 180 or 270)
             || options.JpegBackground.Alpha != 255 || options.BackgroundColor is { Alpha: not 255 })
+        {
             throw new ArgumentException("Invalid image format, resize mode, quality, quarter-turn or opaque background.", nameof(options));
+        }
+
         if (options.Resize is { } target)
+        {
             ImageCodec.CheckDimensions(target.Width, target.Height, options.Limits);
+        }
+
         var current = await ImageCodec.DecodeAsync(input, options.Limits, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -27,9 +41,12 @@ public sealed class ImageProcessor
             {
                 if (crop.X < 0 || crop.Y < 0 || crop.Width < 1 || crop.Height < 1
                     || (long)crop.X + crop.Width > current.Width || (long)crop.Y + crop.Height > current.Height)
+                {
                     throw new ArgumentException("Crop must be contained in the oriented image.", nameof(options));
+                }
+
                 var next = Draw(current, new SKRect(crop.X, crop.Y, crop.X + crop.Width, crop.Y + crop.Height),
-                    crop.Width, crop.Height, options.Limits, SKFilterMode.Nearest, cancellationToken);
+                                    crop.Width, crop.Height, options.Limits, SKFilterMode.Nearest, cancellationToken);
                 current.Dispose();
                 current = next;
             }

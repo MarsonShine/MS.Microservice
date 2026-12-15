@@ -52,7 +52,8 @@ internal static class Fixtures
                 headerText.Add(header.Uri.OriginalString, text);
                 var section = new SectionProperties(new HeaderReference
                 {
-                    Id = main.GetIdOfPart(header), Type = HeaderFooterValues.Default
+                    Id = main.GetIdOfPart(header),
+                    Type = HeaderFooterValues.Default
                 });
                 if (i == headers - 1)
                 {

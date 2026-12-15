@@ -40,7 +40,9 @@ namespace MS.Microservice.Persistence.SqlSugar.Advance.Sharding
                                             .Cast<TableAttribute>()
                                             .FirstOrDefault();
                                         if (tableAttribute != null)
+                                        {
                                             entity.DbTableName = tableAttribute.Name;
+                                        }
                                     },
                                     EntityService = (type, entity) =>
                                     {
@@ -55,10 +57,13 @@ namespace MS.Microservice.Persistence.SqlSugar.Advance.Sharding
                             };
                             UserSharingDemoDbContext client = new(connectionConfig);
                             if (sqlSugarOptions.PrintLog)
+                            {
                                 client.Aop.OnLogExecuting = (sql, pars) =>
-                                {
-                                    Console.WriteLine(sql + "\r\n" + client.Utilities.SerializeObject(pars.ToDictionary(it => it.ParameterName, it => it.Value)));
-                                };
+                                                            {
+                                                                Console.WriteLine(sql + "\r\n" + client.Utilities.SerializeObject(pars.ToDictionary(it => it.ParameterName, it => it.Value)));
+                                                            };
+                            }
+
                             return client;
                         });
                     }

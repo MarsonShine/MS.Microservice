@@ -51,7 +51,12 @@ public class LogHttpClient(ILogger<LogHttpClient> logger, HttpClient httpClient)
             request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=utf-8");
         }
         if (headers is not null)
-            foreach (var (name, value) in headers) request.Headers.Add(name, value);
+        {
+            foreach (var (name, value) in headers)
+            {
+                request.Headers.Add(name, value);
+            }
+        }
 
         var id = Guid.NewGuid();
         var started = Stopwatch.GetTimestamp();

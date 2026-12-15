@@ -11,7 +11,10 @@ public interface IMessageTransport
     Task SendConfirmedAsync(SerializedMessage message, CancellationToken cancellationToken);
 }
 
-public enum DeliveryResult { Acknowledge, Requeue, Reject }
+public enum DeliveryResult
+{
+    Acknowledge, Requeue, Reject
+}
 
 /// <summary>Receives one delivery. Only Acknowledge permits a successful broker acknowledgment.</summary>
 public interface IMessageReceiver
@@ -23,9 +26,18 @@ public interface IMessageReceiver
 public sealed class MessageSubscription
 {
     private readonly Func<IServiceProvider, IIntegrationEvent, MessageContext, CancellationToken, Task> _dispatch;
-    public Type MessageType { get; }
-    public Type HandlerType { get; }
-    public string Consumer { get; }
+    public Type MessageType
+    {
+        get;
+    }
+    public Type HandlerType
+    {
+        get;
+    }
+    public string Consumer
+    {
+        get;
+    }
 
     private MessageSubscription(Type messageType, Type handlerType, string consumer,
         Func<IServiceProvider, IIntegrationEvent, MessageContext, CancellationToken, Task> dispatch)

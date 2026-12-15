@@ -92,7 +92,10 @@ public sealed class QwenChatProviderTests
                 "application/json"),
         });
         var provider = CreateProvider(handler);
-        var request = CreateRequest() with { ResponseFormat = AIChatResponseFormat.JsonObject };
+        var request = CreateRequest() with
+        {
+            ResponseFormat = AIChatResponseFormat.JsonObject
+        };
 
         await provider.GetResponseAsync(CreateResolvedModel(), request);
 

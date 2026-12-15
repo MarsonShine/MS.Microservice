@@ -24,9 +24,14 @@ internal sealed class OcrImageWorkspace(RemovalWorkspace workspace, int width, i
 
     internal void Delete(Exception? failure)
     {
-        try { workspace.Delete(); }
+        try
+        {
+            workspace.Delete();
+        }
         catch (Exception cleanup) when (failure is not null)
-        { throw new AggregateException("Image inference failed and its temporary workspace could not be removed.", failure, cleanup); }
+        {
+            throw new AggregateException("Image inference failed and its temporary workspace could not be removed.", failure, cleanup);
+        }
     }
 
     private sealed class ScratchStream(string path, int maximumBytes) : FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true)
@@ -34,13 +39,29 @@ internal sealed class OcrImageWorkspace(RemovalWorkspace workspace, int width, i
         private void Check(int count)
         {
             if (Position > (long)maximumBytes - count)
+            {
                 throw new InvalidDataException("The normalized OCR PNG exceeds the intermediate byte budget.");
+            }
         }
-        public override void Write(byte[] buffer, int offset, int count) { Check(count); base.Write(buffer, offset, count); }
-        public override void Write(ReadOnlySpan<byte> buffer) { Check(buffer.Length); base.Write(buffer); }
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Check(count);
+            base.Write(buffer, offset, count);
+        }
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Check(buffer.Length);
+            base.Write(buffer);
+        }
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-        { Check(count); return base.WriteAsync(buffer, offset, count, cancellationToken); }
+        {
+            Check(count);
+            return base.WriteAsync(buffer, offset, count, cancellationToken);
+        }
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
-        { Check(buffer.Length); return base.WriteAsync(buffer, cancellationToken); }
+        {
+            Check(buffer.Length);
+            return base.WriteAsync(buffer, cancellationToken);
+        }
     }
 }

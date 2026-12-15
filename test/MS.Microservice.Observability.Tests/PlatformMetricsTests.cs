@@ -28,7 +28,10 @@ public sealed class PlatformMetricsTests
             string? outcome = null;
             foreach (var tag in tags)
             {
-                if (tag.Key == "outcome") outcome = tag.Value?.ToString();
+                if (tag.Key == "outcome")
+                {
+                    outcome = tag.Value?.ToString();
+                }
             }
 
             doubleMeasurements.Add((instrument.Name, value, outcome));

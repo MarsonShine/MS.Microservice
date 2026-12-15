@@ -23,7 +23,10 @@ public class EventBusContractTests
 
     private sealed class SynchronousAdapter : IEventbus
     {
-        public IntegrationEvent? Published { get; private set; }
+        public IntegrationEvent? Published
+        {
+            get; private set;
+        }
         public void Publish(IntegrationEvent @event) => Published = @event;
         public void Subscribe<TEvent, THandler>() where TEvent : IntegrationEvent
             where THandler : IIntegrationEventHandler<TEvent> => throw new NotSupportedException();

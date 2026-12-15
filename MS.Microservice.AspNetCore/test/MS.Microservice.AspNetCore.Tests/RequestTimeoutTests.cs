@@ -27,7 +27,10 @@ public sealed class RequestTimeoutTests
         app.UsePlatformRequestTimeouts();
         app.MapGet("/slow", async (HttpContext context) =>
         {
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted); }
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+            }
             finally { canceled.TrySetResult(context.RequestAborted.IsCancellationRequested); }
             return Results.Ok();
         }).WithRequestTimeout("short");
@@ -83,7 +86,10 @@ public sealed class RequestTimeoutTests
         app.MapGet("/wait", async (HttpContext context) =>
         {
             started.TrySetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted); }
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+            }
             finally { canceled.TrySetResult(context.RequestAborted.IsCancellationRequested); }
             return Results.Ok();
         }).WithRequestTimeout("long");

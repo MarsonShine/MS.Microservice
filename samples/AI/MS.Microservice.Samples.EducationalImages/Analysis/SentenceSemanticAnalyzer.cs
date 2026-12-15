@@ -11,25 +11,41 @@ public static partial class SentenceSemanticAnalyzer
 {
     public static bool IsProhibitive(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
         return ProhibitiveRegex().IsMatch(text);
     }
 
     public static bool IsCareful(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
         return CarefulRegex().IsMatch(text);
     }
 
     public static bool MentionsClassroom(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
         return ClassroomRegex().IsMatch(text);
     }
 
     public static bool MentionsRunning(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
         return RunningRegex().IsMatch(text);
     }
 
@@ -39,7 +55,9 @@ public static partial class SentenceSemanticAnalyzer
     public static bool HasSignificantOverlap(string? a, string? b)
     {
         if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
+        {
             return false;
+        }
 
         var wordsA = ToWordSet(a);
         var wordsB = ToWordSet(b);

@@ -4,11 +4,19 @@ namespace MS.Microservice.Media.Inference;
 
 public sealed record MiganInpaintingOptions
 {
-    public required string ModelPath { get; init; }
-    public int CpuThreads { get; init; } = Math.Min(4, Environment.ProcessorCount);
-    public ImageLimits Limits { get; init; } = new()
+    public required string ModelPath
     {
-        MaximumDimension = 4096, MaximumPixels = 4_000_000, MaximumEncodedBytes = 32 * 1024 * 1024
+        get; init;
+    }
+    public int CpuThreads { get; init; } = Math.Min(4, Environment.ProcessorCount);
+    public ImageLimits Limits
+    {
+        get; init;
+    } = new()
+    {
+        MaximumDimension = 4096,
+        MaximumPixels = 4_000_000,
+        MaximumEncodedBytes = 32 * 1024 * 1024
     };
 
     internal void Validate()

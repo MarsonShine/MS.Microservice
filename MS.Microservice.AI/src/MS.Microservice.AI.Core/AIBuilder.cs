@@ -24,8 +24,14 @@ public sealed class AIBuilder
         Section = section;
     }
 
-    internal IConfigurationSection? Section { get; }
+    internal IConfigurationSection? Section
+    {
+        get;
+    }
 
     /// <summary>The application service collection for further registration.</summary>
-    public IServiceCollection Services { get; }
+    public IServiceCollection Services
+    {
+        get;
+    }
 }

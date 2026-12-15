@@ -28,12 +28,22 @@ public sealed class AIConcurrencyLeaseTests
 
         async Task Invoke(CancellationToken token)
         {
-            if (path == "media") Assert.Equal(42, await media.Execute(token));
-            else if (path == "chat") Assert.Equal("ok", (await chat.GetResponseAsync(Model, Request, token)).Text);
+            if (path == "media")
+            {
+                Assert.Equal(42, await media.Execute(token));
+            }
+            else if (path == "chat")
+            {
+                Assert.Equal("ok", (await chat.GetResponseAsync(Model, Request, token)).Text);
+            }
             else
             {
                 var chunks = new List<AIChatStreamChunk>();
-                await foreach (var chunk in chat.StreamAsync(Model, Request, token)) chunks.Add(chunk);
+                await foreach (var chunk in chat.StreamAsync(Model, Request, token))
+                {
+                    chunks.Add(chunk);
+                }
+
                 Assert.Equal("ok", chunks[0].DeltaText);
                 Assert.True(chunks[^1].IsFinal);
             }
@@ -91,12 +101,19 @@ public sealed class AIConcurrencyLeaseTests
     }
 
     private static HttpResponseMessage Response(string content)
-        => new(HttpStatusCode.OK) { Content = new StringContent(content) };
+        => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(content)
+        };
 
     private static IOptions<AIOptions> CreateOptions()
     {
         var options = new AIOptions();
-        options.Providers["test"] = new() { ConcurrencyLimit = 1, ApiKey = "test" };
+        options.Providers["test"] = new()
+        {
+            ConcurrencyLimit = 1,
+            ApiKey = "test"
+        };
         return Options.Create(options);
     }
 
@@ -147,7 +164,10 @@ public sealed class AIConcurrencyLeaseTests
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            if (disposing) throw failure;
+            if (disposing)
+            {
+                throw failure;
+            }
         }
     }
 }

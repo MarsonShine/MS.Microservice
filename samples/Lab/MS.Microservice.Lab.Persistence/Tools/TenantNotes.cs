@@ -9,9 +9,15 @@ internal sealed class TenantNote : ITenantRow
 {
     public string TenantId { get; set; } = null!;
     public string Id { get; set; } = null!;
-    public string? ParentId { get; set; }
+    public string? ParentId
+    {
+        get; set;
+    }
     public string Text { get; set; } = "";
-    public Guid Revision { get; set; }
+    public Guid Revision
+    {
+        get; set;
+    }
 }
 
 public sealed record NoteContent(string Text, string? ParentId);

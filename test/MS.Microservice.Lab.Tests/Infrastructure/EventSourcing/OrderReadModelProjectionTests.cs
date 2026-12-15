@@ -38,7 +38,10 @@ namespace MS.Microservice.Infrastructure.Tests.EventSourcing
             var orderId = Guid.NewGuid();
             var created = Envelope(new OrderCreated(orderId, "cust-001", "CNY"), 1, 1);
             var model = OrderReadModelProjection.Apply(null, created);
-            var next = Envelope(new ExternalOrderEvent(orderId), 2, 2) with { CreatedAt = created.CreatedAt.AddMinutes(1) };
+            var next = Envelope(new ExternalOrderEvent(orderId), 2, 2) with
+            {
+                CreatedAt = created.CreatedAt.AddMinutes(1)
+            };
 
             Assert.Throws<NotSupportedException>(() => OrderAggregate.Evolve(OrderState.Initial, next.Data));
             Assert.Throws<NotSupportedException>(() => OrderReadModelProjection.Apply(model, next));

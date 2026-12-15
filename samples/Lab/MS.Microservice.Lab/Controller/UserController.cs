@@ -55,7 +55,7 @@ namespace MS.Microservice.Lab.Controller
         [HttpGet("list")]
         [ProducesResponseType(typeof(ResultDto<PagedResultDto<UserPagedResponse>>), (int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.BadRequest)]
-        public async Task<IActionResult> List([FromQuery]string account, [FromQuery] PagedRequestDto pagedRequest)
+        public async Task<IActionResult> List([FromQuery] string account, [FromQuery] PagedRequestDto pagedRequest)
         {
             var list = await _userQuery.GetPagedAsync(account, pagedRequest.PageIndex, pagedRequest.PageSize);
             return Ok(new ResultDto<PagedResultDto<UserPagedResponse>>(list));

@@ -62,7 +62,10 @@ public sealed class UnitOfWorkTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(async token =>
         {
             context.Add(new BusinessRow { Id = 1 });
-            try { await unit.ExecuteAsync<int>(_ => throw new InvalidOperationException()); }
+            try
+            {
+                await unit.ExecuteAsync<int>(_ => throw new InvalidOperationException());
+            }
             catch (InvalidOperationException) { }
             await unit.EnqueueAsync(NewEvent(), token);
         }));
@@ -100,7 +103,10 @@ public sealed class UnitOfWorkTests
         await Assert.ThrowsAsync<MessageContractException>(() => unit.ExecuteAsync(async token =>
         {
             await unit.EnqueueAsync(message, token);
-            await unit.EnqueueAsync(message with { Name = "different" }, token);
+            await unit.EnqueueAsync(message with
+            {
+                Name = "different"
+            }, token);
         }));
         Assert.Empty(await context.Set<OutboxEntry>().ToListAsync());
     }
@@ -134,15 +140,30 @@ public sealed class UnitOfWorkTests
     }
 
     public sealed record Changed(Guid Id, DateTimeOffset OccurredAtUtc, string Name) : IIntegrationEvent;
-    internal sealed class BusinessRow { public int Id { get; set; } public string Name { get; set; } = ""; }
+    internal sealed class BusinessRow
+    {
+        public int Id
+        {
+            get; set;
+        }
+        public string Name { get; set; } = "";
+    }
     internal sealed class BusinessContext(SqliteConnection connection) : DbContext
     {
         protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseSqlite(connection);
-        protected override void OnModelCreating(ModelBuilder model) { model.Entity<BusinessRow>(); model.AddSelfManagedMessaging(); }
+        protected override void OnModelCreating(ModelBuilder model)
+        {
+            model.Entity<BusinessRow>();
+            model.AddSelfManagedMessaging();
+        }
     }
     internal sealed class OtherContext(SqliteConnection connection) : DbContext
     {
         protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseSqlite(connection);
-        protected override void OnModelCreating(ModelBuilder model) { model.Entity<BusinessRow>().ToTable("OtherBusiness"); model.AddSelfManagedMessaging("other_messages"); }
+        protected override void OnModelCreating(ModelBuilder model)
+        {
+            model.Entity<BusinessRow>().ToTable("OtherBusiness");
+            model.AddSelfManagedMessaging("other_messages");
+        }
     }
 }

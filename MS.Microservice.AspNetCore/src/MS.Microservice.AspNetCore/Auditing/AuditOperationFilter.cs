@@ -21,7 +21,8 @@ public static class AuditOperationMvcExtensions
     public static IMvcBuilder AddAutomaticAuditOperations(this IMvcBuilder builder, Action<AuditHttpOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        var options = new AuditHttpOptions(); configure(options);
+        var options = new AuditHttpOptions();
+        configure(options);
         ArgumentNullException.ThrowIfNull(options.ResolveIdentity);
         builder.Services.AddSingleton(options);
         builder.Services.TryAddScoped<AuditOperationContext>();
@@ -38,7 +39,11 @@ internal sealed class AuditOperationFilter(AuditHttpOptions options)
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var marker = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<AuditOperationAttribute>();
-        if (marker is null) { await next(); return; }
+        if (marker is null)
+        {
+            await next();
+            return;
+        }
         var identity = options.ResolveIdentity(context.HttpContext);
         if (identity is null)
         {

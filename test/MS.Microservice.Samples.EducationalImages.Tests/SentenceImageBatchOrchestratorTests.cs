@@ -23,7 +23,10 @@ public sealed class SentenceImageBatchOrchestratorTests
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2], GroupType = "safety_rules", Confidence = 1.0,
+            GroupId = "G1",
+            RowIds = [1, 2],
+            GroupType = "safety_rules",
+            Confidence = 1.0,
             Members = [new() { RowId = 1 }, new() { RowId = 2 }]
         };
         var groupingAgent = new FakeSceneGroupingAgent(new SceneGroupingResult { Groups = [group], UncertainRowIds = [] });
@@ -45,13 +48,19 @@ public sealed class SentenceImageBatchOrchestratorTests
         };
         var editDelta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" }]
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2], GroupType = "object_drill", Confidence = 1.0,
-            SceneSetting = "classroom table", ContinuityPolicy = "Same characters, same setting",
+            GroupId = "G1",
+            RowIds = [1, 2],
+            GroupType = "object_drill",
+            Confidence = 1.0,
+            SceneSetting = "classroom table",
+            ContinuityPolicy = "Same characters, same setting",
             Members =
             [
                 new() { RowId = 1, VisualFocus = "a box" },
@@ -79,12 +88,18 @@ public sealed class SentenceImageBatchOrchestratorTests
         };
         var noEditDelta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2], GroupType = "object_drill", Confidence = 1.0,
-            SceneSetting = "classroom table", ContinuityPolicy = "Same characters, same setting",
+            GroupId = "G1",
+            RowIds = [1, 2],
+            GroupType = "object_drill",
+            Confidence = 1.0,
+            SceneSetting = "classroom table",
+            ContinuityPolicy = "Same characters, same setting",
             Members =
             [
                 new() { RowId = 1, VisualFocus = "a box" },
@@ -113,13 +128,19 @@ public sealed class SentenceImageBatchOrchestratorTests
         };
         var lowConfidenceDelta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.3,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.3,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "cat", To = "dog" }]
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2], GroupType = "animal_drill", Confidence = 1.0,
-            SceneSetting = "pet store", ContinuityPolicy = "Same characters, same setting",
+            GroupId = "G1",
+            RowIds = [1, 2],
+            GroupType = "animal_drill",
+            Confidence = 1.0,
+            SceneSetting = "pet store",
+            ContinuityPolicy = "Same characters, same setting",
             Members =
             [
                 new() { RowId = 1, VisualFocus = "a cat" },
@@ -147,13 +168,19 @@ public sealed class SentenceImageBatchOrchestratorTests
         };
         var editDelta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" }]
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2], GroupType = "object_drill", Confidence = 1.0,
-            SceneSetting = "classroom table", ContinuityPolicy = "Same characters, same setting",
+            GroupId = "G1",
+            RowIds = [1, 2],
+            GroupType = "object_drill",
+            Confidence = 1.0,
+            SceneSetting = "classroom table",
+            ContinuityPolicy = "Same characters, same setting",
             Members =
             [
                 new() { RowId = 1, VisualFocus = "a box" },
@@ -181,13 +208,19 @@ public sealed class SentenceImageBatchOrchestratorTests
         };
         var editDelta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" }]
         };
         var group = new VisualContextGroup
         {
-            GroupId = "G1", RowIds = [1, 2], GroupType = "object_drill", Confidence = 1.0,
-            SceneSetting = "classroom table", ContinuityPolicy = "Same characters, same setting",
+            GroupId = "G1",
+            RowIds = [1, 2],
+            GroupType = "object_drill",
+            Confidence = 1.0,
+            SceneSetting = "classroom table",
+            ContinuityPolicy = "Same characters, same setting",
             Members =
             [
                 new() { RowId = 1, VisualFocus = "a box" },
@@ -228,7 +261,9 @@ public sealed class SentenceImageBatchOrchestratorTests
         var orchestrator = CreateOrchestrator(editClient: editClient);
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" }]
         };
         var result = await orchestrator.GenerateFromReferenceEditDeltaAsync(delta, "https://cdn.example.com/source.png");
@@ -243,7 +278,9 @@ public sealed class SentenceImageBatchOrchestratorTests
         var orchestrator = CreateOrchestrator(editClient: null);
         var delta = new SentenceImageEditDelta
         {
-            RowId = 2, ReferenceRowId = 1, Confidence = 0.95,
+            RowId = 2,
+            ReferenceRowId = 1,
+            Confidence = 0.95,
             Operations = [new SentenceImageEditOperation { Operation = "replace", From = "box", To = "apple" }]
         };
         await Assert.ThrowsAsync<InvalidOperationException>(
@@ -287,14 +324,21 @@ public sealed class SentenceImageBatchOrchestratorTests
     private sealed class FakeImageGenerationClient : IAIImageGenerationClient
     {
         private readonly bool _returnUrl;
-        public int CallCount { get; private set; }
-        public FakeImageGenerationClient(bool returnUrl = true) { _returnUrl = returnUrl; }
+        public int CallCount
+        {
+            get; private set;
+        }
+        public FakeImageGenerationClient(bool returnUrl = true)
+        {
+            _returnUrl = returnUrl;
+        }
         public ValueTask<AIImageResponse> GenerateAsync(AIImageGenerationRequest r, CancellationToken ct = default)
         {
             CallCount++;
             return ValueTask.FromResult(new AIImageResponse
             {
-                Provider = "fake", Model = "fake",
+                Provider = "fake",
+                Model = "fake",
                 Images = [new AIImageData { Url = _returnUrl ? "https://fake.url/gen-image.png" : null }]
             });
         }
@@ -303,17 +347,31 @@ public sealed class SentenceImageBatchOrchestratorTests
     private sealed class FakeReferenceEditClient : IReferenceImageEditClient
     {
         private readonly bool _shouldFail;
-        public int CallCount { get; private set; }
-        public ReferenceImageEditRequest? LastRequest { get; private set; }
-        public FakeReferenceEditClient(bool shouldFail = false) { _shouldFail = shouldFail; }
+        public int CallCount
+        {
+            get; private set;
+        }
+        public ReferenceImageEditRequest? LastRequest
+        {
+            get; private set;
+        }
+        public FakeReferenceEditClient(bool shouldFail = false)
+        {
+            _shouldFail = shouldFail;
+        }
         public ValueTask<AIImageResponse> EditReferenceAsync(ReferenceImageEditRequest r, CancellationToken ct = default)
         {
-            CallCount++; LastRequest = r;
+            CallCount++;
+            LastRequest = r;
             if (_shouldFail)
+            {
                 throw new InvalidOperationException("Simulated edit failure");
+            }
+
             return ValueTask.FromResult(new AIImageResponse
             {
-                Provider = "fake", Model = "fake",
+                Provider = "fake",
+                Model = "fake",
                 Images = [new AIImageData { Url = "https://fake.url/edited-image.png" }]
             });
         }
@@ -322,7 +380,10 @@ public sealed class SentenceImageBatchOrchestratorTests
     private sealed class FakeSceneGroupingAgent : ISceneGroupingAgent
     {
         private readonly SceneGroupingResult _result;
-        public FakeSceneGroupingAgent(SceneGroupingResult result) { _result = result; }
+        public FakeSceneGroupingAgent(SceneGroupingResult result)
+        {
+            _result = result;
+        }
         public Task<SceneGroupingResult> GroupAsync(IReadOnlyList<WordImageRow> rows, CancellationToken ct = default)
             => Task.FromResult(_result);
     }

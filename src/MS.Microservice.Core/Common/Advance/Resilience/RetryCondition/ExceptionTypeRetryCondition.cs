@@ -11,12 +11,17 @@ namespace MS.Microservice.Core.Common.Advance.Resilience.RetryCondition
 
         public bool ShouldRetry<T>(T result, Exception? exception)
         {
-            if (exception == null) return false;
+            if (exception == null)
+            {
+                return false;
+            }
 
             foreach (var type in _exceptionTypes)
             {
                 if (type.IsAssignableFrom(exception.GetType()))
+                {
                     return true;
+                }
             }
             return false;
         }

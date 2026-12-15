@@ -16,10 +16,14 @@ public sealed class CacheMetricsIntegrationTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["OpenTelemetry:ServiceName"] = "cache-test", ["OpenTelemetry:ServiceVersion"] = "1",
-            ["OpenTelemetry:EnvironmentName"] = "Test", ["OpenTelemetry:ActivitySourceName"] = "cache-test"
+            ["OpenTelemetry:ServiceName"] = "cache-test",
+            ["OpenTelemetry:ServiceVersion"] = "1",
+            ["OpenTelemetry:EnvironmentName"] = "Test",
+            ["OpenTelemetry:ActivitySourceName"] = "cache-test"
         }).Build();
-        var services = new ServiceCollection(); services.AddLogging(); services.AddGovernedCaching();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddGovernedCaching();
         var exporter = new CaptureExporter();
         services.AddMsOpenTelemetry(configuration);
         services.AddOpenTelemetry().WithMetrics(builder => builder.AddReader(new PeriodicExportingMetricReader(exporter, 60000)));
@@ -30,13 +34,21 @@ public sealed class CacheMetricsIntegrationTests
         await cache.GetOrCreateAsync(key, _ => ValueTask.FromResult("value"));
         await cache.GetOrCreateAsync(key, _ => ValueTask.FromResult("unexpected"));
         Assert.True(metrics.ForceFlush());
-        Assert.Contains("cache.requests", exporter.Names); Assert.Contains("cache.source.loads", exporter.Names);
+        Assert.Contains("cache.requests", exporter.Names);
+        Assert.Contains("cache.source.loads", exporter.Names);
         Assert.Contains("cache.source.duration", exporter.Names);
     }
     private sealed class CaptureExporter : BaseExporter<Metric>
     {
         internal ConcurrentBag<string> Names { get; } = [];
         public override ExportResult Export(in Batch<Metric> batch)
-        { foreach (var metric in batch) Names.Add(metric.Name); return ExportResult.Success; }
+        {
+            foreach (var metric in batch)
+            {
+                Names.Add(metric.Name);
+            }
+
+            return ExportResult.Success;
+        }
     }
 }

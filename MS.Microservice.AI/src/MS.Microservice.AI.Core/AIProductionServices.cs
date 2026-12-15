@@ -112,7 +112,10 @@ internal sealed class DefaultAIRateLimiter(IOptionsMonitor<AIRateLimitingOptions
     private sealed class FixedWindowCounter
     {
         public DateTimeOffset WindowStartedAt { get; set; } = DateTimeOffset.MinValue;
-        public int Count { get; set; }
+        public int Count
+        {
+            get; set;
+        }
     }
 }
 
@@ -177,7 +180,10 @@ internal sealed class DefaultAICircuitBreaker(IOptionsMonitor<AICircuitBreakerOp
 
         if (state.FailureCount >= options.FailureThreshold)
         {
-            _states[key] = state with { OpenedUntilUtc = _timeProvider.GetUtcNow().AddSeconds(options.BreakDurationSeconds) };
+            _states[key] = state with
+            {
+                OpenedUntilUtc = _timeProvider.GetUtcNow().AddSeconds(options.BreakDurationSeconds)
+            };
         }
 
         return ValueTask.CompletedTask;
@@ -191,13 +197,19 @@ internal sealed class DefaultAICircuitBreaker(IOptionsMonitor<AICircuitBreakerOp
         /// <summary>
         /// 当前累计失败次数。
         /// </summary>
-        public int FailureCount { get; init; }
+        public int FailureCount
+        {
+            get; init;
+        }
 
         /// <summary>
         /// 熔断打开到什么时候。
         /// 如果当前时间小于该值，则请求会被拒绝。
         /// </summary>
-        public DateTimeOffset OpenedUntilUtc { get; init; }
+        public DateTimeOffset OpenedUntilUtc
+        {
+            get; init;
+        }
     }
 }
 
@@ -234,8 +246,8 @@ internal sealed class ConfigurationAISecretProvider(IConfiguration configuration
 }
 
 internal sealed class CompositeAISecretProvider(
-    EnvironmentAISecretProvider environmentProvider, 
-    ConfigurationAISecretProvider configurationProvider, 
+    EnvironmentAISecretProvider environmentProvider,
+    ConfigurationAISecretProvider configurationProvider,
     IOptionsMonitor<AISecretProviderOptions> options) : IAISecretProvider
 {
     private readonly EnvironmentAISecretProvider _environmentProvider = environmentProvider;

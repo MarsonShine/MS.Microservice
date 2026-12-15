@@ -30,7 +30,10 @@ public static class WolverineMessagingExtensions
     {
         settings.Validate();
         if (services.Any(x => x.ServiceType == typeof(MessagingProviderRegistration)))
+        {
             throw new InvalidOperationException("Only one reliable messaging provider can be registered.");
+        }
+
         services.AddSingleton(new MessagingProviderRegistration("Wolverine"));
         services.AddSingleton(topology);
         services.AddSingleton(topology.Registry);
@@ -88,9 +91,16 @@ public static class WolverineMessagingExtensions
         options.Policies.OnException<PermanentMessageException>().MoveToErrorQueue();
         var retry = options.Policies.OnException<Exception>(exception => exception is not MessageContractException
             and not PermanentMessageException and not OperationCanceledException);
-        if (settings.MaxRetryAttempts == 0) retry.MoveToErrorQueue();
-        else retry.RetryWithCooldown(Enumerable.Range(0, settings.MaxRetryAttempts)
-            .Select(index => TimeSpan.FromSeconds(Math.Min(900, 5 * Math.Pow(2, index)))).ToArray()).Then.MoveToErrorQueue();
+        if (settings.MaxRetryAttempts == 0)
+        {
+            retry.MoveToErrorQueue();
+        }
+        else
+        {
+            retry.RetryWithCooldown(Enumerable.Range(0, settings.MaxRetryAttempts)
+                    .Select(index => TimeSpan.FromSeconds(Math.Min(900, 5 * Math.Pow(2, index)))).ToArray()).Then.MoveToErrorQueue();
+        }
+
         foreach (var contract in topology.Registry.Contracts)
         {
             typeof(WolverineMessagingExtensions).GetMethod(nameof(ConfigureContract), BindingFlags.NonPublic | BindingFlags.Static)!

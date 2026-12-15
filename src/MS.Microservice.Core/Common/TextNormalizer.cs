@@ -10,11 +10,15 @@ public class TextNormalizer
     {
         var text = title.AsSpan().Trim();
         if (text.IsEmpty)
+        {
             return title;
+        }
 
         // Printable ASCII needs normalization only when two spaces are adjacent.
         if (!text.ContainsAnyExceptInRange(' ', '~') && !text.Contains("  ", StringComparison.Ordinal))
+        {
             return text.Length == title!.Length ? title : text.ToString();
+        }
 
         int length = text.Length;
         bool changed = false;
@@ -35,7 +39,9 @@ public class TextNormalizer
         }
 
         if (!changed)
+        {
             return length == title!.Length ? title : text.ToString();
+        }
 
         return string.Create(length, title!, static (destination, original) =>
         {
@@ -44,7 +50,10 @@ public class TextNormalizer
             {
                 char normalized = NormalizeCharacter(character);
                 if (normalized == ' ' && written > 0 && destination[written - 1] == ' ')
+                {
                     continue;
+                }
+
                 destination[written++] = normalized;
             }
         });

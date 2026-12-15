@@ -5,9 +5,18 @@ namespace MS.Microservice.AI.Azure;
 
 internal sealed class AzureCloudOptions
 {
-    public AzureCloudModelOptions? Chat { get; set; }
-    public AzureSpeechTtsOptions? Tts { get; set; }
-    public AzureCloudModelOptions? Image { get; set; }
+    public AzureCloudModelOptions? Chat
+    {
+        get; set;
+    }
+    public AzureSpeechTtsOptions? Tts
+    {
+        get; set;
+    }
+    public AzureCloudModelOptions? Image
+    {
+        get; set;
+    }
 
     public bool IsConfigured => Chat is not null || Tts is not null || Image is not null;
 }
@@ -20,7 +29,10 @@ internal sealed class AzureCloudModelOptions
 
 internal sealed class AzureCloudResourceOptions : AzureResourceOptions
 {
-    public string? Secret { get => ApiKey; set => ApiKey = value; }
+    public string? Secret
+    {
+        get => ApiKey; set => ApiKey = value;
+    }
 }
 
 internal sealed class AzureCloudRegistration(IOptions<AzureOptions> azure) : IPostConfigureOptions<AIOptions>

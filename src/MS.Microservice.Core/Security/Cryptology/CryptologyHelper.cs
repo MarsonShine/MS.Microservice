@@ -26,12 +26,14 @@ namespace MS.Microservice.Core.Security.Cryptology
         public static string HmacSha256(string value, string key, Encoding encoding)
         {
             if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(key))
+            {
                 return string.Empty;
+            }
 
             return HmacSha256(encoding.GetBytes(value), key, encoding);
         }
 
-        public static string HmacSha256(byte[] bytes,string key,Encoding encoding)
+        public static string HmacSha256(byte[] bytes, string key, Encoding encoding)
         {
             using var sha256 = new HMACSHA256(encoding.GetBytes(key));
             var hash = sha256.ComputeHash(bytes);

@@ -61,12 +61,22 @@ public sealed class DocumentToolsController(ToolDemoFiles files) : ToolDemoContr
         var inputs = new List<MemoryStream>();
         try
         {
-            foreach (var file in form.Files) inputs.Add(new MemoryStream(await Files.ReadAsync(file, Token), writable: false));
+            foreach (var file in form.Files)
+            {
+                inputs.Add(new MemoryStream(await Files.ReadAsync(file, Token), writable: false));
+            }
+
             using var output = new MemoryStream();
             await new PdfProcessor().MergeAsync(inputs, output, form.ToOptions(), Token);
             return Download(output.ToArray(), PdfMime, "merged.pdf");
         }
-        finally { foreach (var input in inputs) input.Dispose(); }
+        finally
+        {
+            foreach (var input in inputs)
+            {
+                input.Dispose();
+            }
+        }
     }
 
     /// <summary>将 PDF 拆为单页 PDF，并打包下载。</summary>
@@ -82,7 +92,11 @@ public sealed class DocumentToolsController(ToolDemoFiles files) : ToolDemoContr
             long total = 0;
             await foreach (var part in new PdfProcessor().SplitAsync(input, form.ToOptions(), Token))
             {
-                if (part.Content.Length > ToolDemoFiles.MaximumOutputBytes - total) throw new ToolUploadException(413, "单页 PDF 累计大小超过 64 MiB，请先选取较少页面。");
+                if (part.Content.Length > ToolDemoFiles.MaximumOutputBytes - total)
+                {
+                    throw new ToolUploadException(413, "单页 PDF 累计大小超过 64 MiB，请先选取较少页面。");
+                }
+
                 total += part.Content.Length;
                 await using var entry = archive.CreateEntry($"page-{part.PageNumber:D4}.pdf").Open();
                 await entry.WriteAsync(part.Content, Token);
@@ -146,8 +160,14 @@ public sealed class DocumentToolsController(ToolDemoFiles files) : ToolDemoContr
         await new WordTemplateProcessor().FillAsync(input, output, values, new()
         {
             MissingValue = form.MissingValue,
-            Limits = new() { MaximumInputBytes = ToolDemoFiles.MaximumFileBytes, MaximumOutputBytes = ToolDemoFiles.MaximumOutputBytes,
-                MaximumExpandedBytes = ToolDemoFiles.MaximumOutputBytes, MaximumXmlCharactersPerPart = 4_000_000, MaximumReplacementCharacters = 1_000_000 }
+            Limits = new()
+            {
+                MaximumInputBytes = ToolDemoFiles.MaximumFileBytes,
+                MaximumOutputBytes = ToolDemoFiles.MaximumOutputBytes,
+                MaximumExpandedBytes = ToolDemoFiles.MaximumOutputBytes,
+                MaximumXmlCharactersPerPart = 4_000_000,
+                MaximumReplacementCharacters = 1_000_000
+            }
         }, Token);
         return Download(output.ToArray(), DocxMime, "filled.docx");
     }

@@ -183,7 +183,10 @@ public sealed class AudioFileFormatDetectorTests
     private sealed class ShortReadStream(byte[] data, long reportedLength) : MemoryStream(data)
     {
         public override long Length => reportedLength;
-        public int BytesRead { get; private set; }
+        public int BytesRead
+        {
+            get; private set;
+        }
 
         public override int Read(Span<byte> destination)
         {

@@ -60,10 +60,19 @@ public sealed class TenantIsolationTests
     private sealed class Row : ITenantRow
     {
         public string TenantId { get; set; } = null!;
-        public int Id { get; set; }
-        public int? ParentId { get; set; }
+        public int Id
+        {
+            get; set;
+        }
+        public int? ParentId
+        {
+            get; set;
+        }
         public string Text { get; set; } = "";
-        public bool Hidden { get; set; }
+        public bool Hidden
+        {
+            get; set;
+        }
     }
 
     private sealed class Notes(DbContextOptions<Notes> options, TenantScope tenant) : TenantDbContext(options, tenant)

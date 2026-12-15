@@ -8,7 +8,9 @@ public sealed class MessagingIntegrationTheoryAttribute : TheoryAttribute
         Timeout = 180_000;
         if (!string.Equals(Environment.GetEnvironmentVariable("RUN_MESSAGING_INTEGRATION_TESTS"),
                 "true", StringComparison.OrdinalIgnoreCase))
+        {
             Skip = "Set RUN_MESSAGING_INTEGRATION_TESTS=true for mandatory PostgreSQL/RabbitMQ integration checks.";
+        }
         // When explicitly enabled, missing Docker or dependencies must fail fixture startup.
     }
 }

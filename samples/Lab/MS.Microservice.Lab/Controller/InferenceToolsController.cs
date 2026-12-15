@@ -15,26 +15,41 @@ public sealed class InferenceImageForm
 {
     /// <summary>待处理静态 PNG、JPEG 或 WebP 图片，最多 20 MiB、4096 单边、4M 像素。</summary>
     [Required]
-    public IFormFile? File { get; set; }
+    public IFormFile? File
+    {
+        get; set;
+    }
 }
 
 public sealed class ImageRepairForm
 {
     /// <summary>待修复的静态图片。</summary>
     [Required]
-    public IFormFile? File { get; set; }
+    public IFormFile? File
+    {
+        get; set;
+    }
     /// <summary>与方向校正后原图等大的不透明二值蒙版，白色修复、黑色保留。</summary>
     [Required]
-    public IFormFile? Mask { get; set; }
+    public IFormFile? Mask
+    {
+        get; set;
+    }
 }
 
 public sealed class VideoRepairForm
 {
     /// <summary>待处理 MP4、MOV、MKV 或 WebM；最多 20 MiB、120 帧、20 秒，宽×高×实际帧数合计不超过 4000 万。</summary>
     [Required]
-    public IFormFile? File { get; set; }
+    public IFormFile? File
+    {
+        get; set;
+    }
     /// <summary>省略时自动识别水印；提供时使用与视频显示画面等大的静态二值 PNG 蒙版，白色修复。</summary>
-    public IFormFile? Mask { get; set; }
+    public IFormFile? Mask
+    {
+        get; set;
+    }
 }
 
 /// <summary>上传图片或短视频，查看本地模型的识别和处理效果。</summary>
@@ -73,7 +88,10 @@ public sealed class InferenceToolsController(ToolDemoFiles files, ToolInferenceR
         return Ok(await runtime.RunAsync(async token =>
         {
             using var input = new MemoryStream(bytes);
-            return await new TableRecognizer(new() { Ocr = runtime.OcrOptions() }).RecognizeAsync(input, token);
+            return await new TableRecognizer(new()
+            {
+                Ocr = runtime.OcrOptions()
+            }).RecognizeAsync(input, token);
         }, Token));
     }
 
@@ -183,21 +201,36 @@ public sealed class InferenceToolsController(ToolDemoFiles files, ToolInferenceR
         {
             var options = new VideoWatermarkRemovalOptions
             {
-                PythonExecutablePath = runtime.RequiredFile("PythonExecutablePath"), MiganModelPath = runtime.RequiredFile("MiganModelPath"),
-                FfmpegExecutablePath = ToolDemoDefaults.Value(configuration, "FfmpegExecutablePath") ?? "ffmpeg", CpuThreads = Math.Min(2, Environment.ProcessorCount),
-                Limits = new() { MaximumInputBytes = ToolDemoFiles.MaximumFileBytes, MaximumOutputBytes = ToolDemoFiles.MaximumOutputBytes,
-                    MaximumFrames = 120, MaximumDurationSeconds = 20, MaximumFramePixels = 1_000_000, MaximumTotalPixels = 40_000_000 },
+                PythonExecutablePath = runtime.RequiredFile("PythonExecutablePath"),
+                MiganModelPath = runtime.RequiredFile("MiganModelPath"),
+                FfmpegExecutablePath = ToolDemoDefaults.Value(configuration, "FfmpegExecutablePath") ?? "ffmpeg",
+                CpuThreads = Math.Min(2, Environment.ProcessorCount),
+                Limits = new()
+                {
+                    MaximumInputBytes = ToolDemoFiles.MaximumFileBytes,
+                    MaximumOutputBytes = ToolDemoFiles.MaximumOutputBytes,
+                    MaximumFrames = 120,
+                    MaximumDurationSeconds = 20,
+                    MaximumFramePixels = 1_000_000,
+                    MaximumTotalPixels = 40_000_000
+                },
                 Detector = form.Mask is null ? new() { ModelPath = runtime.RequiredFile("WatermarkDetectorModelPath") } : null
             };
             using var workspace = Files.CreateWorkspace();
             var input = await workspace.SaveAsync(form.File, [".mp4", ".mkv", ".webm", ".mov"], token);
             var outputDirectory = workspace.NewPath("result");
             await using var processor = new VideoWatermarkRemover(options);
-            if (form.Mask is null) await processor.RemoveAsync(input, outputDirectory, token);
+            if (form.Mask is null)
+            {
+                await processor.RemoveAsync(input, outputDirectory, token);
+            }
             else
             {
                 var mask = await workspace.SaveAsync(form.Mask, [".png"], token);
-                await processor.RemoveAsync(input, outputDirectory, new() { StaticMaskPath = mask }, token);
+                await processor.RemoveAsync(input, outputDirectory, new()
+                {
+                    StaticMaskPath = mask
+                }, token);
             }
             using var output = new MemoryStream();
             await ZipArchiveHelper.CreateZipAsync(outputDirectory, output, cancellationToken: token);

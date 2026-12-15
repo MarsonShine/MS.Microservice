@@ -4,8 +4,14 @@ namespace MS.Microservice.Media.Inference.Ocr;
 
 public sealed record OcrOptions
 {
-    public required string PythonExecutablePath { get; init; }
-    public required string ModelDirectory { get; init; }
+    public required string PythonExecutablePath
+    {
+        get; init;
+    }
+    public required string ModelDirectory
+    {
+        get; init;
+    }
     public string TemporaryDirectory { get; init; } = Path.GetTempPath();
     public ImageLimits Limits { get; init; } = new();
     public int CpuThreads { get; init; } = Math.Min(4, Environment.ProcessorCount);

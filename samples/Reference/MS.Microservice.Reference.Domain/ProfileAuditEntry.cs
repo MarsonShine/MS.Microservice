@@ -4,15 +4,29 @@ namespace MS.Microservice.Reference.Domain;
 
 public sealed class ProfileAuditEntry
 {
-    public Guid MessageId { get; private set; }
+    public Guid MessageId
+    {
+        get; private set;
+    }
     public string Consumer { get; private set; } = "";
-    public Guid ProfileId { get; private set; }
-    public int ProfileVersion { get; private set; }
+    public Guid ProfileId
+    {
+        get; private set;
+    }
+    public int ProfileVersion
+    {
+        get; private set;
+    }
     public string Action { get; private set; } = "";
     public string ActorIssuer { get; private set; } = "";
     public string ActorSubject { get; private set; } = "";
-    public DateTimeOffset OccurredAtUtc { get; private set; }
-    private ProfileAuditEntry() { }
+    public DateTimeOffset OccurredAtUtc
+    {
+        get; private set;
+    }
+    private ProfileAuditEntry()
+    {
+    }
 
     public ProfileAuditEntry(Guid messageId, string consumer, Guid profileId, int version,
         [StringSyntax("MS.Choice", ProfileActions.Created, ProfileActions.Updated)] string action,

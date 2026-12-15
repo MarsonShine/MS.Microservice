@@ -21,7 +21,9 @@ public sealed class NestedTransactionTests
         await command.ExecuteNonQueryAsync();
         using var client = new SqlSugarScope(new ConnectionConfig
         {
-            ConnectionString = connectionString, DbType = DbType.Sqlite, InitKeyType = InitKeyType.Attribute
+            ConnectionString = connectionString,
+            DbType = DbType.Sqlite,
+            InitKeyType = InitKeyType.Attribute
         });
         var outer = new DirectRepository(client);
         var inner = new LazyRepository(client);
@@ -184,8 +186,10 @@ public sealed class NestedTransactionTests
     {
         var options = new ConnectionConfig
         {
-            ConnectionString = "Data Source=:memory:", DbType = DbType.Sqlite,
-            InitKeyType = InitKeyType.Attribute, IsAutoCloseConnection = false
+            ConnectionString = "Data Source=:memory:",
+            DbType = DbType.Sqlite,
+            InitKeyType = InitKeyType.Attribute,
+            IsAutoCloseConnection = false
         };
         ISqlSugarClient client = useScope ? new SqlSugarScope(options) : new SqlSugarClient(options);
         client.Ado.Open();
@@ -199,6 +203,9 @@ public sealed class NestedTransactionTests
     public sealed class Row
     {
         [SugarColumn(IsPrimaryKey = true)]
-        public int Id { get; set; }
+        public int Id
+        {
+            get; set;
+        }
     }
 }

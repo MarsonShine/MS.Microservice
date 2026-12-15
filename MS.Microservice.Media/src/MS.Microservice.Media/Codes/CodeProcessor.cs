@@ -16,7 +16,11 @@ public sealed class CodeProcessor
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
         ArgumentNullException.ThrowIfNull(output);
-        if (!output.CanWrite) throw new ArgumentException("Output must be writable.", nameof(output));
+        if (!output.CanWrite)
+        {
+            throw new ArgumentException("Output must be writable.", nameof(output));
+        }
+
         options ??= new CodeGenerationOptions();
         ImageCodec.ValidateLimits(options.Limits);
         ImageCodec.CheckDimensions(options.Width, options.Height, options.Limits);
@@ -27,15 +31,28 @@ public sealed class CodeProcessor
             options.Margin >= Math.Min(options.Width, options.Height) / 2 ||
             options.Foreground.Alpha != 255 || options.Background.Alpha != 255 ||
             Brightness(options.Foreground) >= Brightness(options.Background))
+        {
             throw new ArgumentException("Choose bounded content, margin and opaque dark-on-light colors.", nameof(options));
-        try { StrictUtf8.GetByteCount(text); }
+        }
+
+        try
+        {
+            StrictUtf8.GetByteCount(text);
+        }
         catch (EncoderFallbackException ex)
         {
             throw new ArgumentException("Code content must contain well-formed UTF-16.", nameof(text), ex);
         }
         var encoding = new EncodingOptions { Width = options.Width, Height = options.Height, PureBarcode = true };
-        if (options.Margin is { } margin) encoding.Margin = margin;
-        else if (options.Format == CodeFormat.DataMatrix) encoding.Margin = 1;
+        if (options.Margin is { } margin)
+        {
+            encoding.Margin = margin;
+        }
+        else if (options.Format == CodeFormat.DataMatrix)
+        {
+            encoding.Margin = 1;
+        }
+
         if (options.Format == CodeFormat.Qr)
         {
             encoding.Hints[EncodeHintType.CHARACTER_SET] = "UTF-8";
@@ -53,29 +70,42 @@ public sealed class CodeProcessor
         cancellationToken.ThrowIfCancellationRequested();
         ImageCodec.CheckDimensions(matrix.Width, matrix.Height, options.Limits);
         if (matrix.Width > options.Width || matrix.Height > options.Height)
+        {
             throw new ArgumentException("The code cannot fit the requested dimensions without clipping or resampling.", nameof(options));
+        }
 
         using var bitmap = ImageCodec.CreateBitmap(options.Width, options.Height, options.Limits);
         using (var canvas = new SKCanvas(bitmap))
-        using (var paint = new SKPaint { Color = Color(options.Foreground), IsAntialias = false })
         {
-            canvas.Clear(Color(options.Background));
-            var left = (options.Width - matrix.Width) / 2;
-            var top = (options.Height - matrix.Height) / 2;
-            for (var y = 0; y < matrix.Height; y++)
+            using (var paint = new SKPaint { Color = Color(options.Foreground), IsAntialias = false })
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                for (var x = 0; x < matrix.Width;)
+                canvas.Clear(Color(options.Background));
+                var left = (options.Width - matrix.Width) / 2;
+                var top = (options.Height - matrix.Height) / 2;
+                for (var y = 0; y < matrix.Height; y++)
                 {
-                    if (!matrix[x, y]) { x++; continue; }
-                    var start = x++;
-                    while (x < matrix.Width && matrix[x, y]) x++;
-                    canvas.DrawRect(left + start, top + y, x - start, 1, paint);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    for (var x = 0; x < matrix.Width;)
+                    {
+                        if (!matrix[x, y])
+                        {
+                            x++;
+                            continue;
+                        }
+                        var start = x++;
+                        while (x < matrix.Width && matrix[x, y])
+                        {
+                            x++;
+                        }
+
+                        canvas.DrawRect(left + start, top + y, x - start, 1, paint);
+                    }
                 }
             }
         }
+
         await ImageCodec.EncodeAsync(bitmap, output, ImageOutputFormat.Png, 100,
-            options.Background, cancellationToken).ConfigureAwait(false);
+                    options.Background, cancellationToken).ConfigureAwait(false);
         return new(options.Width, options.Height, ImageOutputFormat.Png);
     }
 
@@ -84,7 +114,11 @@ public sealed class CodeProcessor
     {
         options ??= new CodeReadingOptions();
         var formats = (options.Formats ?? Enum.GetValues<CodeFormat>()).Select(ToBarcodeFormat).Distinct().ToList();
-        if (formats.Count == 0) throw new ArgumentException("Choose at least one code format.", nameof(options));
+        if (formats.Count == 0)
+        {
+            throw new ArgumentException("Choose at least one code format.", nameof(options));
+        }
+
         LuminanceSource luminance;
         using (var bitmap = await ImageCodec.DecodeAsync(input, options.Limits, cancellationToken).ConfigureAwait(false))
         {
@@ -97,7 +131,9 @@ public sealed class CodeProcessor
             AutoRotate = false,
             Options = new DecodingOptions
             {
-                PossibleFormats = formats, TryHarder = options.TryHarder, TryInverted = options.TryInverted
+                PossibleFormats = formats,
+                TryHarder = options.TryHarder,
+                TryInverted = options.TryInverted
             }
         };
         // Own rotation so points stay in the displayed frame; ZXing's outer AutoRotate does not remap them.
@@ -110,8 +146,15 @@ public sealed class CodeProcessor
             cancellationToken.ThrowIfCancellationRequested();
             results = reader.DecodeMultiple(luminance);
             cancellationToken.ThrowIfCancellationRequested();
-            if (results is { Length: > 0 }) break;
-            if (turns + 1 < attempts) luminance = luminance.rotateCounterClockwise();
+            if (results is { Length: > 0 })
+            {
+                break;
+            }
+
+            if (turns + 1 < attempts)
+            {
+                luminance = luminance.rotateCounterClockwise();
+            }
         }
         return (results ?? []).Select(result => new DecodedCode(result.Text, FromBarcodeFormat(result.BarcodeFormat),
             Array.AsReadOnly((result.ResultPoints ?? []).Where(point => point is not null)
@@ -167,7 +210,11 @@ public sealed class CodeProcessor
             {
                 for (var index = 0; index < points.Length; index++)
                 {
-                    if (points[index] is not { } point) continue;
+                    if (points[index] is not { } point)
+                    {
+                        continue;
+                    }
+
                     var displayed = RestorePoint(point, degrees / 90, image.Width, image.Height);
                     points[index] = new ResultPoint(displayed.X, displayed.Y);
                 }
@@ -182,19 +229,27 @@ public sealed class CodeProcessor
 
     private static BarcodeFormat ToBarcodeFormat(CodeFormat format) => format switch
     {
-        CodeFormat.Qr => BarcodeFormat.QR_CODE, CodeFormat.Code128 => BarcodeFormat.CODE_128,
-        CodeFormat.Ean13 => BarcodeFormat.EAN_13, CodeFormat.Ean8 => BarcodeFormat.EAN_8,
-        CodeFormat.UpcA => BarcodeFormat.UPC_A, CodeFormat.Code39 => BarcodeFormat.CODE_39,
-        CodeFormat.DataMatrix => BarcodeFormat.DATA_MATRIX, CodeFormat.Pdf417 => BarcodeFormat.PDF_417,
+        CodeFormat.Qr => BarcodeFormat.QR_CODE,
+        CodeFormat.Code128 => BarcodeFormat.CODE_128,
+        CodeFormat.Ean13 => BarcodeFormat.EAN_13,
+        CodeFormat.Ean8 => BarcodeFormat.EAN_8,
+        CodeFormat.UpcA => BarcodeFormat.UPC_A,
+        CodeFormat.Code39 => BarcodeFormat.CODE_39,
+        CodeFormat.DataMatrix => BarcodeFormat.DATA_MATRIX,
+        CodeFormat.Pdf417 => BarcodeFormat.PDF_417,
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
     private static CodeFormat FromBarcodeFormat(BarcodeFormat format) => format switch
     {
-        BarcodeFormat.QR_CODE => CodeFormat.Qr, BarcodeFormat.CODE_128 => CodeFormat.Code128,
-        BarcodeFormat.EAN_13 => CodeFormat.Ean13, BarcodeFormat.EAN_8 => CodeFormat.Ean8,
-        BarcodeFormat.UPC_A => CodeFormat.UpcA, BarcodeFormat.CODE_39 => CodeFormat.Code39,
-        BarcodeFormat.DATA_MATRIX => CodeFormat.DataMatrix, BarcodeFormat.PDF_417 => CodeFormat.Pdf417,
+        BarcodeFormat.QR_CODE => CodeFormat.Qr,
+        BarcodeFormat.CODE_128 => CodeFormat.Code128,
+        BarcodeFormat.EAN_13 => CodeFormat.Ean13,
+        BarcodeFormat.EAN_8 => CodeFormat.Ean8,
+        BarcodeFormat.UPC_A => CodeFormat.UpcA,
+        BarcodeFormat.CODE_39 => CodeFormat.Code39,
+        BarcodeFormat.DATA_MATRIX => CodeFormat.DataMatrix,
+        BarcodeFormat.PDF_417 => CodeFormat.Pdf417,
         _ => throw new InvalidDataException("The reader returned an unsupported code format.")
     };
 }

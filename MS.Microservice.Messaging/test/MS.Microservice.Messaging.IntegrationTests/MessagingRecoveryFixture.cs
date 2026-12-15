@@ -26,7 +26,11 @@ public sealed class MessagingRecoveryFixture : IAsyncLifetime
         .WithUsername("test").WithPassword("test").WithPortBinding(15672, true).Build();
 
     public async Task InitializeAsync() => await Task.WhenAll(postgres.StartAsync(), rabbit.StartAsync());
-    public async Task DisposeAsync() { await rabbit.DisposeAsync(); await postgres.DisposeAsync(); }
+    public async Task DisposeAsync()
+    {
+        await rabbit.DisposeAsync();
+        await postgres.DisposeAsync();
+    }
     public Task StopBrokerAsync() => rabbit.StopAsync();
     public Task StartBrokerAsync() => rabbit.StartAsync();
     public Task StopDatabaseAsync() => postgres.StopAsync();
@@ -91,15 +95,26 @@ public sealed class MessagingRecoveryFixture : IAsyncLifetime
             {
                 var queueUrl = $"http://{rabbit.Hostname}:{rabbit.GetMappedPublicPort(15672)}/api/queues/%2F/{queue}";
                 HttpResponseMessage response;
-                try { response = await client.GetAsync(queueUrl, token); }
+                try
+                {
+                    response = await client.GetAsync(queueUrl, token);
+                }
                 catch (HttpRequestException) { return false; }
                 catch (OperationCanceledException) when (!token.IsCancellationRequested) { return false; }
                 using var responseLifetime = response;
-                if (!response.IsSuccessStatusCode) return false;
+                if (!response.IsSuccessStatusCode)
+                {
+                    return false;
+                }
+
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
                 if (!json.RootElement.TryGetProperty("messages", out var messages) || messages.GetInt32() != 0
-                    || !json.RootElement.TryGetProperty("consumers", out var consumers) || consumers.GetInt32() < 1) return false;
-            }            if (environment.Provider == "Wolverine")
+                    || !json.RootElement.TryGetProperty("consumers", out var consumers) || consumers.GetInt32() < 1)
+                {
+                    return false;
+                }
+            }
+            if (environment.Provider == "Wolverine")
             {
                 var counts = await probe.Services.GetRequiredService<IWolverineRuntime>().Storage.Admin.FetchCountsAsync();
                 return counts.Incoming == 0 && counts.Scheduled == 0 && counts.Outgoing == 0 && counts.DeadLetter == 0;
@@ -120,7 +135,11 @@ public sealed class MessagingRecoveryFixture : IAsyncLifetime
         while (true)
         {
             timeout.Token.ThrowIfCancellationRequested();
-            if (await predicate(timeout.Token)) return;
+            if (await predicate(timeout.Token))
+            {
+                return;
+            }
+
             await Task.Delay(200, timeout.Token);
         }
     }

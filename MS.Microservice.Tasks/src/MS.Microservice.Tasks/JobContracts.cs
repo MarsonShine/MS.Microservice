@@ -1,6 +1,9 @@
 namespace MS.Microservice.Tasks;
 
-public enum JobState { Queued, Running, Succeeded, Failed, Cancelled, Interrupted }
+public enum JobState
+{
+    Queued, Running, Succeeded, Failed, Cancelled, Interrupted
+}
 
 public sealed record JobSnapshot(Guid JobId, string Scope, string HandlerName, int HandlerVersion, string PayloadJson,
     string Queue, int MaximumAttempts, JobState State, int AttemptCount, int Progress, string? ProgressMessage,
@@ -15,8 +18,14 @@ public sealed record JobExecution(JobSnapshot Job, JobAttemptToken Attempt);
 public sealed record JobAttemptSnapshot(int Number, JobState State, int Progress, string? ProgressMessage,
     DateTimeOffset StartedAtUtc, DateTimeOffset? FinishedAtUtc, string? ErrorCode, string? ResultReference);
 
-public enum JobUpdateResult { Applied, NotFound, Rejected }
-public enum JobExecutionStatus { Running, CancellationRequested, Ended }
+public enum JobUpdateResult
+{
+    Applied, NotFound, Rejected
+}
+public enum JobExecutionStatus
+{
+    Running, CancellationRequested, Ended
+}
 
 /// <summary>The same scope and identity cannot represent different job requests.</summary>
 public sealed class JobSubmissionConflictException(Guid jobId)

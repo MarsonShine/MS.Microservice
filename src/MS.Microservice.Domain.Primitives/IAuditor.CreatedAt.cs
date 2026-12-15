@@ -4,6 +4,9 @@ namespace MS.Microservice.Core.Domain.Entity
 {
     public interface ICreatedAt
     {
-        DateTime CreatedAt { get; set; }
+        DateTime CreatedAt
+        {
+            get; set;
+        }
     }
 }

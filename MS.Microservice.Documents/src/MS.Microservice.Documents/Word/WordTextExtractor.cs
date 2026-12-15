@@ -21,40 +21,72 @@ public sealed class WordTextExtractor
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (!source.CanRead) throw new ArgumentException("A readable DOCX stream is required.", nameof(source));
+        if (!source.CanRead)
+        {
+            throw new ArgumentException("A readable DOCX stream is required.", nameof(source));
+        }
+
         options ??= new();
         if (options.MaximumInputBytes < 1 || options.MaximumEntries < 1 || options.MaximumExpandedXmlBytes < 1
             || options.MaximumXmlCharactersPerPart < 1 || options.MaximumTextCharacters < 1)
+        {
             throw new ArgumentException("Word text extraction limits must be positive.", nameof(options));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         using var input = new BoundedBuffer(options.MaximumInputBytes, "DOCX input");
         await input.ReadFromAsync(source, cancellationToken).ConfigureAwait(false);
         input.Position = 0;
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
-        if (archive.Entries.Count > options.MaximumEntries) throw new InvalidDataException("DOCX has too many ZIP entries.");
+        if (archive.Entries.Count > options.MaximumEntries)
+        {
+            throw new InvalidDataException("DOCX has too many ZIP entries.");
+        }
+
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in archive.Entries)
-            if (!entries.TryAdd(entry.FullName, entry)) throw new InvalidDataException("DOCX has duplicate ZIP entries.");
+        {
+            if (!entries.TryAdd(entry.FullName, entry))
+            {
+                throw new InvalidDataException("DOCX has duplicate ZIP entries.");
+            }
+        }
 
         var reader = new PackageReader(entries, options);
         var relationships = await reader.RelationshipsAsync("_rels/.rels", cancellationToken).ConfigureAwait(false);
         var mainRelationships = relationships.Values.Where(item => IsRelationship(item.Type, "officeDocument")).ToArray();
         if (mainRelationships.Length != 1 || mainRelationships[0].External)
+        {
             throw new InvalidDataException("DOCX must have one internal main document relationship.");
+        }
+
         var mainPath = ResolveTarget(string.Empty, mainRelationships[0].Target);
         var types = await reader.XmlAsync("[Content_Types].xml", cancellationToken).ConfigureAwait(false);
         XNamespace contentTypeNamespace = "http://schemas.openxmlformats.org/package/2006/content-types";
-        if (types.Root?.Name != contentTypeNamespace + "Types") throw new InvalidDataException("Invalid DOCX content types.");
+        if (types.Root?.Name != contentTypeNamespace + "Types")
+        {
+            throw new InvalidDataException("Invalid DOCX content types.");
+        }
+
         var mainTypes = types.Root.Elements(contentTypeNamespace + "Override")
-            .Where(item => ResolveTarget(string.Empty, RequiredAttribute(item, "PartName")) == mainPath)
-            .Select(item => RequiredAttribute(item, "ContentType")).ToArray();
+                    .Where(item => ResolveTarget(string.Empty, RequiredAttribute(item, "PartName")) == mainPath)
+                    .Select(item => RequiredAttribute(item, "ContentType")).ToArray();
         if (mainTypes.Length == 0)
+        {
             mainTypes = types.Root.Elements(contentTypeNamespace + "Default")
-                .Where(item => string.Equals(RequiredAttribute(item, "Extension"), Path.GetExtension(mainPath).TrimStart('.'), StringComparison.OrdinalIgnoreCase))
-                .Select(item => RequiredAttribute(item, "ContentType")).ToArray();
-        if (mainTypes.Length > 1) throw new InvalidDataException("DOCX has duplicate applicable content types.");
+                        .Where(item => string.Equals(RequiredAttribute(item, "Extension"), Path.GetExtension(mainPath).TrimStart('.'), StringComparison.OrdinalIgnoreCase))
+                        .Select(item => RequiredAttribute(item, "ContentType")).ToArray();
+        }
+
+        if (mainTypes.Length > 1)
+        {
+            throw new InvalidDataException("DOCX has duplicate applicable content types.");
+        }
+
         if (mainTypes.Length != 1 || mainTypes[0] != DocxContentType)
+        {
             throw new NotSupportedException("Text extraction supports DOCX documents, not macro documents or templates.");
+        }
 
         var text = new StringBuilder();
         var references = new HashSet<string>(StringComparer.Ordinal);
@@ -69,11 +101,20 @@ public sealed class WordTextExtractor
                 var paths = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var id in references)
                 {
-                    if (!parts.TryGetValue(id, out var part)) throw new InvalidDataException("DOCX has an unresolved header/footer reference.");
-                    if (!part.External && IsRelationship(part.Type, kind)) paths.Add(ResolveTarget(mainPath, part.Target));
+                    if (!parts.TryGetValue(id, out var part))
+                    {
+                        throw new InvalidDataException("DOCX has an unresolved header/footer reference.");
+                    }
+
+                    if (!part.External && IsRelationship(part.Type, kind))
+                    {
+                        paths.Add(ResolveTarget(mainPath, part.Target));
+                    }
                 }
                 foreach (var path in paths.Order(StringComparer.Ordinal))
+                {
                     await reader.StoryAsync(path, kind == "header" ? "hdr" : "ftr", text, null, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
         // Find the last content character without repeatedly shrinking across StringBuilder chunks.
@@ -103,10 +144,16 @@ public sealed class WordTextExtractor
         if (target.Contains('\\') || !Uri.TryCreate(basis, target, out var result)
             || result.Scheme != "https" || result.Host != "docx.invalid" || !result.IsDefaultPort
             || result.UserInfo.Length != 0 || result.Query.Length != 0 || result.Fragment.Length != 0)
+        {
             throw new InvalidDataException("Invalid internal DOCX relationship target.");
+        }
+
         var path = Uri.UnescapeDataString(result.AbsolutePath).TrimStart('/');
         if (path.Length == 0 || path.Contains('\\') || path.Split('/').Any(segment => segment is "." or ".."))
+        {
             throw new InvalidDataException("Invalid internal DOCX part path.");
+        }
+
         return path;
     }
 
@@ -146,7 +193,9 @@ public sealed class WordTextExtractor
 
         private XmlReader CreateReader(Stream stream) => XmlReader.Create(stream, new XmlReaderSettings
         {
-            Async = true, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+            Async = true,
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
             MaxCharactersInDocument = options.MaximumXmlCharactersPerPart
         });
 
@@ -157,13 +206,20 @@ public sealed class WordTextExtractor
         {
             var xml = await XmlAsync(path, cancellationToken).ConfigureAwait(false);
             XNamespace ns = "http://schemas.openxmlformats.org/package/2006/relationships";
-            if (xml.Root?.Name != ns + "Relationships") throw new InvalidDataException("Invalid DOCX relationships.");
+            if (xml.Root?.Name != ns + "Relationships")
+            {
+                throw new InvalidDataException("Invalid DOCX relationships.");
+            }
+
             var result = new Dictionary<string, Relationship>(StringComparer.Ordinal);
             foreach (var element in xml.Root.Elements(ns + "Relationship"))
             {
                 var relationship = new Relationship(RequiredAttribute(element, "Type"), RequiredAttribute(element, "Target"),
                     (string?)element.Attribute("TargetMode") == "External");
-                if (!result.TryAdd(RequiredAttribute(element, "Id"), relationship)) throw new InvalidDataException("Duplicate DOCX relationship ID.");
+                if (!result.TryAdd(RequiredAttribute(element, "Id"), relationship))
+                {
+                    throw new InvalidDataException("Duplicate DOCX relationship ID.");
+                }
             }
             return result;
         }
@@ -193,7 +249,11 @@ public sealed class WordTextExtractor
                 var isWord = namespaceUri is WordNamespace or StrictWordNamespace;
                 if (xml.Depth == 0 && xml.NodeType == XmlNodeType.Element)
                 {
-                    if (!isWord || xml.LocalName != root) throw new InvalidDataException($"Invalid DOCX {root} root.");
+                    if (!isWord || xml.LocalName != root)
+                    {
+                        throw new InvalidDataException($"Invalid DOCX {root} root.");
+                    }
+
                     validRoot = true;
                 }
                 if (excludedDepth >= 0)
@@ -215,25 +275,48 @@ public sealed class WordTextExtractor
                 if (!isWord)
                 {
                     if (textDepth >= 0 && xml.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace or XmlNodeType.Whitespace)
+                    {
                         Append(text, xml.Value);
+                    }
+
                     continue;
                 }
                 if (xml.NodeType == XmlNodeType.EndElement)
                 {
-                    if (xml.Depth == textDepth) textDepth = -1;
+                    if (xml.Depth == textDepth)
+                    {
+                        textDepth = -1;
+                    }
+
                     if (bodyDepth >= 0)
                     {
                         switch (xml.LocalName)
                         {
-                            case "p": Append(text, "\n"); break;
-                            case "tc": TrimEnd(text, '\n'); Append(text, "\t"); break;
-                            case "tr": TrimEnd(text, '\t'); Append(text, "\n"); break;
+                            case "p":
+                                Append(text, "\n");
+                                break;
+                            case "tc":
+                                TrimEnd(text, '\n');
+                                Append(text, "\t");
+                                break;
+                            case "tr":
+                                TrimEnd(text, '\t');
+                                Append(text, "\n");
+                                break;
                         }
                     }
-                    if (root == "document" && xml.Depth == bodyDepth) bodyDepth = -1;
+                    if (root == "document" && xml.Depth == bodyDepth)
+                    {
+                        bodyDepth = -1;
+                    }
+
                     continue;
                 }
-                if (xml.NodeType != XmlNodeType.Element) continue;
+                if (xml.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
                 if (xml.LocalName is "del" or "moveFrom")
                 {
                     if (!xml.IsEmptyElement)
@@ -242,22 +325,54 @@ public sealed class WordTextExtractor
                     }
                     continue;
                 }
-                if (root == "document" && xml.LocalName == "body") bodyDepth = xml.Depth;
-                if (bodyDepth < 0) continue;
+                if (root == "document" && xml.LocalName == "body")
+                {
+                    bodyDepth = xml.Depth;
+                }
+
+                if (bodyDepth < 0)
+                {
+                    continue;
+                }
+
                 switch (xml.LocalName)
                 {
-                    case "t": if (!xml.IsEmptyElement) textDepth = xml.Depth; break;
-                    case "tab": Append(text, "\t"); break;
-                    case "br" or "cr": Append(text, "\n"); break;
-                    case "noBreakHyphen": Append(text, "\u2011"); break;
-                    case "softHyphen": Append(text, "\u00ad"); break;
+                    case "t":
+                        if (!xml.IsEmptyElement)
+                        {
+                            textDepth = xml.Depth;
+                        }
+
+                        break;
+                    case "tab":
+                        Append(text, "\t");
+                        break;
+                    case "br" or "cr":
+                        Append(text, "\n");
+                        break;
+                    case "noBreakHyphen":
+                        Append(text, "\u2011");
+                        break;
+                    case "softHyphen":
+                        Append(text, "\u00ad");
+                        break;
                     case "headerReference" or "footerReference":
                         var id = xml.GetAttribute("id", RelationshipNamespace) ?? xml.GetAttribute("id", StrictRelationshipNamespace);
-                        if (!string.IsNullOrEmpty(id)) references?.Add(id);
+                        if (!string.IsNullOrEmpty(id))
+                        {
+                            references?.Add(id);
+                        }
+
                         break;
-                    case "p" when xml.IsEmptyElement: Append(text, "\n"); break;
-                    case "tc" when xml.IsEmptyElement: Append(text, "\t"); break;
-                    case "tr" when xml.IsEmptyElement: Append(text, "\n"); break;
+                    case "p" when xml.IsEmptyElement:
+                        Append(text, "\n");
+                        break;
+                    case "tc" when xml.IsEmptyElement:
+                        Append(text, "\t");
+                        break;
+                    case "tr" when xml.IsEmptyElement:
+                        Append(text, "\n");
+                        break;
                 }
             }
             return validRoot;
@@ -314,13 +429,20 @@ public sealed class WordTextExtractor
 
         private void Append(StringBuilder text, string value)
         {
-            if (value.Length > options.MaximumTextCharacters - text.Length) throw new InvalidDataException("DOCX text exceeds the character limit.");
+            if (value.Length > options.MaximumTextCharacters - text.Length)
+            {
+                throw new InvalidDataException("DOCX text exceeds the character limit.");
+            }
+
             text.Append(value);
         }
 
         private static void TrimEnd(StringBuilder text, char value)
         {
-            while (text.Length != 0 && text[^1] == value) text.Length--;
+            while (text.Length != 0 && text[^1] == value)
+            {
+                text.Length--;
+            }
         }
     }
 }

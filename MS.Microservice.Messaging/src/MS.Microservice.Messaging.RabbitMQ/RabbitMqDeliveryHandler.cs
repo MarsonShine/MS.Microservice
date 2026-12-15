@@ -31,10 +31,19 @@ internal sealed class RabbitMqDeliveryHandler(IMessageReceiver receiver, RabbitM
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (result == DeliveryResult.Requeue) await Task.Delay(options.ReconnectDelay, cancellationToken);
+            if (result == DeliveryResult.Requeue)
+            {
+                await Task.Delay(options.ReconnectDelay, cancellationToken);
+            }
+
             if (result == DeliveryResult.Acknowledge)
+            {
                 await channel.BasicAckAsync(tag, multiple: false, cancellationToken);
-            else await channel.BasicNackAsync(tag, multiple: false, requeue: result == DeliveryResult.Requeue, cancellationToken);
+            }
+            else
+            {
+                await channel.BasicNackAsync(tag, multiple: false, requeue: result == DeliveryResult.Requeue, cancellationToken);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)

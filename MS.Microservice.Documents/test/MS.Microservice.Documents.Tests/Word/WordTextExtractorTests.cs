@@ -33,7 +33,7 @@ public sealed class WordTextExtractorTests
                 + "<Relationship Id='Again' Type='" + RelNs + "/header' Target='header-a.xml'/>"
                 + "<Relationship Id='Unused' Type='" + RelNs + "/header' Target='unused.xml'/>"
                 + "<Relationship Id='External' Type='" + RelNs + "/header' Target='https://invalid.test/header.xml' TargetMode='External'/>"
-                + "<Relationship Id='Footer' Type='" + RelNs + "/footer' Target='footer.xml'/>") ,
+                + "<Relationship Id='Footer' Type='" + RelNs + "/footer' Target='footer.xml'/>"),
             ["word/header-a.xml"] = Story("hdr", "Header A"),
             ["word/header-b.xml"] = Story("hdr", "Header B"),
             ["word/footer.xml"] = Story("ftr", "Footer"),
@@ -44,7 +44,10 @@ public sealed class WordTextExtractorTests
         Assert.True(stream.CanRead);
         Assert.Equal(bytes, stream.ToArray());
         stream.Position = 0;
-        Assert.Equal("A \t中文\nline新\nCell A\tCell B", await _extractor.ExtractAsync(stream, new() { IncludeHeadersAndFooters = false }));
+        Assert.Equal("A \t中文\nline新\nCell A\tCell B", await _extractor.ExtractAsync(stream, new()
+        {
+            IncludeHeadersAndFooters = false
+        }));
     }
 
     [Fact]
@@ -63,10 +66,16 @@ public sealed class WordTextExtractorTests
             expanded = checked((int)archive.Entries.Sum(entry => entry.Length));
         }
         input.Position = 0;
-        Assert.Equal(body + "\nFooter", await _extractor.ExtractAsync(input, new() { MaximumExpandedXmlBytes = expanded }));
+        Assert.Equal(body + "\nFooter", await _extractor.ExtractAsync(input, new()
+        {
+            MaximumExpandedXmlBytes = expanded
+        }));
         input.Position = 0;
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            _extractor.ExtractAsync(input, new() { MaximumExpandedXmlBytes = expanded - 1 }));
+            _extractor.ExtractAsync(input, new()
+            {
+                MaximumExpandedXmlBytes = expanded - 1
+            }));
     }
 
     [Fact]
@@ -101,7 +110,10 @@ public sealed class WordTextExtractorTests
             wordNamespace: "http://purl.oclc.org/ooxml/wordprocessingml/main");
         bytes = AddEntry(bytes, "word/media/image.bin", new byte[1_000_000]);
         using var stream = new ShortReadStream(bytes);
-        Assert.Equal("Strict 文字", await _extractor.ExtractAsync(stream, new() { MaximumExpandedXmlBytes = 3000 }));
+        Assert.Equal("Strict 文字", await _extractor.ExtractAsync(stream, new()
+        {
+            MaximumExpandedXmlBytes = 3000
+        }));
         Assert.True(stream.CanRead);
     }
 
@@ -114,16 +126,37 @@ public sealed class WordTextExtractorTests
     {
         const string docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
         var declarations = "<Default Extension='xml' ContentType='" + (variant == "overrideWins" ? "application/xml" : docx) + "'/>";
-        if (variant == "overrideWins") declarations += "<Override PartName='/word/document.xml' ContentType='" + docx + "'/>";
-        if (variant == "macroOverride") declarations += "<Override PartName='/word/document.xml' ContentType='application/vnd.ms-word.document.macroEnabled.main+xml'/>";
-        if (variant == "duplicateDefault") declarations += "<Default Extension='xml' ContentType='" + docx + "'/>";
+        if (variant == "overrideWins")
+        {
+            declarations += "<Override PartName='/word/document.xml' ContentType='" + docx + "'/>";
+        }
+
+        if (variant == "macroOverride")
+        {
+            declarations += "<Override PartName='/word/document.xml' ContentType='application/vnd.ms-word.document.macroEnabled.main+xml'/>";
+        }
+
+        if (variant == "duplicateDefault")
+        {
+            declarations += "<Default Extension='xml' ContentType='" + docx + "'/>";
+        }
+
         using var input = new MemoryStream(Package("<w:p><w:r><w:t>Content type</w:t></w:r></w:p>", new()
         {
             ["[Content_Types].xml"] = "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>" + declarations + "</Types>"
         }));
-        if (variant == "macroOverride") await Assert.ThrowsAsync<NotSupportedException>(() => _extractor.ExtractAsync(input));
-        else if (variant == "duplicateDefault") await Assert.ThrowsAsync<InvalidDataException>(() => _extractor.ExtractAsync(input));
-        else Assert.Equal("Content type", await _extractor.ExtractAsync(input));
+        if (variant == "macroOverride")
+        {
+            await Assert.ThrowsAsync<NotSupportedException>(() => _extractor.ExtractAsync(input));
+        }
+        else if (variant == "duplicateDefault")
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => _extractor.ExtractAsync(input));
+        }
+        else
+        {
+            Assert.Equal("Content type", await _extractor.ExtractAsync(input));
+        }
     }
 
     [Theory]
@@ -152,12 +185,18 @@ public sealed class WordTextExtractorTests
     public async Task Extract_ProhibitsDtdAndCapsXmlCharacters(string variant)
     {
         var bytes = variant == "DTD"
-            ? Package("", new() { ["word/document.xml"] = "<!DOCTYPE w:document [<!ENTITY x SYSTEM 'file:///does-not-exist'>]>"
-                + "<w:document xmlns:w='" + WordNs + "'><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>" })
+            ? Package("", new()
+            {
+                ["word/document.xml"] = "<!DOCTYPE w:document [<!ENTITY x SYSTEM 'file:///does-not-exist'>]>"
+                + "<w:document xmlns:w='" + WordNs + "'><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>"
+            })
             : Package("<w:p><w:r><w:t>" + new string('x', 2000) + "</w:t></w:r></w:p>");
         using var stream = new MemoryStream(bytes);
         await Assert.ThrowsAsync<XmlException>(() => _extractor.ExtractAsync(stream,
-            new() { MaximumXmlCharactersPerPart = variant == "DTD" ? 16000 : 1000 }));
+            new()
+            {
+                MaximumXmlCharactersPerPart = variant == "DTD" ? 16000 : 1000
+            }));
     }
 
     [Fact]
@@ -168,7 +207,10 @@ public sealed class WordTextExtractorTests
         prefixed.Write([0, 1, 2]);
         prefixed.Write(bytes);
         prefixed.Position = 3;
-        Assert.Equal("Position", await _extractor.ExtractAsync(prefixed, new() { MaximumInputBytes = bytes.Length }));
+        Assert.Equal("Position", await _extractor.ExtractAsync(prefixed, new()
+        {
+            MaximumInputBytes = bytes.Length
+        }));
         using var cancellation = new CancellationTokenSource();
         using var shortReads = new ShortReadStream(bytes, cancellation);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _extractor.ExtractAsync(shortReads, cancellationToken: cancellation.Token));
@@ -185,13 +227,25 @@ public sealed class WordTextExtractorTests
     public async Task Extract_RejectsInvalidPackages(string variant)
     {
         var bytes = Package("");
-        if (variant == "duplicate") bytes = AddEntry(bytes, "word/document.xml", Encoding.UTF8.GetBytes("<duplicate/>"));
-        if (variant == "externalMain") bytes = Package("", new()
+        if (variant == "duplicate")
         {
-            ["_rels/.rels"] = Relations("<Relationship Id='Main' Type='" + RelNs
-                + "/officeDocument' Target='https://invalid.test/doc.xml' TargetMode='External'/>")
-        });
-        if (variant == "encrypted") bytes = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+            bytes = AddEntry(bytes, "word/document.xml", Encoding.UTF8.GetBytes("<duplicate/>"));
+        }
+
+        if (variant == "externalMain")
+        {
+            bytes = Package("", new()
+            {
+                ["_rels/.rels"] = Relations("<Relationship Id='Main' Type='" + RelNs
+                        + "/officeDocument' Target='https://invalid.test/doc.xml' TargetMode='External'/>")
+            });
+        }
+
+        if (variant == "encrypted")
+        {
+            bytes = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+        }
+
         using var stream = new MemoryStream(bytes);
         await Assert.ThrowsAsync<InvalidDataException>(() => _extractor.ExtractAsync(stream));
     }
@@ -221,7 +275,10 @@ public sealed class WordTextExtractorTests
         Assert.Equal("Price\n100\nEnd", await _extractor.ExtractAsync(input));
         input.Position = 0;
         Assert.Equal("Price\n100\nEnd", await _extractor.ExtractAsync(input,
-            new() { MaximumTextCharacters = "Price\n100\nEnd\n".Length }));
+            new()
+            {
+                MaximumTextCharacters = "Price\n100\nEnd\n".Length
+            }));
     }
 
     [Fact]
@@ -277,7 +334,10 @@ public sealed class WordTextExtractorTests
             </mc:AlternateContent>
             """;
         using var input = new MemoryStream(Package(body));
-        Assert.Equal("Text", await _extractor.ExtractAsync(input, new() { MaximumTextCharacters = 5 }));
+        Assert.Equal("Text", await _extractor.ExtractAsync(input, new()
+        {
+            MaximumTextCharacters = 5
+        }));
         input.Position = 0;
         await Assert.ThrowsAsync<XmlException>(() => _extractor.ExtractAsync(input, new() { MaximumXmlCharactersPerPart = 1500 }));
     }
@@ -289,17 +349,27 @@ public sealed class WordTextExtractorTests
         {
             ["[Content_Types].xml"] = "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>"
                 + "<Override PartName='/" + mainPath + "' ContentType='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'/></Types>",
-            ["_rels/.rels"] = Relations("<Relationship Id='Main' Type='" + RelNs + "/officeDocument' Target='" + mainPath + "'/>") ,
+            ["_rels/.rels"] = Relations("<Relationship Id='Main' Type='" + RelNs + "/officeDocument' Target='" + mainPath + "'/>"),
             [mainPath] = "<w:document xmlns:w='" + wordNamespace + "' xmlns:r='" + RelNs + "'><w:body>" + body + "</w:body></w:document>"
         };
-        if (extra is not null) foreach (var pair in extra) files[pair.Key] = pair.Value;
+        if (extra is not null)
+        {
+            foreach (var pair in extra)
+            {
+                files[pair.Key] = pair.Value;
+            }
+        }
+
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
             foreach (var pair in files)
             {
                 using var writer = new StreamWriter(archive.CreateEntry(pair.Key).Open(), new UTF8Encoding(false));
                 writer.Write(pair.Value);
             }
+        }
+
         return stream.ToArray();
     }
 
@@ -308,7 +378,13 @@ public sealed class WordTextExtractorTests
         using var stream = new MemoryStream();
         stream.Write(bytes);
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
-        using (var entry = archive.CreateEntry(name).Open()) entry.Write(content);
+        {
+            using (var entry = archive.CreateEntry(name).Open())
+            {
+                entry.Write(content);
+            }
+        }
+
         return stream.ToArray();
     }
 
