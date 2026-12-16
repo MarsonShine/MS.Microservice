@@ -16,5 +16,8 @@
   <ItemGroup>
     <PackageReference Include="MiniExcel" />
     <PackageReference Include="NPOI" />
+    <!-- NPOI excludes runtime assets required by DataFormatter. -->
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 </Project>

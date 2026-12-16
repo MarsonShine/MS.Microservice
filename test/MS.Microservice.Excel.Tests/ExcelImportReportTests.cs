@@ -499,6 +499,65 @@ public sealed class ExcelImportReportTests
         finally { helper.Workbook?.Dispose(); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NumericOverflowPreservesDefaultsOrReportsConversionErrors(bool formula)
+    {
+        using var workbook = new XSSFWorkbook();
+        var sheet = workbook.CreateSheet("Data");
+        var header = sheet.CreateRow(0);
+        header.CreateCell(0).SetCellValue("ID");
+        header.CreateCell(1).SetCellValue("Amount");
+        var row = sheet.CreateRow(1);
+        if (formula)
+        {
+            row.CreateCell(0).SetCellFormula("2^63");
+            row.CreateCell(1).SetCellFormula("10^30");
+        }
+        else
+        {
+            row.CreateCell(0).SetCellValue(Math.Pow(2, 63));
+            row.CreateCell(1).SetCellValue(1e30);
+        }
+
+        using var input = Serialize(workbook);
+        var helper = CreateHelper();
+        try
+        {
+            var imported = Assert.Single(helper.Import<NumericRow>("rows.xlsx", input));
+            Assert.Equal(7L, imported.Id);
+            Assert.Equal(8m, imported.Amount);
+        }
+        finally
+        {
+            helper.Workbook?.Dispose();
+        }
+
+        input.Position = 0;
+        helper = CreateHelper();
+        try
+        {
+            var report = helper.ImportWithReport<NumericRow>("rows.xlsx", input);
+            Assert.Empty(report.Rows);
+            Assert.Equal(2, report.Errors.Count);
+            Assert.All(report.Errors, error => Assert.Equal(ExcelImportErrorKind.Conversion, error.Kind));
+        }
+        finally
+        {
+            helper.Workbook?.Dispose();
+        }
+    }
+
+    private sealed class NumericRow
+    {
+        [ExcelColumn("ID")]
+        public long Id { get; set; } = 7;
+
+        [ExcelColumn("Amount")]
+        public decimal Amount { get; set; } = 8m;
+    }
+
     private sealed class InitializedRow
     {
         [ExcelColumn("名称", Required = true)]

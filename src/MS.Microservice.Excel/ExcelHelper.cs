@@ -1014,9 +1014,13 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
                 return true;
             case TypeCode.Decimal:
                 // Preserve the 15-digit decimal interpretation used before .NET 11.
-                value = decimal.Parse(numericValue.ToString(ExcelNumericPrecision, CultureInfo.InvariantCulture),
-                    NumberStyles.Float, CultureInfo.InvariantCulture);
-                return true;
+                if (decimal.TryParse(numericValue.ToString(ExcelNumericPrecision, CultureInfo.InvariantCulture),
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out var amount))
+                {
+                    value = amount;
+                    return true;
+                }
+                break;
             case TypeCode.Int32:
                 if (numericValue != Math.Truncate(numericValue))
                 {
@@ -1035,7 +1039,8 @@ public partial class ExcelHelper : IExcelImport, IExcelExport, IAsyncExcelImport
                     value = null;
                     return false;
                 }
-                if (numericValue is >= long.MinValue and <= long.MaxValue)
+                // long.MaxValue rounds up to 2^63 when converted to double.
+                if (numericValue >= long.MinValue && numericValue < -(double)long.MinValue)
                 {
                     value = checked((long)numericValue);
                     return true;
