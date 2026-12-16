@@ -362,6 +362,9 @@ public sealed class HtmlPdfRendererTests : IDisposable
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RenderWorkerSupervisor.DeleteOwnedDirectoryAsync(_temporary, owned, CancellationToken.None));
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                RenderWorkerSupervisor.DeleteOwnedDirectoryAsync(_temporary, owned, CancellationToken.None, afterTermination: true));
+            Assert.True(File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly));
             await Assert.ThrowsAsync<ArgumentException>(() => RenderWorkerSupervisor.DeleteOwnedDirectoryAsync(owned, _temporary, CancellationToken.None));
             Assert.True(File.Exists(file));
         }

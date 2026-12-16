@@ -40,6 +40,7 @@ internal static class RenderWorkerSupervisor
         ReadOnlyMemory<byte> wire = default;
         Task? all = null;
         var started = false;
+        var terminated = false;
         try
         {
             stop.Token.ThrowIfCancellationRequested();
@@ -97,10 +98,12 @@ internal static class RenderWorkerSupervisor
                     if (processJob is not null && processJob.ActiveProcesses != 0)
                     {
                         processJob.Terminate();
+                        terminated = true;
                     }
                     else if (!process.HasExited)
                     {
                         process.Kill(entireProcessTree: true);
+                        terminated = true;
                     }
 
                     await process.WaitForExitAsync(closing.Token).ConfigureAwait(false);
@@ -124,7 +127,7 @@ internal static class RenderWorkerSupervisor
             {
                 try
                 {
-                    await DeleteOwnedDirectoryAsync(temporaryDirectory, job, closing.Token).ConfigureAwait(false);
+                    await DeleteOwnedDirectoryAsync(temporaryDirectory, job, closing.Token, terminated).ConfigureAwait(false);
                 }
                 catch (Exception error) { cleanupErrors.Add(error); }
             }
@@ -246,7 +249,7 @@ internal static class RenderWorkerSupervisor
         }
     }
 
-    internal static async Task DeleteOwnedDirectoryAsync(string parent, string directory, CancellationToken cancellationToken)
+    internal static async Task DeleteOwnedDirectoryAsync(string parent, string directory, CancellationToken cancellationToken, bool afterTermination = false)
     {
         var parentPath = Path.GetFullPath(parent);
         var root = Path.EndsInDirectorySeparator(parentPath) ? parentPath : parentPath + Path.DirectorySeparatorChar;
@@ -257,12 +260,20 @@ internal static class RenderWorkerSupervisor
             throw new ArgumentException("Cleanup must stay inside the owned temporary root.", nameof(directory));
         }
 
+        // Windows can briefly deny deletion of files mapped by a forcibly terminated worker.
+        // Normal shutdown and permanent ACL errors must still report the original failure.
+        int remainingRetries = afterTermination && OperatingSystem.IsWindows() ? 3 : 0;
         while (Directory.Exists(target))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 Directory.Delete(target, recursive: true);
+            }
+            catch (UnauthorizedAccessException error) when (remainingRetries > 0 && error.HResult == unchecked((int)0x80070005))
+            {
+                remainingRetries--;
+                await Task.Delay(25, cancellationToken).ConfigureAwait(false);
             }
             catch (IOException error) when ((error.HResult & 0xffff) is 32 or 33)
             {
