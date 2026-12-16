@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Routing;
 using MS.Microservice.AspNetCore;
 using MS.Microservice.Reference.Application;
 using MS.Microservice.Reference.Web.HttpIdempotency;

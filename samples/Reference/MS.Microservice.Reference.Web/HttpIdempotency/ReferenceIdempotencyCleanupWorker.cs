@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.Idempotency.EFCore;
 using MS.Microservice.Reference.Persistence;
 

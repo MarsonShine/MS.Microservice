@@ -25,7 +25,7 @@ Reference 仍使用单租户业务模型。Lab 提供可选的[租户笔记实�
 
 PostgreSQL 提供程序 11.0.0 已发布。单独安排升级，将 EF Core 各包和本地 `dotnet-ef` 对齐到同一 11.x 补丁，并处理两处中央版本固定：提供程序要求 EF Core 和 Relational 均为 11.x、`Npgsql >= 11.0.0`；EF SQLite 11.0.0 要求 `SQLitePCLRaw.bundle_e_sqlite3 >= 3.0.5`，仓库当前固定为 3.0.2。[中央版本表](../Directory.Packages.props) · [PostgreSQL 提供程序](https://www.nuget.org/packages/Npgsql.EntityFrameworkCore.PostgreSQL/11.0.0#dependencies-body-tab) · [SQLite 提供程序](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore.Sqlite/11.0.0#dependencies-body-tab)
 
-Wolverine 5.31.0 在本仓库使用其 net10.0 资产，EF Core 下限为 10.0.2。升级时验证显式 DatabaseMigrator、SQLite 编译模型，以及真实 PostgreSQL/RabbitMQ 上的事务、Outbox 和崩溃恢复。Pomelo 9.0.0 只接受 EF Relational 9.0.0 至 9.0.999，当前仅在中央版本表声明；接入 MySQL 时再选兼容提供程序。[Wolverine 依赖](https://www.nuget.org/packages/WolverineFx.EntityFrameworkCore/5.31.0#dependencies-body-tab) · [Pomelo 依赖](https://www.nuget.org/packages/Pomelo.EntityFrameworkCore.MySql/9.0.0#dependencies-body-tab) · [现有 CI 验证](../.github/workflows/dotnet-ci.yml)
+Wolverine 5.31.0 在本仓库使用其 net10.0 资产，EF Core 下限为 10.0.2。升级时验证显式 DatabaseMigrator、SQLite 编译模型，以及真实 PostgreSQL/RabbitMQ 上的事务、Outbox 和崩溃恢复。Pomelo 9.0.0 只接受 EF Relational 9.0.0 至 9.0.999，当前项目未引用它，已移除中央版本声明。接入 MySQL 时再选兼容提供程序。[Wolverine 依赖](https://www.nuget.org/packages/WolverineFx.EntityFrameworkCore/5.31.0#dependencies-body-tab) · [Pomelo 依赖](https://www.nuget.org/packages/Pomelo.EntityFrameworkCore.MySql/9.0.0#dependencies-body-tab) · [现有 CI 验证](../.github/workflows/dotnet-ci.yml)
 
 ## 后台导入导出下一步
 

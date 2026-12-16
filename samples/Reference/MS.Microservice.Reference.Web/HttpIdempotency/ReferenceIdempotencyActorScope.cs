@@ -2,7 +2,6 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
 using MS.Microservice.AspNetCore;
-using MS.Microservice.Reference.Application;
 
 namespace MS.Microservice.Reference.Web.HttpIdempotency;
 

@@ -11,18 +11,12 @@ namespace MS.Microservice.Persistence.SqlSugar.Converters
 
         public SugarParameter ParameterConverter<T>(object columnValue, int columnIndex)
         {
-            string value;
             if (columnValue == null)
             {
                 return new SugarParameter("@" + columnIndex, null);
             }
 
-            if (columnValue.GetType() == typeof(string))
-            {
-                value = columnValue.ToString()!;
-            }
-
-            value = SerializeService.SerializeObject(columnValue);
+            var value = SerializeService.SerializeObject(columnValue);
             return new SugarParameter("@" + columnIndex, value);
         }
 

@@ -1,7 +1,6 @@
 extern alias core;
 
 using System.ComponentModel.DataAnnotations;
-using Microsoft.AspNetCore.Routing;
 using MS.Microservice.AspNetCore;
 using core::MS.Microservice.Core.Functional;
 using MS.Microservice.Messaging;
