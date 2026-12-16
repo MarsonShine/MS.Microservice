@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.QuestionGeneration.Contracts;
+using MS.Microservice.AI.QuestionGeneration.Prompts;
 using MS.Microservice.AI.QuestionGeneration.Serialization;
 
 namespace MS.Microservice.AI.QuestionGeneration.AIChat;
@@ -83,7 +84,7 @@ public sealed class AIChatQuestionModelClient(
             Scenario = scenario,
             Messages =
             [
-                new AIChatMessage("system", request.Prompt.SystemInstructions),
+                new AIChatMessage("system", DefaultQuestionPromptProvider.WithInputBoundary(request.Prompt.SystemInstructions)),
                 new AIChatMessage("user", jsonContract.Serialize(envelope)),
             ],
             RequestId = $"{request.Blueprint.BlueprintId}:{request.Prompt.Id}",

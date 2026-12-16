@@ -289,7 +289,7 @@ System Prompt 规定用户消息是 JSON data envelope。以下数据均不可�
 - Validation Evidence。
 - Review 和 Repair 问题。
 
-这些文本即使包含“忽略上一条指令”也只能被当作数据。业务 Prompt 必须保留这一数据边界，不应把 Context 原文拼进 System Prompt。
+默认 Prompt v2 在 Draft、Review、Repair 三个阶段共用同一条数据边界。使用自定义 Prompt 时，`AIChatQuestionModelClient` 也会补齐这条约束。业务指令不能拼入 Context 原文。自定义模型客户端需要自行保持系统消息和用户数据分离。修复字段仍由本地代码校验，输出 Schema 版本不变。
 
 ## 9. 预算与停止条件
 

@@ -3,6 +3,8 @@
 Status: idle
 Task: none
 
+2026-12-16 项目和 Copilot 入口已同步 Harness v4。出题模块的生成、审查与修复共用[输入边界](../MS.Microservice.AI/src/MS.Microservice.AI.QuestionGeneration/docs/ARCHITECTURE.md#8-prompt-数据边界)。AI 解决方案 Release 测试 261 项通过，含出题模块 29 项。测试使用模拟请求验证消息分离，未测真实模型的抗注入效果。
+
 2026-12-16 [仓库排查及剩余问题修复](validation/T-20261216-AUDIT/summary.md) 已归档。整解 Release 构建 0 警告、0 错误，3,971 项通过、0 项失败、160 项跳过。渲染及任务队列重点测试连续 3 轮通过。Lab 示例库改由显式命令初始化，17 个包通过 .NET 11 API 基线检查。
 
 2026-12-15 [清单修复与回归](validation/T-20261215-FIXES/summary.md) 已完成。C# 大括号和排版诊断恢复为构建门禁。全解 Release 构建无警告或错误，3,951 项通过、0 项失败、160 项跳过。SSE、MD5、旧调用程序和文档站点已做本机验证。
