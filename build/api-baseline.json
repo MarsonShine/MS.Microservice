@@ -1,8 +1,10 @@
 {
   "formatVersion": 1,
-  "commit": "883b907c733d75093f79a0fa20639023ac3167fd",
+  "commit": "3a48c1b04d5783fef2d15f227e02f180e9779b97",
+  "previousNet10Commit": "883b907c733d75093f79a0fa20639023ac3167fd",
   "modules": [
     "MS.Microservice.Core",
+    "MS.Microservice.Core.Reactive",
     "MS.Microservice.AI.Core",
     "MS.Microservice.AspNetCore",
     "MS.Microservice.Tasks.EFCore",

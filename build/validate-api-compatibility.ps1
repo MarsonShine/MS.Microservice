@@ -39,7 +39,7 @@ try {
     $moduleDirectories = @(& git -C $root ls-tree --name-only -d $baseline.commit |
         Where-Object { $_.StartsWith('MS.Microservice.', [StringComparison]::Ordinal) })
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate baseline module directories.' }
-    $archivePaths = @('Directory.Build.props', 'Directory.Packages.props', 'global.json', 'nuget.config', 'src') + $moduleDirectories
+    $archivePaths = @('Directory.Build.props', 'Directory.Build.targets', 'build', '.editorconfig', 'Directory.Packages.props', 'global.json', 'nuget.config', 'src') + $moduleDirectories
     & git -C $root archive --format=zip "--output=$archive" $baseline.commit -- @archivePaths
     if ($LASTEXITCODE -ne 0) { throw 'Cannot export the recorded baseline source.' }
     [IO.Compression.ZipFile]::ExtractToDirectory($archive, $baselineRoot)
