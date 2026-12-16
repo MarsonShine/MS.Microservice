@@ -27,6 +27,7 @@ public sealed class UserTests
         user.Delete();
 
         user.DeletedAt.Should().NotBeNull();
+        user.DeletedAt.Value.Kind.Should().Be(DateTimeKind.Utc);
     }
 
     [Fact]

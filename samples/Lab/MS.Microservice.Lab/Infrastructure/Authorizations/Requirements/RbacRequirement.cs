@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using System;
 
 namespace MS.Microservice.Lab.Infrastructure.Authorizations.Requirements
 {

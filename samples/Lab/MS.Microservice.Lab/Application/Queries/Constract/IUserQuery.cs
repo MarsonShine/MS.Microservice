@@ -1,6 +1,5 @@
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Lab.Application.Models;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 

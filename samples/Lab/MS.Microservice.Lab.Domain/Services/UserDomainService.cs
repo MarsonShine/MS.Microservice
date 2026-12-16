@@ -114,26 +114,33 @@ namespace MS.Microservice.Domain.Services
         public async Task<bool> UpdateUserAsync(User user, CancellationToken cancellationToken = default)
         {
             var existUser = await _userRepository.FindAsync(p => p.Account == user.Account, cancellationToken);
-            if (existUser == null || existUser.IsTransient())
+            return await UpdateLoadedUserAsync(existUser ?? throw new DomainException(ExceptionConsts.UserNotExisted), user, cancellationToken);
+        }
+
+        public async Task<bool> UpdateLoadedUserAsync(User existing, User changes, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (existing.IsTransient() || existing.Account != changes.Account)
             {
                 throw new DomainException(ExceptionConsts.UserNotExisted);
             }
 
-            if (existUser.Telephone != user.Telephone)
+            if (!string.IsNullOrEmpty(changes.Telephone) && existing.Telephone != changes.Telephone)
             {
-                var existPhoneUser = await _userRepository.FindAsync(p => p.Telephone == user.Telephone && p.Id != user.Id, cancellationToken);
+                var existPhoneUser = await _userRepository.FindAsync(p => p.Telephone == changes.Telephone && p.Id != existing.Id, cancellationToken);
                 if (existPhoneUser != null && !existPhoneUser.IsTransient())
                 {
                     throw new DomainException(ExceptionConsts.UserExisted);
                 }
             }
 
-            existUser.Update(user.Name, user.Telephone, user.Email, user.Password, user.Salt);
+            var roles = _userRepository.ResolveExistingRoles(changes.Roles);
+            existing.Update(changes.Name, changes.Telephone, changes.Email, changes.Password, changes.Salt);
+            var requested = roles.Select(role => role.Id).ToHashSet();
+            existing.Roles.RemoveAll(role => !requested.Contains(role.Id));
+            existing.AddRoles(roles);
 
-            existUser.Roles.RemoveAll(r => !user.Roles.Contains(r));
-            existUser.AddRoles(user.Roles);
-
-            await _userRepository.UpdateAsync(existUser, cancellationToken);
+            await _userRepository.UpdateAsync(existing, cancellationToken);
             return await _userRepository.UnitOfWork.SaveEntitiesAsync(cancellationToken);
         }
     }

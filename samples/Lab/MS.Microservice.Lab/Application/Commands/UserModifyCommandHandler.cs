@@ -1,6 +1,5 @@
 using MS.Microservice.Lab.Application.Validations;
 using MS.Microservice.Lab.Infrastructure.Applications.Users;
-using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,7 +7,6 @@ using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Core.Extension;
 using MS.Microservice.Lab.Application.Identity;
-using Wolverine;
 
 namespace MS.Microservice.Lab.Application.Commands
 {
@@ -43,9 +41,10 @@ namespace MS.Microservice.Lab.Application.Commands
                 return (false, result.ToString());
             }
 
+            List<Domain.Aggregates.IdentityModel.Role> roles = [];
             if (request.Roles.Count > 0)
             {
-                var roles = await _userDomainService.GetAllRolesAsync(cancellationToken);
+                roles = await _userDomainService.GetAllRolesAsync(cancellationToken);
                 var roleIds = roles.Select(r => r.Id).ToHashSet();
                 foreach (var r in request.Roles)
                 {
@@ -55,8 +54,8 @@ namespace MS.Microservice.Lab.Application.Commands
                     }
                 }
             }
-            var exitUser = await _userDomainService.FindAsync(request.Account, cancellationToken);
-            if (exitUser == null)
+            var existingUser = await _userDomainService.FindAsync(request.Account, cancellationToken);
+            if (existingUser == null)
             {
                 //考虑自动创建账号
                 //如果创建参数要全传
@@ -71,12 +70,12 @@ namespace MS.Microservice.Lab.Application.Commands
             if (request.Roles?.Count > 0)
             {
                 user.Roles.AddIfNotContains(
-                   request.Roles.Select(r => new Domain.Aggregates.IdentityModel.Role(r.Id, r.Name!, ""))
+                   roles.Where(role => request.Roles.Any(requested => requested.Id == role.Id))
                );
             }
 
 
-            var updated = await _userDomainService.UpdateUserAsync(user, cancellationToken);
+            var updated = await _userDomainService.UpdateLoadedUserAsync(existingUser, user, cancellationToken);
             return updated ? (true, null) : (false, "用户修改失败");
         }
     }

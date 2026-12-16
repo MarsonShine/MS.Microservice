@@ -1,102 +1,52 @@
-using System.Threading;
-using System;
-using System.Threading.Channels;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.Domain.Services.Interfaces;
 
-namespace MS.Microservice.Lab.Application.BackgroundServices
+namespace MS.Microservice.Lab.Application.BackgroundServices;
+
+public class HighPerformanceBackgroundService : BackgroundService
 {
-    /// <summary>
-    /// 后台作业运行超时时间为5秒，如果想手动设置超时时间，请再<see cref="Program"/>设置：WebHost.CreateDefaultBuilder(args).UseShutdownTimeout(TimeSpan.FromSeconds(10))
-    /// 注意，此后台作业可能会根据业务量发生大量的任务作业
-    /// </summary>
-    public class HighPerformanceBackgroundService : BackgroundService
+    private readonly IServiceProvider _services;
+    private readonly ILogger<HighPerformanceBackgroundService> _logger;
+    private readonly CancellationToken _shutdown;
+
+    public HighPerformanceBackgroundService(
+        IServiceProvider serviceProvider,
+        ILogger<HighPerformanceBackgroundService> logger,
+        IHostApplicationLifetime applicationLifetime)
     {
-        private readonly Timer _timer;
-        private readonly Channel<Func<CancellationToken, ValueTask>> _queue;
-        private const int queueSize = 100;
-        private readonly ILogger<HighPerformanceBackgroundService> _logger;
-        private readonly IServiceProvider _serviceProvider;
-        private readonly CancellationToken _cancellationToken;
+        _services = serviceProvider;
+        _logger = logger;
+        _shutdown = applicationLifetime.ApplicationStopping;
+    }
 
-        public HighPerformanceBackgroundService(
-            IServiceProvider serviceProvider,
-            ILogger<HighPerformanceBackgroundService> logger,
-            IHostApplicationLifetime applicationLifetime)
-        {
-            _logger = logger;
-            _serviceProvider = serviceProvider;
-            _cancellationToken = applicationLifetime.ApplicationStopping;
-            BoundedChannelOptions options = new(queueSize)
-            {
-                FullMode = BoundedChannelFullMode.DropWrite,
-            };
-            _queue = Channel.CreateBounded<Func<CancellationToken, ValueTask>>(options);
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, _shutdown);
 #if DEBUG
-            _timer = new Timer(DoWork, null, TimeSpan.Zero, TimeSpan.FromSeconds(60 * 5));
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
 #else
-            _timer = new Timer(DoWork, null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
 #endif
-        }
-
-        private void DoWork(object? state)
+        try
         {
-            DoWorkAsync(_cancellationToken).ContinueWith(_ => { });
-        }
-
-        private async Task DoWorkAsync(CancellationToken stoppingToken)
-        {
-            if (_queue.Reader.TryRead(out var worker))
+            do
             {
-                await worker(stoppingToken);
-                return;
+                stop.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    await using var scope = _services.CreateAsyncScope();
+                    var service = scope.ServiceProvider.GetRequiredService<IUserDomainService>();
+                    await service.FindAsync(string.Empty, stop.Token);
+                }
+                catch (Exception error) when (!stop.IsCancellationRequested)
+                {
+                    _logger.LogError(error, "后台作业执行失败");
+                }
             }
-            await _queue.Writer.WriteAsync(DoWorkFromQueueAsync, stoppingToken);
+            while (await timer.WaitForNextTickAsync(stop.Token));
         }
-
-        private async ValueTask DoWorkFromQueueAsync(CancellationToken cancellationToken)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            using var scope = _serviceProvider.CreateScope();
-            var service = scope.ServiceProvider.GetRequiredService<IUserDomainService>();
-            try
-            {
-                await service.FindAsync("", cancellationToken);
-                // do something...
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError("作业系统调用失败：{Message}", ex.Message + Environment.NewLine + ex.StackTrace);
-            }
-        }
-
-        // 为何要用Task.Run，是为了防止再程序启动一个长时间阻塞的作业，导致整个应用程序启动阻塞。
-        // 详见：https://blog.stephencleary.com/2020/05/backgroundservice-gotcha-startup.html
-        // 官方团队可能会优化这点，具体详见：https://github.com/dotnet/runtime/issues/36063
-        protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.Run(async () =>
-        {
-            try
-            {
-                await DoWorkAsync(stoppingToken);
-            }
-            catch (Exception ex) when (False(() => _logger.LogError(ex, "激活码生成作业报错")))
-            {
-                throw;
-            }
-        }, stoppingToken);
-
-        private static bool False(Action action)
-        {
-            action();
-            return false;
-        }
-
-        public override Task StopAsync(CancellationToken cancellationToken)
-        {
-            _timer?.Change(Timeout.Infinite, 0);
-            return base.StopAsync(cancellationToken);
+            // Shutdown cancels both the in-flight operation and the next tick.
         }
     }
 }

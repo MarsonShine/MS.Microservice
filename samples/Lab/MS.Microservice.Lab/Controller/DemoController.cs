@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using MS.Microservice.Core.Dto;
-using MS.Microservice.Core.Functional;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Demo;
 using MS.Microservice.Lab.Infrastructure.Labs;

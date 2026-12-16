@@ -5,7 +5,6 @@ using MS.Microservice.Core.Functional;
 using MS.Microservice.Lab.Application.Models;
 using MS.Microservice.Lab.Application.Queries.Constract;
 using MS.Microservice.Lab.Infrastructure.Dapper;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;

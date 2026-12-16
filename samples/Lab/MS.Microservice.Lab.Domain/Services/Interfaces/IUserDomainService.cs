@@ -16,6 +16,8 @@ namespace MS.Microservice.Domain.Services.Interfaces
         Task<User?> GetUserAsync(int userId, CancellationToken cancellationToken = default);
         Task<bool> UpdatePasswordHashAsync(User user, string passwordHash, CancellationToken cancellationToken = default);
         Task<bool> UpdateUserAsync(User user, CancellationToken cancellationToken = default);
+        Task<bool> UpdateLoadedUserAsync(User existing, User changes, CancellationToken cancellationToken = default)
+            => UpdateUserAsync(changes, cancellationToken);
         Task<List<Role>> GetAllRolesAsync(CancellationToken cancellationToken = default);
 
         Task<User?> FindAsync(string account, CancellationToken cancellationToken = default);

@@ -5,6 +5,11 @@ using System.Linq.Expressions;
 
 namespace MS.Microservice.Domain.Aggregates.IdentityModel.Repository
 {
+    public interface IUserAccountIdLookup
+    {
+        int? FindFzAccountId(string account);
+    }
+
     public interface IUserRepository : IRepository<User>
     {
         Task<User?> GetAsync(int userId, CancellationToken cancellationToken = default);
@@ -20,5 +25,7 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel.Repository
         Task<User> InsertAsync(User user, CancellationToken cancellationToken = default);
         Task<User> UpdateAsync(User user, CancellationToken cancellationToken = default);
         Task<List<Role>> GetAllRoleAsync(CancellationToken cancellationToken = default);
+
+        ICollection<Role> ResolveExistingRoles(ICollection<Role> roles) => roles;
     }
 }

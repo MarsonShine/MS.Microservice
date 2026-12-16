@@ -1,6 +1,6 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.Core.Serialization;
-using MS.Microservice.Domain.SqlSugar.Repository;
 using MS.Microservice.Persistence.SqlSugar.DbContext;
 using SqlSugar;
 using System;
@@ -56,12 +56,10 @@ namespace MS.Microservice.Persistence.SqlSugar.Advance.Sharding
                                 },
                             };
                             UserSharingDemoDbContext client = new(connectionConfig);
-                            if (sqlSugarOptions.PrintLog)
+                            if (sqlSugarOptions.PrintLog && sp.GetService<ILogger<UserSharingDemoDbContext>>() is { } logger)
                             {
-                                client.Aop.OnLogExecuting = (sql, pars) =>
-                                                            {
-                                                                Console.WriteLine(sql + "\r\n" + client.Utilities.SerializeObject(pars.ToDictionary(it => it.ParameterName, it => it.Value)));
-                                                            };
+                                client.Aop.OnLogExecuting = (_, parameters) =>
+                                    logger.LogInformation("SqlSugar command with {ParameterCount} parameters", parameters?.Length ?? 0);
                             }
 
                             return client;

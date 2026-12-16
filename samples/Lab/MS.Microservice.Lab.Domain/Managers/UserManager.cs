@@ -2,13 +2,13 @@
 
 namespace MS.Microservice.Domain.Managers
 {
+    [System.Obsolete("Use IUserDomainService for user operations.")]
     public class UserManager
     {
-        private readonly IUserRepository _userRepository;
 
         public UserManager(IUserRepository userRepository)
         {
-            _userRepository = userRepository;
+            _ = userRepository;
         }
     }
 }

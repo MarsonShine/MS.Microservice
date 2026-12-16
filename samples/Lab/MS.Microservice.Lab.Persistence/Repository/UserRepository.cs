@@ -11,7 +11,7 @@ using System.Linq.Expressions;
 
 namespace MS.Microservice.Persistence.EFCore.Repository
 {
-    public class UserRepository : BasicRepositoryBase<User>, IUserRepository
+    public class UserRepository : BasicRepositoryBase<User>, IUserRepository, IUserAccountIdLookup
     {
         private readonly ActivationDbContext _dbContext;
 
@@ -71,6 +71,28 @@ namespace MS.Microservice.Persistence.EFCore.Repository
             return await _dbContext.Roles.AsNoTracking().ToListAsync(cancellationToken);
         }
 
+        public ICollection<Role> ResolveExistingRoles(ICollection<Role> roles)
+        {
+            // Resolve before changing the navigation. DetectChanges could otherwise insert
+            // detached catalog rows or track a second instance with the same key.
+            var local = _dbContext.Roles.Local;
+            var resolved = new List<Role>(roles.Count);
+            foreach (var role in roles)
+            {
+                var existing = local.FindEntry(role.Id)?.Entity;
+                if (existing is null)
+                {
+                    _dbContext.Entry(role).State = EntityState.Unchanged;
+                }
+                resolved.Add(existing ?? role);
+            }
+            return resolved;
+        }
+
+        public int? FindFzAccountId(string account)
+            => _dbContext.Users.Where(user => user.FzAccount == account)
+                .Select(user => (int?)user.Id).FirstOrDefault();
+
         public async Task<User?> GetAsync(int userId, CancellationToken cancellationToken = default)
         {
             return await FindAsync(p => p.Id == userId, cancellationToken);
@@ -95,7 +117,11 @@ namespace MS.Microservice.Persistence.EFCore.Repository
             ArgumentNullException.ThrowIfNull(entity);
             cancellationToken.ThrowIfCancellationRequested();
 
-            _dbContext.Entry(entity).State = EntityState.Modified;
+            var entry = _dbContext.Entry(entity);
+            if (entry.State == EntityState.Detached)
+            {
+                entry.State = EntityState.Modified;
+            }
             return Task.FromResult(entity);
         }
     }

@@ -35,16 +35,15 @@ namespace MS.Microservice.Core.Tests.Domain
             Assert.Equal(42, log.CreatorId);
             Assert.Equal("192.168.1.1", log.IP);
             Assert.Equal("13800138000", log.Telephone);
-            Assert.True(log.CreatedAt <= DateTime.Now);
-            Assert.True(log.CreatedAt > DateTime.Now.AddSeconds(-5));
+            Assert.Equal(DateTimeKind.Utc, log.CreatedAt.Kind);
         }
 
         [Fact]
-        public void Constructor_SetsCreatedAtToNow()
+        public void Constructor_SetsCreatedAtToUtcNow()
         {
-            var before = DateTime.Now;
+            var before = DateTime.UtcNow;
             var log = new LogAggregateRoot("evt", "method", LogEventTypeEnum.Activation, "desc", "content", 1, "127.0.0.1", "phone");
-            var after = DateTime.Now;
+            var after = DateTime.UtcNow;
 
             Assert.InRange(log.CreatedAt, before, after);
         }

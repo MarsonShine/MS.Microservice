@@ -1,7 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using MS.Microservice.Core.Identity;
-using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Models.Authorization;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Requirements;

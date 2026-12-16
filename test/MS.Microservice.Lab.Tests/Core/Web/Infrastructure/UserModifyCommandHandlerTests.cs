@@ -34,7 +34,7 @@ public class UserModifyCommandHandlerTests
             .FindAsync("demo-account", Arg.Any<CancellationToken>())
             .Returns(existingUser);
         userDomainService
-            .UpdateUserAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
+            .UpdateLoadedUserAsync(existingUser, Arg.Any<User>(), Arg.Any<CancellationToken>())
             .Returns(saved);
 
         var currentUserResolver = CreateCurrentUserResolver(userDomainService);
@@ -49,7 +49,7 @@ public class UserModifyCommandHandlerTests
         Assert.Equal(saved, result.Item1);
         Assert.Equal(message, result.Item2);
         await userDomainService.Received(1).FindFzAccountAsync(Arg.Any<string>(), cancellation.Token);
-        await userDomainService.Received(1).UpdateUserAsync(
+        await userDomainService.Received(1).UpdateLoadedUserAsync(existingUser,
             Arg.Is<User>(user =>
                 user.Password == "versioned-password-hash"
                 && user.Salt == User.ModernPasswordSaltMarker

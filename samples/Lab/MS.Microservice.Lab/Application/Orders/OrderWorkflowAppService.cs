@@ -3,7 +3,6 @@ using MS.Microservice.Domain.Aggregates.OrderAggregate;
 using MS.Microservice.Domain.EventSourcing;
 using MS.Microservice.Infrastructure.EventSourcing.Orders;
 using MS.Microservice.Lab.Application.Models.Orders;
-using System.Linq;
 using static MS.Microservice.Core.Functional.F;
 
 namespace MS.Microservice.Lab.Application.Orders

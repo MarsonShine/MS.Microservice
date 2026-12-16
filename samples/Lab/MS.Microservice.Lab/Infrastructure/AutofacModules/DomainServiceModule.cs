@@ -14,6 +14,7 @@ public class DomainServiceModule : Module
         // 仓储
         builder.RegisterType<UserRepository>()
             .As<IUserRepository>()
+            .As<IUserAccountIdLookup>()
             .InstancePerDependency();
 
         builder.RegisterType<LogRepository>()

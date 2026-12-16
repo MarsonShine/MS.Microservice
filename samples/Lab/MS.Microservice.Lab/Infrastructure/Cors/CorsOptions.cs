@@ -1,5 +1,3 @@
-using System;
-
 namespace MS.Microservice.Lab.Infrastructure.Cors
 {
     public class CorsOptions

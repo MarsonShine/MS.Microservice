@@ -58,7 +58,7 @@ namespace MS.Microservice.Core.Tests.Functional
 
             userDomainService.FindAsync("demo-account", Arg.Any<CancellationToken>())
                 .Returns(existingUser);
-            userDomainService.UpdateUserAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
+            userDomainService.UpdateLoadedUserAsync(existingUser, Arg.Any<User>(), Arg.Any<CancellationToken>())
                 .Returns(true);
 
             var httpContext = new DefaultHttpContext();
@@ -79,7 +79,7 @@ namespace MS.Microservice.Core.Tests.Functional
 
             Assert.True(result.IsRight);
             Assert.True(result.Right);
-            await userDomainService.Received(1).UpdateUserAsync(
+            await userDomainService.Received(1).UpdateLoadedUserAsync(existingUser,
                 Arg.Is<User>(user =>
                     user.Account == "demo-account"
                     && user.Salt == User.ModernPasswordSaltMarker

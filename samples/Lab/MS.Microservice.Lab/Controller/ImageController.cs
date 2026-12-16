@@ -5,7 +5,6 @@ using MS.Microservice.AspNetCore.Uploads;
 using MS.Microservice.Lab.Application.Uploads;
 using MS.Microservice.Lab.Infrastructure.Uploads;
 using MS.Microservice.Lab.Infrastructure.Labs;
-using System.Net;
 
 namespace MS.Microservice.Lab.Controller;
 

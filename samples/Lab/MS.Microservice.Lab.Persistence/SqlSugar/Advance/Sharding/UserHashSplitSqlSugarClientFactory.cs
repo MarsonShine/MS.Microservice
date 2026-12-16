@@ -10,7 +10,14 @@ namespace MS.Microservice.Persistence.SqlSugar.Advance.Sharding
     {
         public ISqlSugarClient GetSqlSugarClient(long userId)
         {
-            int shardId = (int)(userId % options.Value.Count);
+            ArgumentOutOfRangeException.ThrowIfNegative(userId);
+            var count = options.Value.Count;
+            if (count == 0)
+            {
+                throw new InvalidOperationException("ShardingOptions:ConnectionStrings must contain at least one shard.");
+            }
+
+            int shardId = (int)(userId % count);
             const string shardKey = "UserRecord";
             return serviceProvider.GetRequiredKeyedService<UserSharingDemoDbContext>($"{shardKey}{shardId}");
         }

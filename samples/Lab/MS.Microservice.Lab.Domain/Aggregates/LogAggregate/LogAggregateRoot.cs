@@ -17,7 +17,7 @@ namespace MS.Microservice.Domain.Aggregates.LogAggregate
             Type = type;
             Description = description;
             Content = content;
-            CreatedAt = DateTime.Now;
+            CreatedAt = DateTime.UtcNow;
             CreatorId = creatorId;
             IP = ip;
             Telephone = telephone;

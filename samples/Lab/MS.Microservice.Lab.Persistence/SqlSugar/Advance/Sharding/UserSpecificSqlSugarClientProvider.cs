@@ -1,37 +1,24 @@
 using Microsoft.AspNetCore.Http;
+using MS.Microservice.Core.Identity;
 using SqlSugar;
-using System;
 
-namespace MS.Microservice.Persistence.SqlSugar.Advance.Sharding
+namespace MS.Microservice.Persistence.SqlSugar.Advance.Sharding;
+
+internal sealed class UserSpecificSqlSugarClientProvider(
+    IHttpContextAccessor httpContextAccessor,
+    IUserHashSplitSqlSugarClientFactory clientFactory) : IUserSpecificSqlSugarClientProvider
 {
-    internal class UserSpecificSqlSugarClientProvider : IUserSpecificSqlSugarClientProvider
+    public ISqlSugarClient Client
     {
-        private readonly IHttpContextAccessor httpContextAccessor;
-        private readonly IUserHashSplitSqlSugarClientFactory userHashSplitSqlSugarClientFactory;
-        private readonly Lazy<ISqlSugarClient> lazyClient;
-
-        public UserSpecificSqlSugarClientProvider(
-            IHttpContextAccessor httpContextAccessor,
-            IUserHashSplitSqlSugarClientFactory userHashSplitSqlSugarClientFactory)
+        get
         {
-            this.httpContextAccessor = httpContextAccessor;
-            this.userHashSplitSqlSugarClientFactory = userHashSplitSqlSugarClientFactory;
-            lazyClient = new(CreateClient);
-        }
-
-        private ISqlSugarClient CreateClient()
-        {
-            try
+            var identity = httpContextAccessor.HttpContext?.User.Identities.FirstOrDefault(i => i.IsAuthenticated);
+            if (!int.TryParse(identity?.FindFirst(JwtClaimTypes.Id)?.Value, out var userId) || userId <= 0)
             {
-                _ = httpContextAccessor;
-                return userHashSplitSqlSugarClientFactory.GetSqlSugarClient(0);
+                throw new UnauthorizedAccessException("当前请求缺少有效的用户身份。");
             }
-            catch (Exception ex)
-            {
-                throw new UnauthorizedAccessException("无法获取用户身份信息，请确认用户已登录。", ex);
-            }
-        }
 
-        public ISqlSugarClient Client => lazyClient.Value;
+            return clientFactory.GetSqlSugarClient(userId);
+        }
     }
 }

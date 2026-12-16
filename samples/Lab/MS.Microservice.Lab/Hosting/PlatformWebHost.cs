@@ -1,21 +1,16 @@
 using MS.Microservice.MultiTenancy.AspNetCore;
 using Autofac;
 using Autofac.Extensions.DependencyInjection;
-using Coravel;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MS.Microservice.Core.FeatureManager;
-using MS.Microservice.Core.Messaging;
 using MS.Microservice.Core.Serialization;
 using MS.Microservice.Core.Security.SensitiveData;
 using MS.Microservice.Domain;
-using MS.Microservice.Infrastructure.Messaging;
 using MS.Microservice.Logging.AspNetCore;
 using MS.Microservice.Logging.NLog;
 using MS.Microservice.Persistence.EFCore.DbContext;
-using MS.Microservice.Lab.Application.FeatureManager;
 using MS.Microservice.Lab.AutofacModules.Extensions;
 using MS.Microservice.Lab.Infrastructure.Cors;
 using MS.Microservice.Lab.Infrastructure.Extensions;
@@ -29,7 +24,6 @@ using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Tasks.Coravel;
 using MS.Microservice.Tasks.Dashboard;
 using System.Text.Json;
-using Wolverine;
 
 namespace MS.Microservice.Lab.Hosting;
 

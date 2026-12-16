@@ -1,109 +1,24 @@
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-using System.Threading;
-using System;
-using Microsoft.Extensions.DependencyInjection;
+namespace MS.Microservice.Lab.Application.BackgroundServices;
 
-namespace MS.Microservice.Lab.Application.BackgroundServices
+[Obsolete("Use HighPerformanceBackgroundService for periodically scoped work.")]
+public class BadPracticeBackgroundService : BackgroundService
 {
-    public class BadPracticeBackgroundService : BackgroundService
+    public BadPracticeBackgroundService(IServiceProvider service, ILogger<BadPracticeBackgroundService> logger)
     {
-        private Timer? _timer;
-        private Queue<Func<CancellationToken, ValueTask>>? _queue;
-        private volatile int running = 0;
-        private const int size = 5000;
-        private const int queueSize = 100;
-        private readonly ILogger<BadPracticeBackgroundService> _logger;
+        Services = service;
+    }
 
-        public BadPracticeBackgroundService(
-            IServiceProvider service,
-            ILogger<BadPracticeBackgroundService> logger)
+    public IServiceProvider Services
+    {
+        get;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            Services = service;
-            _logger = logger;
+            await using var scope = Services.CreateAsyncScope();
         }
-
-        public IServiceProvider Services
-        {
-            get;
-        }
-
-        public override Task StartAsync(CancellationToken cancellationToken)
-        {
-            // TODO：后台作业待配置化
-            _timer = new Timer(DoWork, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-            _queue = new Queue<Func<CancellationToken, ValueTask>>(queueSize);
-
-            return base.StartAsync(cancellationToken);
-        }
-
-        private void DoWork(object? state)
-        {
-            ExecuteAsync(CancellationToken.None).ContinueWith(_ => { });
-        }
-
-        protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.Run(async () =>
-        {
-            try
-            {
-                await DoWorkAsync(stoppingToken);
-            }
-            catch (Exception ex) when (False(() => _logger.LogError(ex, "激活码生成作业报错")))
-            {
-                throw;
-            }
-        }, stoppingToken);
-
-        private static bool False(Action action)
-        {
-            action();
-            return false;
-        }
-
-        private async ValueTask DoWorkAsync(CancellationToken cancellationToken = default)
-        {
-            if (TryAccquired())
-            {
-                if (_queue?.Count > 0)
-                {
-                    var worker = _queue.Dequeue();
-                    await worker(cancellationToken);
-                }
-                else
-                {
-                    try
-                    {
-                        await DoWorkFromQueueAsync(cancellationToken);
-                    }
-                    finally
-                    {
-                        // 防止异常死锁
-                        Release();
-                    }
-
-                }
-                Release();
-                return;
-            }
-            if (_queue?.Count == queueSize)
-            {
-                // 拒绝
-                return;
-            }
-            _queue!.Enqueue(cancel => DoWorkFromQueueAsync(cancel));
-        }
-
-        private async ValueTask DoWorkFromQueueAsync(CancellationToken cancellationToken = default)
-        {
-            using var scope = Services.CreateScope();
-            // do something
-            await Task.CompletedTask;
-        }
-
-        private bool TryAccquired() => Interlocked.CompareExchange(ref running, 1, 0) == 0;
-
-        private void Release() => Interlocked.Exchange(ref running, 0);
     }
 }

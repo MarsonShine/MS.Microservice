@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using MS.Microservice.Domain.Aggregates.OrderAggregate;
 using MS.Microservice.Domain.EventSourcing;
 using MS.Microservice.Infrastructure.EventSourcing;
-using System.Linq;
 
 namespace MS.Microservice.Lab.Application.Orders
 {

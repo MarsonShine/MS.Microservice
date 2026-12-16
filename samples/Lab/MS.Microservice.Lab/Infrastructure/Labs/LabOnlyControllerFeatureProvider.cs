@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
-using System.Reflection;
 
 namespace MS.Microservice.Lab.Infrastructure.Labs;
 

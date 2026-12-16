@@ -146,7 +146,7 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
             }
         }
 
-        public void Delete() => _deletedAt = DateTime.Now;
+        public void Delete() => _deletedAt = DateTime.UtcNow;
 
         /// <summary>
         /// 修改用户信息

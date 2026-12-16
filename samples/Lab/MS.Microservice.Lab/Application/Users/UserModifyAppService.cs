@@ -35,10 +35,10 @@ namespace MS.Microservice.Lab.Application.Users
                 .Bind(state => state.ToExecutionEither(_userPasswordService));
 
         private async Task<Either<Error, bool>> PersistAsync(UserModifyExecution execution, CancellationToken cancellationToken)
-            => await EitherExtensions.TryAsync(() => _userDomainService.UpdateUserAsync(execution.User, cancellationToken), code: "user.modify.update")
+            => await EitherExtensions.TryAsync(() => _userDomainService.UpdateLoadedUserAsync(execution.ExistingUser!, execution.User, cancellationToken), code: "user.modify.update")
                 .Where(
                     predicate: updated => updated,
-                    leftFactory: _ => Error.Unexpected("用户修改失败", ["UpdateUserAsync returned false."]));
+                    leftFactory: _ => Error.Unexpected("用户修改失败", ["UpdateLoadedUserAsync returned false."]));
 
     }
 }

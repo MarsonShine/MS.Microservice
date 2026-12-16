@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MS.Microservice.AspNetCore.Uploads;
 using MS.Microservice.Lab.Application.Tools;

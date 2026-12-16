@@ -29,6 +29,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
             services.TryAddScoped<IDomainEventDispatcher, NoOpDomainEventDispatcher>();
             services.TryAddScoped<IUserRepository, UserRepository>();
+            services.TryAddScoped<IUserAccountIdLookup, UserRepository>();
             services.TryAddScoped<ILogRepository, LogRepository>();
 
             var connectionString = GetRequiredConnectionString(configuration, "ActivationConnection");

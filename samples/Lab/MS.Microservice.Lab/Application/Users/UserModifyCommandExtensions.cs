@@ -22,7 +22,13 @@ namespace MS.Microservice.Lab.Application.Users
         IReadOnlyCollection<Role> AvailableRoles,
         User ExistingUser);
 
-    public sealed record UserModifyExecution(User User);
+    public sealed record UserModifyExecution(User User)
+    {
+        internal User? ExistingUser
+        {
+            get; init;
+        }
+    }
 
     public static class UserModifyCommandExtensions
     {
@@ -84,10 +90,10 @@ namespace MS.Microservice.Lab.Application.Users
                     if (state.Command.Roles.Count > 0)
                     {
                         user.Roles.AddIfNotContains(
-                            state.Command.Roles.Select(role => new Role(role.Id, role.Name ?? string.Empty, string.Empty)));
+                            state.AvailableRoles.Where(role => state.Command.Roles.Any(requested => requested.Id == role.Id)));
                     }
 
-                    return new UserModifyExecution(user);
+                    return new UserModifyExecution(user) { ExistingUser = state.ExistingUser };
                 }, code: "user.modify.mapping")
                 .MapLeft(error => error with { Message = "用户修改命令映射为领域对象失败" });
         }
