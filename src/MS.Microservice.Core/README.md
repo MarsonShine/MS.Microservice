@@ -8,6 +8,10 @@
 
 这些扩展的声明类型已移入 [Core.Reactive 程序集](../MS.Microservice.Core.Reactive/IObservableExtensions.cs)。直接调用旧 Core 扩展的预编译库也需要重新构建并随应用部署。GitHub Packages 为这次拆包配置的版本是 `0.2.0`。
 
+## 异步取消
+
+`EitherExtensions.TryAsync`、`ExceptionalExtensions.TryAsync` 和 `ResultExtensions.TryAsync` 向调用方传播 `OperationCanceledException`。普通执行错误仍进入原失败分支。需要将取消转为业务错误的调用方应在自己的业务边界处理。同步 `Try` 的行为保持不变。
+
 ## 迁移旧进程内事件总线
 
 Core 的 `IEvent`、`IEventBus`、`IEventHandler<TEvent>` 和 `EventBusManager` 会产生弃用警告。现有调用仍可运行。只用事件标记的代码可直接实现其父接口 `MS.Microservice.Core.Messaging.IIntegrationEvent`。需要进程内投递时，宿主应引用独立包 `MS.Microservice.EventBus`，按以下差异迁移。[注册到退订的完整示例](../MS.Microservice.EventBus/samples/basic-usage.md)

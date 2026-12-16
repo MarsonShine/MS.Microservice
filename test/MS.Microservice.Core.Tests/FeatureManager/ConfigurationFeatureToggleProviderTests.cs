@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using MS.Microservice.Core.FeatureManager;
 using Microsoft.Extensions.Configuration;
 using MS.Microservice.Core.FeatureManager.Internals;
 using System.Collections.Generic;
@@ -11,6 +13,23 @@ namespace MS.Microservice.Core.Tests.FeatureManager
             return new ConfigurationBuilder()
                 .AddInMemoryCollection(data)
                 .Build();
+        }
+
+        [Fact]
+        public void RegistrationUsesSuppliedConfigurationAndObservesUpdates()
+        {
+            var config = BuildConfiguration(new()
+            {
+                ["FeatureToggles:Search"] = "true"
+            });
+            var services = new ServiceCollection();
+            services.AddFeatureToggle(config);
+            using var provider = services.BuildServiceProvider();
+            var manager = provider.GetRequiredService<FeatureToggleManager>();
+
+            Assert.True(manager.IsEnabled("Search"));
+            config["FeatureToggles:Search"] = "false";
+            Assert.False(manager.IsEnabled("Search"));
         }
 
         [Fact]

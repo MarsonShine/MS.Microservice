@@ -30,7 +30,7 @@ namespace MS.Microservice.Core.Functional
             {
                 return F.Success(await operation());
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 return F.ExceptionThrown(ex);
             }

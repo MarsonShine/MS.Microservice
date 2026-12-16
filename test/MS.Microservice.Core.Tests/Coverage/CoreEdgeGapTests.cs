@@ -107,6 +107,16 @@ namespace MS.Microservice.Core.Tests.Coverage
             Assert.Equal(0, F.Remainder(10, 5));
         }
 
+        [Theory]
+        [InlineData(int.MinValue, -1, 0)]
+        [InlineData(-1, int.MinValue, int.MaxValue)]
+        [InlineData(int.MinValue, int.MinValue, 0)]
+        [InlineData(-13, -5, 2)]
+        public void RemainderIsNonnegativeForEveryDivisorSign(int dividend, int divisor, int expected)
+        {
+            Assert.Equal(expected, F.Remainder(dividend, divisor));
+        }
+
         // ===== F - ApplyR =====
         [Fact]
         public void F_ApplyR_3Args()

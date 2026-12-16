@@ -32,7 +32,7 @@ namespace MS.Microservice.Core.Extension
             {
                 return Result<T>.Success(await operation());
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 return Result<T>.Fail(ex);
             }

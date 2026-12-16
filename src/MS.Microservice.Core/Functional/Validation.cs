@@ -36,10 +36,8 @@ namespace MS.Microservice.Core.Functional
     /// </summary>
     public readonly struct Validation<T> : IEquatable<Validation<T>>
     {
-        internal IEnumerable<Error> Errors
-        {
-            get;
-        }
+        private readonly IEnumerable<Error>? _errors;
+        internal IEnumerable<Error> Errors => _errors ?? [];
         private readonly T? _value;
 
         public bool IsValid
@@ -60,7 +58,7 @@ namespace MS.Microservice.Core.Functional
         private Validation(IEnumerable<Error> errors)
         {
             IsValid = false;
-            Errors = errors;
+            _errors = errors;
             _value = default;
         }
 
@@ -68,7 +66,6 @@ namespace MS.Microservice.Core.Functional
         {
             IsValid = true;
             _value = right;
-            Errors = [];
         }
 
         // the Return function for Validation
@@ -153,11 +150,9 @@ namespace MS.Microservice.Core.Functional
     {
         public readonly struct Invalid
         {
-            internal IEnumerable<Error> Errors
-            {
-                get;
-            }
-            internal Invalid(IEnumerable<Error> errors) => Errors = errors;
+            private readonly IEnumerable<Error>? _errors;
+            internal IEnumerable<Error> Errors => _errors ?? [];
+            internal Invalid(IEnumerable<Error> errors) => _errors = errors;
 
             /// <summary>取第一个 <see cref="Error"/> 的 <see cref="Error.Code"/>，便于单错误场景下的断言。</summary>
             public string Code => Errors.FirstOrDefault()?.Code ?? string.Empty;

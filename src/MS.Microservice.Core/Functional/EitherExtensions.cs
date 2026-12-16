@@ -39,7 +39,7 @@ namespace MS.Microservice.Core.Functional
             {
                 return F.Right(await operation());
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 return F.Left(Error.FromException(ex, code));
             }

@@ -15,9 +15,9 @@ namespace MS.Microservice.Core.FeatureManager
             /// <returns>服务集合。</returns>
             public IServiceCollection AddFeatureToggle(IConfiguration configuration)
             {
-                // 注册功能开关提供者
-                services.AddSingleton<IFeatureToggleProvider, ConfigurationFeatureToggleProvider>();
-                // 注册功能开关管理器
+                ArgumentNullException.ThrowIfNull(services);
+                ArgumentNullException.ThrowIfNull(configuration);
+                services.AddSingleton<IFeatureToggleProvider>(new ConfigurationFeatureToggleProvider(configuration));
                 services.AddSingleton<FeatureToggleManager>();
 
                 return services;

@@ -56,6 +56,38 @@ namespace MS.Microservice.Core.Tests.Extensions
             Assert.Contains(5, added);
             Assert.Equal(5, list.Count);
         }
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void RemoveAll_RemovesTheSelectedInstanceAmongEqualValues(int kind)
+        {
+            var first = new string('x', 2);
+            var second = new string('x', 2);
+            ICollection<string> items = kind switch
+            {
+                0 => new List<string>(),
+                1 => new System.Collections.ObjectModel.Collection<string>(),
+                _ => new LinkedList<string>()
+            };
+            items.Add(first);
+            items.Add(second);
+
+            var removed = items.RemoveAll(item => ReferenceEquals(item, second));
+
+            Assert.Same(second, Assert.Single(removed));
+            Assert.Same(first, Assert.Single(items));
+        }
+
+        [Fact]
+        public void RemoveAll_LeavesSourceIntactWhenPredicateFails()
+        {
+            ICollection<int> items = new List<int> { 1, 2, 3 };
+            Assert.Throws<InvalidOperationException>(() =>
+                items.RemoveAll(item => item == 3 ? throw new InvalidOperationException() : item == 1));
+            Assert.Equal([1, 2, 3], items);
+        }
+
         [Fact]
         public void RemoveAll_RemovesMatchingItems()
         {

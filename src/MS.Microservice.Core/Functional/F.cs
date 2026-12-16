@@ -76,8 +76,9 @@ namespace MS.Microservice.Core.Functional
 
         public static int Remainder(int dividend, int divisor)
         {
-            int r = dividend % divisor;
-            return r < 0 ? r + Math.Abs(divisor) : r;
+            // Widen before both remainder and Abs so Int32.MinValue is representable.
+            long remainder = (long)dividend % divisor;
+            return (int)(remainder < 0 ? remainder + Math.Abs((long)divisor) : remainder);
         }
 
         public static Func<A, R> ApplyR<A, B, R>(Func<A, B, R> f, B b) => a => f(a, b);

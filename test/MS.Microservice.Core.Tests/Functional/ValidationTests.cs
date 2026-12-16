@@ -8,6 +8,23 @@ namespace MS.Microservice.Core.Tests.Functional
         // ─── Factory methods ───
 
         [Fact]
+        public void DefaultValidation_BehavesLikeFailureWithoutErrors()
+        {
+            Validation<int> value = default;
+            var empty = Validation<int>.Fail();
+            Assert.True(value.IsInvalid);
+            Assert.Equal(empty, value);
+            Assert.Equal(empty.GetHashCode(), value.GetHashCode());
+            Assert.Equal("Invalid([])", value.ToString());
+            Assert.Empty(value.Match(errors => errors, _ => throw new InvalidOperationException()));
+
+            Validation.Invalid invalid = default;
+            Assert.Empty(invalid.Code);
+            Assert.Empty(invalid.Message);
+            Assert.Equal(empty, (Validation<int>)invalid);
+        }
+
+        [Fact]
         public void Valid_CreatesValidValidation()
         {
             var v = F.Valid(42);

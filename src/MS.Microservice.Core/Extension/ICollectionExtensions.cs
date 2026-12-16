@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -53,13 +54,35 @@ namespace MS.Microservice.Core.Extension
 
             public IList<T> RemoveAll(Func<T, bool> predicate)
             {
-                var items = source.Where(predicate).ToList();
+                ArgumentNullException.ThrowIfNull(source);
+                ArgumentNullException.ThrowIfNull(predicate);
+                if (source is IList<T> list)
+                {
+                    return RemoveMatches(list, predicate);
+                }
+                if (source is LinkedList<T> linked)
+                {
+                    var nodes = new List<LinkedListNode<T>>();
+                    for (var node = linked.First; node is not null; node = node.Next)
+                    {
+                        if (predicate(node.Value))
+                        {
+                            nodes.Add(node);
+                        }
+                    }
 
+                    foreach (var node in nodes)
+                    {
+                        linked.Remove(node);
+                    }
+                    return nodes.ConvertAll(node => node.Value);
+                }
+
+                var items = source.Where(predicate).ToList();
                 foreach (var item in items)
                 {
                     source.Remove(item);
                 }
-
                 return items;
             }
 
@@ -74,6 +97,64 @@ namespace MS.Microservice.Core.Extension
                     }
                 }
                 return true;
+            }
+        }
+
+        private static List<T> RemoveMatches<T>(IList<T> list, Func<T, bool> predicate)
+        {
+            // Evaluate once before any mutation. Equal items need not match the same predicate.
+            var length = list.Count;
+            var matches = ArrayPool<bool>.Shared.Rent(length);
+            try
+            {
+                int count = 0;
+                int index = 0;
+                foreach (var item in list)
+                {
+                    var match = predicate(item);
+                    matches[index++] = match;
+                    if (match)
+                    {
+                        count++;
+                    }
+                }
+
+                var removed = new List<T>(count);
+                if (count == 0)
+                {
+                    return removed;
+                }
+
+                if (list is List<T> values)
+                {
+                    index = 0;
+                    values.RemoveAll(item =>
+                    {
+                        if (!matches[index++])
+                        {
+                            return false;
+                        }
+                        removed.Add(item);
+                        return true;
+                    });
+                }
+                else
+                {
+                    for (int i = length - 1; i >= 0; i--)
+                    {
+                        if (matches[i])
+                        {
+                            removed.Add(list[i]);
+                            list.RemoveAt(i);
+                        }
+                    }
+                    removed.Reverse();
+                }
+                return removed;
+            }
+            finally
+            {
+                ArrayPool<bool>.Shared.Return(matches);
             }
         }
 

@@ -71,14 +71,19 @@ namespace MS.Microservice.Lab.Application.Users
         public async IAsyncEnumerable<ValidationResult> ValidateAsync(ValidationContext validationContext,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            // Match the original boundary: only catalog lookup failures are mapped to user.roles.
-            var lookup = await EitherExtensions.TryAsync(() => users.GetAllRolesAsync(cancellationToken), "user.roles");
-            if (lookup.IsLeft)
+            // This validation rule reports every lookup failure, including cancellation, as user.roles.
+            List<Domain.Aggregates.IdentityModel.Role> roles;
+            try
             {
-                LookupError = lookup.Left;
+                roles = await users.GetAllRolesAsync(cancellationToken);
+            }
+            catch (Exception error)
+            {
+                LookupError = Error.FromException(error, "user.roles");
                 yield break;
             }
-            if (request.EnsureRolesExist(lookup.Right).IsNone)
+
+            if (request.EnsureRolesExist(roles).IsNone)
             {
                 yield return new ValidationResult(RoleErrorDetail, [nameof(UserCreatedCommand.Roles)]);
             }
