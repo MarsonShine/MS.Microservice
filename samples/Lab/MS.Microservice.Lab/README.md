@@ -2,6 +2,15 @@
 
 This host contains local-identity, file, functional and event-sourcing examples. It does not run inside the production reference host. The default launch profile uses the Lab environment and port 5210.
 
+首次直接启动 Lab 前，在仓库根目录初始化任务、审计与敏感数据三个 SQLite 示例库。使用 `build/start-local.ps1 -Lab` 时脚本已在发布目录执行这一步。
+
+```powershell
+$labRoot = (Resolve-Path samples/Lab/MS.Microservice.Lab).Path
+dotnet run --project samples/Lab/MS.Microservice.Lab.DatabaseMigrator -c Release -- --context tool-demos --lab-root $labRoot
+```
+
+`--lab-root` 指向 Web 宿主实际内容根目录。迁移工具不加载 Web 项目的 appsettings。自定义存储路径时，为两个进程提供一致的 `ToolDemos__AuditStorageDirectory`、`ToolDemos__TaskCenterDirectory` 环境变量，或把对应的配置参数传入迁移命令。自定义 Web 根时同时传入 `--webroot`。迁移可重复执行，只初始化空库，不升级或清空已有表。原有 `--context all` 仍只迁移 Activation 和 EventStore。
+
 Lab 笔记可以按共享表租户隔离。启用前先运行 `tenant-notes` 迁移，然后配置可信发行方、租户成员和 SQLite 路径。端点默认关闭。[配置与第一条笔记](../../../MS.Microservice.MultiTenancy/README.md)
 
 Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS.Microservice.Lab.Azure/README.md) 控制台项目。
@@ -131,7 +140,7 @@ curl.exe -X POST http://localhost:5210/api/lab/tools/images/process `
 
 支持 UTF-8 TXT／MD／JSON／CSV、DOCX、PDF；PNG／JPEG／WebP 必须设置 `useOcr=true`。PDF 先提取文字层，仅在启用 OCR 时识别无文字页面。OCR 仍需上述 Python、依赖和本地模型，普通文本、DOCX、带文字层 PDF 无需 Python。单文件 20 MiB、PDF 50 页、正文 200 万字符；不支持密码文件或旧版 `.doc`，提取不到正文时任务失败，详细异常查看宿主日志。
 
-任务 SQLite 默认位于 `.tools/task-center/tasks.db`，检索索引位于 `.tools/document-search`；可通过 `ToolDemos:TaskCenterDirectory`、`ToolDemos:SearchIndexDirectory` 配置 webroot 之外的目录。两者跨重启保留，首版只运行一个宿主实例；Lab 自动创建自己的演示数据库，生产接入由宿主管理迁移。后台索引任务声明为可安全重试，重启保留执行历史并恢复未完成任务；版本规则阻止较旧任务覆盖更新或删除。
+任务 SQLite 默认位于 `.tools/task-center/tasks.db`，检索索引位于 `.tools/document-search`；可通过 `ToolDemos:TaskCenterDirectory`、`ToolDemos:SearchIndexDirectory` 配置 webroot 之外的目录。两者跨重启保留，首版只运行一个宿主实例；Lab 以读写模式打开已初始化的演示库，生产接入由宿主管理迁移。后台索引任务声明为可安全重试，重启保留执行历史并恢复未完成任务；版本规则阻止较旧任务覆盖更新或删除。
 
 商品 CSV 也可以交给任务中心处理。先用 `Lab.DatabaseMigrator --context data-transfer` 初始化独立的 SQLite 库，再上传 CSV 并提交导入。成功后能下载错误报告，也能把这次导入的商品导出来。 [启动命令、接口与示例文件](../../../MS.Microservice.Tasks/docs/data-transfer-jobs-design.md)
 
@@ -184,7 +193,7 @@ Redis 模式下，本地条目过期后可从共享层取值，此时 `sourceRea
 
 入口上的 `[AuditOperation]` 自动建立身份，EF 模型声明选择字段，业务 action 只修改实体并保存。变化 JSON 的 `beforeKnown=false` 表示不知道原值，不能解释为原值为 null。审批业务和审计在同一事务中保存；已审批或并发冲突返回 409。其他用户的订单、操作明细均返回 404。
 
-演示 SQLite 保存在 `.tools/audit-demo/auditing.db`，跨重启保留；`ToolDemos:AuditStorageDirectory` 可改为 webroot 外的私有目录。Lab 启动只自动初始化自己的演示库，不连接性能测试 PostgreSQL。生产组件的迁移、字段选择与使用限制见 [EFCore 接入](../../../MS.Microservice.Persistence/src/MS.Microservice.Persistence.EFCore/README.md#automatic-business-auditing)，采集流程见 [技术设计](../../../MS.Microservice.Persistence/docs/automatic-auditing.md)。
+演示 SQLite 保存在 `.tools/audit-demo/auditing.db`，跨重启保留；`ToolDemos:AuditStorageDirectory` 可改为 webroot 外的私有目录。启动前运行 `tool-demos`，Web 启动时不建表。生产组件的迁移、字段选择与使用限制见 [EFCore 接入](../../../MS.Microservice.Persistence/src/MS.Microservice.Persistence.EFCore/README.md#automatic-business-auditing)，采集流程见 [技术设计](../../../MS.Microservice.Persistence/docs/automatic-auditing.md)。
 
 ## 图片后台批处理
 

@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MS.Microservice.Lab.Tests" />
+    <InternalsVisibleTo Include="MS.Microservice.Lab" />
+    <InternalsVisibleTo Include="MS.Microservice.Lab.DatabaseMigrator" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
@@ -30,6 +32,7 @@
     <ProjectReference Include="../../../MS.Microservice.MultiTenancy/src/MS.Microservice.MultiTenancy.EFCore/MS.Microservice.MultiTenancy.EFCore.csproj" />
     <ProjectReference Include="../../../src/MS.Microservice.Core/MS.Microservice.Core.csproj" />
     <ProjectReference Include="../../../src/MS.Microservice.Search/MS.Microservice.Search.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.Tasks/src/MS.Microservice.Tasks.EFCore/MS.Microservice.Tasks.EFCore.csproj" />
     <ProjectReference Include="../../../MS.Microservice.Persistence/src/MS.Microservice.Persistence.EFCore/MS.Microservice.Persistence.EFCore.csproj" />
     <ProjectReference Include="../MS.Microservice.Lab.Domain/MS.Microservice.Lab.Domain.csproj" />
   </ItemGroup>

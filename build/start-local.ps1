@@ -44,6 +44,9 @@ try {
         }
         $publish = Join-Path $root "artifacts/local/publish/$hostName/$Provider"
         Invoke-CheckedDotnet publish $application -c Release --no-build --output $publish --verbosity quiet
+        if ($Lab) {
+            Invoke-CheckedDotnet run --project samples/Lab/MS.Microservice.Lab.DatabaseMigrator -c Release --no-build -- --context tool-demos --lab-root $publish
+        }
     }
     finally { Pop-Location }
     $assembly = Join-Path $publish $assemblyName

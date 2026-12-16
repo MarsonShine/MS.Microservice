@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using MS.Microservice.Core.Auditing;
+using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Domain;
 using MS.Microservice.Domain.Events;
 using MS.Microservice.Infrastructure.EventSourcing;
@@ -32,6 +34,11 @@ if (target is "activation" or "all")
 if (target is "eventstore" or "all")
 {
     await MigrateEventStoreAsync(builder.Configuration);
+}
+
+if (target == "tool-demos")
+{
+    await MigrateToolDemosAsync(builder.Configuration);
 }
 
 if (target == "data-transfer")
@@ -65,14 +72,14 @@ static string GetRequiredContext(string[] args)
     if (contextIndex < 0 || contextIndex == args.Length - 1)
     {
         throw new ArgumentException(
-            "Use --context activation, eventstore, data-transfer, tenant-notes, search, search-rebuild, search-rollback, or all.");
+            "Use --context activation, eventstore, tool-demos, data-transfer, tenant-notes, search, search-rebuild, search-rollback, or all.");
     }
 
     var target = args[contextIndex + 1].ToLowerInvariant();
-    return target is "activation" or "eventstore" or "data-transfer" or "tenant-notes" or "search" or "search-rebuild" or "search-rollback" or "all"
+    return target is "activation" or "eventstore" or "tool-demos" or "data-transfer" or "tenant-notes" or "search" or "search-rebuild" or "search-rollback" or "all"
         ? target
         : throw new ArgumentException(
-            $"Unsupported migration target '{target}'. Use activation, eventstore, data-transfer, tenant-notes, search, search-rebuild, search-rollback, or all.");
+            $"Unsupported migration target '{target}'. Use activation, eventstore, tool-demos, data-transfer, tenant-notes, search, search-rebuild, search-rollback, or all.");
 }
 
 static string AbsolutePath(IConfiguration configuration, string option)
@@ -125,4 +132,36 @@ static string GetRequiredConnectionString(IConfiguration configuration, string n
     return !string.IsNullOrWhiteSpace(connectionString)
         ? connectionString
         : throw new InvalidOperationException($"ConnectionStrings:{name} is required.");
+}
+
+static async Task MigrateToolDemosAsync(IConfiguration configuration)
+{
+    var root = AbsolutePath(configuration, "lab-root");
+    var web = Path.GetFullPath(Path.Combine(root, configuration["webroot"] ?? "wwwroot"));
+    string Database(string? setting, string fallback, string file)
+    {
+        var configured = setting is null ? null : configuration["ToolDemos:" + setting]?.Trim();
+        var directory = Path.GetFullPath(Path.Combine(root, string.IsNullOrEmpty(configured) ? fallback : configured));
+        var relative = Path.GetRelativePath(web, directory);
+        if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Tool databases must be outside the web root.");
+        }
+        Directory.CreateDirectory(directory);
+        return new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(directory, file),
+            Pooling = false
+        }.ToString();
+    }
+
+    await using var audit = new AuditDemoContext(new DbContextOptionsBuilder<AuditDemoContext>()
+        .UseSqlite(Database("AuditStorageDirectory", ".tools/audit-demo", "auditing.db")).Options, new AuditOperationContext());
+    await using var sensitive = new SensitiveDemoContext(new DbContextOptionsBuilder<SensitiveDemoContext>()
+        .UseSqlite(Database(null, ".tools/sensitive-data", "records.db")).Options, new AuditOperationContext());
+    await using var tasks = new LabTasksDbContext(new DbContextOptionsBuilder<LabTasksDbContext>()
+        .UseSqlite(Database("TaskCenterDirectory", ".tools/task-center", "tasks.db")).Options);
+    await audit.Database.EnsureCreatedAsync();
+    await sensitive.Database.EnsureCreatedAsync();
+    await tasks.Database.EnsureCreatedAsync();
 }

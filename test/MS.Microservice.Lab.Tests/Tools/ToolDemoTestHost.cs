@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Coravel;
@@ -30,6 +31,19 @@ internal sealed class ToolDemoTestHost : IDisposable
 {
     private readonly WebApplication _app;
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "ms-tool-api-tests-" + Guid.NewGuid().ToString("N"));
+    private static void InitializeDatabase<T>(IServiceScope scope) where T : Microsoft.EntityFrameworkCore.DbContext
+    {
+        var connection = scope.ServiceProvider.GetRequiredService<T>().Database.GetConnectionString();
+        var settings = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connection)
+        {
+            Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate
+        };
+        Directory.CreateDirectory(Path.GetDirectoryName(settings.DataSource)!);
+        var db = scope.ServiceProvider.GetRequiredService<T>();
+        db.Database.SetConnectionString(settings.ToString());
+        db.Database.EnsureCreated();
+    }
+
     public HttpClient Client
     {
         get;
@@ -86,6 +100,22 @@ internal sealed class ToolDemoTestHost : IDisposable
             options.SwaggerXmlFile = Path.ChangeExtension(typeof(ToolDemoFiles).Assembly.Location, ".xml");
         });
         _app = builder.Build();
+        using (var scope = _app.Services.CreateScope())
+        {
+            if (includeAuditing)
+            {
+                InitializeDatabase<AuditDemoContext>(scope);
+            }
+            if (includeSensitiveData)
+            {
+                InitializeDatabase<SensitiveDemoContext>(scope);
+            }
+            if (includeTaskCenter)
+            {
+                InitializeDatabase<LabTasksDbContext>(scope);
+            }
+        }
+
         _app.UseRouting();
         _app.UseAuthentication();
         if (tenantNotesEnabled)
