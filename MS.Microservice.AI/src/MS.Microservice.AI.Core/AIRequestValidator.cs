@@ -153,14 +153,7 @@ internal static class AIRequestValidator
 
     public static void ValidateImageEditRequest(AIImageEditRequest request, AIPayloadLimitOptions? payloadLimits = null)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        if (string.IsNullOrWhiteSpace(request.Prompt))
-        {
-            throw new AIConfigurationException("AI image edit request must include a prompt.");
-        }
-
-        ValidateCharacterLimit(request.Prompt.Length, payloadLimits?.MaxImagePromptCharacters, "AI image edit request prompt");
+        ValidateImageEditFields(request, payloadLimits);
         ValidateBinaryContent(request.Image, "AI image edit request image");
         ValidateByteLimit(request.Image.Content.LongLength, payloadLimits?.MaxImageBytes, "AI image edit request image");
 
@@ -169,7 +162,18 @@ internal static class AIRequestValidator
             ValidateBinaryContent(request.Mask, "AI image edit request mask");
             ValidateByteLimit(request.Mask.Content.LongLength, payloadLimits?.MaxImageMaskBytes, "AI image edit request mask");
         }
+    }
 
+    internal static void ValidateImageEditFields(AIImageEditRequest request, AIPayloadLimitOptions? payloadLimits)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (string.IsNullOrWhiteSpace(request.Prompt))
+        {
+            throw new AIConfigurationException("AI image edit request must include a prompt.");
+        }
+
+        ValidateCharacterLimit(request.Prompt.Length, payloadLimits?.MaxImagePromptCharacters, "AI image edit request prompt");
         ValidateCommonRequestFields(request.Provider, request.Model, request.Scenario);
         ValidateImageRequestFields(request.Count, request.Size, request.Quality, request.ResponseFormat, request.Timeout);
     }

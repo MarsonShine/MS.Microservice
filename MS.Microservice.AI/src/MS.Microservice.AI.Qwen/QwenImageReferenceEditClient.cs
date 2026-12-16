@@ -13,9 +13,16 @@ public sealed class QwenImageReferenceEditClient(
     IEnumerable<IAIImageEditProvider> providers,
     IOptions<AIPayloadLimitOptions>? payloadLimits = null) : IQwenImageReferenceEditClient
 {
-    private readonly IAIModelResolver modelResolver = modelResolver;
-    private readonly QwenImageEditProvider provider = (QwenImageEditProvider)providers.First(p => p.Name == QwenProviderDefaults.ProviderName);
-    private readonly IOptions<AIPayloadLimitOptions>? payloadLimits = payloadLimits;
+    private readonly QwenImageEditProvider provider = providers.OfType<QwenImageEditProvider>().SingleOrDefault()
+        ?? throw new AIConfigurationException("Qwen image editing requires the Qwen provider.");
+    private readonly AIProductionPipeline? pipeline;
+
+    public QwenImageReferenceEditClient(IAIModelResolver modelResolver, IEnumerable<IAIImageEditProvider> providers,
+        IOptions<AIPayloadLimitOptions> payloadLimits, AIProductionPipeline pipeline)
+        : this(modelResolver, providers, payloadLimits)
+    {
+        this.pipeline = pipeline;
+    }
 
     public async ValueTask<AIImageResponse> EditReferenceAsync(
         QwenImageReferenceEditRequest request,
@@ -23,30 +30,45 @@ public sealed class QwenImageReferenceEditClient(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (string.IsNullOrWhiteSpace(request.Prompt))
-        {
-            throw new AIConfigurationException("Qwen image reference edit request must include a prompt.");
-        }
-
         if (string.IsNullOrWhiteSpace(request.ReferenceImageUrl))
         {
             throw new AIConfigurationException("Qwen image reference edit request must include a ReferenceImageUrl.");
         }
 
-        // Resolve model via the standard AI model resolver
-        var resolvedModel = modelResolver.ResolveImageEditModel(new AIImageEditRequest
+        // The resolver takes a binary edit request but only reads routing fields.
+        var routing = new AIImageEditRequest
         {
             Prompt = request.Prompt,
-            Image = new AIBinaryContent { Content = [0] }, // dummy; resolution only reads Provider/Model/Scenario
-            Provider = null,
+            Image = new AIBinaryContent { Content = [] },
+            Provider = request.Model is null ? null : QwenProviderDefaults.ProviderName,
             Model = request.Model,
             Scenario = request.Scenario,
             RequestId = request.RequestId,
             Count = request.Count,
             Size = request.Size,
             Timeout = request.Timeout,
-        });
+        };
+        AIRequestValidator.ValidateImageEditFields(routing, payloadLimits?.Value);
+        var resolvedModel = modelResolver.ResolveImageEditModel(routing);
+        if (!string.Equals(resolvedModel.Provider, provider.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AIConfigurationException("Reference-image editing requires a Qwen image edit model.");
+        }
 
-        return await provider.EditReferenceAsync(resolvedModel, request, cancellationToken).ConfigureAwait(false);
+        if (pipeline is null)
+        {
+            return await provider.EditReferenceAsync(resolvedModel, request, cancellationToken).ConfigureAwait(false);
+        }
+
+        var context = new AIRequestContext
+        {
+            Provider = resolvedModel.Provider,
+            Model = resolvedModel.Model,
+            Capability = AICapability.ImageEdit,
+            Scenario = resolvedModel.Scenario,
+            RequestId = request.RequestId
+        };
+        return await pipeline.ExecuteAsync(context, token => provider.EditReferenceAsync(resolvedModel, request, token),
+            response => response.Usage, cancellationToken).ConfigureAwait(false);
     }
 }

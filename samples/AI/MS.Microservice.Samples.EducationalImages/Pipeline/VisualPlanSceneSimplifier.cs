@@ -118,11 +118,6 @@ public static class VisualPlanSceneSimplifier
             .Any(word => word.Length > 3 && lowerText.Contains(word.ToLowerInvariant(), StringComparison.Ordinal));
     }
 
-    private static bool ContainsAny(string value, IEnumerable<string> keywords)
-    {
-        return keywords.Any(keyword => value.Contains(keyword, StringComparison.OrdinalIgnoreCase));
-    }
-
     private static bool ContainsAny(string value, params string[] keywords)
     {
         return keywords.Any(keyword => value.Contains(keyword, StringComparison.OrdinalIgnoreCase));

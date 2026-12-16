@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MS.Microservice.AI.Abstractions;
@@ -123,6 +125,87 @@ public sealed class QwenMediaProviderTests
     }
 
     // ── Reference-image edit (multimodal) tests ──
+
+    [Fact]
+    public async Task ReferenceClientChecksLimitsAndProviderBeforeDispatch()
+    {
+        var options = CreateOptions();
+        options.Providers["Other"] = new AIProviderRegistrationOptions();
+        options.Models.ImageEdit["Default"] = new AIImageModelOptions
+        {
+            Provider = "Other",
+            Model = "wrong-model"
+        };
+        var handler = new TestHandler(_ => throw new InvalidOperationException("Unexpected HTTP request"));
+        var client = new QwenImageReferenceEditClient(new DefaultAIModelResolver(Options.Create(options)),
+            [CreateImageEditProvider(handler)], Options.Create(new AIPayloadLimitOptions
+            {
+                MaxImagePromptCharacters = 4
+            }));
+        var request = new QwenImageReferenceEditRequest
+        {
+            Prompt = "edit",
+            ReferenceImageUrl = "https://example.com/source.png"
+        };
+
+        var mismatch = await Assert.ThrowsAsync<AIConfigurationException>(() => client.EditReferenceAsync(request).AsTask());
+        Assert.Contains("Qwen", mismatch.Message);
+        var explicitModel = request with
+        {
+            Model = "qwen-image"
+        };
+        var limit = await Assert.ThrowsAsync<AIConfigurationException>(() =>
+            client.EditReferenceAsync(explicitModel with
+            {
+                Prompt = "longer"
+            }).AsTask());
+        Assert.Contains("4 characters", limit.Message);
+        await Assert.ThrowsAsync<AIConfigurationException>(() =>
+            client.EditReferenceAsync(explicitModel with
+            {
+                Count = 0
+            }).AsTask());
+        await Assert.ThrowsAsync<AIConfigurationException>(() =>
+            client.EditReferenceAsync(explicitModel with
+            {
+                Timeout = TimeSpan.Zero
+            }).AsTask());
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ReferenceClientUsesQwenAndHonorsRegisteredRateLimiter()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AI:DefaultProvider"] = "Other",
+            ["AI:Providers:Other:ApiKey"] = "test",
+            ["AI:Providers:Qwen:ApiKey"] = "test"
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddMicroserviceAI(config).AddQwen();
+        services.AddSingleton<IAIRateLimiter>(new RejectingLimiter());
+        var handler = new TestHandler(_ => throw new InvalidOperationException("Unexpected HTTP request"));
+        services.AddSingleton<IHttpClientFactory>(new TestHttpClientFactory(handler));
+        await using var container = services.BuildServiceProvider();
+        var client = container.GetRequiredService<IQwenImageReferenceEditClient>();
+        var request = new QwenImageReferenceEditRequest
+        {
+            Prompt = "edit",
+            Model = "qwen-image",
+            ReferenceImageUrl = "https://example.com/source.png"
+        };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.EditReferenceAsync(request).AsTask());
+        Assert.Equal("Rejected Qwen ImageEdit", error.Message);
+        Assert.Empty(handler.Requests);
+    }
+
+    private sealed class RejectingLimiter : IAIRateLimiter
+    {
+        public ValueTask<AIRateLimitLease> AcquireAsync(AIRequestContext context, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException($"Rejected {context.Provider} {context.Capability}");
+    }
 
     [Fact]
     public async Task EditReferenceAsync_ShouldUseMultimodalGenerationEndpoint()
