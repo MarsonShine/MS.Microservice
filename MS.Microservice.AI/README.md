@@ -5,6 +5,8 @@
 | 项目 | 用途 |
 |---|---|
 | AI.Abstractions | 请求、响应、能力和调用接口；业务按能力依赖它 |
+| AI.AgentHarness.Abstractions / AI.AgentHarness | [只读 Agent 循环](#只读-agent-循环)的契约和内存实现 |
+| AI.AgentHarness.Adapters | 将已有聊天提供商接入 Agent，逐次校验模型提案和用量 |
 | AI.Core | 配置解析、路由、限流/熔断/报告管线和公共传输逻辑 |
 | AI.OpenAI / Azure / DeepSeek / Qwen | 各 Provider 的端点、能力差异与数据映射 |
 | AI.QuestionGeneration | 可单独使用的题目生成 Harness，不属于教育图像场景 |
@@ -15,6 +17,22 @@
 先看[设计思路](docs/design.md)，再看 [AI.Core](src/MS.Microservice.AI.Core/README.md)。
 教育图像的编排和 Qwen 场景适配位于 samples/AI，不是这个模块的默认依赖。
 以下保留详细配置与能力说明。
+
+## 只读 Agent 循环
+
+第一阶段可以离线运行。从本目录执行以下命令，查看[库存查询示例](test/MS.Microservice.AI.AgentHarness.Tests/AgentLoopTests.cs)如何根据查询结果决定下一步。
+
+```powershell
+dotnet test test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentHarness.Tests.csproj -c Release
+```
+
+向 [AgentLoop](src/MS.Microservice.AI.AgentHarness/AgentLoop.cs) 提供决策源、只读工具、领域验收器和步数上限，再调用 `RunAsync(goal, cancellationToken)`。一次决策和一次查询各占一步。例如，提出查询、读取库存、提交答案共需三步。首次查询没有结果时，补查一次需要再预留两步。
+
+候选答案引用本次运行中有内容的读取步骤。内核核实引用，领域验收器判断证据是否支持结论。调用方通过 `StopReason` 和 `Steps` 查看停止原因及过程，只有验收通过时 `Answer` 才有值。轨迹可能含业务数据，应按需查看。
+
+要接入模型，请在宿主中用 `AgentDefinition` 注册授权策略、工具契约、验收器和预算。将已解析的聊天路由与匹配的提供商交给 [ChatModelGateway](src/MS.Microservice.AI.AgentHarness.Adapters/ChatModelGateway.cs)。领域指令来自宿主，目标、查询结果和纠错反馈一律放在用户消息里。宿主应限制工具的实际权限，确保查询处理器只能读取数据。
+
+一次逻辑决策可能发送多次请求。适配器将提供商的重试次数设为零，内核逐次预留请求额度。宿主也要关闭传输层的自动重发和重定向。设置费用上限时，请用 `ModelPricing` 给出可信的单次费用上界和输入输出单价。缺少用量回执时，已预留的费用仍计入预算。可用[受控传输测试](test/MS.Microservice.AI.AgentHarness.Tests/ModelBoundaryTests.cs)核对请求和消息内容。阶段边界见[设计与实现计划](../docs/agent-harness-v1/README.md)。
 
 ---
 教育图像场景已迁至 samples/AI/MS.Microservice.Samples.EducationalImages。使用该场景时引用场景类库，调用 services.AddImagePromptPipeline()；Qwen 参考图适配还需 services.AddQwenEducationalImages()。通用 AddQwen() 不注册场景适配器。

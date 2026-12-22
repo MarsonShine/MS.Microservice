@@ -2,6 +2,10 @@
 Status: idle
 Task: none
 
+2026-12-22 [Agent Harness V1 P2](../validation/T-20261222-AGENT-HARNESS-P2/summary.md) 已通过模型与工具边界验收。AI 解决方案 302 项测试和 46 项架构测试通过。
+
+2026-12-22 [Agent Harness V1 第一阶段](../validation/T-20261222-AGENT-HARNESS-P1/summary.md) 已完成，只读循环验收通过。按要求停在第一阶段。
+
 2026-12-16 已完成 Harness v4 同步和出题请求数据隔离，验证范围见[当前状态](../status.md)。
 
 2026-12-16 [仓库排查及剩余问题修复](../validation/T-20261216-AUDIT/summary.md) 已归档。整解 Release 构建 0 警告、0 错误，3,971 项通过、0 项失败、160 项跳过。渲染及任务队列重点测试连续 3 轮通过。Lab 示例库改由显式命令初始化，17 个包通过 .NET 11 API 基线检查。

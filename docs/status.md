@@ -1,7 +1,11 @@
 # 当前状态
-更新：2026-12-16
+更新：2026-12-22
 Status: idle
 Task: none
+
+2026-12-22 [Agent Harness V1 P2](validation/T-20261222-AGENT-HARNESS-P2/summary.md) 已通过模型与工具边界验收。AI 解决方案 302 项测试和 46 项架构测试通过。
+
+2026-12-22 [Agent Harness V1](agent-harness-v1/README.md) 已完成[第一阶段验收](validation/T-20261222-AGENT-HARNESS-P1/summary.md)。脚本模型、只读工具和独立验收器在内存中跑通，AI 解决方案 285 项测试通过，含新增的 24 项。
 
 2026-12-16 项目和 Copilot 入口已同步 Harness v4。出题模块的生成、审查与修复共用[输入边界](../MS.Microservice.AI/src/MS.Microservice.AI.QuestionGeneration/docs/ARCHITECTURE.md#8-prompt-数据边界)。AI 解决方案 Release 测试 261 项通过，含出题模块 29 项。测试使用模拟请求验证消息分离，未测真实模型的抗注入效果。
 

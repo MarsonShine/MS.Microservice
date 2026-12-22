@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Agent Harness 的非流式聊天适配器和提案解析器。</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />
+    <ProjectReference Include="../MS.Microservice.AI.AgentHarness.Abstractions/MS.Microservice.AI.AgentHarness.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

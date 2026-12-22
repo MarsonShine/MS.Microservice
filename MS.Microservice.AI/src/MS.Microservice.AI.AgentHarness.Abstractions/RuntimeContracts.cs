@@ -1,0 +1,89 @@
+using System.Collections.Immutable;
+
+namespace MS.Microservice.AI.AgentHarness.Abstractions;
+
+/// <summary>由宿主从可信身份建立。租户、发起人和代理执行身份均不可由模型指定。</summary>
+public sealed record AgentIdentity(string TenantId, string SubjectId, string AgentId);
+
+public interface IAgentAuthorization
+{
+    bool CanRun(AgentIdentity actor, string domain);
+
+    /// <summary>参数为空时仅询问能否展示工具。真正调用前仍要按具体资源重新授权。</summary>
+    bool CanUse(AgentIdentity actor, string domain, string tool, string? argument);
+}
+
+/// <summary>校验器只检查已有数据。需要查询外部系统时，请注册独立工具。</summary>
+public sealed record ToolContract(
+    string Name,
+    string Version,
+    string Description,
+    Func<string, bool> AcceptsInput,
+    Func<string, bool> AcceptsOutput);
+
+public abstract record AgentTool(ToolContract Contract);
+
+public sealed record QueryTool(ToolContract Contract, IReadOnlyTool Handler) : AgentTool(Contract);
+
+/// <summary>所有限制由宿主给定。费用使用宿主报价的货币单位，运行中不能增加额度。</summary>
+public sealed record AgentLimits(
+    int MaxSteps,
+    int MaxDecisions,
+    int MaxRequests,
+    int MaxToolCalls,
+    TimeSpan Timeout,
+    decimal? MaxCost = null,
+    int MaxAttemptsPerDecision = 3);
+
+/// <summary>一次逻辑决策可能因格式降级或瞬时故障发起多次请求。失败的尝试也占用额度。</summary>
+public sealed record AgentUsage(
+    int Decisions = 0,
+    int Requests = 0,
+    int ToolCalls = 0,
+    long Tokens = 0,
+    decimal Cost = 0,
+    int UnreportedRequests = 0);
+
+public enum ModelFailure
+{
+    UnsupportedFormat = 1,
+    Transient,
+    InvalidOutput,
+    Permanent
+}
+
+public enum ModelFormat
+{
+    Schema,
+    Json,
+    Text
+}
+
+public sealed record ModelAttemptStep(int Number, ModelFailure Failure, ModelFormat Format) : AgentStep(Number);
+
+public sealed record ModelInput(AgentContext Context, ImmutableArray<ToolDescription> Tools, ModelFormat Format);
+
+public sealed record ToolDescription(string Name, string Description);
+
+public sealed record ModelReply(
+    AgentProposal? Proposal,
+    ModelFailure? Failure = null,
+    int? Tokens = null,
+    decimal? Cost = null);
+
+/// <summary>每次调用最多发送一次请求，重试和格式降级由内核决定。</summary>
+public interface IModelGateway
+{
+    string Route
+    {
+        get;
+    }
+
+    /// <summary>无法给出单次费用上界时返回空值。此类路由不能用于设有硬费用上限的任务。</summary>
+    decimal? MaxRequestCost
+    {
+        get;
+    }
+
+    ValueTask<ModelReply> SendAsync(ModelInput input, CancellationToken cancellationToken);
+}

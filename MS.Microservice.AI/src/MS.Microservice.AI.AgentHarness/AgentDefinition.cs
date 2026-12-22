@@ -1,0 +1,118 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using MS.Microservice.AI.AgentHarness.Abstractions;
+
+namespace MS.Microservice.AI.AgentHarness;
+
+/// <summary>宿主在启动时装配领域能力。变更提示词、策略、工具或验收规则时应同时更新版本。</summary>
+public sealed class AgentDefinition
+{
+    public string Domain
+    {
+        get;
+    }
+    public string Version
+    {
+        get;
+    }
+    public AgentLimits Limits
+    {
+        get;
+    }
+    internal IGoalVerifier Verifier
+    {
+        get;
+    }
+    internal IAgentAuthorization Authorization
+    {
+        get;
+    }
+    internal IDecisionSource? Script
+    {
+        get;
+    }
+    internal IModelGateway? Model
+    {
+        get;
+    }
+    internal FrozenDictionary<string, AgentTool> Tools
+    {
+        get;
+    }
+
+    public AgentDefinition(
+        string domain,
+        string version,
+        AgentLimits limits,
+        IAgentAuthorization authorization,
+        IGoalVerifier verifier,
+        IEnumerable<AgentTool> tools,
+        IDecisionSource? script = null,
+        IModelGateway? model = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(domain);
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+        ArgumentNullException.ThrowIfNull(authorization);
+        ArgumentNullException.ThrowIfNull(verifier);
+        ArgumentNullException.ThrowIfNull(limits);
+        if ((script is null) == (model is null))
+        {
+            throw new ArgumentException("请选择一个决策源：脚本或模型。");
+        }
+
+        if (limits.MaxSteps <= 0 || limits.MaxDecisions <= 0 || limits.MaxRequests < 0 ||
+            limits.MaxToolCalls < 0 || limits.MaxAttemptsPerDecision <= 0 || limits.MaxCost < 0 ||
+            (limits.Timeout != Timeout.InfiniteTimeSpan && (limits.Timeout <= TimeSpan.Zero ||
+                limits.Timeout.TotalMilliseconds > uint.MaxValue - 1)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(limits));
+        }
+
+        if (model?.MaxRequestCost < 0 || (limits.MaxCost.HasValue && model is { MaxRequestCost: null }))
+        {
+            throw new ArgumentException("设置费用上限时，模型路由必须提供可信的单次费用上界。", nameof(model));
+        }
+
+        Domain = domain;
+        Version = version;
+        Limits = limits;
+        Authorization = authorization;
+        Verifier = verifier;
+        Script = script;
+        Model = model;
+        var registrations = tools.ToDictionary(tool => tool.Contract.Name, StringComparer.Ordinal);
+        foreach (var (name, tool) in registrations)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentException.ThrowIfNullOrWhiteSpace(tool.Contract.Version);
+            ArgumentNullException.ThrowIfNull(tool.Contract.AcceptsInput);
+            ArgumentNullException.ThrowIfNull(tool.Contract.AcceptsOutput);
+            if (tool is not QueryTool query || query.Handler.Name != name)
+            {
+                throw new ArgumentException("工具名称须与处理器一致。", nameof(tools));
+            }
+        }
+
+        Tools = registrations.ToFrozenDictionary(StringComparer.Ordinal);
+        toolNames = [.. registrations.Keys];
+    }
+
+    private readonly ImmutableArray<string> toolNames;
+
+    internal ImmutableArray<string> VisibleTools(AgentIdentity actor) =>
+        [.. toolNames.Where(name => Authorization.CanUse(actor, Domain, name, null))];
+
+    internal AgentStopReason? CheckRead(AgentIdentity actor, ReadTool request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ToolName) || !Tools.TryGetValue(request.ToolName, out var tool) ||
+            request.Query is null || !tool.Contract.AcceptsInput(request.Query))
+        {
+            return AgentStopReason.InvalidProposal;
+        }
+
+        return Authorization.CanUse(actor, Domain, request.ToolName, null)
+            && Authorization.CanUse(actor, Domain, request.ToolName, request.Query)
+            ? null
+            : AgentStopReason.AccessDenied;
+    }
+}

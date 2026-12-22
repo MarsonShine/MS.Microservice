@@ -1,0 +1,297 @@
+using System.Collections.Immutable;
+using MS.Microservice.AI.AgentHarness.Abstractions;
+
+namespace MS.Microservice.AI.AgentHarness;
+
+/// <summary>同一逻辑决策的重试沿用原上下文，但每次都先扣减一次请求额度。</summary>
+internal sealed record LoopState(
+    string Goal,
+    DateTimeOffset Deadline,
+    ImmutableList<AgentStep> Steps,
+    AgentUsage Usage,
+    AgentStopReason? StopReason = null,
+    int Attempts = 0,
+    ModelFormat Format = ModelFormat.Schema,
+    string? Feedback = null)
+{
+    internal ReadTool? PendingRead => Steps.LastOrDefault() is DecisionStep { Proposal: ReadTool read } ? read : null;
+
+    internal LoopState Stop(AgentStopReason reason) => this with { StopReason = reason };
+
+    internal LoopState Append(AgentStep step, AgentStopReason? stop = null, string? feedback = null) =>
+        this with
+        {
+            Steps = Steps.Add(step),
+            StopReason = stop,
+            Feedback = feedback,
+            Attempts = 0
+        };
+}
+
+internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity actor, TimeProvider clock)
+{
+    private readonly AgentLimits limits = definition.Limits;
+
+    internal LoopState Start(string goal)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(goal);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor.TenantId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor.SubjectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor.AgentId);
+        var deadline = limits.Timeout == Timeout.InfiniteTimeSpan
+            ? DateTimeOffset.MaxValue
+            : clock.GetUtcNow() + limits.Timeout;
+        return new LoopState(goal, deadline, [], new AgentUsage());
+    }
+
+    internal LoopState Reserve(LoopState state)
+    {
+        if (state.Steps.Count >= limits.MaxSteps)
+        {
+            return state.Stop(AgentStopReason.StepLimitReached);
+        }
+
+        if (clock.GetUtcNow() >= state.Deadline)
+        {
+            return state.Stop(AgentStopReason.DeadlineReached);
+        }
+
+        if (!definition.Authorization.CanRun(actor, definition.Domain))
+        {
+            return state.Stop(AgentStopReason.AccessDenied);
+        }
+
+        var usage = state.Usage;
+        if (state.PendingRead is { } request)
+        {
+            if (definition.CheckRead(actor, request) is { } reason)
+            {
+                return state.Stop(reason);
+            }
+
+            return usage.ToolCalls >= limits.MaxToolCalls
+                ? state.Stop(AgentStopReason.ToolLimitReached)
+                : state with
+                {
+                    Usage = usage with
+                    {
+                        ToolCalls = usage.ToolCalls + 1
+                    }
+                };
+        }
+
+        if (!CanUseObservations(state))
+        {
+            return state.Stop(AgentStopReason.AccessDenied);
+        }
+
+        if (state.Attempts == 0)
+        {
+            if (usage.Decisions >= limits.MaxDecisions)
+            {
+                return state.Stop(AgentStopReason.DecisionLimitReached);
+            }
+
+            usage = usage with
+            {
+                Decisions = usage.Decisions + 1
+            };
+        }
+
+        if (definition.Model is { } model)
+        {
+            if (usage.Requests >= limits.MaxRequests)
+            {
+                return state.Stop(AgentStopReason.RequestLimitReached);
+            }
+
+            var reserve = model.MaxRequestCost ?? 0;
+            if (limits.MaxCost is { } cap && reserve > cap - usage.Cost)
+            {
+                return state.Stop(AgentStopReason.CostLimitReached);
+            }
+
+            // 发出请求后可能收不到回执。先按上界记账，只有收到可信用量才能退回差额。
+            usage = usage with
+            {
+                Requests = usage.Requests + 1,
+                Cost = usage.Cost + reserve,
+                UnreportedRequests = usage.UnreportedRequests + 1
+            };
+        }
+
+        return state with
+        {
+            Usage = usage,
+            Attempts = state.Attempts + 1
+        };
+    }
+
+    internal async ValueTask<LoopState> ExecuteAsync(LoopState state, ProgressTracker progress, CancellationToken token)
+    {
+        var remaining = state.Deadline == DateTimeOffset.MaxValue
+            ? Timeout.InfiniteTimeSpan
+            : state.Deadline - clock.GetUtcNow();
+        if (state.Deadline != DateTimeOffset.MaxValue && remaining <= TimeSpan.Zero)
+        {
+            return state.Stop(AgentStopReason.DeadlineReached);
+        }
+
+        using var timeout = new CancellationTokenSource(remaining, clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
+        try
+        {
+            linked.Token.ThrowIfCancellationRequested();
+            var result = state.PendingRead is { } read
+                ? await ReadAsync(state, read, progress, linked.Token).ConfigureAwait(false)
+                : await DecideAsync(state, progress, linked.Token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return timeout.IsCancellationRequested || clock.GetUtcNow() >= state.Deadline
+                ? state.Stop(AgentStopReason.DeadlineReached)
+                : result;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && timeout.IsCancellationRequested)
+        {
+            return state.Stop(AgentStopReason.DeadlineReached);
+        }
+    }
+
+    private async ValueTask<LoopState> ReadAsync(LoopState state, ReadTool request, ProgressTracker progress, CancellationToken token)
+    {
+        var tool = (QueryTool)definition.Tools[request.ToolName];
+        var value = await tool.Handler.ReadAsync(request.Query, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (value is not null && !tool.Contract.AcceptsOutput(value))
+        {
+            return state.Stop(AgentStopReason.InvalidToolResult);
+        }
+
+        var observation = new ToolObservation(state.Steps.Count + 1, request, value);
+        return state.Append(observation, progress.RecordRead(request, value) ? null : AgentStopReason.NoProgress);
+    }
+
+    private async ValueTask<LoopState> DecideAsync(LoopState state, ProgressTracker progress, CancellationToken token)
+    {
+        if (!CanUseObservations(state))
+        {
+            return state.Stop(AgentStopReason.AccessDenied);
+        }
+
+        var context = new AgentContext(state.Goal, definition.VisibleTools(actor),
+            state.Steps.OfType<ToolObservation>().ToImmutableList(), state.Feedback);
+        AgentProposal proposal;
+        if (definition.Model is { } model)
+        {
+            var tools = context.AvailableTools.Select(name =>
+                new ToolDescription(name, definition.Tools[name].Contract.Description)).ToImmutableArray();
+            var input = new ModelInput(context, tools, state.Format);
+            var reply = await model.SendAsync(input, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            state = Settle(state, model, reply);
+            if (state.StopReason is not null)
+            {
+                return state;
+            }
+
+            if (reply.Proposal is null || reply.Failure.HasValue)
+            {
+                return FailedAttempt(state, reply.Failure ?? ModelFailure.InvalidOutput);
+            }
+
+            proposal = reply.Proposal;
+        }
+        else
+        {
+            proposal = await definition.Script!.DecideAsync(context, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+        }
+
+        // 等待模型回复期间，原本有权使用的证据可能已被收回。
+        if (!CanUseObservations(state))
+        {
+            return state.Stop(AgentStopReason.AccessDenied);
+        }
+
+        var number = state.Steps.Count + 1;
+        if (proposal is SubmitAnswer answer)
+        {
+            var check = Verify(context, state.Steps, answer);
+            var reason = check.Verdict switch
+            {
+                GoalVerdict.Accepted => AgentStopReason.Accepted,
+                GoalVerdict.Revise => progress.RecordRevision(answer, check.Feedback) ? (AgentStopReason?)null : AgentStopReason.NoProgress,
+                _ => AgentStopReason.Rejected
+            };
+            return state.Append(new DecisionStep(number, proposal, check), reason, check.Feedback);
+        }
+
+        var stop = proposal switch
+        {
+            ReadTool read => definition.CheckRead(actor, read),
+            RequestHelp => AgentStopReason.HelpRequested,
+            _ => AgentStopReason.InvalidProposal
+        };
+        return state.Append(new DecisionStep(number, proposal), stop);
+    }
+
+    private bool CanUseObservations(LoopState state) =>
+        definition.Authorization.CanRun(actor, definition.Domain) &&
+        state.Steps.OfType<ToolObservation>().All(item => definition.CheckRead(actor, item.Request) is null);
+
+    private static LoopState Settle(LoopState state, IModelGateway model, ModelReply reply)
+    {
+        var usage = state.Usage;
+        if (reply.Cost < 0 || reply.Cost > model.MaxRequestCost || reply.Tokens < 0)
+        {
+            return state.Stop(AgentStopReason.ModelFailed);
+        }
+
+        var cost = reply.Cost is { } actual ? usage.Cost - (model.MaxRequestCost ?? 0) + actual : usage.Cost;
+        return state with
+        {
+            Usage = usage with
+            {
+                Tokens = usage.Tokens + (reply.Tokens ?? 0),
+                Cost = cost,
+                UnreportedRequests = usage.UnreportedRequests - (reply.Tokens.HasValue ? 1 : 0)
+            }
+        };
+    }
+
+    private LoopState FailedAttempt(LoopState state, ModelFailure failure)
+    {
+        var step = new ModelAttemptStep(state.Steps.Count + 1, failure, state.Format);
+        state = state with
+        {
+            Steps = state.Steps.Add(step)
+        };
+        if (failure == ModelFailure.Permanent || state.Attempts >= limits.MaxAttemptsPerDecision)
+        {
+            return state.Stop(AgentStopReason.ModelFailed);
+        }
+
+        return failure switch
+        {
+            ModelFailure.UnsupportedFormat when state.Format == ModelFormat.Schema => state with { Format = ModelFormat.Json },
+            ModelFailure.UnsupportedFormat when state.Format == ModelFormat.Json => state with { Format = ModelFormat.Text },
+            ModelFailure.Transient => state,
+            ModelFailure.InvalidOutput => state with { Feedback = "请只返回符合约定结构的一个 JSON 动作。" },
+            _ => state.Stop(AgentStopReason.ModelFailed)
+        };
+    }
+
+    private GoalVerification Verify(AgentContext context, IReadOnlyList<AgentStep> steps, SubmitAnswer answer)
+    {
+        // 步号由内核分配。先确认每条引用都指向有内容的查询结果，再让领域判断证据能否支持结论。
+        if (answer.EvidenceSteps.IsDefaultOrEmpty || !answer.EvidenceSteps.All(HasEvidence))
+        {
+            return new GoalVerification(GoalVerdict.Revise, "请引用本次运行中查到有效内容的步骤。");
+        }
+
+        return definition.Verifier.Verify(context, answer);
+
+        bool HasEvidence(int number) =>
+            number > 0 && number <= steps.Count &&
+            steps[number - 1] is ToolObservation observation && !string.IsNullOrWhiteSpace(observation.Value);
+    }
+}

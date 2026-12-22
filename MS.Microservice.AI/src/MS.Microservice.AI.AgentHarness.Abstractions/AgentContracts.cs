@@ -1,0 +1,53 @@
+using System.Collections.Immutable;
+
+namespace MS.Microservice.AI.AgentHarness.Abstractions;
+
+/// <summary>决策时可见的只读快照。后续查询不会改变已经交给决策源的快照。</summary>
+public sealed record AgentContext(
+    string Goal,
+    ImmutableArray<string> AvailableTools,
+    ImmutableList<ToolObservation> Observations,
+    string? Feedback);
+
+/// <summary>决策源只提出下一步建议。是否读取工具、是否接受答案，由内核根据提案和验收结果决定。</summary>
+public abstract record AgentProposal;
+
+public sealed record ReadTool(string ToolName, string Query) : AgentProposal;
+
+/// <summary>提交候选答案。证据编号指向本次运行中的读取步骤，例如首次决策后取得的证据编号为 2。</summary>
+public sealed record SubmitAnswer(string Answer, ImmutableArray<int> EvidenceSteps) : AgentProposal;
+
+public sealed record RequestHelp(string Reason) : AgentProposal;
+
+public interface IDecisionSource
+{
+    ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken);
+}
+
+/// <summary>由宿主提供的只读查询。实现不得修改业务数据。</summary>
+public interface IReadOnlyTool
+{
+    string Name
+    {
+        get;
+    }
+
+    /// <summary>查询指定内容。查无记录时返回 <see langword="null"/>，让决策源决定是否补查。</summary>
+    ValueTask<string?> ReadAsync(string query, CancellationToken cancellationToken);
+}
+
+/// <summary>依据目标和已有观察独立验收答案。需要补查时返回修改意见，由循环统一调度工具。</summary>
+public interface IGoalVerifier
+{
+    GoalVerification Verify(AgentContext context, SubmitAnswer candidate);
+}
+
+public enum GoalVerdict
+{
+    Accepted = 1,
+    Revise,
+    Rejected
+}
+
+/// <summary>返回 Revise 时，反馈应说明还缺哪项证据，供下一轮决策使用。</summary>
+public sealed record GoalVerification(GoalVerdict Verdict, string? Feedback = null);
