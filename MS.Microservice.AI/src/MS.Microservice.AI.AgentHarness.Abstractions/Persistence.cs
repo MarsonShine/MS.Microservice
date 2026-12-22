@@ -1,0 +1,90 @@
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace MS.Microservice.AI.AgentHarness.Abstractions;
+
+/// <summary>请求键只在同一领域、租户、发起人和代理身份下去重。存储使用固定长度的键，避免把用户输入当作文件路径。</summary>
+public sealed record RunKey(string Domain, AgentIdentity Actor, string RequestId)
+{
+    public string StorageId() =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)));
+}
+
+public enum RunStatus
+{
+    Running,
+    Executing,
+    Paused,
+    Incompatible,
+    Succeeded,
+    Failed,
+    Cancelled
+}
+
+public enum RunEventKind
+{
+    Started,
+    Reserved,
+    Recorded,
+    Stopped,
+    PauseRequested,
+    Resumed,
+    CancelRequested,
+    Interrupted
+}
+
+/// <summary>日志只记录执行摘要。目标、工具参数和观察内容保存在有访问限制的运行快照中。</summary>
+public sealed record RunEvent(
+    long Version,
+    Guid RunId,
+    DateTimeOffset At,
+    RunEventKind Kind,
+    RunStatus Status,
+    string DefinitionVersion,
+    string? Route,
+    int Step,
+    Guid? ExecutionId,
+    string? Tool,
+    string? ToolVersion,
+    AgentUsage Usage,
+    AgentStopReason? Reason,
+    TimeSpan? Elapsed,
+    ImmutableArray<int> Evidence);
+
+/// <summary>存储层原样保存内核生成的私有数据。业务接口只应返回经过授权的 RunSnapshot。</summary>
+public sealed record StoredRun(long Version, string Payload, DateTimeOffset? ExpiresAt);
+
+/// <summary>版本从 1 开始。创建时预期版本为 0。只有快照、用量、执行归属和事件都提交成功，才允许执行下一步。</summary>
+public interface IRunStore
+{
+    ValueTask<StoredRun?> ReadAsync(RunKey key, CancellationToken token);
+
+    /// <summary>版本冲突时返回 false，调用方需重新读取，不能继续执行手中的旧提案。</summary>
+    ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next, RunEvent entry, CancellationToken token);
+
+    ValueTask<ImmutableArray<RunEvent>> ReadEventsAsync(RunKey key, long throughVersion, CancellationToken token);
+}
+
+/// <summary>同一运行的每次变更都会递增 Version。宿主发出控制命令时，应传回用户实际看过的版本。</summary>
+public sealed record RunSnapshot(
+    Guid RunId,
+    long Version,
+    string Goal,
+    string InputVersion,
+    string DefinitionVersion,
+    RunStatus Status,
+    AgentStopReason? Reason,
+    DateTimeOffset Deadline,
+    AgentLimits Limits,
+    AgentUsage Usage,
+    Guid? ExecutionId,
+    ImmutableArray<AgentStep> Steps,
+    bool PauseRequested,
+    bool CancelRequested)
+{
+    public SubmitAnswer? Answer => Status == RunStatus.Succeeded
+        && Steps.LastOrDefault() is DecisionStep { Proposal: SubmitAnswer answer } ? answer : null;
+}
+
+public sealed record RunReplay(RunSnapshot Snapshot, ImmutableArray<RunEvent> Events);

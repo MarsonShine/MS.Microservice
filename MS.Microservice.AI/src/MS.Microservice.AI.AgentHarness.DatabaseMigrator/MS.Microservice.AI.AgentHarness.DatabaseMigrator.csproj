@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Explicit Agent Harness database migration.</Description>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MS.Microservice.AI.AgentHarness.PostgreSql/MS.Microservice.AI.AgentHarness.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>

@@ -3,6 +3,8 @@
 Status: idle
 Task: none
 
+2026-12-22 [Agent Harness V1 P3](validation/T-20261222-AGENT-HARNESS-P3/summary.md) 已通过持久化和恢复验收。PostgreSQL 16.4 上验证了进程退出、并发领取、旧回执隔离与事务回滚。
+
 2026-12-22 [Agent Harness V1 P2](validation/T-20261222-AGENT-HARNESS-P2/summary.md) 已通过模型与工具边界验收。AI 解决方案 302 项测试和 46 项架构测试通过。
 
 2026-12-22 [Agent Harness V1](agent-harness-v1/README.md) 已完成[第一阶段验收](validation/T-20261222-AGENT-HARNESS-P1/summary.md)。脚本模型、只读工具和独立验收器在内存中跑通，AI 解决方案 285 项测试通过，含新增的 24 项。

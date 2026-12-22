@@ -9,6 +9,25 @@ internal sealed class ProgressTracker
     private readonly HashSet<ReadTool> readsSinceChange = [];
     private readonly List<(SubmitAnswer Candidate, string? Feedback)> revisions = [];
 
+    internal static ProgressTracker Restore(IEnumerable<AgentStep> steps)
+    {
+        var progress = new ProgressTracker();
+        foreach (var step in steps)
+        {
+            switch (step)
+            {
+                case ToolObservation observation:
+                    progress.RecordRead(observation.Request, observation.Value);
+                    break;
+                case DecisionStep { Proposal: SubmitAnswer answer, Verification: { Verdict: GoalVerdict.Revise } check }:
+                    progress.RecordRevision(answer, check.Feedback);
+                    break;
+            }
+        }
+
+        return progress;
+    }
+
     public bool RecordRead(ReadTool request, string? value)
     {
         if (!latest.TryGetValue(request, out var previous) || previous != value)

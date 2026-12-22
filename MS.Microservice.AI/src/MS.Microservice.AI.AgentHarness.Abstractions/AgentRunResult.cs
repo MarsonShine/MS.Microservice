@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace MS.Microservice.AI.AgentHarness.Abstractions;
 
@@ -17,9 +18,14 @@ public enum AgentStopReason
     ToolLimitReached,
     CostLimitReached,
     DeadlineReached,
-    ModelFailed
+    ModelFailed,
+    Cancelled
 }
 
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(DecisionStep), "decision")]
+[JsonDerivedType(typeof(ToolObservation), "observation")]
+[JsonDerivedType(typeof(ModelAttemptStep), "attempt")]
 public abstract record AgentStep(int Number);
 
 public sealed record DecisionStep(int Number, AgentProposal Proposal, GoalVerification? Verification = null)

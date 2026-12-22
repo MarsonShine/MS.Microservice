@@ -7,6 +7,7 @@
 | AI.Abstractions | 请求、响应、能力和调用接口；业务按能力依赖它 |
 | AI.AgentHarness.Abstractions / AI.AgentHarness | [只读 Agent 循环](#只读-agent-循环)的契约和内存实现 |
 | AI.AgentHarness.Adapters | 将已有聊天提供商接入 Agent，逐次校验模型提案和用量 |
+| AI.AgentHarness.PostgreSql / AI.AgentHarness.DatabaseMigrator | [保存和恢复运行](#保存和恢复运行)，显式创建数据库对象 |
 | AI.Core | 配置解析、路由、限流/熔断/报告管线和公共传输逻辑 |
 | AI.OpenAI / Azure / DeepSeek / Qwen | 各 Provider 的端点、能力差异与数据映射 |
 | AI.QuestionGeneration | 可单独使用的题目生成 Harness，不属于教育图像场景 |
@@ -17,6 +18,23 @@
 先看[设计思路](docs/design.md)，再看 [AI.Core](src/MS.Microservice.AI.Core/README.md)。
 教育图像的编排和 Qwen 场景适配位于 samples/AI，不是这个模块的默认依赖。
 以下保留详细配置与能力说明。
+
+## 保存和恢复运行
+
+先在宿主进程的环境中设置 `AGENT_HARNESS_POSTGRES`，使用有建表权限的连接。以下命令从本目录执行。部署时单独运行迁移，应用启动不会改动数据库结构。
+
+```powershell
+dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Release -- migrate
+```
+
+宿主提供 `NpgsqlDataSource`、`PostgresRunStore`、已认证的 `AgentIdentity` 和 `AgentDefinition`，用它们创建 [AgentKernel](src/MS.Microservice.AI.AgentHarness/AgentKernel.cs)。应用账号需要读取和更新运行表、插入新运行及读写追加日志的权限。禁止业务调用方直连存储。恢复资料包含原始输入与观察结果，应限制数据库和备份的访问范围。终态快照默认保留 30 天，使用迁移命令的 `purge-expired` 参数清除过期内容，保留请求键与审计摘要。离线示例可以用 `LocalRunStore`，仅限单机、受限目录和模拟数据，文件需由宿主管理清理。
+
+1. 用 `StartAsync(requestId, goal, inputVersion)` 启动，重复的请求键返回原运行。修改输入时要换键。提示词、策略、脚本或验收器变化时必须更新领域版本。路由、工具版本或预算不兼容时，恢复会返回 `Incompatible`，请使用原配置处理。
+2. 传回最新快照的 `Version` 调用 `StepAsync` 或 `RunAsync`。前者最多发起一次外调，后者循环到等待或终态。遇到冲突先检查返回的快照。模型和工具在数据库事务外执行。
+3. 普通暂停使用 `PauseAsync` 和 `ResumeAsync`。业务放弃使用 `CancelAsync`。宿主退出时取消本地令牌。确认旧执行者已退出后，用 `RecoverAsync` 传入原版本和执行标识，保留已预留的额度。不要按超时自动抢占。
+4. `GetAsync` 查看状态，`ReplayAsync` 读取本次运行的观察和事件。回放不触发外调。需要实际重跑时创建新的请求。
+
+验证持久化时请使用专用空库。先执行上述迁移，将 `AGENT_HARNESS_TEST_POSTGRES` 指向该库，再运行 `dotnet test test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests -c Release`。未配置时数据库测试会跳过。测试会启动独立测试宿主模拟突然退出，并在随机请求键下写入故障数据。
 
 ## 只读 Agent 循环
 

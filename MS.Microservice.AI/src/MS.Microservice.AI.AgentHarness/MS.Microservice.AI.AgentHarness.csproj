@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Bounded, in-memory execution of read-only agent decisions.</Description>
+    <Description>Bounded, resumable agent execution and verification.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MS.Microservice.AI.AgentHarness.Abstractions/MS.Microservice.AI.AgentHarness.Abstractions.csproj" />

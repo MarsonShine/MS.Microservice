@@ -97,6 +97,10 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
                 Decisions = usage.Decisions + 1
             };
         }
+        else if (state.Attempts >= limits.MaxAttemptsPerDecision)
+        {
+            return state.Stop(AgentStopReason.ModelFailed);
+        }
 
         if (definition.Model is { } model)
         {
@@ -158,6 +162,11 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
 
     private async ValueTask<LoopState> ReadAsync(LoopState state, ReadTool request, ProgressTracker progress, CancellationToken token)
     {
+        if (!definition.Authorization.CanRun(actor, definition.Domain) || definition.CheckRead(actor, request).HasValue)
+        {
+            return state.Stop(AgentStopReason.AccessDenied);
+        }
+
         var tool = (QueryTool)definition.Tools[request.ToolName];
         var value = await tool.Handler.ReadAsync(request.Query, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
