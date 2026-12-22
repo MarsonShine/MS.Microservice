@@ -35,6 +35,10 @@ public sealed class AgentDefinition
     {
         get;
     }
+    internal RequiredStep? Required
+    {
+        get;
+    }
     internal IResultReview? ResultReview
     {
         get;
@@ -53,7 +57,8 @@ public sealed class AgentDefinition
         IEnumerable<AgentTool> tools,
         IDecisionSource? script = null,
         IModelGateway? model = null,
-        IResultReview? resultReview = null)
+        IResultReview? resultReview = null,
+        RequiredStep? requiredStep = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(domain);
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
@@ -86,6 +91,7 @@ public sealed class AgentDefinition
         Script = script;
         Model = model;
         ResultReview = resultReview;
+        Required = requiredStep;
         var registrations = tools.ToDictionary(tool => tool.Contract.Name, StringComparer.Ordinal);
         foreach (var (name, tool) in registrations)
         {
@@ -93,11 +99,17 @@ public sealed class AgentDefinition
             ArgumentException.ThrowIfNullOrWhiteSpace(tool.Contract.Version);
             ArgumentNullException.ThrowIfNull(tool.Contract.AcceptsInput);
             ArgumentNullException.ThrowIfNull(tool.Contract.AcceptsOutput);
-            if (tool is SafeWriteTool write)
+            if (tool is MutationTool write && write is SafeWriteTool or ApprovalTool)
             {
                 ArgumentNullException.ThrowIfNull(write.Handler);
+                if (write is ApprovalTool approval && (approval.Gate is null || approval.ValidFor <= TimeSpan.Zero))
+                {
+                    throw new ArgumentException("高风险工具必须指定审批规则和有效期。", nameof(tools));
+                }
+
                 var policy = write.Policy;
-                if (policy is null || policy.MaxLookups < 0 || policy.IdempotencyWindow <= TimeSpan.Zero ||
+                if (policy is null || policy.MaxLookups < 0 || policy.IdempotencyWindow < TimeSpan.Zero ||
+                    (write is SafeWriteTool && policy.IdempotencyWindow == TimeSpan.Zero) ||
                     policy.LookupWindow < TimeSpan.Zero || policy.Timeout <= TimeSpan.Zero ||
                     policy.Timeout.TotalMilliseconds > uint.MaxValue - 1)
                 {
@@ -107,6 +119,10 @@ public sealed class AgentDefinition
             else if (tool is not QueryTool query || query.Handler.Name != name)
             {
                 throw new ArgumentException("工具名称须与处理器一致。", nameof(tools));
+            }
+            else if (query.Timeout is { } timeout && (timeout <= TimeSpan.Zero || timeout.TotalMilliseconds > uint.MaxValue - 1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(tools), "查询超时时间必须为有效的正数。");
             }
         }
 

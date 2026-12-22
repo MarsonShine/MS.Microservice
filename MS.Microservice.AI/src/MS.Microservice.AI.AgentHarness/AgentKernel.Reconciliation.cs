@@ -127,9 +127,12 @@ public sealed partial class AgentKernel
         var outcome = receipt is not null && ValidReceipt(action, receipt) ? receipt.Outcome : WriteOutcome.Unknown;
         switch (outcome)
         {
+            case WriteOutcome.TargetChanged when action.Approval is not null:
+                return Supersede(state, action);
+
             case WriteOutcome.Confirmed:
                 var fact = new WriteObservation(loop.Steps.Count + 1, request.OperationId, request.Tool,
-                    request.ToolVersion, receipt!.Value!);
+                    request.ToolVersion, receipt!.Value!, action.Approval?.ApprovalId);
                 return state.Replace(action with
                 {
                     Status = WriteStatus.Confirmed
@@ -143,9 +146,11 @@ public sealed partial class AgentKernel
                     .Finish(loop.Stop(AgentStopReason.WriteRejected));
 
             case WriteOutcome.NotApplied when lookup:
-                if (action.Review is not null || state.CancelRequested || clock.GetUtcNow() >= action.RetryUntil)
+                if (action.Review is not null || action.Approval is not null ||
+                    state.CancelRequested || clock.GetUtcNow() >= action.RetryUntil)
                 {
-                    var reason = action.Review is not null ? AgentStopReason.WriteRejected : AgentStopReason.IdempotencyExpired;
+                    var reason = action.Review is not null || action.Approval is not null
+                        ? AgentStopReason.WriteRejected : AgentStopReason.IdempotencyExpired;
                     return state.Replace(action with
                     {
                         Status = WriteStatus.Rejected

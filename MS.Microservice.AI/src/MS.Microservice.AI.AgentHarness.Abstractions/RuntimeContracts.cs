@@ -23,7 +23,10 @@ public sealed record ToolContract(
 
 public abstract record AgentTool(ToolContract Contract);
 
-public sealed record QueryTool(ToolContract Contract, IReadOnlyTool Handler) : AgentTool(Contract);
+public sealed record QueryTool(ToolContract Contract, IReadOnlyTool Handler, TimeSpan? Timeout = null) : AgentTool(Contract);
+
+/// <summary>领域只根据当前事实提出必做动作。返回空值时交给正常决策源，所有提案都经过同一套检查。</summary>
+public delegate AgentProposal? RequiredStep(AgentContext context);
 
 /// <summary>所有限制由宿主给定。费用使用宿主报价的货币单位，运行中不能增加额度。</summary>
 public sealed record AgentLimits(

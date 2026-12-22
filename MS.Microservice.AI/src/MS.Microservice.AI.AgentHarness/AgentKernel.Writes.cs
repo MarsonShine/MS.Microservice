@@ -35,11 +35,25 @@ public sealed partial class AgentKernel
             proposal.Argument, plan, now);
         var action = new WriteAction(request, WriteStatus.Ready, now + tool.Policy.IdempotencyWindow,
             now + tool.Policy.LookupWindow);
+        var kind = RunEventKind.Prepared;
+        if (tool is ApprovalTool approval)
+        {
+            var lifetime = state.Loop.Deadline - now;
+            var expires = lifetime < approval.ValidFor ? state.Loop.Deadline : now + approval.ValidFor;
+            action = action with
+            {
+                Status = WriteStatus.WaitingApproval,
+                RetryUntil = expires,
+                Approval = new ApprovalRecord(Guid.NewGuid(), request.Digest(), expires)
+            };
+            kind = RunEventKind.ApprovalRequested;
+        }
+
         var prepared = state with
         {
             Actions = state.Actions.Add(action)
         };
-        return await journal.TrySaveAsync(prepared, RunEventKind.Prepared, token).ConfigureAwait(false);
+        return await journal.TrySaveAsync(prepared, kind, token).ConfigureAwait(false);
     }
 
     private AgentStopReason? CheckWrite(RunState state, WriteTool proposal)
@@ -71,15 +85,41 @@ public sealed partial class AgentKernel
             return await StopAsync(state, reason, token).ConfigureAwait(false);
         }
 
+        if (definition.Tools[request.Tool] is ApprovalTool guarded)
+        {
+            if (CheckApproval(state, action, false) is { } denied)
+            {
+                return await StopAsync(state, denied, token).ConfigureAwait(false);
+            }
+
+            if (action.Status == WriteStatus.Approved)
+            {
+                return await ValidateTargetAsync(state, action, guarded, token).ConfigureAwait(false);
+            }
+        }
+
+        if (action.Status != WriteStatus.Ready)
+        {
+            return await StopAsync(state, AgentStopReason.ApprovalMismatch, token).ConfigureAwait(false);
+        }
+
         if (clock.GetUtcNow() >= action.RetryUntil)
         {
             return await StopAsync(state, AgentStopReason.IdempotencyExpired, token).ConfigureAwait(false);
         }
 
+        var now = clock.GetUtcNow();
+        var policy = ((MutationTool)definition.Tools[request.Tool]).Policy;
+        // 记录发送意图的同一次提交会消费批准。即便进程此后退出，也只能先核对这笔写入。
         var sending = action with
         {
             Status = WriteStatus.Sending,
-            Attempts = action.Attempts + 1
+            Attempts = action.Attempts + 1,
+            LookupUntil = action.Attempts == 0 ? now + policy.LookupWindow : action.LookupUntil,
+            Approval = action.Approval is { } grant ? grant with
+            {
+                ConsumedAt = now
+            } : null
         };
         var usage = state.Loop.Usage;
         var reserved = state.Replace(sending) with
@@ -115,6 +155,15 @@ public sealed partial class AgentKernel
         var tool = (MutationTool)definition.Tools[request.Tool];
         var recorded = lookup ? RunEventKind.LookupRecorded : RunEventKind.WriteRecorded;
         var now = clock.GetUtcNow();
+        if (!lookup && tool is ApprovalTool && CheckApproval(current, action, true) is { } failure)
+        {
+            return await CompleteAsync(current, s => s.Replace(action with
+            {
+                Status = WriteStatus.Rejected
+            })
+                .Finish(s.Loop.Stop(failure)), recorded, token).ConfigureAwait(false);
+        }
+
         if (!CanSeeEvidence(current) || (!lookup && (current.CancelRequested || current.Paused ||
             now >= current.Loop.Deadline || now >= action.RetryUntil)) || (lookup && now >= action.LookupUntil))
         {

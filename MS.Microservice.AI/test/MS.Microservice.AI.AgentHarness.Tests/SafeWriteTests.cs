@@ -43,6 +43,7 @@ public sealed class SafeWriteTests : IDisposable
         await kernel.ReconcileAsync(Id, waiting.Version, original.OperationId);
         var final = await scenario.Open().RunAsync(Id, checkedRun.Version);
         Assert.Equal("saved-A", final.Answer?.Answer);
+        Assert.Null(Assert.Single(final.Steps.OfType<WriteObservation>()).ApprovalId);
         Assert.Equal(original, Assert.Single(scenario.Checks));
         Assert.Single(scenario.Records);
         Assert.Single(scenario.Sends);

@@ -4,22 +4,27 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-internal sealed record ToolVersion(string Name, string Version, string Type, WritePolicy? Policy);
+internal sealed record ToolVersion(string Name, string Version, string Type, WritePolicy? Policy,
+    TimeSpan? ApprovalLifetime, TimeSpan? ReadTimeout);
 
 internal sealed record RunProfile(
     string Version,
     string? Route,
     decimal? RequestCost,
+    bool HasRequiredStep,
     AgentLimits Limits,
     ImmutableArray<ToolVersion> Tools)
 {
     internal static RunProfile Capture(AgentDefinition definition) => new(
-        definition.Version, definition.Model?.Route, definition.Model?.MaxRequestCost, definition.Limits,
+        definition.Version, definition.Model?.Route, definition.Model?.MaxRequestCost, definition.Required is not null,
+        definition.Limits,
         [.. definition.Tools.Values.OrderBy(t => t.Contract.Name, StringComparer.Ordinal)
-            .Select(t => new ToolVersion(t.Contract.Name, t.Contract.Version, t.GetType().Name, (t as MutationTool)?.Policy))]);
+            .Select(t => new ToolVersion(t.Contract.Name, t.Contract.Version, t.GetType().Name,
+                (t as MutationTool)?.Policy, (t as ApprovalTool)?.ValidFor, (t as QueryTool)?.Timeout))]);
 
     internal bool Matches(RunProfile other) => Version == other.Version && Route == other.Route &&
-        RequestCost == other.RequestCost && Limits == other.Limits && Tools.SequenceEqual(other.Tools);
+        RequestCost == other.RequestCost && HasRequiredStep == other.HasRequiredStep &&
+        Limits == other.Limits && Tools.SequenceEqual(other.Tools);
 }
 
 internal sealed record Execution(Guid Id, DateTimeOffset StartedAt, string? Tool);
@@ -38,7 +43,7 @@ internal sealed record RunState(
     public ImmutableList<WriteAction> Actions { get; init; } = [];
 
     internal WriteAction? Pending => Actions.LastOrDefault() is
-    { Status: not (WriteStatus.Confirmed or WriteStatus.Rejected) } action ? action : null;
+    { Status: not (WriteStatus.Confirmed or WriteStatus.Rejected or WriteStatus.Superseded) } action ? action : null;
 
     internal bool NeedsEvidence => Pending?.Status is WriteStatus.Sending or WriteStatus.Uncertain or WriteStatus.Pending;
 
@@ -50,6 +55,7 @@ internal sealed record RunState(
         AgentStopReason.Cancelled => RunStatus.Cancelled,
         not null => RunStatus.Failed,
         _ when Owner is not null => RunStatus.Executing,
+        _ when Pending?.Status == WriteStatus.WaitingApproval => RunStatus.WaitingApproval,
         _ when Pending?.Status == WriteStatus.Pending => RunStatus.WaitingExternal,
         _ when NeedsEvidence => RunStatus.NeedsReconciliation,
         _ when Paused => RunStatus.Paused,
@@ -80,6 +86,8 @@ internal sealed record RunState(
     {
         var action = kind is RunEventKind.Prepared or RunEventKind.WriteReserved or RunEventKind.WriteRecorded
             or RunEventKind.LookupReserved or RunEventKind.LookupRecorded or RunEventKind.Reviewed
+            or RunEventKind.ApprovalRequested or RunEventKind.ApprovalDecided or RunEventKind.ApprovalExpired
+            or RunEventKind.TargetReserved or RunEventKind.TargetRecorded
             ? Actions.LastOrDefault() : Pending;
         var tool = Profile.Tools.FirstOrDefault(t => t.Name == (execution?.Tool ?? action?.Request.Tool));
         var evidence = Loop.Steps.LastOrDefault() is DecisionStep { Proposal: SubmitAnswer answer }
@@ -87,7 +95,8 @@ internal sealed record RunState(
         return new RunEvent(Version, Id, now, kind, Status, Profile.Version, Profile.Route, Loop.Steps.Count,
             execution?.Id, tool?.Name, tool?.Version, Loop.Usage, Loop.StopReason,
             execution is null ? null : now - execution.StartedAt, evidence,
-            action?.Request.OperationId, action?.Status, action?.Attempts ?? 0, action?.Lookups ?? 0);
+            action?.Request.OperationId, action?.Status, action?.Attempts ?? 0, action?.Lookups ?? 0,
+            action?.Approval?.ApprovalId, action?.Approval?.Choice);
     }
 }
 

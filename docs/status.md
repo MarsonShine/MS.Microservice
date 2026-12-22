@@ -3,6 +3,8 @@
 Status: idle
 Task: none
 
+2026-12-22 [Agent Harness V1 P5](validation/T-20261222-AGENT-HARNESS-P5/summary.md) 已通过高风险写入验收。四次并发批准仅生效一次，两次进程退出后只保留一笔外部记录。
+
 2026-12-22 [Agent Harness V1 P4](validation/T-20261222-AGENT-HARNESS-P4/summary.md) 已通过安全写入验收。三个进程退出点恢复后都只有一次外部写入，无法确定结果时保持待核对。
 
 2026-12-22 [Agent Harness V1 P3](validation/T-20261222-AGENT-HARNESS-P3/summary.md) 已通过持久化和恢复验收。PostgreSQL 16.4 上验证了进程退出、并发领取、旧回执隔离与事务回滚。

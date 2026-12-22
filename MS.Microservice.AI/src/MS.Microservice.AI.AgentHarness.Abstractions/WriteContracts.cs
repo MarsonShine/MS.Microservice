@@ -30,7 +30,10 @@ public enum WriteOutcome
     Confirmed,
     Rejected,
     Pending,
-    NotApplied
+    NotApplied,
+
+    /// <summary>下游在条件写入时发现目标版本已变化，并能确认这次请求没有生效。</summary>
+    TargetChanged
 }
 
 /// <summary>只有下游能证明原请求未生效、且不会稍后生效时，核对接口才可返回 NotApplied。普通查询未命中应返回 Unknown。</summary>
@@ -71,7 +74,10 @@ public enum WriteStatus
     Pending,
     Uncertain,
     Confirmed,
-    Rejected
+    Rejected,
+    WaitingApproval,
+    Approved,
+    Superseded
 }
 
 public sealed record ManualReview(AgentIdentity Reviewer, string EvidenceReference, DateTimeOffset At);
@@ -85,7 +91,9 @@ public sealed record WriteAction(
     int Attempts = 0,
     int Lookups = 0,
     DateTimeOffset? CheckAfter = null,
-    ManualReview? Review = null);
+    ManualReview? Review = null,
+    ApprovalRecord? Approval = null);
 
+/// <summary>验收器可凭审批编号把已确认的写入追溯到原决定。普通写入没有审批编号。</summary>
 public sealed record WriteObservation(int Number, Guid OperationId, string Tool, string ToolVersion,
-    string Value) : AgentStep(Number);
+    string Value, Guid? ApprovalId = null) : AgentStep(Number);

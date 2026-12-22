@@ -31,7 +31,8 @@ public sealed partial class AgentKernel
 
         RunState? next = kind switch
         {
-            RunEventKind.PauseRequested when !state.Paused && !state.CancelRequested && !state.NeedsEvidence =>
+            RunEventKind.PauseRequested when state.Status is RunStatus.Running or RunStatus.Executing
+                && !state.Paused && !state.CancelRequested && !state.NeedsEvidence =>
                 state with
                 {
                     Paused = true

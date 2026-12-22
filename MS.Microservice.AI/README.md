@@ -47,9 +47,17 @@ dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Rel
 
 参见[丢失回执、取消和人工核实](test/MS.Microservice.AI.AgentHarness.Tests/SafeWriteTests.cs)及[进程退出测试](test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests/WriteRecoveryTests.cs)。
 
+## 高风险写入和审批
+
+用 `ApprovalTool` 注册必须经人工决定的工具。宿主从当前登录状态取得审批人身份。审批页先调用 `GetApprovalAsync`，展示 `Request.Plan.Preview`、目标、版本、参数和到期时间，再将读到的 `ApprovalPreview` 原样交给 `DecideAsync`。审批入口不会提交业务请求。拒绝会终止原动作，普通恢复无法代替批准。到期时宿主可调用 `StepAsync` 记录过期结果。
+
+批准后将返回的版本传给 `RunAsync`。内核重新判断审批人资格和执行权限，通过 `IApprovalGate.CheckTargetAsync` 单独核对当前目标。返回 `Changed` 后，旧审批失效，领域应查询最新资料并为新版本提出新的意图。返回 `Blocked` 会直接停止。复核和提交各计一次工具调用。
+
+目标可能在复核后再次变化。下游必须把版本比较和实际写入放在同一事务内。版本不符、确认没有写入且可以重新申请时，返回 `WriteOutcome.TargetChanged`。内核在登记发送意图时消费批准，进程退出后只允许核对结果。即使能够证明没有写入，也不能继续使用原批准。见[审批契约测试](test/MS.Microservice.AI.AgentHarness.Tests/ApprovalTests.cs)。
+
 ## 只读 Agent 循环
 
-第一阶段可以离线运行。从本目录执行以下命令，查看[库存查询示例](test/MS.Microservice.AI.AgentHarness.Tests/AgentLoopTests.cs)如何根据查询结果决定下一步。
+从本目录执行以下命令，查看[库存查询示例](test/MS.Microservice.AI.AgentHarness.Tests/AgentLoopTests.cs)如何根据查询结果决定下一步。
 
 ```powershell
 dotnet test test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentHarness.Tests.csproj -c Release
@@ -60,6 +68,8 @@ dotnet test test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentH
 候选答案引用本次运行中有内容的读取步骤。内核核实引用，领域验收器判断证据是否支持结论。调用方通过 `StopReason` 和 `Steps` 查看停止原因及过程，只有验收通过时 `Answer` 才有值。轨迹可能含业务数据，应按需查看。
 
 要接入模型，请在宿主中用 `AgentDefinition` 注册授权策略、工具契约、验收器和预算。将已解析的聊天路由与匹配的提供商交给 [ChatModelGateway](src/MS.Microservice.AI.AgentHarness.Adapters/ChatModelGateway.cs)。领域指令来自宿主，目标、查询结果和纠错反馈一律放在用户消息里。宿主应限制工具的实际权限，确保查询处理器只能读取数据。
+
+领域可以用 `requiredStep` 根据现有事实提出必做动作，返回空值时再让脚本或模型选择。必做动作同样需要授权，每次决策都要记账。只读查询可以设置单次超时，超时重试前会重新检查工具、步数与截止时间。验收器发现证据互相冲突时可以用 `GoalVerdict.NeedsHelp` 转交人工核实。
 
 一次逻辑决策可能发送多次请求。适配器将提供商的重试次数设为零，内核逐次预留请求额度。宿主也要关闭传输层的自动重发和重定向。设置费用上限时，请用 `ModelPricing` 给出可信的单次费用上界和输入输出单价。缺少用量回执时，已预留的费用仍计入预算。可用[受控传输测试](test/MS.Microservice.AI.AgentHarness.Tests/ModelBoundaryTests.cs)核对请求和消息内容。阶段边界见[设计与实现计划](../docs/agent-harness-v1/README.md)。
 

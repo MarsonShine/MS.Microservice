@@ -78,6 +78,12 @@ public sealed partial class AgentKernel
             return Snapshot(state);
         }
 
+        if (state.Status == RunStatus.WaitingApproval && state.Pending!.Approval!.ExpiresAt <= clock.GetUtcNow())
+        {
+            var expired = await ExpireAsync(state, token).ConfigureAwait(false);
+            return Snapshot(expired ?? await LoadAsync(requestId, token).ConfigureAwait(false));
+        }
+
         while (state.Status == RunStatus.Running)
         {
             token.ThrowIfCancellationRequested();
@@ -141,6 +147,11 @@ public sealed partial class AgentKernel
         if (current.CancelRequested || current.Paused)
         {
             return await SaveResultAsync(current, state.Loop, token).ConfigureAwait(false);
+        }
+
+        if (!CanSeeEvidence(current))
+        {
+            return await SaveResultAsync(current, reserved.Stop(AgentStopReason.AccessDenied), token).ConfigureAwait(false);
         }
 
         var progress = ProgressTracker.Restore(reserved.Steps);

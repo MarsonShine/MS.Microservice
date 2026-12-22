@@ -12,9 +12,15 @@ internal sealed record LoopState(
     AgentStopReason? StopReason = null,
     int Attempts = 0,
     ModelFormat Format = ModelFormat.Schema,
-    string? Feedback = null)
+    string? Feedback = null,
+    AgentProposal? Required = null)
 {
-    internal ReadTool? PendingRead => Steps.LastOrDefault() is DecisionStep { Proposal: ReadTool read } ? read : null;
+    internal ReadTool? PendingRead => Steps.LastOrDefault() switch
+    {
+        DecisionStep { Proposal: ReadTool read } => read,
+        ReadTimeoutStep failed => failed.Request,
+        _ => null
+    };
     internal WriteTool? PendingWrite => Steps.LastOrDefault() is DecisionStep { Proposal: WriteTool write } ? write : null;
 
     internal LoopState Stop(AgentStopReason reason) => this with { StopReason = reason };
@@ -25,6 +31,7 @@ internal sealed record LoopState(
             Steps = Steps.Add(step),
             StopReason = stop,
             Feedback = feedback,
+            Required = null,
             Attempts = 0
         };
 }
@@ -97,13 +104,20 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             {
                 Decisions = usage.Decisions + 1
             };
+            if (definition.Required is { } required)
+            {
+                state = state with
+                {
+                    Required = required(Context(state))
+                };
+            }
         }
         else if (state.Attempts >= limits.MaxAttemptsPerDecision)
         {
             return state.Stop(AgentStopReason.ModelFailed);
         }
 
-        if (definition.Model is { } model)
+        if (state.Required is null && definition.Model is { } model)
         {
             if (usage.Requests >= limits.MaxRequests)
             {
@@ -169,14 +183,27 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         }
 
         var tool = (QueryTool)definition.Tools[request.ToolName];
-        var value = await tool.Handler.ReadAsync(request.Query, token).ConfigureAwait(false);
+        using var timer = new CancellationTokenSource(tool.Timeout ?? Timeout.InfiniteTimeSpan, clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
+        string? value;
+        try
+        {
+            value = await tool.Handler.ReadAsync(request.Query, linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            (error is TimeoutException || error is OperationCanceledException && timer.IsCancellationRequested))
+        {
+            return state.Append(new ReadTimeoutStep(state.Steps.Count + 1, request, tool.Contract.Version));
+        }
+
         token.ThrowIfCancellationRequested();
         if (value is not null && !tool.Contract.AcceptsOutput(value))
         {
             return state.Stop(AgentStopReason.InvalidToolResult);
         }
 
-        var observation = new ToolObservation(state.Steps.Count + 1, request, value);
+        var observation = new ToolObservation(state.Steps.Count + 1, request, value, tool.Contract.Version);
         return state.Append(observation, progress.RecordRead(request, value) ? null : AgentStopReason.NoProgress);
     }
 
@@ -195,7 +222,11 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
 
         var context = Context(state);
         AgentProposal proposal;
-        if (definition.Model is { } model)
+        if (state.Required is { } required)
+        {
+            proposal = required;
+        }
+        else if (definition.Model is { } model)
         {
             var tools = context.AvailableTools.Select(name =>
                 new ToolDescription(name, definition.Tools[name].Contract.Description,
@@ -235,6 +266,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             var reason = check.Verdict switch
             {
                 GoalVerdict.Accepted => AgentStopReason.Accepted,
+                GoalVerdict.NeedsHelp => AgentStopReason.HelpRequested,
                 GoalVerdict.Revise => progress.RecordRevision(answer, check.Feedback) ? (AgentStopReason?)null : AgentStopReason.NoProgress,
                 _ => AgentStopReason.Rejected
             };

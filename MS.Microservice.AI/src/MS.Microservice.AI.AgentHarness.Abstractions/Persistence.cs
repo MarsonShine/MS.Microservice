@@ -21,7 +21,8 @@ public enum RunStatus
     Failed,
     Cancelled,
     WaitingExternal,
-    NeedsReconciliation
+    NeedsReconciliation,
+    WaitingApproval
 }
 
 public enum RunEventKind
@@ -39,7 +40,12 @@ public enum RunEventKind
     WriteRecorded,
     LookupReserved,
     LookupRecorded,
-    Reviewed
+    Reviewed,
+    ApprovalRequested,
+    ApprovalDecided,
+    ApprovalExpired,
+    TargetReserved,
+    TargetRecorded
 }
 
 /// <summary>日志只记录执行摘要。目标、工具参数和观察内容保存在有访问限制的运行快照中。</summary>
@@ -62,7 +68,9 @@ public sealed record RunEvent(
     Guid? OperationId = null,
     WriteStatus? WriteStatus = null,
     int Attempt = 0,
-    int Lookup = 0);
+    int Lookup = 0,
+    Guid? ApprovalId = null,
+    ApprovalChoice? ApprovalChoice = null);
 
 /// <summary>存储层原样保存内核生成的私有数据。业务接口只应返回经过授权的 RunSnapshot。</summary>
 public sealed record StoredRun(long Version, string Payload, DateTimeOffset? ExpiresAt);

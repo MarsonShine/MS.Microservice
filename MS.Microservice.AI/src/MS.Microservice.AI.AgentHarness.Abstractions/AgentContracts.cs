@@ -55,7 +55,8 @@ public enum GoalVerdict
 {
     Accepted = 1,
     Revise,
-    Rejected
+    Rejected,
+    NeedsHelp
 }
 
 /// <summary>返回 Revise 时，反馈应说明还缺哪项证据，供下一轮决策使用。</summary>

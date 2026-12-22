@@ -20,6 +20,7 @@ internal sealed class ProgressTracker
                     progress.RecordRead(observation.Request, observation.Value);
                     break;
                 case WriteObservation:
+                case TargetChangedStep:
                     progress.readsSinceChange.Clear();
                     progress.revisions.Clear();
                     break;

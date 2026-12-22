@@ -75,6 +75,65 @@ public sealed class WriteRecoveryTests
         }
     }
 
+    [DatabaseFact]
+    public async Task PendingApprovalAndLostOrderReceiptSurviveTwoProcessExits()
+    {
+        await using var db = DatabaseFactAttribute.Open();
+        var store = new PostgresRunStore(db);
+        if (Environment.GetEnvironmentVariable(CrashProcess.ChildKey) is { } key)
+        {
+            Assert.True(Guid.TryParseExact(key, "N", out _));
+            var service = new Provider(key);
+            var current = await service.Open(store, true).GetAsync(key);
+            var point = current.Actions.IsEmpty ? "approval" : "external";
+            await service.Open(new CrashStore(store, point), true).RunAsync(key, current.Version);
+            return;
+        }
+
+        var id = Guid.NewGuid().ToString("N");
+        var provider = new Provider(id);
+        var reviewer = new AgentIdentity("tenant", "reviewer", "desk");
+        var host = provider.Open(store, true);
+        try
+        {
+            await host.StartAsync(id, "submit", "1");
+            await CrashProcess.RunAsync(id, nameof(PendingApprovalAndLostOrderReceiptSurviveTwoProcessExits));
+            var preview = await host.GetApprovalAsync(id, reviewer);
+            Assert.Equal(RunStatus.WaitingApproval, (await host.ResumeAsync(id, preview.Version)).Status);
+            var outsider = reviewer with
+            {
+                TenantId = "other"
+            };
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetApprovalAsync(id, outsider));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                host.DecideAsync(id, outsider, preview, ApprovalChoice.Approve));
+            var decisions = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+                provider.Open(store, true).DecideAsync(id, reviewer, preview, ApprovalChoice.Approve)));
+            Assert.Single(decisions.Select(d => d.Version).Distinct());
+            Assert.Equal(0, provider.Calls());
+            await CrashProcess.RunAsync(id, nameof(PendingApprovalAndLostOrderReceiptSurviveTwoProcessExits));
+            var after = await host.GetAsync(id);
+            Assert.Equal(1, provider.Calls());
+            Assert.NotNull(Assert.Single(after.Actions).Approval?.ConsumedAt);
+            var waiting = await host.RecoverAsync(id, after.Version, after.ExecutionId!.Value);
+            Assert.Equal(RunStatus.NeedsReconciliation, waiting.Status);
+            var checkedRun = await host.ReconcileAsync(id, waiting.Version, preview.Request.OperationId);
+            var result = await host.RunAsync(id, checkedRun.Version);
+            Assert.Equal(RunStatus.Succeeded, result.Status);
+            Assert.Equal(result.Version, (await host.DecideAsync(id, reviewer, preview, ApprovalChoice.Approve)).Version);
+            var audit = await host.ReplayAsync(id);
+            Assert.Single(audit.Events, e => e.Kind == RunEventKind.ApprovalDecided);
+            Assert.Single(audit.Events, e => e.Kind == RunEventKind.WriteReserved);
+            Assert.Equal(1, provider.Lookups);
+            Assert.Equal(1, provider.Calls());
+            Assert.Equal(preview.ApprovalId, Assert.Single(result.Steps.OfType<WriteObservation>()).ApprovalId);
+        }
+        finally
+        {
+            File.Delete(provider.FilePath);
+        }
+    }
+
     private sealed class CrashStore(IRunStore inner, string point) : IRunStore
     {
         public ValueTask<StoredRun?> ReadAsync(RunKey key, CancellationToken token) => inner.ReadAsync(key, token);
@@ -92,7 +151,8 @@ public sealed class WriteRecoveryTests
             }
 
             var saved = await inner.TryCommitAsync(key, version, row, entry, token);
-            if (saved && entry.Kind == RunEventKind.WriteRecorded && point == "local")
+            if (saved && ((entry.Kind == RunEventKind.WriteRecorded && point == "local") ||
+                (entry.Kind == RunEventKind.ApprovalRequested && point == "approval")))
             {
                 Environment.Exit(87);
             }
@@ -101,7 +161,7 @@ public sealed class WriteRecoveryTests
         }
     }
 
-    private sealed class Provider(string id) : IAgentAuthorization, IGoalVerifier, IDecisionSource, IWriteHandler
+    private sealed class Provider(string id) : IAgentAuthorization, IGoalVerifier, IDecisionSource, IWriteHandler, IApprovalGate
     {
         internal string FilePath { get; } = Path.Combine(AppContext.BaseDirectory, id + ".effect");
         internal int Lookups
@@ -110,10 +170,18 @@ public sealed class WriteRecoveryTests
         }
         internal int Calls() => File.Exists(FilePath) ? File.ReadAllLines(FilePath).Length : 0;
 
-        internal AgentKernel Open(IRunStore store)
+        public bool CanApprove(AgentIdentity reviewer, WriteRequest request) => reviewer.SubjectId == "reviewer";
+
+        public ValueTask<TargetVerdict> CheckTargetAsync(WriteRequest request, CancellationToken token) =>
+            ValueTask.FromResult(TargetVerdict.Current);
+
+        internal AgentKernel Open(IRunStore store, bool approval = false)
         {
-            var tool = new SafeWriteTool(new ToolContract("save", "1", "保存", arg => arg == "A", v => v == "ok"),
-                this, new WritePolicy(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromSeconds(10)));
+            var contract = new ToolContract("save", "1", "保存", arg => arg == "A", v => v == "ok");
+            var policy = new WritePolicy(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromSeconds(10));
+            MutationTool tool = approval
+                ? new ApprovalTool(contract, this, policy, this, TimeSpan.FromMinutes(4))
+                : new SafeWriteTool(contract, this, policy);
             var limits = new AgentLimits(5, 3, 0, 2, TimeSpan.FromMinutes(5));
             return new AgentKernel(new AgentDefinition("crash", "1", limits, this, this, [tool], this), Actor, store);
         }
