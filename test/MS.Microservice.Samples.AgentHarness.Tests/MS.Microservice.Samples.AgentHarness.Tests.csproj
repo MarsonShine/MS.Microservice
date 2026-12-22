@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Agent Harness domain and sample tests.</Description>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../samples/AI/MS.Microservice.Samples.Warranty/MS.Microservice.Samples.Warranty.csproj" />
+    <ProjectReference Include="../../samples/AI/MS.Microservice.Samples.Procurement/MS.Microservice.Samples.Procurement.csproj" />
+  </ItemGroup>
+</Project>

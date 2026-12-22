@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <Description>Procurement rules and receipt verification.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.Abstractions/MS.Microservice.AI.AgentHarness.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

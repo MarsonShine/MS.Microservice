@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Independent procurement and approval demo.</Description>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MS.Microservice.Samples.Procurement.Domain/MS.Microservice.Samples.Procurement.Domain.csproj" />
+    <ProjectReference Include="../MS.Microservice.Samples.AgentHarness.Hosting/MS.Microservice.Samples.AgentHarness.Hosting.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness/MS.Microservice.AI.AgentHarness.csproj" />
+  </ItemGroup>
+</Project>

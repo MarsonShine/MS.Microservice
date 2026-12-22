@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Independent warranty query demo.</Description>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MS.Microservice.Samples.Warranty.Domain/MS.Microservice.Samples.Warranty.Domain.csproj" />
+    <ProjectReference Include="../MS.Microservice.Samples.AgentHarness.Hosting/MS.Microservice.Samples.AgentHarness.Hosting.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness/MS.Microservice.AI.AgentHarness.csproj" />
+  </ItemGroup>
+</Project>

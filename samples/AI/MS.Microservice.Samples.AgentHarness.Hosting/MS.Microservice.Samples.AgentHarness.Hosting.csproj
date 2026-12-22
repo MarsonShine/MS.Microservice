@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <Description>Offline sample diagnostics and optional model connection.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.Adapters/MS.Microservice.AI.AgentHarness.Adapters.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/MS.Microservice.AI.Core.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.AI/src/MS.Microservice.AI.OpenAI/MS.Microservice.AI.OpenAI.csproj" />
+  </ItemGroup>
+</Project>
