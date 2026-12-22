@@ -99,6 +99,21 @@ public sealed partial class AgentKernel
 
     private async Task<RunState?> AdvanceOnceAsync(RunState state, CancellationToken token)
     {
+        if (!CanSeeEvidence(state))
+        {
+            return await StopAsync(state, AgentStopReason.AccessDenied, token).ConfigureAwait(false);
+        }
+
+        if (state.Pending is { } action)
+        {
+            return await DispatchAsync(state, action, token).ConfigureAwait(false);
+        }
+
+        if (state.Loop.PendingWrite is { } write)
+        {
+            return await PrepareAsync(state, write, token).ConfigureAwait(false);
+        }
+
         var reserved = runtime.Reserve(state.Loop);
         if (reserved.StopReason.HasValue)
         {
@@ -133,12 +148,19 @@ public sealed partial class AgentKernel
         return await SaveResultAsync(current, result, token).ConfigureAwait(false);
     }
 
-    private async Task<RunState?> SaveResultAsync(RunState claim, LoopState result, CancellationToken token)
+    private ValueTask<RunState?> StopAsync(RunState state, AgentStopReason reason, CancellationToken token) =>
+        journal.TrySaveAsync(state.Finish(state.Loop.Stop(reason)), RunEventKind.Stopped, token);
+
+    private Task<RunState?> SaveResultAsync(RunState claim, LoopState result, CancellationToken token) =>
+        CompleteAsync(claim, current => current.Finish(result), RunEventKind.Recorded, token);
+
+    private async Task<RunState?> CompleteAsync(RunState claim, Func<RunState, RunState> apply,
+        RunEventKind kind, CancellationToken token)
     {
         var current = claim;
         while (current.Owner == claim.Owner)
         {
-            var saved = await journal.TrySaveAsync(current.Finish(result), RunEventKind.Recorded, token, claim.Owner)
+            var saved = await journal.TrySaveAsync(apply(current), kind, token, claim.Owner)
                 .ConfigureAwait(false);
             if (saved is not null)
             {
@@ -166,17 +188,22 @@ public sealed partial class AgentKernel
         return new RunKey(definition.Domain, actor, requestId);
     }
 
+    private bool CanSeeEvidence(RunState state) =>
+        definition.Authorization.CanRun(actor, definition.Domain)
+        && state.Actions.All(action => definition.Authorization.CanUse(actor, definition.Domain, action.Request.Tool, null)
+            && definition.Authorization.CanUse(actor, definition.Domain, action.Request.Tool, action.Request.Argument))
+        && state.Loop.Steps.OfType<ToolObservation>().All(item =>
+            definition.Authorization.CanUse(actor, definition.Domain, item.Request.ToolName, null) &&
+            definition.Authorization.CanUse(actor, definition.Domain, item.Request.ToolName, item.Request.Query));
+
     private RunSnapshot Snapshot(RunState state)
     {
         var compatible = profile.Matches(state.Profile);
         var status = compatible || state.Loop.StopReason.HasValue ? state.Status : RunStatus.Incompatible;
-        var visible = definition.Authorization.CanRun(actor, definition.Domain)
-            && state.Loop.Steps.OfType<ToolObservation>().All(item =>
-                definition.Authorization.CanUse(actor, definition.Domain, item.Request.ToolName, null) &&
-                definition.Authorization.CanUse(actor, definition.Domain, item.Request.ToolName, item.Request.Query));
+        var visible = CanSeeEvidence(state);
         return new RunSnapshot(state.Id, state.Version, visible ? state.Loop.Goal : string.Empty, state.InputVersion,
             state.Profile.Version, status, state.Loop.StopReason, state.Loop.Deadline, state.Profile.Limits,
             state.Loop.Usage, state.Owner?.Id, visible ? [.. state.Loop.Steps] : [],
-            state.Paused, state.CancelRequested);
+            state.Paused, state.CancelRequested, visible ? [.. state.Actions] : []);
     }
 }

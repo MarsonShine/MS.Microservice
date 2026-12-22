@@ -50,6 +50,7 @@ public sealed class ChatModelGateway : IModelGateway
             input.Context.Goal,
             input.Tools,
             input.Context.Observations,
+            Writes = input.Context.Writes.Select(w => new { w.Number, w.Tool, w.ToolVersion, w.Value }),
             input.Context.Feedback
         });
         if (data.Length + instructions.Length > 65_536)

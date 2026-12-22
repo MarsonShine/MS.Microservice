@@ -4,7 +4,7 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-internal sealed record ToolVersion(string Name, string Version, string Type);
+internal sealed record ToolVersion(string Name, string Version, string Type, WritePolicy? Policy);
 
 internal sealed record RunProfile(
     string Version,
@@ -16,7 +16,7 @@ internal sealed record RunProfile(
     internal static RunProfile Capture(AgentDefinition definition) => new(
         definition.Version, definition.Model?.Route, definition.Model?.MaxRequestCost, definition.Limits,
         [.. definition.Tools.Values.OrderBy(t => t.Contract.Name, StringComparer.Ordinal)
-            .Select(t => new ToolVersion(t.Contract.Name, t.Contract.Version, t.GetType().Name))]);
+            .Select(t => new ToolVersion(t.Contract.Name, t.Contract.Version, t.GetType().Name, (t as MutationTool)?.Policy))]);
 
     internal bool Matches(RunProfile other) => Version == other.Version && Route == other.Route &&
         RequestCost == other.RequestCost && Limits == other.Limits && Tools.SequenceEqual(other.Tools);
@@ -35,12 +35,23 @@ internal sealed record RunState(
     bool Paused = false,
     bool CancelRequested = false)
 {
+    public ImmutableList<WriteAction> Actions { get; init; } = [];
+
+    internal WriteAction? Pending => Actions.LastOrDefault() is
+    { Status: not (WriteStatus.Confirmed or WriteStatus.Rejected) } action ? action : null;
+
+    internal bool NeedsEvidence => Pending?.Status is WriteStatus.Sending or WriteStatus.Uncertain or WriteStatus.Pending;
+
+    internal RunState Replace(WriteAction action) => this with { Actions = Actions.SetItem(Actions.Count - 1, action) };
+
     internal RunStatus Status => Loop.StopReason switch
     {
         AgentStopReason.Accepted => RunStatus.Succeeded,
         AgentStopReason.Cancelled => RunStatus.Cancelled,
         not null => RunStatus.Failed,
         _ when Owner is not null => RunStatus.Executing,
+        _ when Pending?.Status == WriteStatus.Pending => RunStatus.WaitingExternal,
+        _ when NeedsEvidence => RunStatus.NeedsReconciliation,
         _ when Paused => RunStatus.Paused,
         _ => RunStatus.Running
     };
@@ -48,17 +59,35 @@ internal sealed record RunState(
     internal RunState Finish(LoopState result) => this with
     {
         Owner = null,
-        Loop = CancelRequested ? result.Stop(AgentStopReason.Cancelled) : result
+        Loop = CancelRequested && !NeedsEvidence ? result.Stop(AgentStopReason.Cancelled) : result
     };
+
+    internal RunState Interrupt()
+    {
+        if (Pending is { Status: WriteStatus.Sending } write)
+        {
+            // 即使没有回执，下游也可能已经提交。恢复时先按原操作标识查证。
+            return Replace(write with
+            {
+                Status = WriteStatus.Uncertain
+            }).Finish(Loop);
+        }
+
+        return Finish(Loop);
+    }
 
     internal RunEvent CreateEvent(RunEventKind kind, DateTimeOffset now, Execution? execution)
     {
-        var tool = Profile.Tools.FirstOrDefault(t => t.Name == execution?.Tool);
+        var action = kind is RunEventKind.Prepared or RunEventKind.WriteReserved or RunEventKind.WriteRecorded
+            or RunEventKind.LookupReserved or RunEventKind.LookupRecorded or RunEventKind.Reviewed
+            ? Actions.LastOrDefault() : Pending;
+        var tool = Profile.Tools.FirstOrDefault(t => t.Name == (execution?.Tool ?? action?.Request.Tool));
         var evidence = Loop.Steps.LastOrDefault() is DecisionStep { Proposal: SubmitAnswer answer }
             && !answer.EvidenceSteps.IsDefault ? answer.EvidenceSteps : ImmutableArray<int>.Empty;
         return new RunEvent(Version, Id, now, kind, Status, Profile.Version, Profile.Route, Loop.Steps.Count,
             execution?.Id, tool?.Name, tool?.Version, Loop.Usage, Loop.StopReason,
-            execution is null ? null : now - execution.StartedAt, evidence);
+            execution is null ? null : now - execution.StartedAt, evidence,
+            action?.Request.OperationId, action?.Status, action?.Attempts ?? 0, action?.Lookups ?? 0);
     }
 }
 

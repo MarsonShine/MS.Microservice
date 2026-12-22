@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 using Npgsql;
 using Xunit;
@@ -21,7 +20,7 @@ internal sealed class DatabaseFactAttribute : FactAttribute
 
 public sealed class RecoveryTests
 {
-    private const string ChildKey = "AGENT_HARNESS_TEST_CRASH_REQUEST";
+
     private static readonly AgentIdentity Actor = new("tenant", "subject", "agent");
     private static string NewId() => Guid.NewGuid().ToString("N");
 
@@ -31,7 +30,7 @@ public sealed class RecoveryTests
         await using var db = DatabaseFactAttribute.Open();
         var scenario = new Probe();
         var kernel = scenario.Open(db, maxRequests: 1);
-        if (Environment.GetEnvironmentVariable(ChildKey) is { } childId)
+        if (Environment.GetEnvironmentVariable(CrashProcess.ChildKey) is { } childId)
         {
             // 只在父测试启动的独立测试宿主中模拟突然退出。此时请求已经登记，还没有返回用量。
             var run = await kernel.GetAsync(childId);
@@ -46,7 +45,7 @@ public sealed class RecoveryTests
 
         var id = NewId();
         var initial = await kernel.StartAsync(id, "private-input", "v1");
-        await RunCrashProcessAsync(id);
+        await CrashProcess.RunAsync(id, nameof(ForcedExitKeepsTheReservedBudget));
         var restarted = scenario.Open(db, maxRequests: 1);
         var claimed = await restarted.GetAsync(id);
         Assert.Equal(RunStatus.Executing, claimed.Status);
@@ -130,37 +129,6 @@ public sealed class RecoveryTests
         Assert.Single((await kernel.ReplayAsync(id)).Events);
     }
 
-    private static async Task RunCrashProcessAsync(string id)
-    {
-        var info = new ProcessStartInfo("dotnet")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        info.ArgumentList.Add("vstest");
-        info.ArgumentList.Add(typeof(RecoveryTests).Assembly.Location);
-        info.ArgumentList.Add("--Tests:" + nameof(ForcedExitKeepsTheReservedBudget));
-        info.Environment.Add(ChildKey, id);
-        using var process = Process.Start(info)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var errors = process.StandardError.ReadToEndAsync();
-        try
-        {
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60));
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-
-        await Task.WhenAll(output, errors);
-        Assert.NotEqual(0, process.ExitCode);
-    }
 
     private sealed class Probe : IAgentAuthorization, IGoalVerifier, IModelGateway
     {

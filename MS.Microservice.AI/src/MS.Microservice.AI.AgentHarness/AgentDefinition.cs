@@ -35,6 +35,10 @@ public sealed class AgentDefinition
     {
         get;
     }
+    internal IResultReview? ResultReview
+    {
+        get;
+    }
     internal FrozenDictionary<string, AgentTool> Tools
     {
         get;
@@ -48,7 +52,8 @@ public sealed class AgentDefinition
         IGoalVerifier verifier,
         IEnumerable<AgentTool> tools,
         IDecisionSource? script = null,
-        IModelGateway? model = null)
+        IModelGateway? model = null,
+        IResultReview? resultReview = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(domain);
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
@@ -80,6 +85,7 @@ public sealed class AgentDefinition
         Verifier = verifier;
         Script = script;
         Model = model;
+        ResultReview = resultReview;
         var registrations = tools.ToDictionary(tool => tool.Contract.Name, StringComparer.Ordinal);
         foreach (var (name, tool) in registrations)
         {
@@ -87,7 +93,18 @@ public sealed class AgentDefinition
             ArgumentException.ThrowIfNullOrWhiteSpace(tool.Contract.Version);
             ArgumentNullException.ThrowIfNull(tool.Contract.AcceptsInput);
             ArgumentNullException.ThrowIfNull(tool.Contract.AcceptsOutput);
-            if (tool is not QueryTool query || query.Handler.Name != name)
+            if (tool is SafeWriteTool write)
+            {
+                ArgumentNullException.ThrowIfNull(write.Handler);
+                var policy = write.Policy;
+                if (policy is null || policy.MaxLookups < 0 || policy.IdempotencyWindow <= TimeSpan.Zero ||
+                    policy.LookupWindow < TimeSpan.Zero || policy.Timeout <= TimeSpan.Zero ||
+                    policy.Timeout.TotalMilliseconds > uint.MaxValue - 1)
+                {
+                    throw new ArgumentException("请为写入配置有效的幂等期限、核对期限和调用上限。", nameof(tools));
+                }
+            }
+            else if (tool is not QueryTool query || query.Handler.Name != name)
             {
                 throw new ArgumentException("工具名称须与处理器一致。", nameof(tools));
             }
@@ -102,16 +119,22 @@ public sealed class AgentDefinition
     internal ImmutableArray<string> VisibleTools(AgentIdentity actor) =>
         [.. toolNames.Where(name => Authorization.CanUse(actor, Domain, name, null))];
 
-    internal AgentStopReason? CheckRead(AgentIdentity actor, ReadTool request)
+    internal AgentStopReason? CheckRead(AgentIdentity actor, ReadTool request) =>
+        CheckTool<QueryTool>(actor, request.ToolName, request.Query);
+
+    internal AgentStopReason? CheckWrite(AgentIdentity actor, WriteTool request) =>
+        CheckTool<MutationTool>(actor, request.ToolName, request.Argument);
+
+    private AgentStopReason? CheckTool<TTool>(AgentIdentity actor, string name, string argument)
+        where TTool : AgentTool
     {
-        if (string.IsNullOrWhiteSpace(request.ToolName) || !Tools.TryGetValue(request.ToolName, out var tool) ||
-            request.Query is null || !tool.Contract.AcceptsInput(request.Query))
+        if (string.IsNullOrWhiteSpace(name) || !Tools.TryGetValue(name, out var tool) ||
+            tool is not TTool || argument is null || !tool.Contract.AcceptsInput(argument))
         {
             return AgentStopReason.InvalidProposal;
         }
 
-        return Authorization.CanUse(actor, Domain, request.ToolName, null)
-            && Authorization.CanUse(actor, Domain, request.ToolName, request.Query)
+        return Authorization.CanUse(actor, Domain, name, null) && Authorization.CanUse(actor, Domain, name, argument)
             ? null
             : AgentStopReason.AccessDenied;
     }

@@ -15,6 +15,7 @@ internal sealed record LoopState(
     string? Feedback = null)
 {
     internal ReadTool? PendingRead => Steps.LastOrDefault() is DecisionStep { Proposal: ReadTool read } ? read : null;
+    internal WriteTool? PendingWrite => Steps.LastOrDefault() is DecisionStep { Proposal: WriteTool write } ? write : null;
 
     internal LoopState Stop(AgentStopReason reason) => this with { StopReason = reason };
 
@@ -179,6 +180,12 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         return state.Append(observation, progress.RecordRead(request, value) ? null : AgentStopReason.NoProgress);
     }
 
+    internal AgentContext Context(LoopState state) =>
+        new(state.Goal, definition.VisibleTools(actor), state.Steps.OfType<ToolObservation>().ToImmutableList(), state.Feedback)
+        {
+            Writes = state.Steps.OfType<WriteObservation>().ToImmutableList()
+        };
+
     private async ValueTask<LoopState> DecideAsync(LoopState state, ProgressTracker progress, CancellationToken token)
     {
         if (!CanUseObservations(state))
@@ -186,13 +193,13 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             return state.Stop(AgentStopReason.AccessDenied);
         }
 
-        var context = new AgentContext(state.Goal, definition.VisibleTools(actor),
-            state.Steps.OfType<ToolObservation>().ToImmutableList(), state.Feedback);
+        var context = Context(state);
         AgentProposal proposal;
         if (definition.Model is { } model)
         {
             var tools = context.AvailableTools.Select(name =>
-                new ToolDescription(name, definition.Tools[name].Contract.Description)).ToImmutableArray();
+                new ToolDescription(name, definition.Tools[name].Contract.Description,
+                    definition.Tools[name] is MutationTool ? "write" : "read")).ToImmutableArray();
             var input = new ModelInput(context, tools, state.Format);
             var reply = await model.SendAsync(input, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
@@ -237,6 +244,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         var stop = proposal switch
         {
             ReadTool read => definition.CheckRead(actor, read),
+            WriteTool write => definition.CheckWrite(actor, write),
             RequestHelp => AgentStopReason.HelpRequested,
             _ => AgentStopReason.InvalidProposal
         };
@@ -291,7 +299,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
 
     private GoalVerification Verify(AgentContext context, IReadOnlyList<AgentStep> steps, SubmitAnswer answer)
     {
-        // 步号由内核分配。先确认每条引用都指向有内容的查询结果，再让领域判断证据能否支持结论。
+        // 步号由内核分配。先确认引用指向有效查询或已核实的写入，再让领域判断证据能否支持结论。
         if (answer.EvidenceSteps.IsDefaultOrEmpty || !answer.EvidenceSteps.All(HasEvidence))
         {
             return new GoalVerification(GoalVerdict.Revise, "请引用本次运行中查到有效内容的步骤。");
@@ -301,6 +309,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
 
         bool HasEvidence(int number) =>
             number > 0 && number <= steps.Count &&
-            steps[number - 1] is ToolObservation observation && !string.IsNullOrWhiteSpace(observation.Value);
+            (steps[number - 1] is WriteObservation ||
+                steps[number - 1] is ToolObservation observation && !string.IsNullOrWhiteSpace(observation.Value));
     }
 }

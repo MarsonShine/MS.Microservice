@@ -8,11 +8,15 @@ public sealed record AgentContext(
     string Goal,
     ImmutableArray<string> AvailableTools,
     ImmutableList<ToolObservation> Observations,
-    string? Feedback);
+    string? Feedback)
+{
+    public ImmutableList<WriteObservation> Writes { get; init; } = [];
+}
 
 /// <summary>决策源只提出下一步建议。是否读取工具、是否接受答案，由内核根据提案和验收结果决定。</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(ReadTool), "read")]
+[JsonDerivedType(typeof(WriteTool), "write")]
 [JsonDerivedType(typeof(SubmitAnswer), "answer")]
 [JsonDerivedType(typeof(RequestHelp), "help")]
 public abstract record AgentProposal;

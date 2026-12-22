@@ -2,6 +2,8 @@
 Status: idle
 Task: none
 
+2026-12-22 [Agent Harness V1 P4](../validation/T-20261222-AGENT-HARNESS-P4/summary.md) 已通过安全写入验收。三个进程退出点恢复后都只有一次外部写入，无法确定结果时保持待核对。
+
 2026-12-22 [Agent Harness V1 P3](../validation/T-20261222-AGENT-HARNESS-P3/summary.md) 已通过持久化和恢复验收。PostgreSQL 16.4 上验证了进程退出、并发领取、旧回执隔离与事务回滚。
 
 2026-12-22 [Agent Harness V1 P2](../validation/T-20261222-AGENT-HARNESS-P2/summary.md) 已通过模型与工具边界验收。AI 解决方案 302 项测试和 46 项架构测试通过。

@@ -19,7 +19,9 @@ public enum RunStatus
     Incompatible,
     Succeeded,
     Failed,
-    Cancelled
+    Cancelled,
+    WaitingExternal,
+    NeedsReconciliation
 }
 
 public enum RunEventKind
@@ -31,7 +33,13 @@ public enum RunEventKind
     PauseRequested,
     Resumed,
     CancelRequested,
-    Interrupted
+    Interrupted,
+    Prepared,
+    WriteReserved,
+    WriteRecorded,
+    LookupReserved,
+    LookupRecorded,
+    Reviewed
 }
 
 /// <summary>日志只记录执行摘要。目标、工具参数和观察内容保存在有访问限制的运行快照中。</summary>
@@ -50,7 +58,11 @@ public sealed record RunEvent(
     AgentUsage Usage,
     AgentStopReason? Reason,
     TimeSpan? Elapsed,
-    ImmutableArray<int> Evidence);
+    ImmutableArray<int> Evidence,
+    Guid? OperationId = null,
+    WriteStatus? WriteStatus = null,
+    int Attempt = 0,
+    int Lookup = 0);
 
 /// <summary>存储层原样保存内核生成的私有数据。业务接口只应返回经过授权的 RunSnapshot。</summary>
 public sealed record StoredRun(long Version, string Payload, DateTimeOffset? ExpiresAt);
@@ -81,7 +93,8 @@ public sealed record RunSnapshot(
     Guid? ExecutionId,
     ImmutableArray<AgentStep> Steps,
     bool PauseRequested,
-    bool CancelRequested)
+    bool CancelRequested,
+    ImmutableArray<WriteAction> Actions)
 {
     public SubmitAnswer? Answer => Status == RunStatus.Succeeded
         && Steps.LastOrDefault() is DecisionStep { Proposal: SubmitAnswer answer } ? answer : null;

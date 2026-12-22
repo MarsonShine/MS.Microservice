@@ -36,6 +36,17 @@ dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Rel
 
 验证持久化时请使用专用空库。先执行上述迁移，将 `AGENT_HARNESS_TEST_POSTGRES` 指向该库，再运行 `dotnet test test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests -c Release`。未配置时数据库测试会跳过。测试会启动独立测试宿主模拟突然退出，并在随机请求键下写入故障数据。
 
+## 安全写入和结果核对
+
+宿主将 [IWriteHandler](src/MS.Microservice.AI.AgentHarness.Abstractions/WriteContracts.cs) 和 `WritePolicy` 注册为 `SafeWriteTool`。只给确实支持按键去重、核对内容和结果的下游使用这类工具。`Prepare` 依据已有事实构造意图、目标、版本、载荷和预览。同一运行里，意图相同且内容相同的申请不会再发，意图相同却换了内容会以 `IntentConflict` 停止。两笔独立业务必须提供不同的意图。
+
+写入先保存请求，再登记发送尝试。处理器应把 `OperationId` 和冻结的请求传给下游。返回回执前要验证外部记录确实属于这个目标、版本和内容。只回显请求摘要无法证明外部操作已经发生。核实成功的结果进入 `AgentContext.Writes`，领域验收器还要判断证据是否足以完成任务。
+
+- 遇到 `WaitingExternal` 时，按 `CheckAfter` 唤醒。遇到 `NeedsReconciliation` 时，用原版本和操作标识调用 `ReconcileAsync`。每次只查询一次，查不到记录时返回 `Unknown`。仅当下游能排除稍后提交才可返回 `NotApplied`，之后仍需重新检查幂等窗口、授权和预算。
+- 结果未明时，取消只能冻结新动作。若次数或期限用尽，应由授权人员核实业务凭据，再通过 `ResolveAsync` 给出结果和凭据引用。人工确认未生效会终止原请求，不能直接重发。
+
+参见[丢失回执、取消和人工核实](test/MS.Microservice.AI.AgentHarness.Tests/SafeWriteTests.cs)及[进程退出测试](test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests/WriteRecoveryTests.cs)。
+
 ## 只读 Agent 循环
 
 第一阶段可以离线运行。从本目录执行以下命令，查看[库存查询示例](test/MS.Microservice.AI.AgentHarness.Tests/AgentLoopTests.cs)如何根据查询结果决定下一步。

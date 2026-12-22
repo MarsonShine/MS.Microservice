@@ -19,12 +19,16 @@ public enum AgentStopReason
     CostLimitReached,
     DeadlineReached,
     ModelFailed,
-    Cancelled
+    Cancelled,
+    WriteRejected,
+    IntentConflict,
+    IdempotencyExpired
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(DecisionStep), "decision")]
 [JsonDerivedType(typeof(ToolObservation), "observation")]
+[JsonDerivedType(typeof(WriteObservation), "write")]
 [JsonDerivedType(typeof(ModelAttemptStep), "attempt")]
 public abstract record AgentStep(int Number);
 

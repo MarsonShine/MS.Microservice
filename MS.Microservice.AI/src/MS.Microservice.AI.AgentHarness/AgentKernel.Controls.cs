@@ -31,7 +31,7 @@ public sealed partial class AgentKernel
 
         RunState? next = kind switch
         {
-            RunEventKind.PauseRequested when !state.Paused && !state.CancelRequested =>
+            RunEventKind.PauseRequested when !state.Paused && !state.CancelRequested && !state.NeedsEvidence =>
                 state with
                 {
                     Paused = true
@@ -44,13 +44,13 @@ public sealed partial class AgentKernel
                         Paused = false
                     },
             RunEventKind.CancelRequested when !state.CancelRequested =>
-                state.Owner is null ? state.Finish(state.Loop.Stop(AgentStopReason.Cancelled)) :
+                state.Owner is null && !state.NeedsEvidence ? state.Finish(state.Loop.Stop(AgentStopReason.Cancelled)) :
                     state with
                     {
                         CancelRequested = true
                     },
             RunEventKind.Interrupted when state.Owner is not null && state.Owner.Id == executionId =>
-                state.Finish(state.Loop),
+                state.Interrupt(),
             _ => null
         };
 

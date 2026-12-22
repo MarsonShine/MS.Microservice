@@ -19,6 +19,10 @@ internal sealed class ProgressTracker
                 case ToolObservation observation:
                     progress.RecordRead(observation.Request, observation.Value);
                     break;
+                case WriteObservation:
+                    progress.readsSinceChange.Clear();
+                    progress.revisions.Clear();
+                    break;
                 case DecisionStep { Proposal: SubmitAnswer answer, Verification: { Verdict: GoalVerdict.Revise } check }:
                     progress.RecordRevision(answer, check.Feedback);
                     break;

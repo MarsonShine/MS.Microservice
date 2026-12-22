@@ -25,6 +25,11 @@ public sealed class AgentLoop
 
     public AgentLoop(AgentDefinition definition, AgentIdentity actor, TimeProvider? clock = null)
     {
+        if (definition.Tools.Values.Any(tool => tool is MutationTool))
+        {
+            throw new ArgumentException("写入必须先持久化原请求。请使用 AgentKernel 和持久化存储。", nameof(definition));
+        }
+
         runtime = new AgentRuntime(definition, actor, clock ?? TimeProvider.System);
     }
 

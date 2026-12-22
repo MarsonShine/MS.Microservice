@@ -63,7 +63,7 @@ public sealed record ModelAttemptStep(int Number, ModelFailure Failure, ModelFor
 
 public sealed record ModelInput(AgentContext Context, ImmutableArray<ToolDescription> Tools, ModelFormat Format);
 
-public sealed record ToolDescription(string Name, string Description);
+public sealed record ToolDescription(string Name, string Description, string Action = "read");
 
 public sealed record ModelReply(
     AgentProposal? Proposal,
