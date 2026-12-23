@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="../../samples/AI/MS.Microservice.Samples.Warranty/MS.Microservice.Samples.Warranty.csproj" />
     <ProjectReference Include="../../samples/AI/MS.Microservice.Samples.Procurement/MS.Microservice.Samples.Procurement.csproj" />
+    <ProjectReference Include="../../samples/AI/MS.Microservice.Samples.Contracts/MS.Microservice.Samples.Contracts.csproj" />
   </ItemGroup>
 </Project>

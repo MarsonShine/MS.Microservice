@@ -1,5 +1,7 @@
 using System.Reflection;
 using MS.Microservice.AI.AgentHarness.Abstractions;
+using MS.Microservice.Samples.Contracts;
+using MS.Microservice.Samples.Contracts.Domain;
 using MS.Microservice.Samples.Procurement;
 using MS.Microservice.Samples.Procurement.Domain;
 using MS.Microservice.Samples.Warranty;
@@ -35,16 +37,37 @@ public sealed class DomainBoundaryTests
     }
 
     [Fact]
+    public async Task ContractReviewUsesTheSharedReadOnlyContract()
+    {
+        using var env = new DemoWorkspace();
+        var contract = new ReadOnlyContract(ClauseQuery.Read("main"));
+        var demo = new ContractDemo(env.Store(), "review", ContractLibrary.Second, contract);
+        await contract.VerifyAsync(demo.Kernel, "review", await demo.StartAsync(), "C-7");
+        Assert.Equal("main", Assert.Single(demo.Calls));
+    }
+
+    [Fact]
     public async Task SameActorStoreAndRequestIdStillHaveSeparateHistories()
     {
         using var env = new DemoWorkspace();
         var purchase = env.Open();
         var warranty = new WarrantyDemo(env.Store(), WarrantyCase.Valid);
         const string key = ProcurementDemo.RequestId;
+        var contracts = new ContractDemo(env.Store(), key, ContractLibrary.Second);
         var first = await warranty.RunAsync(key);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => contracts.Kernel.GetAsync(key));
         await Assert.ThrowsAsync<KeyNotFoundException>(() => purchase.Kernel.ReplayAsync(key));
         var second = await purchase.StartAsync();
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => contracts.Kernel.ReplayAsync(key));
+        var third = await contracts.RunAsync();
         Assert.NotEqual(first.Snapshot.RunId, second.RunId);
+        Assert.NotEqual(first.Snapshot.RunId, third.Snapshot.RunId);
+        Assert.NotEqual(second.RunId, third.Snapshot.RunId);
+        Assert.Equal(AgentStopReason.Accepted, third.Snapshot.Reason);
+        Assert.Empty(third.Snapshot.Actions);
+        Assert.All(third.Events, entry => Assert.Equal(third.Snapshot.RunId, entry.RunId));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            contracts.Kernel.GetApprovalAsync(key, ProcurementDemo.Manager));
         var current = await warranty.Kernel.ReplayAsync(key);
         Assert.Equal(first.Snapshot.RunId, current.Snapshot.RunId);
         Assert.Empty(current.Snapshot.Actions);
@@ -61,6 +84,36 @@ public sealed class DomainBoundaryTests
         using var env = new DemoWorkspace();
         var wrong = new ScriptGateway(new WarrantyScript(new DateOnly(2026, 6, 15)));
         var result = await env.Open(model: wrong).StartAsync();
+        Assert.Equal(AgentStopReason.InvalidProposal, result.Reason);
+        Assert.Equal(0, result.Usage.ToolCalls);
+        Assert.Empty(result.Actions);
+        Assert.Equal(0, env.Supplier().Inspect().SubmitCalls);
+    }
+
+    [Theory]
+    [InlineData("warranty", "quote")]
+    [InlineData("warranty", "clause")]
+    [InlineData("procurement", "clause")]
+    [InlineData("contracts", "purchase")]
+    [InlineData("contracts", "quote")]
+    public async Task AValidQueryFromAnotherDomainIsNeverDispatched(string domain, string tool)
+    {
+        using var env = new DemoWorkspace();
+        var query = tool switch
+        {
+            "clause" => ClauseQuery.Read("main"),
+            "purchase" => new ReadTool("purchase", WarrantyRules.Device),
+            "quote" => new ReadTool("quote", "B"),
+            _ => throw new ArgumentOutOfRangeException(nameof(tool))
+        };
+        var wrong = new ReadOnlyContract(query);
+        var result = domain switch
+        {
+            "warranty" => (await new WarrantyDemo(env.Store(), WarrantyCase.Valid, wrong).RunAsync("case")).Snapshot,
+            "procurement" => await env.Open(model: wrong).StartAsync(),
+            "contracts" => (await new ContractDemo(env.Store(), "case", ContractLibrary.Second, wrong).RunAsync()).Snapshot,
+            _ => throw new ArgumentOutOfRangeException(nameof(domain))
+        };
         Assert.Equal(AgentStopReason.InvalidProposal, result.Reason);
         Assert.Equal(0, result.Usage.ToolCalls);
         Assert.Empty(result.Actions);
@@ -101,14 +154,21 @@ public sealed class DomainBoundaryTests
     [Fact]
     public void DomainAssembliesOnlyUseTheSharedContracts()
     {
-        foreach (var domain in new[] { typeof(WarrantyRules).Assembly, typeof(PurchaseRules).Assembly })
+        Assembly[] domains = [typeof(WarrantyRules).Assembly, typeof(PurchaseRules).Assembly, typeof(ContractRules).Assembly];
+        foreach (var domain in domains)
         {
             var dependency = Assert.Single(SharedDependencies(domain));
             Assert.Equal(typeof(AgentContext).Assembly.GetName().Name, dependency);
         }
 
-        Assert.DoesNotContain(SharedDependencies(typeof(WarrantyDemo).Assembly), n => n.Contains("Procurement"));
-        Assert.DoesNotContain(SharedDependencies(typeof(ProcurementDemo).Assembly), n => n.Contains("Warranty"));
+        Assembly[] hosts = [typeof(WarrantyDemo).Assembly, typeof(ProcurementDemo).Assembly, typeof(ContractDemo).Assembly];
+        foreach (var host in hosts)
+        {
+            var samples = SharedDependencies(host)
+                .Where(name => name.StartsWith("MS.Microservice.Samples.", StringComparison.Ordinal));
+            string[] allowed = [host.GetName().Name + ".Domain", "MS.Microservice.Samples.AgentHarness.Hosting"];
+            Assert.All(samples, name => Assert.Contains(name, allowed));
+        }
     }
 
     private static IEnumerable<string> SharedDependencies(Assembly assembly) =>

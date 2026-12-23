@@ -63,6 +63,8 @@
   <Folder Name="/samples/" />
   <Folder Name="/samples/AI/">
     <Project Path="samples/AI/MS.Microservice.Samples.AgentHarness.Hosting/MS.Microservice.Samples.AgentHarness.Hosting.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Contracts/MS.Microservice.Samples.Contracts.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Contracts.Domain/MS.Microservice.Samples.Contracts.Domain.csproj" />
     <Project Path="samples/AI/MS.Microservice.Samples.Procurement/MS.Microservice.Samples.Procurement.csproj" />
     <Project Path="samples/AI/MS.Microservice.Samples.Procurement.Domain/MS.Microservice.Samples.Procurement.Domain.csproj" />
     <Project Path="samples/AI/MS.Microservice.Samples.Warranty/MS.Microservice.Samples.Warranty.csproj" />

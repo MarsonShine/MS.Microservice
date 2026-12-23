@@ -3,6 +3,8 @@
 Status: idle
 Task: none
 
+2026-12-23 [Agent Harness V1.1 P4](validation/T-20261223-AGENT-HARNESS-V11-P4/summary.md) 已用合同审核验证三领域复用，共享代码与 519aeef 一致。194 项 Harness 测试全部通过，全仓 4,167 项通过、160 项按原有条件跳过，0 项失败。
+
 2026-12-23 [Agent Harness V1.1 P3](validation/T-20261223-AGENT-HARNESS-V11-P3/summary.md) 已通过内核重构验收。474 项测试全部通过，8 条运行轨迹一致，旧调用方可加载新库并恢复 4 类 V1 历史运行。
 
 2026-12-23 [Agent Harness V1.1 P2](validation/T-20261223-AGENT-HARNESS-V11-P2/summary.md) 已通过领域契约验收。冻结版本输入、按步号选择证据、DTO 参数与脱敏审计已接入，471 项测试通过。

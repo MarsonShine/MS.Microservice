@@ -1,16 +1,19 @@
-# 接入一个领域，跑通两种业务
+# Agent Harness 接入指南与三个离线示例
 
-从仓库根目录执行下面的 PowerShell 命令。需要仓库指定的 .NET 11 SDK。两套示例默认只使用虚构数据和脚本决策，不需要数据库、模型密钥或业务账号。采购会把模拟供应商记录和内核快照分别保存在示例目录里。
+从仓库根目录执行下面的 PowerShell 命令。需要仓库指定的 .NET 11 SDK。三套示例默认使用虚构数据和离线决策，不需要数据库、模型密钥或业务账号。采购会把模拟供应商记录和内核快照分别保存在示例目录里。
 
 ## 先运行示例
 
 ```powershell
 $customer = 'samples/AI/MS.Microservice.Samples.Warranty'
 $buyer = 'samples/AI/MS.Microservice.Samples.Procurement'
+$review = 'samples/AI/MS.Microservice.Samples.Contracts'
 dotnet build $customer -c Release
 dotnet build $buyer -c Release
+dotnet build $review -c Release
 $warranty = "$customer/bin/Release/net11.0/MS.Microservice.Samples.Warranty.dll"
 $procurement = "$buyer/bin/Release/net11.0/MS.Microservice.Samples.Procurement.dll"
+$contracts = "$review/bin/Release/net11.0/MS.Microservice.Samples.Contracts.dll"
 $work = Join-Path 'artifacts/agent-harness' ([guid]::NewGuid().ToString('N'))
 ```
 
@@ -123,6 +126,38 @@ dotnet $procurement inspect $left
 
 使用原发起人的可信范围创建 `AgentKernel`。由宿主认证核对人，再依次调用 `GetReconciliationAsync` 和 `ReconcileAsAsync`。两次都检查 `IReconciliationAccess`，后一次还会核对运行、操作和版本。提交人工结论用 `ResolveAsAsync`，并额外配置 `IResultReview`。不要把命令行里模拟身份切换的做法搬到生产接口。
 
+### 合同审核
+
+审核人只能建议修改付款期限。每条命令创建一个新的审核请求。示例通过本地 `IModelGateway` 模拟决策，`Requests` 记录模拟请求次数，费用为零。所有场景只读，不修改合同、不签署、不通知其他人。
+
+```powershell
+foreach ($case in 'v1','v2','reverse','revise','conflict','missing') {
+    $r = dotnet $contracts $case $work | ConvertFrom-Json
+    $days = if ($r.Answer) { ($r.Answer | ConvertFrom-Json).PaymentDays }
+    [pscustomobject]@{
+        Case = $case
+        Version = $r.Business.Version
+        Queries = $r.Business.Queries -join ', '
+        Days = $days
+        Reason = $r.Reason
+        Help = $r.Help
+    }
+}
+```
+
+| 场景 | 取证与结论 |
+| --- | --- |
+| `v1` | 主合同与补充协议都约定 60 天，查两次即可给出建议。 |
+| `v2`、`reverse` | 先查主合同或先查补充协议。两份材料分别约定 45 天和 30 天，补查已签署的确认函后都建议 30 天。 |
+| `revise` | 首次建议为 31 天，验收器要求修正。第二次仍引用同三条证据，建议改为 30 天，工具调用次数保持为 3。 |
+| `conflict`、`missing` | 确认函又给出第三个期限，或缺少补充协议。此时 `Reason` 为 `HelpRequested`，`Help` 说明法务要补查的材料，没有成功答案。 |
+
+查看 `Evidence` 时，用步号在 `Steps` 中定位原查询。交换取证顺序后，主合同对应的步号会变，引用的条款仍属于同一版本。控制台的 `Version` 表示运行快照版本，`Business.Version` 才是合同版本。
+
+- [合同宿主](../../samples/AI/MS.Microservice.Samples.Contracts/ContractDemo.cs)选定一份[虚构的归档合同](../../samples/AI/MS.Microservice.Samples.Contracts/ContractLibrary.cs)，把请求键绑定到版本和内容标识。查询 DTO 只接受资料种类和字段。审核人只有付款期限的读权，不能在查询中改选合同版本。
+- [离线模型](../../samples/AI/MS.Microservice.Samples.Contracts.Domain/ContractModel.cs)依据已读事实决定下一步。每条证据只展示版本、编号和天数，保留原步号。签署状态和附注留给受信代码。合同正文、金额、签署人和内部备注不进入模型请求。
+- [领域验收器](../../samples/AI/MS.Microservice.Samples.Contracts.Domain/ContractRules.cs)使用冻结原件复核条款、签署状态、引用和期限。即使天数正确，附带金额、签署人或重复字段的答案也会被拒绝。重启时若材料缺失、版本或内容改变，恢复原件后再继续。可在[合同测试](../../test/MS.Microservice.Samples.AgentHarness.Tests/ContractReviewTests.cs)查看恢复与拒绝路径。
+
 ### V1.1 的运行限制
 
 - 先结束宿主的业务事务。环境事务内的启动、推进、审批、控制和核对会抛出 `InvalidOperationException`。外部写入不能随着调用方回滚，发送意图必须先独立提交。
@@ -195,6 +230,6 @@ dotnet test test/MS.Microservice.Samples.AgentHarness.Tests -c Release
 dotnet test MS.Microservice.AI/MS.Microservice.AI.slnx -c Release
 ```
 
-数据库用例需要单独配置测试连接，详见[运行说明](../../MS.Microservice.AI/README.md#保存和恢复运行)。两套示例共用[模型连接](../../samples/AI/MS.Microservice.Samples.AgentHarness.Hosting/DemoModel.cs)和[诊断输出](../../samples/AI/MS.Microservice.Samples.AgentHarness.Hosting/Diagnostics.cs)，不共享领域提示词、工具注册和业务数据。
+数据库用例需要单独配置测试连接，详见[运行说明](../../MS.Microservice.AI/README.md#保存和恢复运行)。三套示例共用[诊断输出](../../samples/AI/MS.Microservice.Samples.AgentHarness.Hosting/Diagnostics.cs)，各自维护工具、授权和业务数据。[跨领域测试](../../test/MS.Microservice.Samples.AgentHarness.Tests/DomainBoundaryTests.cs)使用相同的身份、请求键和存储，核对运行与事件隔离。
 
-需要实际检查 OpenAI 路由时，在宿主环境中提供 `OPENAI_API_KEY` 与 `AGENT_HARNESS_OPENAI_MODEL`，给命令末尾追加 `--live`。这会把模拟资料发送给提供商，可能产生费用。采购的同一运行要使用同一模型和模式。示例限制请求次数，不提供真实单价或费用硬上限。上线前应另行验证提供商的用量回执、费用上界、格式支持和传输层重试。
+只有客服与采购支持可选的[在线模型连接](../../samples/AI/MS.Microservice.Samples.AgentHarness.Hosting/DemoModel.cs)。合同审核始终离线。需要实际检查 OpenAI 路由时，在宿主环境中提供 `OPENAI_API_KEY` 与 `AGENT_HARNESS_OPENAI_MODEL`，给命令末尾追加 `--live`。这会把模拟资料发送给提供商，可能产生费用。采购的同一运行要使用同一模型和模式。示例限制请求次数，不提供真实单价或费用硬上限。上线前应另行验证提供商的用量回执、费用上界、格式支持和传输层重试。
