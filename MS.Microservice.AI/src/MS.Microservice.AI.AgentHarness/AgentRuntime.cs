@@ -196,6 +196,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         return state.Append(observation, progress.RecordRead(request, value) ? null : AgentStopReason.NoProgress);
     }
 
+    // 受信脚本和验收器需要原件，模型只能接收 ModelContext 投影后的结果。工具授权不可用时不构造上下文。
     internal AgentContext? Context(LoopState state, AgentInput? input)
     {
         var tools = definition.VisibleTools(actor);
@@ -368,13 +369,13 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             : state.Append(new DecisionStep(state.Steps.Count + 1, proposal), stop);
     }
 
-    // 参数可能带有未获授权的字段。轨迹只提示允许修正的范围，不保存原参数或解析异常。
-    private static LoopState RejectArgument(LoopState state, AgentProposal proposal)
+    // 只保留注册过的工具名。未知名称和参数都可能包含模型复述的私有内容。
+    private LoopState RejectArgument(LoopState state, AgentProposal proposal)
     {
         var safe = proposal switch
         {
-            ReadTool read => new ReadTool(read.ToolName, string.Empty),
-            WriteTool write => new WriteTool(write.ToolName, string.Empty),
+            ReadTool read => new ReadTool(RegisteredName(read.ToolName), string.Empty),
+            WriteTool write => new WriteTool(RegisteredName(write.ToolName), string.Empty),
             _ => proposal
         };
         var step = new DecisionStep(state.Steps.Count + 1, safe)
@@ -382,8 +383,12 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             ValidationMessage = "请核对可用工具、允许字段、必填项和参数取值。"
         };
         return state.Append(step, AgentStopReason.InvalidProposal);
+
+        string RegisteredName(string name) =>
+            !string.IsNullOrWhiteSpace(name) && definition.Tools.ContainsKey(name) ? name : string.Empty;
     }
 
+    // 选择器和验收器都会读到历史原件。必须先检查全部证据，包括本轮可能被筛掉的事实。
     internal AgentStopReason? CheckEvidence(LoopState state, IReadOnlyList<WriteAction> actions) =>
         AgentDefinition.CheckAccess(() => definition.Authorization.CanRun(actor, definition.Domain) &&
             actions.All(action => definition.CanReadEvidence(actor, action.Request.Tool, action.Request.Argument)) &&

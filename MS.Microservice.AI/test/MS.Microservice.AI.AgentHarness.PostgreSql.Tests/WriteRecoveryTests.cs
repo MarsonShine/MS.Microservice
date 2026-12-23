@@ -78,6 +78,52 @@ public sealed class WriteRecoveryTests
         }
     }
 
+    [DatabaseFact]
+    public async Task PurgedAuditKeepsOnlyAcceptedReferencesAndTheirOriginalOperation()
+    {
+        await using var db = DatabaseFactAttribute.Open();
+        var store = new PostgresRunStore(db);
+        var id = Guid.NewGuid().ToString("N");
+        var provider = new Provider(id) { Clock = new OldClock(), ForgeFirstReference = true };
+        var host = provider.Open(store);
+        try
+        {
+            var state = await host.StartAsync(id, "private-goal", "1");
+            while (state.Status == RunStatus.Running && state.Steps.Length < 3)
+            {
+                state = await host.StepAsync(id, state.Version);
+            }
+
+            var forged = Assert.IsType<DecisionStep>(state.Steps[^1]);
+            Assert.Equal(GoalVerdict.Revise, forged.Verification?.Verdict);
+            Assert.Equal(99999, Assert.Single(Assert.IsType<SubmitAnswer>(forged.Proposal).EvidenceSteps));
+            var paused = await host.PauseAsync(id, state.Version);
+            var resumed = await host.ResumeAsync(id, paused.Version);
+            var done = await host.RunAsync(id, resumed.Version);
+            Assert.Equal(RunStatus.Succeeded, done.Status);
+            var operation = Assert.Single(done.Actions).Request.OperationId;
+            var evidence = Assert.Single(done.Answer!.EvidenceSteps);
+            await new AgentDatabaseMigrator(db).PurgeExpiredAsync();
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => host.ReplayAsync(id));
+
+            var events = await host.ReadAuditAsync(id, new AgentIdentity("tenant", "audit", "desk"));
+            Assert.DoesNotContain(events, entry => entry.Evidence.Contains(99999));
+            var accepted = Assert.Single(events, entry => !entry.Evidence.IsEmpty);
+            Assert.True(accepted.EvidenceAccepted);
+            Assert.All(events.Where(entry => entry != accepted), entry => Assert.False(entry.EvidenceAccepted));
+            Assert.Equal(RunEventKind.Recorded, accepted.Kind);
+            Assert.Equal(AgentStopReason.Accepted, accepted.Reason);
+            Assert.Equal(evidence, Assert.Single(accepted.Evidence));
+            Assert.Equal(operation, Assert.Single(events, entry =>
+                entry.Kind == RunEventKind.WriteRecorded && entry.Step == evidence).OperationId);
+            Assert.Equal(1, provider.Calls());
+        }
+        finally
+        {
+            File.Delete(provider.FilePath);
+        }
+    }
+
     private sealed class OldClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddDays(-40);
@@ -378,6 +424,10 @@ public sealed class WriteRecoveryTests
         {
             get; init;
         }
+        internal bool ForgeFirstReference
+        {
+            get; init;
+        }
         internal bool LoseReceipt
         {
             get; init;
@@ -418,7 +468,8 @@ public sealed class WriteRecoveryTests
 
         public ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult<AgentProposal>(context.Writes.Count == 0
-                ? new WriteTool("save", "A") : new SubmitAnswer("ok", [context.Writes[0].Number]));
+                ? new WriteTool("save", "A")
+                : new SubmitAnswer("ok", [ForgeFirstReference && context.Feedback is null ? 99999 : context.Writes[0].Number]));
 
         public WritePlan Prepare(AgentContext context, string argument) => new("draft", "A", "v1", argument, "保存 A");
 

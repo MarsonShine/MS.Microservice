@@ -5,6 +5,7 @@ namespace MS.Microservice.AI.AgentHarness;
 /// <summary>只把领域明确允许的事实交给模型。验收和核对仍使用原始观察，不能用模型看到的摘要替代。</summary>
 internal static class ModelContext
 {
+    // 只为当前允许展示的工具生成描述。投影不可用时返回 null，调用方须在派发前停止。
     internal static ModelInput? Build(AgentDefinition definition, AgentContext context, ModelFormat format)
     {
         var visible = Project(definition, context);
@@ -24,6 +25,7 @@ internal static class ModelContext
         return new ModelInput(visible, [.. tools], format);
     }
 
+    // 选择器可读已授权的原件，但只能选取现有步号。保留原编号，模型才能引用可供验收器核对的事实。
     private static AgentContext? Project(AgentDefinition definition, AgentContext context)
     {
         try
@@ -60,6 +62,7 @@ internal static class ModelContext
         }
     }
 
+    // 没查到记录时保留空值。未声明可见字段或投影失败时，绝不能回退到原文。
     private static string? VisibleValue(ToolContract contract, string? value)
     {
         var project = contract.ModelValue ?? throw new InvalidOperationException("工具未声明模型可见字段。");

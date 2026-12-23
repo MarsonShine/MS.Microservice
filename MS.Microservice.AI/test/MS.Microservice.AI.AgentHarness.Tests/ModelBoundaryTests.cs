@@ -405,6 +405,30 @@ public sealed class ModelBoundaryTests
         Assert.Empty(scenario.Tool.Queries);
     }
 
+    [Theory]
+    [InlineData("read")]
+    [InlineData("write")]
+    public async Task UnknownModelToolNamesNeverReachDiagnosticsOrAudit(string action)
+    {
+        using var directory = new TestDirectory();
+        using var transport = new Transport(Read.Replace("read", action).Replace("stock", "private-name")
+            .Replace("item", "private-argument"));
+        using var services = CreateServices(transport);
+        var definition = new AgentDefinition("stock", "1", Limits, new TestAccess(), new StockVerifier(), [],
+            model: Gateway(services));
+        var store = directory.Open();
+        var host = new AgentKernel(definition, Actor, store);
+        var start = await host.StartAsync("unknown", "stock", "1");
+        var result = await host.RunAsync("unknown", start.Version);
+
+        Assert.Equal(AgentStopReason.InvalidProposal, result.Reason);
+        Assert.Equal(0, result.Usage.ToolCalls);
+        Assert.DoesNotContain("private-", JsonSerializer.Serialize(result.Steps));
+        var events = await store.ReadEventsAsync(new RunKey("stock", Actor, "unknown"), result.Version, default);
+        Assert.DoesNotContain("private-", JsonSerializer.Serialize(events));
+        Assert.DoesNotContain("private-", Assert.Single(transport.Bodies).GetRawText());
+    }
+
     [Fact]
     public async Task WriteProposalCannotChangeTheRegisteredToolType()
     {

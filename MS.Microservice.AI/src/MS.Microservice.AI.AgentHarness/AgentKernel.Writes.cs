@@ -165,17 +165,24 @@ public sealed partial class AgentKernel
         if (denied.HasValue || blocked)
         {
             // 领取后条件发生变化，尚未外调，可以确定本次没有写入。
-            return await CompleteAsync(current, s => SkipCall(s, lookup, denied), recorded, token).ConfigureAwait(false);
+            return await CompleteAsync(current, s => SkipCall(s, lookup, denied), recorded, token,
+                lookupDispatched: lookup ? false : null).ConfigureAwait(false);
         }
 
         var deadline = lookup ? action.LookupUntil : current.Loop.Deadline;
         var timeout = deadline - now < tool.Policy.Timeout ? deadline - now : tool.Policy.Timeout;
-        var receipt = await CallAsync(tool, request, lookup, timeout, token).ConfigureAwait(false);
+        var (dispatched, receipt) = await CallAsync(tool, request, lookup, timeout, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        if (!dispatched)
+        {
+            return await CompleteAsync(current, s => SkipCall(s, lookup, AgentStopReason.ToolFailed), recorded, token,
+                lookupDispatched: lookup ? false : null).ConfigureAwait(false);
+        }
+
         // 匹配回执只做一次。提交遇到暂停或取消时，用同一份已验证的事实重新计算状态。
         var verified = receipt is not null && ValidReceipt(action, receipt) ? receipt : null;
-        return await CompleteAsync(current, s => s.ApplyReceipt(verified, lookup, clock.GetUtcNow()), recorded, token)
-            .ConfigureAwait(false);
+        return await CompleteAsync(current, s => s.ApplyReceipt(verified, lookup, clock.GetUtcNow()), recorded, token,
+            lookupDispatched: lookup ? true : null).ConfigureAwait(false);
     }
 
     private RunState SkipCall(RunState state, bool lookup, AgentStopReason? denied)
@@ -185,7 +192,8 @@ public sealed partial class AgentKernel
         {
             return state.Replace(action with
             {
-                Status = WriteStatus.Uncertain
+                Status = WriteStatus.Uncertain,
+                Lookups = action.Lookups - 1
             }).Finish(state.Loop);
         }
 
@@ -216,22 +224,28 @@ public sealed partial class AgentKernel
         return state.Replace(unsent).Finish(loop.Stop(reason));
     }
 
-    private async ValueTask<WriteReceipt?> CallAsync(MutationTool tool, WriteRequest request, bool lookup,
+    private async ValueTask<(bool Dispatched, WriteReceipt? Receipt)> CallAsync(MutationTool tool, WriteRequest request, bool lookup,
         TimeSpan timeout, CancellationToken token)
     {
         using var timer = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timer.Token);
+        token.ThrowIfCancellationRequested();
+        if (timer.IsCancellationRequested)
+        {
+            return (false, null);
+        }
+
         try
         {
-            linked.Token.ThrowIfCancellationRequested();
-            return lookup
+            var receipt = lookup
                 ? await tool.Handler.LookupAsync(request, linked.Token).ConfigureAwait(false)
                 : await tool.Handler.ExecuteAsync(request, linked.Token).ConfigureAwait(false);
+            return (true, receipt);
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {
             // 下游可能先提交再断开连接。异常不能证明写入失败，也不能把异常正文交给模型。
-            return null;
+            return (true, null);
         }
     }
 }

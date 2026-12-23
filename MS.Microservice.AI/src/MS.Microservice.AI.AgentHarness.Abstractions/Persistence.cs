@@ -72,6 +72,19 @@ public sealed record RunEvent(
     Guid? ApprovalId = null,
     ApprovalChoice? ApprovalChoice = null)
 {
+    /// <summary>说明 Evidence 是否为本次验收最终采纳的引用。旧事件缺少此标记，可能含有未经核实的候选步号。</summary>
+    public bool? EvidenceAccepted
+    {
+        get; init;
+    }
+
+    /// <summary>说明本次查证是否已调用处理器。空值表示仅领取、没有派发结论或事件来自旧版本。</summary>
+    /// <remarks>即使为 true，也须从回执判断业务结果。按执行标识关联领取和完成事件。</remarks>
+    public bool? LookupDispatched
+    {
+        get; init;
+    }
+
     /// <summary>只有专用审计入口会返回此项。旧事件没有保存决定人的信息，空值表示未知。</summary>
     public DecisionAudit? Audit
     {

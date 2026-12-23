@@ -25,14 +25,14 @@ internal sealed class RunJournal(IRunStore store, TimeProvider clock, TimeSpan r
     }
 
     internal async ValueTask<RunState?> TrySaveAsync(RunState state, RunEventKind kind,
-        CancellationToken token, Execution? completed = null)
+        CancellationToken token, Execution? completed = null, bool? lookupDispatched = null)
     {
         var now = clock.GetUtcNow();
         var next = state with
         {
             Version = checked(state.Version + 1)
         };
-        var entry = next.CreateEvent(kind, now, completed ?? next.Owner);
+        var entry = next.CreateEvent(kind, now, completed ?? next.Owner, lookupDispatched);
         // 未完成的动作仍可能需要核对。只有运行结束后才开始计算恢复资料的保留期。
         var row = new StoredRun(next.Version, JsonSerializer.Serialize(next),
             next.Loop.StopReason.HasValue ? now + retention : null);

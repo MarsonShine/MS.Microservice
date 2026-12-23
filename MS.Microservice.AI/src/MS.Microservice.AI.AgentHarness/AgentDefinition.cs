@@ -181,6 +181,7 @@ public sealed class AgentDefinition
         }
     }
 
+    // 允许单独授予历史读权。旧策略没有这项能力时，仍需同时具备工具展示权和原资源执行权。
     internal bool CanReadEvidence(AgentIdentity actor, string tool, string argument) =>
         Authorization is IEvidenceAccess access
             ? access.CanReadEvidence(actor, Domain, tool, argument)

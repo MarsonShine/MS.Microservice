@@ -17,6 +17,7 @@ internal sealed class TestDirectory : IDisposable
     private readonly DirectoryInfo directory = Directory.CreateDirectory(
         Path.Combine(AppContext.BaseDirectory, "test-runs", Guid.NewGuid().ToString("N")));
 
+    internal string SnapshotPath(RunKey key) => Path.Combine(directory.FullName, key.StorageId() + ".json");
     internal IRunStore Open() => new LocalRunStore(directory.FullName);
 
     public void Dispose() => directory.Delete(recursive: true);
@@ -50,6 +51,58 @@ public sealed class RunControlTests : IDisposable
         var definition = new AgentDefinition(domain, version, new AgentLimits(maxSteps, 3, 0, 2, TimeSpan.FromMinutes(1)),
             access, verifier, [new QueryTool(contract, tool)], script ?? model);
         return new AgentKernel(definition, actor ?? Actor, directory.Open(), clock, TimeSpan.FromHours(1));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LocalReadersWaitForTheSameRunLockAndObserveCancellation(bool events)
+    {
+        var start = await Open().StartAsync(Id, Goal, "1");
+        var store = directory.Open();
+        var key = new RunKey("test", Actor, Id);
+        var path = directory.SnapshotPath(key);
+
+        async Task<long> ReadVersionAsync(CancellationToken token)
+        {
+            return events ? Assert.Single(await store.ReadEventsAsync(key, start.Version, token)).Version
+                : (await store.ReadAsync(key, token))!.Version;
+        }
+
+        Task<long> pending;
+        using (File.Open(path + ".lock", FileMode.Open, FileAccess.Write, FileShare.None))
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            // 模拟写者独占快照的替换窗口。读者应等在运行锁上，不能抢先打开快照。
+            using var source = new CancellationTokenSource();
+            var cancelled = ReadVersionAsync(source.Token);
+            source.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+            pending = ReadVersionAsync(default);
+            Assert.False(pending.IsCompleted);
+            Assert.Equal(1, (await Open().StartAsync("independent", Goal, "1")).Version);
+        }
+
+        Assert.Equal(start.Version, await pending);
+    }
+
+    [Fact]
+    public async Task ReplacingASnapshotPreservesTheVersionHeldByAnExistingReader()
+    {
+        var host = Open();
+        var start = await host.StartAsync(Id, Goal, "1");
+        var key = new RunKey("test", Actor, Id);
+        // 模拟仍按旧版共享方式读取的进程。它应能读完旧版，新读者应看到完整的新版本。
+        await using var reader = File.Open(directory.SnapshotPath(key), FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete);
+        var paused = await host.PauseAsync(Id, start.Version);
+        using var previous = await JsonDocument.ParseAsync(reader);
+        Assert.Equal(start.Version, previous.RootElement.GetProperty("State").GetProperty("Version").GetInt64());
+        var replay = await Open().ReplayAsync(Id);
+        Assert.Equal(start.Version + 1, paused.Version);
+        Assert.Equal(RunStatus.Paused, replay.Snapshot.Status);
+        Assert.Equal(paused.Version, replay.Snapshot.Version);
+        Assert.Equal(paused.Version, replay.Events[^1].Version);
     }
 
     [Fact]

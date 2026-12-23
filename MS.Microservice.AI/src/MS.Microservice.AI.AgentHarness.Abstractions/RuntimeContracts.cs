@@ -7,15 +7,17 @@ public sealed record AgentIdentity(string TenantId, string SubjectId, string Age
 
 public interface IAgentAuthorization
 {
+    /// <summary>判断当前身份能否访问并推进本领域的普通运行。审计、接管和代查另行授权。</summary>
     bool CanRun(AgentIdentity actor, string domain);
 
-    /// <summary>参数为空时仅询问能否展示工具。真正调用前仍要按具体资源重新授权。</summary>
+    /// <summary>判断能否使用工具。argument 为 null 时只检查展示权限，派发前再按规范化后的实际参数授权。</summary>
     bool CanUse(AgentIdentity actor, string domain, string tool, string? argument);
 }
 
 /// <summary>读取已有事实与再次执行工具可以分开授权。未实现时，按原工具和参数检查执行权限。</summary>
 public interface IEvidenceAccess
 {
+    /// <summary>按原工具和参数核对历史事实的读权。任一事实失权都会阻止普通推进，即使模型本轮不会看到它。</summary>
     bool CanReadEvidence(AgentIdentity actor, string domain, string tool, string argument);
 }
 

@@ -12,6 +12,30 @@ public sealed class HelpTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task DiagnosticsRedactUnconfirmedToolNamesEvenInOldSnapshots(bool write)
+    {
+        using var env = new DemoWorkspace();
+        var replay = await new WarrantyDemo(env.Store(), WarrantyCase.Missing).RunAsync("legacy");
+        var known = replay.Snapshot.Steps.OfType<ToolObservation>().First();
+        var step = new DecisionStep(replay.Snapshot.Steps.Length + 1, write
+            ? new WriteTool("private-write", "private-argument")
+            : new ReadTool("private-read", "private-query"));
+        var snapshot = replay.Snapshot with
+        {
+            Steps = replay.Snapshot.Steps.Add(step),
+            Status = RunStatus.Failed,
+            Reason = AgentStopReason.InvalidProposal
+        };
+
+        var text = Diagnostics.Describe(new RunReplay(snapshot, replay.Events));
+        Assert.DoesNotContain("private-", text);
+        Assert.Contains("未确认工具", text);
+        Assert.Contains(known.Request.ToolName, text);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task TransferIncludesActionableHelpWithoutForwardingPrivateText(bool verifier)
     {
         using var env = new DemoWorkspace();

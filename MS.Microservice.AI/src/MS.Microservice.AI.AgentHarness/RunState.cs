@@ -189,7 +189,8 @@ internal sealed record RunState(
         }).Finish(loop);
     }
 
-    internal RunEvent CreateEvent(RunEventKind kind, DateTimeOffset now, Execution? execution)
+    // 摘要会比私有快照保留更久。工具名取自注册表，引用只在记录最终验收时写入一次。
+    internal RunEvent CreateEvent(RunEventKind kind, DateTimeOffset now, Execution? execution, bool? lookupDispatched)
     {
         var action = kind is RunEventKind.Prepared or RunEventKind.WriteReserved or RunEventKind.WriteRecorded
             or RunEventKind.LookupReserved or RunEventKind.LookupRecorded or RunEventKind.Reviewed
@@ -197,20 +198,24 @@ internal sealed record RunState(
             or RunEventKind.TargetReserved or RunEventKind.TargetRecorded
             ? Actions.LastOrDefault() : Pending;
         var tool = Profile.Tools.FirstOrDefault(t => t.Name == (execution?.Tool ?? action?.Request.Tool));
-        var evidence = Loop.Steps.LastOrDefault() is DecisionStep { Proposal: SubmitAnswer answer }
-            && !answer.EvidenceSteps.IsDefault ? answer.EvidenceSteps : ImmutableArray<int>.Empty;
+        var evidence = kind == RunEventKind.Recorded && Loop.StopReason == AgentStopReason.Accepted &&
+            Loop.Steps.LastOrDefault() is DecisionStep { Proposal: SubmitAnswer answer, Verification.Verdict: GoalVerdict.Accepted } &&
+            !answer.EvidenceSteps.IsDefaultOrEmpty ? answer.EvidenceSteps : ImmutableArray<int>.Empty;
         return new RunEvent(Version, Id, now, kind, Status, Profile.Version, Profile.Route, Loop.Steps.Count,
             execution?.Id, tool?.Name, tool?.Version, Loop.Usage, Loop.StopReason,
             execution is null ? null : now - execution.StartedAt, evidence,
             action?.Request.OperationId, action?.Status, action?.Attempts ?? 0, action?.Lookups ?? 0,
             action?.Approval?.ApprovalId, action?.Approval?.Choice)
         {
+            EvidenceAccepted = !evidence.IsEmpty,
+            LookupDispatched = lookupDispatched,
             Audit = kind switch
             {
                 RunEventKind.ApprovalDecided when action?.Approval?.Reviewer is { } reviewer =>
                     DecisionAudit.Create(Key.Domain, reviewer, true),
                 RunEventKind.Reviewed when action?.Review is { } review =>
                     DecisionAudit.Create(Key.Domain, review.Reviewer, true, review.EvidenceReference),
+                // 领取时的授权只证明当时具备资格。是否真的查证要看同一执行标识的完成记录。
                 RunEventKind.Interrupted or RunEventKind.LookupReserved when execution?.Inspector is { } inspector =>
                     DecisionAudit.Create(Key.Domain, inspector, true),
                 _ when Loop.StopReason == AgentStopReason.AccessDenied =>

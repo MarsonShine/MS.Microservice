@@ -72,7 +72,7 @@ public sealed partial class AgentKernel
     public async Task<RunSnapshot> GetAsync(string requestId, CancellationToken token = default) =>
         Snapshot(await LoadAsync(requestId, token).ConfigureAwait(false));
 
-    /// <summary>只读取快照及其对应版本之前的事件。回放期间不会调用模型、工具或领域验收器。</summary>
+    /// <summary>读取有权查看的快照及截至该版本的事件，隐藏决定人和凭据指纹。回放不会调用模型、工具或验收器。</summary>
     public async Task<RunReplay> ReplayAsync(string requestId, CancellationToken token = default)
     {
         var state = await LoadAsync(requestId, token).ConfigureAwait(false);
@@ -83,7 +83,8 @@ public sealed partial class AgentKernel
         })]);
     }
 
-    /// <summary>读取独立保存的脱敏事件。私有快照被清理后仍可使用，不会恢复运行或调用业务工具。</summary>
+    /// <summary>按原运行范围读取脱敏事件，在读取前后分别检查审计资格。快照过期后仍可使用。</summary>
+    /// <remarks>核对引用前请检查 <see cref="RunEvent.EvidenceAccepted"/>。仅有查证领取事件时，派发情况仍未知。</remarks>
     public async Task<ImmutableArray<RunEvent>> ReadAuditAsync(string requestId, AgentIdentity auditor,
         CancellationToken token = default)
     {
@@ -212,12 +213,12 @@ public sealed partial class AgentKernel
         CompleteAsync(claim, current => current.Finish(result), RunEventKind.Recorded, token);
 
     private async Task<RunState?> CompleteAsync(RunState claim, Func<RunState, RunState> apply,
-        RunEventKind kind, CancellationToken token)
+        RunEventKind kind, CancellationToken token, bool? lookupDispatched = null)
     {
         var current = claim;
         while (current.Owner == claim.Owner)
         {
-            var saved = await journal.TrySaveAsync(apply(current), kind, token, claim.Owner)
+            var saved = await journal.TrySaveAsync(apply(current), kind, token, claim.Owner, lookupDispatched)
                 .ConfigureAwait(false);
             if (saved is not null)
             {
@@ -247,6 +248,7 @@ public sealed partial class AgentKernel
 
     private AgentStopReason? CheckEvidence(RunState state) => runtime.CheckEvidence(state.Loop, state.Actions);
 
+    // 失去任一历史证据的读权后只返回进度。已成功的运行直接拒绝读取，恢复权限后仍可取得原结果。
     private RunSnapshot Snapshot(RunState state)
     {
         var compatible = profile.Matches(state.Profile);

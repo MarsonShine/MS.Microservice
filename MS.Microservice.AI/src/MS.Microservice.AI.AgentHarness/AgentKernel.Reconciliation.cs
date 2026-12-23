@@ -126,7 +126,8 @@ public sealed partial class AgentKernel
                     Status = WriteStatus.Uncertain,
                     CheckAfter = null
                 });
-                state = await journal.TrySaveAsync(expired, RunEventKind.LookupRecorded, token).ConfigureAwait(false)
+                state = await journal.TrySaveAsync(expired, RunEventKind.LookupRecorded, token, lookupDispatched: false)
+                    .ConfigureAwait(false)
                     ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
             }
 

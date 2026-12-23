@@ -16,14 +16,16 @@ public sealed class LocalRunStore : IRunStore
     }
 
     public async ValueTask<StoredRun?> ReadAsync(RunKey key, CancellationToken token) =>
-        (await ReadFileAsync(PathFor(key), token).ConfigureAwait(false))?.State;
+        (await ReadRunAsync(key, token).ConfigureAwait(false))?.State;
 
     public async ValueTask<ImmutableArray<RunEvent>> ReadEventsAsync(RunKey key, long throughVersion, CancellationToken token)
     {
-        var file = await ReadFileAsync(PathFor(key), token).ConfigureAwait(false);
+        var file = await ReadRunAsync(key, token).ConfigureAwait(false);
         return file is null ? [] : [.. file.Events.Where(entry => entry.Version <= throughVersion)];
     }
 
+    /// <summary>按运行键独占文件，比较版本后用一次替换同时发布快照与事件。版本冲突返回 false。</summary>
+    /// <remarks>仅用于共享同一目录的离线进程。目录须允许读写锁文件，等待超出重试次数时抛出 I/O 异常。</remarks>
     public async ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next,
         RunEvent entry, CancellationToken token)
     {
@@ -34,7 +36,7 @@ public sealed class LocalRunStore : IRunStore
 
         var path = PathFor(key);
         await using var lease = await LockAsync(path + ".lock", token).ConfigureAwait(false);
-        var previous = await ReadFileAsync(path, token).ConfigureAwait(false);
+        var previous = await ReadLockedAsync(path, token).ConfigureAwait(false);
         if ((previous?.State.Version ?? 0) != expectedVersion)
         {
             return false;
@@ -50,13 +52,31 @@ public sealed class LocalRunStore : IRunStore
         }
 
         token.ThrowIfCancellationRequested();
-        File.Move(temp, path, overwrite: true);
+        if (previous is null)
+        {
+            File.Move(temp, path);
+        }
+        else
+        {
+            // 旧版读者可能仍持有允许删除的句柄。Windows 上用 Replace 发布新版本，让读者继续读完旧文件。
+            File.Replace(temp, path, null);
+        }
+
         return true;
     }
 
     private string PathFor(RunKey key) => Path.Combine(directory, key.StorageId() + ".json");
 
-    private static async ValueTask<RunFile?> ReadFileAsync(string path, CancellationToken token)
+    private async ValueTask<RunFile?> ReadRunAsync(RunKey key, CancellationToken token)
+    {
+        var path = PathFor(key);
+        // 同一运行的读者关闭快照后再让写者替换文件，其他运行使用各自的锁。
+        await using var lease = await LockAsync(path + ".lock", token).ConfigureAwait(false);
+        return await ReadLockedAsync(path, token).ConfigureAwait(false);
+    }
+
+    // 调用方已持有运行锁。提交时必须在同一把锁内读取并检查旧版本，不能重复申请。
+    private static async ValueTask<RunFile?> ReadLockedAsync(string path, CancellationToken token)
     {
         try
         {
@@ -70,6 +90,7 @@ public sealed class LocalRunStore : IRunStore
         }
     }
 
+    // 锁文件独立于会被替换的快照。同一运行的读写只在共享冲突时有限等待，取消和其他错误直接传给宿主。
     private static async ValueTask<FileStream> LockAsync(string path, CancellationToken token)
     {
         for (var attempt = 0; ; attempt++)
