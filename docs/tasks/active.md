@@ -2,6 +2,8 @@
 Status: idle
 Task: none
 
+2026-12-23 T-20261223-HARNESS-REPLACE 已完成。[8 项故障注入测试](../../MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests/LocalRunStoreTests.cs) 验证替换次数、取消、读锁和审批后写入。工作盘和系统盘各三轮，内核 191 项、示例 58 项每轮全部通过，含原先失败的 9 项。
+
 2026-12-23 [阶段验收](../validation/T-20261223-AGENT-HARNESS-FOLLOWUP/summary.md) 六个阶段完成。Harness 250 项全部通过，全仓 4,224 项通过、160 项原有跳过、0 项失败。旧版离线存储写回会丢失新增审计标记，回退前须验证。
 
 2026-12-23 [Agent Harness V1.1 P4](../validation/T-20261223-AGENT-HARNESS-V11-P4/summary.md) 已用合同审核验证三领域复用，共享代码与 519aeef 一致。194 项 Harness 测试全部通过，全仓 4,167 项通过、160 项按原有条件跳过，0 项失败。

@@ -7,11 +7,19 @@ namespace MS.Microservice.AI.AgentHarness.Adapters;
 /// <summary>供离线示例使用。每个运行单独占用一个文件，目录应只允许当前宿主访问。多机部署请使用数据库存储。</summary>
 public sealed class LocalRunStore : IRunStore
 {
+    private const int UnableToRemoveReplacedHResult = unchecked((int)0x80070497);
+    private static readonly int[] ReplaceDelaysMs = [20, 50, 100];
     private readonly string directory;
+    private readonly Action<string, string> replace;
 
-    public LocalRunStore(string directory)
+    public LocalRunStore(string directory) : this(directory, static (temp, path) => File.Replace(temp, path, null))
+    {
+    }
+
+    internal LocalRunStore(string directory, Action<string, string> replace)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        this.replace = replace;
         this.directory = Directory.CreateDirectory(directory).FullName;
     }
 
@@ -25,7 +33,8 @@ public sealed class LocalRunStore : IRunStore
     }
 
     /// <summary>在版本匹配时，将快照和事件一起写入该任务的文件。</summary>
-    /// <remarks>版本冲突时返回 false。目录必须允许读写锁文件，多次尝试后仍拿不到锁会抛出 <see cref="IOException"/>。</remarks>
+    /// <remarks>版本冲突时返回 false。目录必须允许读写锁文件。Windows 暂时无法删除旧快照时最多重试三次。
+    /// 等待锁或重试替换后仍未成功时，抛出最后一次的 <see cref="IOException"/>。</remarks>
     public async ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next,
         RunEvent entry, CancellationToken token)
     {
@@ -43,7 +52,7 @@ public sealed class LocalRunStore : IRunStore
         }
 
         var file = new RunFile(next, (previous?.Events ?? []).Add(entry));
-        // 在同一目录写完再替换。进程中断后，读者只能看到上一次或这一次的完整版本。
+        // 先在同一目录写完临时文件，避免序列化失败或取消时截断旧快照。
         var temp = path + ".tmp";
         await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
@@ -58,12 +67,37 @@ public sealed class LocalRunStore : IRunStore
         }
         else
         {
-            // 旧版进程可能还开着快照文件。即使它允许删除，Windows 也可能拒绝覆盖。
-            // 用 File.Replace 替换后，已打开的句柄仍能读完旧内容。
-            File.Replace(temp, path, null);
+            // 旧版读者可能还开着文件。用 File.Replace 让它继续读完旧快照。
+            await ReplaceSnapshotAsync(temp, path, next.Version, token).ConfigureAwait(false);
         }
 
         return true;
+    }
+
+    // Windows 错误 1175 表示旧文件未能删除，两个文件仍在原位。持锁等待，避免其他提交改写临时文件。
+    // 1176、1177 等错误可能已经改变文件名，不能用原路径再试。
+    private async Task ReplaceSnapshotAsync(string temp, string path, long version, CancellationToken token)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                replace(temp, path);
+                return;
+            }
+            catch (IOException error)
+            {
+                if (error.HResult != UnableToRemoveReplacedHResult || attempt >= ReplaceDelaysMs.Length)
+                {
+                    error.Data["SnapshotVersion"] = version;
+                    error.Data["ReplaceAttempts"] = attempt + 1;
+                    throw;
+                }
+
+                await Task.Delay(ReplaceDelaysMs[attempt], token).ConfigureAwait(false);
+            }
+        }
     }
 
     private string PathFor(RunKey key) => Path.Combine(directory, key.StorageId() + ".json");

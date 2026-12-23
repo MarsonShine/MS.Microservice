@@ -19,6 +19,7 @@ internal sealed class TestDirectory : IDisposable
 
     internal string SnapshotPath(RunKey key) => Path.Combine(directory.FullName, key.StorageId() + ".json");
     internal IRunStore Open() => new LocalRunStore(directory.FullName);
+    internal IRunStore Open(Action<string, string> replace) => new LocalRunStore(directory.FullName, replace);
 
     public void Dispose() => directory.Delete(recursive: true);
 }
