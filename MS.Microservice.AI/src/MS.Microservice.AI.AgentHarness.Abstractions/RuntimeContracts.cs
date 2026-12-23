@@ -22,11 +22,25 @@ public interface IEvidenceAccess
 /// <summary>仅允许查证原操作。宿主必须核对处理人和请求的业务范围，不得据此代为下单。</summary>
 public interface IReconciliationAccess
 {
+    /// <summary>核对处理人是否有权按原请求查询结果。通过此检查不会授予接管、核实或重发权限。</summary>
     bool CanReconcile(AgentIdentity inspector, WriteRequest request);
 }
 
 /// <summary>核对人仅取得定位原操作所需的标识和进度。每次使用时都要重新授权。</summary>
 public sealed record ReconciliationTicket(Guid RunId, Guid OperationId, long Version, RunStatus Status);
+
+/// <summary>标识一次仍被占用的写入或查证。版本或执行者变化后须重新取得票据。</summary>
+public sealed record WriteRecoveryTicket(Guid RunId, Guid OperationId, long Version, Guid ExecutionId);
+
+/// <summary>由宿主单独授权解除未决写入的占用。普通核对人默认无权接管。</summary>
+public interface IWriteRecoveryAccess : IReconciliationAccess
+{
+    /// <summary>判断处理人能否解除这笔写入或查证的占用。内核还会检查原操作的核对权。</summary>
+    bool CanRecover(AgentIdentity inspector, WriteRequest request);
+
+    /// <summary>根据可信的退出记录确认票据中的执行者已停止。仅凭超时或调用方声明不能返回 true。</summary>
+    bool HasStopped(WriteRecoveryTicket ticket);
+}
 
 /// <summary>校验器只检查已有数据。需要查询外部系统时，请注册独立工具。</summary>
 public sealed partial record ToolContract(

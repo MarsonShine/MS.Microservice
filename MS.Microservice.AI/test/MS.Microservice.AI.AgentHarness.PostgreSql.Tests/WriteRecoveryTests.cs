@@ -270,6 +270,81 @@ public sealed class WriteRecoveryTests
         }
     }
 
+    [DatabaseFact]
+    public async Task DisabledOwnerAfterExternalCommitCanStillBeReconciled()
+    {
+        await using var db = DatabaseFactAttribute.Open();
+        var store = new PostgresRunStore(db);
+        if (Environment.GetEnvironmentVariable(CrashProcess.ChildKey) is { } key)
+        {
+            Assert.True(Guid.TryParseExact(key, "N", out _));
+            var worker = new Provider(key).Open(new CrashStore(store, "external"), true);
+            var current = await worker.GetAsync(key);
+            await worker.RunAsync(key, current.Version);
+            return;
+        }
+
+        var id = Guid.NewGuid().ToString("N");
+        var provider = new Provider(id);
+        var manager = new AgentIdentity("tenant", "reviewer", "desk");
+        var inspector = new AgentIdentity("tenant", "accountant", "desk");
+        var host = provider.Open(store, true);
+        try
+        {
+            var start = await host.StartAsync(id, "submit", "1");
+            await host.RunAsync(id, start.Version);
+            var preview = await host.GetApprovalAsync(id, manager);
+            await host.DecideAsync(id, manager, preview, ApprovalChoice.Approve);
+            await CrashProcess.RunAsync(id, nameof(DisabledOwnerAfterExternalCommitCanStillBeReconciled));
+            Assert.Equal(1, provider.Calls());
+            provider.Disabled = true;
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetAsync(id));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetReconciliationAsync(id, inspector));
+            var recovery = await host.GetWriteRecoveryAsync(id, inspector);
+            Assert.Equal(preview.Request.OperationId, recovery.OperationId);
+            var before = (await store.ReadEventsAsync(preview.Request.Scope, long.MaxValue, default))[^1];
+            Assert.Equal(RunEventKind.WriteReserved, before.Kind);
+            Assert.Equal(before.ExecutionId, recovery.ExecutionId);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                host.RecoverAsync(id, recovery.Version, recovery.ExecutionId));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => host.RecoverWriteAsync(id, inspector, recovery));
+            provider.Stopped = recovery;
+            var contenders = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+            {
+                try
+                {
+                    return await provider.Open(store, true).RecoverWriteAsync(id, inspector, recovery);
+                }
+                catch (Exception e) when (e is InvalidOperationException or UnauthorizedAccessException)
+                {
+                    return null;
+                }
+            }));
+            var ticket = Assert.Single(contenders.OfType<ReconciliationTicket>());
+            Assert.Equal(RunStatus.NeedsReconciliation, ticket.Status);
+            Assert.Equal(recovery.Version + 1, ticket.Version);
+            var done = await host.ReconcileAsAsync(id, inspector, ticket);
+            Assert.Equal(RunStatus.Running, done.Status);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.RunAsync(id, done.Version));
+            var history = await store.ReadEventsAsync(preview.Request.Scope, long.MaxValue, default);
+            Assert.Single(history, e => e.Kind == RunEventKind.Interrupted);
+            Assert.Single(history, e => e.Kind == RunEventKind.WriteReserved);
+            Assert.Single(history, e => e.Kind == RunEventKind.Reserved);
+            Assert.Equal(before.Usage, history[^1].Usage);
+            Assert.Equal(1, provider.Calls());
+            Assert.Equal(1, provider.Lookups);
+            provider.Disabled = false;
+            var action = Assert.Single((await host.GetAsync(id)).Actions);
+            Assert.Equal(preview.Request, action.Request);
+            Assert.Equal(WriteStatus.Confirmed, action.Status);
+            Assert.NotNull(action.Approval?.ConsumedAt);
+        }
+        finally
+        {
+            File.Delete(provider.FilePath);
+        }
+    }
+
     private sealed class CrashStore(IRunStore inner, string point) : IRunStore
     {
         public ValueTask<StoredRun?> ReadAsync(RunKey key, CancellationToken token) => inner.ReadAsync(key, token);
@@ -297,7 +372,7 @@ public sealed class WriteRecoveryTests
         }
     }
 
-    private sealed class Provider(string id) : IAgentAuthorization, IGoalVerifier, IDecisionSource, IWriteHandler, IApprovalGate, IResultReview, IAuditAccess
+    private sealed class Provider(string id) : IAgentAuthorization, IGoalVerifier, IDecisionSource, IWriteHandler, IApprovalGate, IResultReview, IAuditAccess, IWriteRecoveryAccess
     {
         internal TimeProvider? Clock
         {
@@ -372,7 +447,25 @@ public sealed class WriteRecoveryTests
         }
 
         public bool Matches(WriteRequest request, string value) => value == "ok";
-        public bool CanRun(AgentIdentity actor, string domain) => actor == Actor;
+        internal bool Disabled
+        {
+            get; set;
+        }
+
+        internal WriteRecoveryTicket? Stopped
+        {
+            get; set;
+        }
+
+        public bool HasStopped(WriteRecoveryTicket ticket) => ticket == Stopped;
+
+        public bool CanRecover(AgentIdentity inspector, WriteRequest request) => inspector.SubjectId == "accountant";
+
+        public bool CanReconcile(AgentIdentity inspector, WriteRequest request) =>
+            (inspector.SubjectId == "accountant" || inspector == Actor && !Disabled) &&
+            request.Scope == new RunKey("crash", Actor, id);
+
+        public bool CanRun(AgentIdentity actor, string domain) => !Disabled && actor == Actor;
         public bool CanUse(AgentIdentity actor, string domain, string tool, string? argument) => actor == Actor && tool == "save";
         public GoalVerification Verify(AgentContext context, SubmitAnswer candidate) =>
             new(context.Writes is [{ Value: "ok" }] ? GoalVerdict.Accepted : GoalVerdict.Rejected);

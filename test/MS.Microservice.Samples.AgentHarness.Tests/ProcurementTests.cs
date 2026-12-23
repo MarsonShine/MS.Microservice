@@ -53,6 +53,37 @@ public sealed class ProcurementTests : IDisposable
     }
 
     [Fact]
+    public async Task AStoppedBuyerCanBeReplacedOnlyForReconciliation()
+    {
+        var preview = await ApprovedAsync();
+        using var shutdown = new CancellationTokenSource();
+        var worker = new ProcurementDemo(env.Store(), env.Supplier(), afterSubmit: shutdown.Cancel);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.ContinueAsync(shutdown.Token));
+        var claim = await worker.Kernel.GetAsync(RequestId);
+        Assert.Equal(RunStatus.Executing, claim.Status);
+        Assert.Equal(1, env.Supplier().Inspect().OrderCount);
+        env.Supplier().DisableBuyer();
+
+        var host = env.Open().Kernel;
+        var ticket = await host.GetWriteRecoveryAsync(RequestId, Inspector);
+        Assert.Equal(preview.Request.OperationId, ticket.OperationId);
+        Assert.Equal(claim.ExecutionId, ticket.ExecutionId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.RecoverWriteAsync(RequestId, Inspector, ticket));
+        var restarted = new ProcurementDemo(env.Store(), env.Supplier())
+        {
+            StoppedExecution = new WriteRecoveryTicket(claim.RunId, preview.Request.OperationId, claim.Version,
+                claim.ExecutionId!.Value)
+        };
+        var ready = await restarted.Kernel.RecoverWriteAsync(RequestId, Inspector, ticket);
+        Assert.Equal(RunStatus.NeedsReconciliation, ready.Status);
+        var result = await restarted.InspectOrderAsync();
+        Assert.Equal(RunStatus.Running, result.Status);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => restarted.ContinueAsync());
+        Assert.Equal(1, env.Supplier().Inspect().SubmitCalls);
+        Assert.Equal(1, env.Supplier().Inspect().OrderCount);
+    }
+
+    [Fact]
     public async Task AnInspectorCanOnlyCheckTheBoundOrderAfterTheBuyerLeaves()
     {
         var preview = await ApprovedAsync();

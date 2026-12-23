@@ -71,6 +71,7 @@ public sealed record SafeWriteTool(ToolContract Contract, IWriteHandler Handler,
 /// <summary>单独授予核实结果的权限。人工核实只能说明外部事实，不能授权重新发送请求。</summary>
 public interface IResultReview
 {
+    /// <summary>检查核实人能否为原操作签署结论。宿主仍须校验外部凭据的来源和真实性。</summary>
     bool CanReview(AgentIdentity reviewer, WriteRequest request);
 }
 

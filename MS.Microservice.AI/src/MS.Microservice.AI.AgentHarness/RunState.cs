@@ -78,6 +78,7 @@ internal sealed record RunState(
         Loop = CancelRequested && !NeedsEvidence ? result.Stop(AgentStopReason.Cancelled) : result
     };
 
+    // 返回 null 表示当前状态不接受该命令，无需追加事件。取消不能抹去已经发出的写入。
     internal RunState? ApplyControl(RunEventKind kind, Guid? executionId, DateTimeOffset now)
     {
         if (Loop.StopReason.HasValue)
@@ -210,7 +211,7 @@ internal sealed record RunState(
                     DecisionAudit.Create(Key.Domain, reviewer, true),
                 RunEventKind.Reviewed when action?.Review is { } review =>
                     DecisionAudit.Create(Key.Domain, review.Reviewer, true, review.EvidenceReference),
-                RunEventKind.LookupReserved when execution?.Inspector is { } inspector =>
+                RunEventKind.Interrupted or RunEventKind.LookupReserved when execution?.Inspector is { } inspector =>
                     DecisionAudit.Create(Key.Domain, inspector, true),
                 _ when Loop.StopReason == AgentStopReason.AccessDenied =>
                     DecisionAudit.Create(Key.Domain, Key.Actor, false),

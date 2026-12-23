@@ -6,7 +6,7 @@ using MS.Microservice.Samples.Procurement.Domain;
 namespace MS.Microservice.Samples.Procurement;
 
 /// <summary>业务数据和内核快照分别提交，可用两个进程复现订单已生效却未收到回执的场景。</summary>
-public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
+public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
 {
     public const string DomainName = "procurement";
     public const string RequestId = "keyboards";
@@ -96,6 +96,18 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
         CanRun(actor, domain) && (argument is null || KnownSupplier(argument)) &&
         (tool is "quote" or "save-draft" || (tool == "submit-order" && supplier.CanSubmit));
 
+    /// <summary>由模拟宿主提供已确认退出的执行记录。缺少记录时禁止独立接管。</summary>
+    public WriteRecoveryTicket? StoppedExecution
+    {
+        get; init;
+    }
+
+    public bool CanRecover(AgentIdentity inspector, WriteRequest request) =>
+        inspector == Inspector && CanReconcile(inspector, request);
+
+    public bool HasStopped(WriteRecoveryTicket ticket) => ticket == StoppedExecution;
+
+    /// <summary>只允许财务人员或仍有提交资格的采购人查证该采购单的原操作。</summary>
     public bool CanReconcile(AgentIdentity inspector, WriteRequest request) =>
         (inspector == Inspector || inspector == Buyer && supplier.CanSubmit) &&
         request.Scope == new RunKey(DomainName, Buyer, RequestId) &&
@@ -133,6 +145,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
         return await Kernel.ReconcileAsAsync(RequestId, Inspector, ticket, token);
     }
 
+    /// <summary>由原采购人查看查证结果。只有仍有下单权且写入已核清时才继续普通决策。</summary>
     public async Task<RunSnapshot> ReconcileAsync(CancellationToken token = default)
     {
         var current = await Kernel.GetAsync(RequestId, token);

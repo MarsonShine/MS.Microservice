@@ -44,7 +44,7 @@ public sealed partial class AgentKernel
         AgentRuntime.RequireIndependentExecution();
         var state = await LoadForInspectionAsync(requestId, reviewer, token).ConfigureAwait(false);
         RequireCurrentTicket(state, ticket);
-        var result = await ReviewAsync(state, reviewer, receipt, evidenceReference, token).ConfigureAwait(false);
+        var result = await ReviewAsync(state, reviewer, receipt, evidenceReference, delegated: true, token).ConfigureAwait(false);
         return Ticket(result, ticket.OperationId);
     }
 
@@ -59,6 +59,7 @@ public sealed partial class AgentKernel
         }
     }
 
+    // 发起人只用于定位原运行。核对人按当前操作单独授权，即使发起人已被禁用也可查证。
     private async ValueTask<RunState> LoadForInspectionAsync(string requestId, AgentIdentity inspector, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
@@ -81,6 +82,7 @@ public sealed partial class AgentKernel
     private bool SameTenant(AgentIdentity person) => person.TenantId == actor.TenantId &&
         !string.IsNullOrWhiteSpace(person.SubjectId) && !string.IsNullOrWhiteSpace(person.AgentId);
 
+    // 核实操作归属和工具版本后再询问策略，防止把别的运行或旧契约下的请求交给当前处理器。
     private bool CanLookup(RunState state, AgentIdentity inspector)
     {
         if (!SameTenant(inspector) || state.Pending?.Request is not { } request ||
@@ -98,6 +100,7 @@ public sealed partial class AgentKernel
                 definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) is null;
     }
 
+    // 查证消耗独立的次数和时间窗口。未到唤醒时间不扣次数，额度耗尽也不能推断原操作未生效。
     private async ValueTask<RunState> LookupAsync(RunState state, AgentIdentity inspector, CancellationToken token)
     {
         if (!CanLookup(state, inspector))
@@ -106,6 +109,11 @@ public sealed partial class AgentKernel
         }
 
         await runtime.LoadInputAsync(state.Key.RequestId, state.Input, token).ConfigureAwait(false);
+        if (!CanLookup(state, inspector))
+        {
+            throw new UnauthorizedAccessException("当前身份无权核对这次写入。");
+        }
+
         var action = state.Pending!;
         var tool = (MutationTool)definition.Tools[action.Request.Tool];
         var now = clock.GetUtcNow();
@@ -153,11 +161,11 @@ public sealed partial class AgentKernel
             return Snapshot(state);
         }
 
-        return Snapshot(await ReviewAsync(state, reviewer, receipt, evidenceReference, token).ConfigureAwait(false));
+        return Snapshot(await ReviewAsync(state, reviewer, receipt, evidenceReference, delegated: false, token).ConfigureAwait(false));
     }
 
     private async ValueTask<RunState> ReviewAsync(RunState state, AgentIdentity reviewer,
-        WriteReceipt receipt, string evidenceReference, CancellationToken token)
+        WriteReceipt receipt, string evidenceReference, bool delegated, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(evidenceReference);
         var action = state.Pending!;
@@ -170,6 +178,13 @@ public sealed partial class AgentKernel
         if (receipt.Outcome is not (WriteOutcome.Confirmed or WriteOutcome.NotApplied) || !ValidReceipt(action, receipt))
         {
             throw new ArgumentException("核实结果必须与原请求和业务记录相符。", nameof(receipt));
+        }
+
+        // 加载资料期间任一资格都可能被收回。普通入口重新核对发起人权限，独立入口只核对处理人的查证权。
+        var allowed = delegated ? CanLookup(state, reviewer) : definition.Authorization.CanRun(actor, definition.Domain);
+        if (!allowed || definition.ResultReview?.CanReview(reviewer, action.Request) != true)
+        {
+            throw new UnauthorizedAccessException("当前处理人已无权确认这笔业务的结果。");
         }
 
         var reviewed = action with
@@ -186,6 +201,7 @@ public sealed partial class AgentKernel
         state.Status is RunStatus.NeedsReconciliation or RunStatus.WaitingExternal &&
         state.Pending?.Request.OperationId == operationId;
 
+    // 键与摘要只证明回执指向原请求。确认生效时还必须由领域核对实际写入的内容。
     private bool ValidReceipt(WriteAction action, WriteReceipt receipt)
     {
         var request = action.Request;
