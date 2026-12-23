@@ -4,7 +4,7 @@ namespace MS.Microservice.AI.AgentHarness;
 
 public sealed partial class AgentKernel
 {
-    // 先把请求内容、目标版本和操作键一起冻结。准备阶段只写运行快照，恢复时沿用原请求。
+    // 此时只保存准备写入的内容、目标版本和操作键。即使审批跨越多次重启，最终提交的也必须是同一份请求。
     private async Task<RunState?> PrepareAsync(RunState state, WriteTool proposal, AgentInput? original,
         CancellationToken token)
     {
@@ -36,7 +36,7 @@ public sealed partial class AgentKernel
             return await StopAsync(state, AgentStopReason.InvalidProposal, token).ConfigureAwait(false);
         }
 
-        // 模型换了调用编号也可能是在申请同一笔业务。领域给出意图，内核只为新意图分配操作键。
+        // 模型可能给同一笔订单换一个调用编号。用业务方提供的 Intent 判断是否已经申请过。
         var previous = state.Actions.FirstOrDefault(a =>
             a.Request.Tool == proposal.ToolName && a.Request.Plan.Intent == plan.Intent);
         if (previous is not null)
@@ -72,12 +72,12 @@ public sealed partial class AgentKernel
         return await journal.TrySaveAsync(prepared, kind, token).ConfigureAwait(false);
     }
 
-    // 准备到派发之间可能经历长时间的审批，两处都要检查期限、额度和当前写权限。
+    // 等待审批时，权限、剩余额度或截止时间都可能发生变化。提交前要重新检查。
     private AgentStopReason? CheckWrite(RunState state, WriteTool proposal) =>
         runtime.Budget.CheckStep(state.Loop, clock.GetUtcNow()) ?? runtime.Budget.CheckTool(state.Loop)
             ?? definition.CheckWrite(actor, proposal);
 
-    // 刚获批的请求先复核目标。只有已就绪且仍在幂等期内的请求才可以领取发送权。
+    // 审批通过后，目标可能已经变了。例如，供应商可能在审批期间调价，下单前还要再查一次报价。
     private async Task<RunState?> DispatchAsync(RunState state, WriteAction action, CancellationToken token)
     {
         var request = action.Request;
@@ -117,7 +117,7 @@ public sealed partial class AgentKernel
         return await IssueAsync(reserved, inspector: null, token).ConfigureAwait(false);
     }
 
-    // 领取后重新检查派发条件。查证沿用原操作键和独立期限，由 CanLookup 区分核对人授权和旧策略下的原写权限。
+    // 写入和查询结果使用不同的权限和期限。即使采购人已不能下单，获授权的财务人员仍可能需要查单。
     private async Task<RunState?> IssueAsync(RunState reserved, AgentIdentity? inspector, CancellationToken token)
     {
         var lookup = inspector is not null;
@@ -161,13 +161,13 @@ public sealed partial class AgentKernel
             return await SkipCallAsync(current, lookup, AgentStopReason.ToolFailed, token).ConfigureAwait(false);
         }
 
-        // 匹配回执只做一次。提交遇到暂停或取消时，用同一份已验证的事实重新计算状态。
+        // 等待回执时用户可能已暂停或取消任务。遇到版本冲突，只需按新状态保存这份回执，无须再次核验。
         var verified = receipt is not null && ValidReceipt(action, receipt) ? receipt : null;
         return await CompleteAsync(current, s => s.ApplyReceipt(verified, lookup, clock.GetUtcNow()), recorded, token,
             lookupDispatched: lookup ? true : null).ConfigureAwait(false);
     }
 
-    // 只在确定未调用处理器时退回预留。提交冲突后按最新控制请求重新判断是否需要重批。
+    // 只有确定还没调用处理器，才能退回这一次的额度。保存时若任务状态已变，还要重新判断是否需要审批。
     private Task<RunState?> SkipCallAsync(RunState claim, bool lookup, AgentStopReason? denied, CancellationToken token)
     {
         if (lookup)
@@ -183,7 +183,7 @@ public sealed partial class AgentKernel
             var action = state.Pending!;
             if (state.CancelRequested || state.Paused)
             {
-                // 原批准已在领取时消费。暂停后只能重批同一个请求，且不能延长有效期。
+                // 登记发送时，原批准就已用过。暂停后要对同一份请求重新审批，到期时间仍按原申请计算。
                 var replacement = !state.CancelRequested && action.Approval is { } grant
                     ? new ApprovalRecord(Guid.NewGuid(), grant.RequestDigest, grant.ExpiresAt) : null;
                 return state.SkipWrite(reason: null, replacement);
@@ -195,7 +195,7 @@ public sealed partial class AgentKernel
         }
     }
 
-    // 仅在调用处理器前超时才返回未派发。进入处理器后即使没有回执，也必须保留原键供后续查证。
+    // 调用处理器之前就超时，才能断定请求没发出去。调用之后收不到回执，必须保留原操作键以便查证。
     private async ValueTask<(bool Dispatched, WriteReceipt? Receipt)> CallAsync(MutationTool tool, WriteRequest request, bool lookup,
         TimeSpan timeout, CancellationToken token)
     {
@@ -216,7 +216,7 @@ public sealed partial class AgentKernel
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {
-            // 下游可能先提交再断开连接。异常不能证明写入失败，也不能把异常正文交给模型。
+            // 下游可能刚提交就断开了连接。保留待核对状态，也不要把异常原文交给模型。
             return (true, null);
         }
     }

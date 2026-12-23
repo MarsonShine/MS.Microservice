@@ -58,7 +58,7 @@ public sealed class SimulatedSupplier
     public void DisableBuyer() => File.WriteAllText(disabled, "disabled");
     public void Revoke() => File.WriteAllText(revocation, "revoked");
 
-    // 报价或草稿变化后可以重新准备。超出采购限制、已下单或撤权时直接阻止提交。
+    // 报价或草稿变了，可以更新草稿后重新申请。若已经下单、报价不再合格或采购人已无权限，就直接拒绝。
     internal TargetVerdict Check(WriteRequest request) => Check(Read(), request);
 
     private TargetVerdict Check(Ledger state, WriteRequest request)
@@ -73,7 +73,7 @@ public sealed class SimulatedSupplier
             draft.Number == request.Plan.Target ? TargetVerdict.Current : TargetVerdict.Changed;
     }
 
-    // 同一操作键和请求只产生一份业务结果。首次提交订单时，须在写账本的锁内再次复核报价。
+    // 审批后查过一次报价，到下单时价格仍可能变化。最后一次比价和写订单必须在同一把锁内完成。
     internal WriteReceipt Execute(WriteRequest request) => Commit(state =>
     {
         var submitting = request.Tool == "submit-order";
@@ -89,7 +89,7 @@ public sealed class SimulatedSupplier
         var digest = request.Digest();
         if (state.Receipts.TryGetValue(request.OperationId, out var previous))
         {
-            // 同键不同内容不能冒领旧的成功回执。
+            // 即使用了同一个操作键，请求内容不同也不能返回之前的成功回执。
             return previous.RequestDigest == digest ? previous
                 : new WriteReceipt(request.OperationId, digest, WriteOutcome.Rejected);
         }
@@ -127,7 +127,7 @@ public sealed class SimulatedSupplier
         return result;
     });
 
-    // 查证只读供应商账本。查不到回执时返回未知，调用方不能据此推断订单未生效。
+    // 账本里暂时没有回执，可能是原请求还在处理中。返回 Unknown，避免调用方误以为可以重新下单。
     internal WriteReceipt Lookup(WriteRequest request)
     {
         var ledger = Read();
@@ -146,7 +146,7 @@ public sealed class SimulatedSupplier
         return JsonSerializer.Deserialize<Ledger>(input) ?? throw new InvalidDataException("供应商记录损坏。");
     }
 
-    // 业务记录和回执写进同一个文件，独立于内核的运行快照。宿主随后退出也不会撤销这次提交。
+    // 供应商把业务记录和回执一起保存，独立于任务快照。这样即使宿主随后退出，重启后仍能查到这笔业务。
     private T Commit<T>(Func<Ledger, T> apply)
     {
         using var lease = new FileStream(file + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);

@@ -2,10 +2,10 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-/// <summary>仅计算本次预留和结算。只有持有执行权的进程能证明尚未派发，接管方必须保留原预留。</summary>
+/// <summary>跟踪每一步占用的额度，在拿到调用结果后结算费用。</summary>
 internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? maxRequestCost)
 {
-    // 步骤和总期限同时耗尽时，优先报告已经写满的轨迹。
+    // 步数和时间都已用完时，优先返回 StepLimitReached。
     internal AgentStopReason? CheckStep(LoopState state, DateTimeOffset now)
     {
         if (state.Steps.Count >= limits.MaxSteps)
@@ -19,7 +19,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
     internal AgentStopReason? CheckTool(LoopState state) =>
         state.Usage.ToolCalls >= limits.MaxToolCalls ? AgentStopReason.ToolLimitReached : null;
 
-    // 派发前先占用一次工具额度。进程退出后，接管人无法证明调用没有发生。
+    // 先扣次数再调用工具。进程若在调用途中退出，下一个进程就无法判断工具到底有没有执行。
     internal static LoopState ReserveTool(LoopState state) => state with
     {
         Usage = state.Usage with
@@ -28,7 +28,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
         }
     };
 
-    // 只有仍持有执行权并确认未调用的分支可以退回本次预留。
+    // 只有执行这一步的进程能确认工具还没被调用。接手的进程不能因为没看到结果就退回次数。
     internal static LoopState ReleaseTool(LoopState state) => state with
     {
         Usage = state.Usage with
@@ -37,7 +37,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
         }
     };
 
-    // 重试沿用上一轮的决策额度，仍受单次决策尝试上限约束。
+    // 例如，模型不支持指定格式，换个格式再试仍算同一次决策，但不能超过这次决策的尝试次数上限。
     internal AgentStopReason? CheckDecision(LoopState state)
     {
         if (state.Attempts == 0 && state.Usage.Decisions >= limits.MaxDecisions)
@@ -48,7 +48,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
         return state.Attempts >= limits.MaxAttemptsPerDecision ? AgentStopReason.ModelFailed : null;
     }
 
-    // 脚本和必做步骤只占用决策额度。模型每次尝试都要另外预留一次请求及其费用上界。
+    // 脚本或必做步骤可以直接给出下一步。只有需要询问模型时，才额外预留一次请求的额度和费用。
     internal LoopState ReserveDecision(LoopState state)
     {
         var usage = state.Usage;
@@ -73,7 +73,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
                 return state.Stop(AgentStopReason.CostLimitReached);
             }
 
-            // 发出请求后可能收不到回执。先按上界记账，只有收到可信用量才能退回差额。
+            // 若发出请求后断线，服务商仍可能计费。先预留单次最高费用，拿到可信用量后再退回差额。
             usage = usage with
             {
                 Requests = usage.Requests + 1,
@@ -89,7 +89,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
         };
     }
 
-    // 已领取但尚未调用时，按本轮动作退回请求或工具额度。已作出的决策仍计数。
+    // 调用前就停止时，退回这次请求或工具调用的额度。已经计入的决策次数不变。
     internal LoopState StopBeforeCall(LoopState state, AgentStopReason reason)
     {
         if (state.PendingRead is not null)
@@ -115,7 +115,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
         };
     }
 
-    // 先确认发送，再核对用量。旧快照的发送总数为空时，不能从今天的回执推算过去的次数。
+    // 旧快照没记录发过多少次请求。即使这一次收到了回复，累计发送次数也只能保留为未知。
     internal LoopState Settle(LoopState state, ModelReply reply)
     {
         var hasReceipt = reply.Proposal is not null || reply.Tokens.HasValue || reply.Cost.HasValue;
@@ -135,7 +135,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
         };
         if (reply.WasSent == false || reply.Tokens < 0 || reply.Cost < 0 || reply.Failure == ModelFailure.InputTooLarge)
         {
-            // 回执互相矛盾，不能据此退款或继续执行提案。
+            // 例如，网关说请求没有发出，却又返回了用量。此时不能退回预留金额，也不能执行返回的动作。
             return state with
             {
                 Usage = usage,
@@ -153,7 +153,7 @@ internal sealed class AgentBudget(AgentLimits limits, bool usesModel, decimal? m
             };
         }
 
-        // 没有可信用量时不能退差额。实际费用高于报价时，记录超支并阻止下一次请求。
+        // 没有可信用量就不退差额。如果服务商报出的费用超过预留金额，仍要记下实际费用并停止后续请求。
         if (reply.Cost is { } actual && (reply.Tokens.HasValue || actual > (maxRequestCost ?? 0)))
         {
             var previous = usage.Cost - (maxRequestCost ?? 0);

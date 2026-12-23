@@ -73,7 +73,7 @@ public sealed class RunControlTests : IDisposable
         using (File.Open(path + ".lock", FileMode.Open, FileAccess.Write, FileShare.None))
         using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            // 模拟写者独占快照的替换窗口。读者应等在运行锁上，不能抢先打开快照。
+            // 模拟另一进程正在替换快照。此时读取应等待锁释放，直接打开文件就会抛出 IOException。
             using var source = new CancellationTokenSource();
             var cancelled = ReadVersionAsync(source.Token);
             source.Cancel();
@@ -92,7 +92,7 @@ public sealed class RunControlTests : IDisposable
         var host = Open();
         var start = await host.StartAsync(Id, Goal, "1");
         var key = new RunKey("test", Actor, Id);
-        // 模拟仍按旧版共享方式读取的进程。它应能读完旧版，新读者应看到完整的新版本。
+        // 旧版进程读文件时不会申请运行锁。让它保持文件打开，检查替换后新旧进程能否各自读到完整的一版。
         await using var reader = File.Open(directory.SnapshotPath(key), FileMode.Open, FileAccess.Read,
             FileShare.Read | FileShare.Delete);
         var paused = await host.PauseAsync(Id, start.Version);

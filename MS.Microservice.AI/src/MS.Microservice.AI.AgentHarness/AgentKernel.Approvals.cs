@@ -4,8 +4,9 @@ namespace MS.Microservice.AI.AgentHarness;
 
 public sealed partial class AgentKernel
 {
-    /// <summary>为同租户内有权审批的人员读取待批请求。审批人身份须来自宿主认证。</summary>
-    /// <remarks>预览包含完整写入请求、业务参数和原始载荷，仅供审批使用。没有可见申请时抛出 <see cref="UnauthorizedAccessException"/>。</remarks>
+    /// <summary>向同一租户内有审批权的人员返回待审申请。</summary>
+    /// <remarks>请使用宿主认证的审批人身份。预览包含完整请求和业务参数，只能交给审批人。
+    /// 没有可供当前人员审批的申请时抛出 <see cref="UnauthorizedAccessException"/>。</remarks>
     public async Task<ApprovalPreview> GetApprovalAsync(string requestId, AgentIdentity reviewer,
         CancellationToken token = default)
     {
@@ -20,7 +21,8 @@ public sealed partial class AgentKernel
             approval.RequestDigest, approval.ExpiresAt);
     }
 
-    /// <summary>按原预览保存一次决定，不执行工具。版本落后时返回当前决定，重复通知不能让已消费的批准再次生效。</summary>
+    /// <summary>记录审批人对指定申请的决定，返回当前审批结果。</summary>
+    /// <remarks>请原样传回审批人看到的预览。若版本已变或申请已有决定，返回已保存的状态。重复提交不会再次批准同一笔写入，也不会调用工具。</remarks>
     public async Task<ApprovalResult> DecideAsync(string requestId, AgentIdentity reviewer,
         ApprovalPreview preview, ApprovalChoice choice, CancellationToken token = default)
     {
@@ -88,7 +90,8 @@ public sealed partial class AgentKernel
         !string.IsNullOrWhiteSpace(reviewer.AgentId) &&
         definition.Tools[request.Tool] is ApprovalTool tool && tool.Gate.CanApprove(reviewer, request);
 
-    // 复核和领取前只接受未消费的批准。派发前则须确认本次领取已消费同一批准，且审批人仍有权限。
+    // 保存发送记录时就把这份批准标为已用，避免进程重启后重复下单。
+    // 保存前要确认批准还没用过，发送前要确认标记已保存。两次都要检查审批人是否仍有权限。
     private AgentStopReason? CheckApproval(RunState state, WriteAction action, bool consumed)
     {
         var request = action.Request;
@@ -108,7 +111,7 @@ public sealed partial class AgentKernel
         return AgentDefinition.CheckAccess(() => CanApprove(reviewer, request));
     }
 
-    // 目标复核单独占一次工具调用。复核通过后先提交结果，下一步才允许领取写入。
+    // 检查目标本身就要调用一次工具。先保存检查结果，下一步才能发送写入请求。
     private async Task<RunState?> ValidateTargetAsync(RunState state, WriteAction action,
         ApprovalTool tool, CancellationToken token)
     {
@@ -147,7 +150,7 @@ public sealed partial class AgentKernel
             RunEventKind.TargetRecorded, token).ConfigureAwait(false);
     }
 
-    // 复核时间受工具超时和批准剩余期限共同限制。超时或异常都不能当作目标未变。
+    // 复核不能超过工具的超时时间，也不能超过批准的有效期。没有得到明确答复就不能写入。
     private async ValueTask<TargetVerdict> ReadTargetAsync(ApprovalTool tool, WriteRequest request,
         TimeSpan remaining, CancellationToken token)
     {

@@ -26,11 +26,12 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
             reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2));
     }
 
-    /// <summary>在调用方事务之外提交一版快照和事件。检测到环境事务时抛出 <see cref="InvalidOperationException"/>。</summary>
+    /// <summary>在版本匹配时，将任务快照和事件一起提交到 PostgreSQL。</summary>
+    /// <remarks>版本冲突时返回 false。请先结束外层事务，否则会抛出 <see cref="InvalidOperationException"/>。</remarks>
     public async ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next,
         RunEvent entry, CancellationToken token)
     {
-        // Npgsql 默认加入环境事务。此时 SQL 即便返回成功，另一条连接也未必能读到发送意图。
+        // Npgsql 默认加入当前事务。若等到下单后才回滚，订单已经生效，记录操作键的快照却会消失。
         if (System.Transactions.Transaction.Current is not null)
         {
             throw new InvalidOperationException("运行快照和事件必须在调用方事务之外提交。");
@@ -41,7 +42,7 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
             throw new ArgumentException("快照与事件必须同时递增一个版本。");
         }
 
-        // 同一条 SQL 完成版本竞争和追加事件。只有获胜者会返回一行，事件写入失败时快照也会回滚。
+        // 只有成功更新快照的请求才能追加事件。把两次写入放在同一条 SQL 里，事件插入失败时快照也会回滚。
         var change = expectedVersion == 0
             ? """
               INSERT INTO agent_harness.runs(run_key, version, payload, expires_at)

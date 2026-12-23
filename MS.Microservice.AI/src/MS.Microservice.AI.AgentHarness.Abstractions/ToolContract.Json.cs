@@ -27,8 +27,9 @@ public sealed partial record ToolContract
         get; private init;
     }
 
-    /// <summary>从专用 DTO 生成工具参数说明，先按同一类型绑定参数，再检查领域约束。</summary>
-    /// <remarks>只声明允许提交的字段。用必填属性或非可选构造参数约束缺失值，重复和未知字段会被拒绝。</remarks>
+    /// <summary>用同一个 DTO 生成工具的 JSON 参数说明并解析实际参数。</summary>
+    /// <remarks>DTO 只应包含允许调用方填写的字段。必填字段请用 required 属性或没有默认值的构造参数声明。
+    /// 重复字段和未声明的字段会被拒绝。解析成功后，再由 <paramref name="acceptsInput"/> 检查业务条件。</remarks>
     public static ToolContract ForJson<T>(string name, string version, string description,
         Func<T, bool> acceptsInput, Func<string, bool> acceptsOutput) where T : class
     {
@@ -52,7 +53,8 @@ public sealed partial record ToolContract
             ?? throw new JsonException("工具参数不能为空。");
     }
 
-    /// <summary>按 DTO 声明顺序重新序列化参数，字符串工具原样返回。无法绑定的 JSON 会抛出 JsonException。</summary>
-    /// <remarks>字段顺序统一后，领域仍需用 WritePlan.Intent 标识同一笔业务。</remarks>
+    /// <summary>将 JSON 参数按工具的 DTO 重新序列化，统一字段顺序。</summary>
+    /// <remarks>普通字符串原样返回。JSON 无法解析为指定类型时抛出 <see cref="JsonException"/>。
+    /// 字段顺序一致并不能证明是同一笔业务，去重时仍要核对 <see cref="WritePlan.Intent"/>。</remarks>
     public string NormalizeArgument(string argument) => Normalize is null ? argument : Normalize(argument);
 }

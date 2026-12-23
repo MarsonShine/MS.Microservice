@@ -24,8 +24,8 @@ public sealed class LocalRunStore : IRunStore
         return file is null ? [] : [.. file.Events.Where(entry => entry.Version <= throughVersion)];
     }
 
-    /// <summary>按运行键独占文件，比较版本后用一次替换同时发布快照与事件。版本冲突返回 false。</summary>
-    /// <remarks>仅用于共享同一目录的离线进程。目录须允许读写锁文件，等待超出重试次数时抛出 I/O 异常。</remarks>
+    /// <summary>在版本匹配时，将快照和事件一起写入该任务的文件。</summary>
+    /// <remarks>版本冲突时返回 false。目录必须允许读写锁文件，多次尝试后仍拿不到锁会抛出 <see cref="IOException"/>。</remarks>
     public async ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next,
         RunEvent entry, CancellationToken token)
     {
@@ -58,7 +58,8 @@ public sealed class LocalRunStore : IRunStore
         }
         else
         {
-            // 旧版读者可能仍持有允许删除的句柄。Windows 上用 Replace 发布新版本，让读者继续读完旧文件。
+            // 旧版进程可能还开着快照文件。即使它允许删除，Windows 也可能拒绝覆盖。
+            // 用 File.Replace 替换后，已打开的句柄仍能读完旧内容。
             File.Replace(temp, path, null);
         }
 
@@ -70,12 +71,12 @@ public sealed class LocalRunStore : IRunStore
     private async ValueTask<RunFile?> ReadRunAsync(RunKey key, CancellationToken token)
     {
         var path = PathFor(key);
-        // 同一运行的读者关闭快照后再让写者替换文件，其他运行使用各自的锁。
+        // Windows 可能拒绝替换尚未读完的文件。同一任务的读写共用一把锁，其他任务不受影响。
         await using var lease = await LockAsync(path + ".lock", token).ConfigureAwait(false);
         return await ReadLockedAsync(path, token).ConfigureAwait(false);
     }
 
-    // 调用方已持有运行锁。提交时必须在同一把锁内读取并检查旧版本，不能重复申请。
+    // 提交时已经持有这把锁。这里若再申请一次，就会等自己释放锁。
     private static async ValueTask<RunFile?> ReadLockedAsync(string path, CancellationToken token)
     {
         try
@@ -90,7 +91,7 @@ public sealed class LocalRunStore : IRunStore
         }
     }
 
-    // 锁文件独立于会被替换的快照。同一运行的读写只在共享冲突时有限等待，取消和其他错误直接传给宿主。
+    // 快照会被整个替换，所以锁要放在单独的文件里。只有文件被占用时才重试，取消或其他错误直接交给调用方处理。
     private static async ValueTask<FileStream> LockAsync(string path, CancellationToken token)
     {
         for (var attempt = 0; ; attempt++)

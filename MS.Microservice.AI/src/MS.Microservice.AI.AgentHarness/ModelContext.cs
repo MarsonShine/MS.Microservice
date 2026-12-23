@@ -2,10 +2,10 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-/// <summary>只把领域明确允许的事实交给模型。验收和核对仍使用原始观察，不能用模型看到的摘要替代。</summary>
+/// <summary>只把业务方明确允许公开的内容发给模型，原始资料留给脚本和验收器核对。</summary>
 internal static class ModelContext
 {
-    // 只为当前允许展示的工具生成描述。投影不可用时返回 null，调用方须在派发前停止。
+    // 只介绍当前用户能看到的工具。如果无法确定哪些内容可以公开，返回 null，阻止这次请求。
     internal static ModelInput? Build(AgentDefinition definition, AgentContext context, ModelFormat format)
     {
         var visible = Project(definition, context);
@@ -25,7 +25,7 @@ internal static class ModelContext
         return new ModelInput(visible, [.. tools], format);
     }
 
-    // 选择器可读已授权的原件，但只能选取现有步号。保留原编号，模型才能引用可供验收器核对的事实。
+    // 筛选时保留原步号。比如删去第 2 步后，第 4 步仍是第 4 步，否则验收器会查错证据。
     private static AgentContext? Project(AgentDefinition definition, AgentContext context)
     {
         try
@@ -47,7 +47,7 @@ internal static class ModelContext
             var writes = context.Writes.Where(Include).Select(item => new WriteObservation(item.Number, Guid.Empty,
                 item.Tool, item.ToolVersion, VisibleValue(definition.Tools[item.Tool].Contract, item.Value)!));
 
-            // 反馈可能引用私有原文。只提示需要修正，不直接转发验收器的说明。
+            // 修改意见里可能引用原始资料，因此只提醒模型重新核对，不转发具体意见。
             var feedback = context.Feedback is null ? null : "请按约定的动作格式重新核对可见事实和引用步骤。";
             return new AgentContext(context.Goal, context.AvailableTools, [.. reads], feedback)
             {
@@ -62,7 +62,7 @@ internal static class ModelContext
         }
     }
 
-    // 没查到记录时保留空值。未声明可见字段或投影失败时，绝不能回退到原文。
+    // 查无记录时可以告诉模型结果为空。如果是提取公开字段失败，绝不能改发完整原文。
     private static string? VisibleValue(ToolContract contract, string? value)
     {
         var project = contract.ModelValue ?? throw new InvalidOperationException("工具未声明模型可见字段。");

@@ -5,7 +5,8 @@ namespace MS.Microservice.AI.AgentHarness.PostgreSql;
 /// <summary>由独立的迁移命令调用。业务运行账号无需建表权限。</summary>
 public sealed class AgentDatabaseMigrator(NpgsqlDataSource source)
 {
-    /// <summary>显式创建缺失的架构、表和索引。部署时可重复执行，运行宿主无需在启动时调用。</summary>
+    /// <summary>创建缺少的 PostgreSQL 架构、表和索引，已有的对象保持不变。</summary>
+    /// <remarks>部署时可重复执行，应用启动时无需调用。</remarks>
     public async Task MigrateAsync(CancellationToken token = default)
     {
         await using var command = source.CreateCommand("""
@@ -28,7 +29,8 @@ public sealed class AgentDatabaseMigrator(NpgsqlDataSource source)
         await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
     }
 
-    /// <summary>清除已过期的私有快照并返回清理数量。保留请求键和审计摘要，防止迟到的请求再次启动任务。</summary>
+    /// <summary>清除过期的任务快照，返回本次清除的数量。</summary>
+    /// <remarks>保留审计事件和请求号，以免重复到达的请求再次启动任务。</remarks>
     public async Task<int> PurgeExpiredAsync(CancellationToken token = default)
     {
         await using var command = source.CreateCommand("""

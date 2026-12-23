@@ -4,24 +4,28 @@ namespace MS.Microservice.AI.AgentHarness;
 
 public sealed partial class AgentKernel
 {
-    /// <summary>已经发出的调用可保存结果，之后停止调度。</summary>
+    /// <summary>请求暂停任务并返回当前进度。正在执行的调用会继续，返回时任务可能仍在执行。</summary>
     public Task<RunSnapshot> PauseAsync(string requestId, long expectedVersion, CancellationToken token = default) =>
         ControlAsync(requestId, expectedVersion, RunEventKind.PauseRequested, null, token);
 
-    /// <summary>恢复普通暂停并沿用原期限。审批、未决写入和执行占用仍需各自的处理入口。</summary>
+    /// <summary>解除暂停，保留原来的截止时间。</summary>
+    /// <remarks>解除暂停后，需调用 <see cref="StepAsync"/> 或 <see cref="RunAsync"/> 才会继续执行。若暂停期间已过截止时间，任务会直接结束。</remarks>
     public Task<RunSnapshot> ResumeAsync(string requestId, long expectedVersion, CancellationToken token = default) =>
         ControlAsync(requestId, expectedVersion, RunEventKind.Resumed, null, token);
 
-    /// <summary>停止后续动作。宿主退出请取消调用方的令牌，只有业务明确放弃任务时才使用此入口。</summary>
+    /// <summary>取消任务，阻止后续操作。</summary>
+    /// <remarks>若只是关闭宿主，请取消当前调用的令牌，以便下次继续。取消任务也不能撤回已经发出的订单。</remarks>
     public Task<RunSnapshot> CancelAsync(string requestId, long expectedVersion, CancellationToken token = default) =>
         ControlAsync(requestId, expectedVersion, RunEventKind.CancelRequested, null, token);
 
-    /// <summary>宿主确认原执行者已退出后，按原执行标识解除占用。中断前预留的额度仍计入预算。</summary>
+    /// <summary>按快照中的执行标识将当前步骤标为中断，返回最新进度。</summary>
+    /// <remarks>请先确认原执行者确已停止。已经预留的额度不会退回。如果写入结果未知，下一步应按原操作键查询结果。</remarks>
     public Task<RunSnapshot> RecoverAsync(string requestId, long expectedVersion, Guid executionId,
         CancellationToken token = default) =>
         ControlAsync(requestId, expectedVersion, RunEventKind.Interrupted, executionId, token);
 
-    /// <summary>取得未决写入或核对的执行标识，供有接管权的处理人核实旧执行者是否已退出。</summary>
+    /// <summary>获取当前写入或查单操作的执行标识，供宿主核实原执行者是否已经退出。</summary>
+    /// <remarks>核对人必须同时有权查询这笔业务并接手处理。取得票据不会中断原执行者。</remarks>
     public async Task<WriteRecoveryTicket> GetWriteRecoveryAsync(string requestId, AgentIdentity inspector,
         CancellationToken token = default)
     {
@@ -29,8 +33,9 @@ public sealed partial class AgentKernel
         return RecoveryTicket(state);
     }
 
-    /// <summary>在宿主确认原执行者停止后解除一次占用，返回可供核对的票据。此调用不会查单、重发或继续决策。</summary>
-    /// <remarks>仅适用于未决写入或查证。票据过期、无法确认退出或并发提交失败时，须重新核实当前状态。</remarks>
+    /// <summary>在宿主确认原执行者已停止后，允许核对人接手，并返回查询原操作所需的票据。</summary>
+    /// <remarks>将返回的票据传给 <see cref="ReconcileAsAsync"/> 才会查询结果。接手时不会重发请求或继续执行任务。
+    /// 若无法确认原执行者已退出，或票据与当前版本不符，请重新核实执行状态。</remarks>
     public async Task<ReconciliationTicket> RecoverWriteAsync(string requestId, AgentIdentity inspector,
         WriteRecoveryTicket ticket, CancellationToken token = default)
     {
@@ -63,7 +68,7 @@ public sealed partial class AgentKernel
         }
 
         var state = await journal.LoadAsync(new RunKey(definition.Domain, actor, requestId), token).ConfigureAwait(false);
-        // 只有写入和查证可能留下待核对的外部效果。不能借此解除决策、普通查询或目标复核的占用。
+        // 接管是为了查清已经发出的写入有没有生效。不能用这个权限中断模型调用、普通查询或审批后的目标检查。
         if (state.Status != RunStatus.Executing || !state.NeedsEvidence || !profile.Matches(state.Profile) ||
             !CanLookup(state, inspector) || !access.CanRecover(inspector, state.Pending!.Request))
         {
@@ -73,7 +78,7 @@ public sealed partial class AgentKernel
         return state;
     }
 
-    // 普通控制始终要求发起人有运行权限。过期命令只返回当前状态，不能控制后来领取的动作。
+    // 用户发出命令时看到的可能是旧进度。版本一旦变化，只返回最新状态，避免误停下一步。
     private async Task<RunSnapshot> ControlAsync(string requestId, long expectedVersion, RunEventKind kind,
         Guid? executionId, CancellationToken token)
     {

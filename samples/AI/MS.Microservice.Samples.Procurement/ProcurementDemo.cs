@@ -96,7 +96,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
         CanRun(actor, domain) && (argument is null || KnownSupplier(argument)) &&
         (tool is "quote" or "save-draft" || (tool == "submit-order" && supplier.CanSubmit));
 
-    /// <summary>由模拟宿主提供已确认退出的执行记录。缺少记录时禁止独立接管。</summary>
+    /// <summary>记录宿主已确认退出的那次执行。未提供记录，或记录与当前票据不符时，财务人员不能接手。</summary>
     public WriteRecoveryTicket? StoppedExecution
     {
         get; init;
@@ -107,7 +107,8 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
 
     public bool HasStopped(WriteRecoveryTicket ticket) => ticket == StoppedExecution;
 
-    /// <summary>只允许财务人员或仍有提交资格的采购人查证该采购单的原操作。</summary>
+    /// <summary>判断能否查询本次采购的草稿或订单结果。</summary>
+    /// <remarks>仅允许财务核对人和仍有下单权限的采购人查询。</remarks>
     public bool CanReconcile(AgentIdentity inspector, WriteRequest request) =>
         (inspector == Inspector || inspector == Buyer && supplier.CanSubmit) &&
         request.Scope == new RunKey(DomainName, Buyer, RequestId) &&
@@ -138,14 +139,16 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
         return await Kernel.RunAsync(RequestId, current.Version, token);
     }
 
-    /// <summary>模拟财务人员按原键核对，只返回进度。原采购人失去运行权限后也可使用。</summary>
+    /// <summary>以财务人员的身份查询原操作是否生效，只返回处理进度。</summary>
+    /// <remarks>采购人账号已停用时仍可查询，财务人员不会因此取得下单权限。</remarks>
     public async Task<ReconciliationTicket> InspectOrderAsync(CancellationToken token = default)
     {
         var ticket = await Kernel.GetReconciliationAsync(RequestId, Inspector, token);
         return await Kernel.ReconcileAsAsync(RequestId, Inspector, ticket, token);
     }
 
-    /// <summary>由原采购人查看查证结果。只有仍有下单权且写入已核清时才继续普通决策。</summary>
+    /// <summary>查询草稿或订单是否已保存，返回最新的采购进度。</summary>
+    /// <remarks>结果尚未确认时不会再次提交。确认写入成功后，只有采购人仍有下单权限，任务才会继续。</remarks>
     public async Task<RunSnapshot> ReconcileAsync(CancellationToken token = default)
     {
         var current = await Kernel.GetAsync(RequestId, token);

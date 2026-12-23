@@ -72,14 +72,15 @@ public sealed record RunEvent(
     Guid? ApprovalId = null,
     ApprovalChoice? ApprovalChoice = null)
 {
-    /// <summary>说明 Evidence 是否为本次验收最终采纳的引用。旧事件缺少此标记，可能含有未经核实的候选步号。</summary>
+    /// <summary>仅当此值为 true 时，才能把 Evidence 中的步号当作最终答案的依据。旧事件没有该标记，可能还保留着被驳回的引用。</summary>
     public bool? EvidenceAccepted
     {
         get; init;
     }
 
-    /// <summary>说明本次查证是否已调用处理器。空值表示仅领取、没有派发结论或事件来自旧版本。</summary>
-    /// <remarks>即使为 true，也须从回执判断业务结果。按执行标识关联领取和完成事件。</remarks>
+    /// <summary>记录本次查询是否已经调用写入工具的 LookupAsync 方法。</summary>
+    /// <remarks>用 ExecutionId 找到对应的完成事件。false 表示确定没有调用，null 表示这条事件无法说明是否调用。
+    /// 即使值为 true，也要看回执才能判断原写入是否成功。</remarks>
     public bool? LookupDispatched
     {
         get; init;
@@ -113,16 +114,19 @@ public interface IAuditAccess
 /// <summary>存储层原样保存内核生成的私有数据。业务接口只应返回经过授权的 RunSnapshot。</summary>
 public sealed record StoredRun(long Version, string Payload, DateTimeOffset? ExpiresAt);
 
-/// <summary>版本从 1 开始。创建时预期版本为 0。只有快照、用量、执行归属和事件都提交成功，才允许执行下一步。</summary>
+/// <summary>同时保存任务快照和事件，确保其他进程能看到同一版本的进度、用量和执行者。</summary>
 public interface IRunStore
 {
-    /// <summary>读取最后提交的私有快照。未创建或已清理时返回空，仍有快照时由内核检查保留期。</summary>
+    /// <summary>读取最近一次成功保存的快照，任务尚未创建或快照已清理时返回 <see langword="null"/>。</summary>
+    /// <remarks>快照可能已过期但尚未清理，内核还会检查过期时间。</remarks>
     ValueTask<StoredRun?> ReadAsync(RunKey key, CancellationToken token);
 
-    /// <summary>按预期版本原子提交下一版快照和同版本事件。版本冲突时返回 false，调用方须重读后再决定下一步。</summary>
+    /// <summary>在当前版本与预期一致时，将新快照和对应事件一起提交。</summary>
+    /// <remarks>新建任务时传入版本 0，首次提交后版本为 1。返回 false 表示版本冲突，请先重读进度再决定下一步。</remarks>
     ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next, RunEvent entry, CancellationToken token);
 
-    /// <summary>按版本升序读取事件，包含指定的上界。回放时传入已读快照的版本，避免混入后续变更。</summary>
+    /// <summary>按版本从小到大读取事件，直到指定版本（含该版本）。</summary>
+    /// <remarks>回放时请传入刚读到的快照版本，避免把之后发生的事也算进去。</remarks>
     ValueTask<ImmutableArray<RunEvent>> ReadEventsAsync(RunKey key, long throughVersion, CancellationToken token);
 }
 

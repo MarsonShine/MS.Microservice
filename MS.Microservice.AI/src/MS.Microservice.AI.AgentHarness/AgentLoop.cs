@@ -2,12 +2,13 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-/// <summary>在内存中执行只读任务。模型重试会占用新的步骤和请求额度，仍属于同一次决策。</summary>
+/// <summary>在内存中执行只读任务，每次调用都从头开始。</summary>
+/// <remarks>模型重试仍算同一次决策，但每次尝试都要占用一步和一次请求额度。</remarks>
 public sealed class AgentLoop
 {
     private readonly AgentRuntime runtime;
 
-    /// <summary>供本地脚本使用，注册的查询须自行保证只读及数据可见范围。</summary>
+    /// <summary>为本地脚本创建执行循环，由查询工具自行限制数据访问范围并保证只读。</summary>
     public AgentLoop(
         IDecisionSource decisions,
         IEnumerable<IReadOnlyTool> tools,
@@ -23,7 +24,8 @@ public sealed class AgentLoop
         runtime = new AgentRuntime(definition, new AgentIdentity("local", "local", "local"), TimeProvider.System);
     }
 
-    /// <summary>为指定身份创建只读的内存入口。定义中含有写工具时抛出 <see cref="ArgumentException"/>。</summary>
+    /// <summary>为指定用户创建只读任务循环，进度只保存在内存里。</summary>
+    /// <exception cref="ArgumentException">定义中包含写入工具。需要写入时请改用 <see cref="AgentKernel"/> 保存进度。</exception>
     public AgentLoop(AgentDefinition definition, AgentIdentity actor, TimeProvider? clock = null)
     {
         if (definition.Tools.Values.Any(tool => tool is MutationTool))
@@ -34,11 +36,13 @@ public sealed class AgentLoop
         runtime = new AgentRuntime(definition, actor, clock ?? TimeProvider.System);
     }
 
-    /// <summary>每次调用使用独立的观察记录和预算。调用方取消时，未执行的提案不会继续调度。</summary>
+    /// <summary>执行一次只读任务并返回结果，每次调用单独计算预算。</summary>
+    /// <remarks>调用方取消后，内核不会再调用尚未执行的工具。</remarks>
     public Task<AgentRunResult> RunAsync(string goal, CancellationToken cancellationToken = default) =>
         RunCoreAsync(string.Empty, goal, null, cancellationToken);
 
-    /// <summary>按请求号和内容标识加载原始资料。重复调用会重新执行，内存入口不按请求号去重。</summary>
+    /// <summary>读取指定版本的资料并执行一次只读任务。</summary>
+    /// <remarks>请求号用于查找资料。再次使用同一个请求号仍会从头执行。</remarks>
     public Task<AgentRunResult> RunWithInputAsync(string requestId, string goal, AgentInputReference input,
         CancellationToken cancellationToken = default)
     {
@@ -46,7 +50,7 @@ public sealed class AgentLoop
         return RunCoreAsync(requestId, goal, input, cancellationToken);
     }
 
-    // 每次调用都从空历史和独立预算开始。返回前再检查一次读权，避免泄露执行期间已被撤权的证据。
+    // 即使查询时有权读取，也要在返回前再检查一次，避免把刚刚失去查看权限的资料交给调用方。
     private async Task<AgentRunResult> RunCoreAsync(string requestId, string goal, AgentInputReference? input,
         CancellationToken cancellationToken)
     {

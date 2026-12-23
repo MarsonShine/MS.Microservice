@@ -53,7 +53,8 @@ public sealed class PurchaseRules : IGoalVerifier
     public static WriteObservation? LatestDraft(AgentContext context) =>
         context.Writes.LastOrDefault(w => w.Tool == "save-draft");
 
-    /// <summary>按供应商的最新合格报价生成草稿请求。下单时还须有报价一致的已保存草稿，条件不满足时返回空。</summary>
+    /// <summary>根据供应商最近一次报价，准备保存草稿或提交订单所需的数据。</summary>
+    /// <remarks>报价不符合采购要求时返回 null。下单时还要有已保存的草稿，且草稿采用的报价必须与这次报价一致。</remarks>
     public static WritePlan? Prepare(AgentContext context, string supplier, bool submitting)
     {
         var step = Latest(context, supplier);
@@ -81,7 +82,8 @@ public sealed class PurchaseRules : IGoalVerifier
         return new WritePlan($"order/{draft.Number}/{supplier}/{version}", draft.Number, version, saved.Value, preview);
     }
 
-    /// <summary>核对已批准的订单回执、草稿及草稿引用的原报价。成交后重新查到的价格不能替代成交依据。</summary>
+    /// <summary>核对订单回执、已保存的草稿和当时的报价，判断采购是否完成。</summary>
+    /// <remarks>必须能从回执追溯到经过审批的订单。成交后即使查到了新价格，也要引用草稿当时采用的那次报价。</remarks>
     public GoalVerification Verify(AgentContext context, SubmitAnswer candidate)
     {
         var submitted = context.Writes.LastOrDefault(w => w.Tool == "submit-order");

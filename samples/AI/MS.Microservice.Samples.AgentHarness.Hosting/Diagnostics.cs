@@ -59,7 +59,7 @@ public static class Diagnostics
         }, Options);
     }
 
-    // 仅原样匹配领域白名单。模型和验收器提供的其他自由文本统一换成通用移交提示。
+    // 模型和验收器的说明可能包含原文。只有与预设提示完全一致时才照原样显示，否则用通用提示。
     private static string? Handoff(RunSnapshot run, IReadOnlyCollection<string> publicHelp)
     {
         if (run.Reason != AgentStopReason.HelpRequested)
@@ -81,7 +81,7 @@ public static class Diagnostics
         return "现有证据不足，请转交人工核实原始资料后再处理。";
     }
 
-    // 即使在旧快照中，提案里的名字也可能是任意文本。只显示经内核事件确认的注册名称。
+    // 旧快照里的工具名可能是模型随意填写的。只有事件里出现过的名称才显示在控制台上。
     private static string DescribeStep(AgentStep step, IReadOnlySet<string> tools) => step switch
     {
         DecisionStep { Proposal: ReadTool read } => "提议查询 " + (tools.Contains(read.ToolName) ? read.ToolName : "未确认工具"),

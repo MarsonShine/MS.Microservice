@@ -17,7 +17,7 @@ internal sealed record RunProfile(
     bool HasSelection = false,
     int? MaxContextCharacters = null)
 {
-    // 记录预算、模型路由、工具版本及策略等可比较的配置。按名称排序，避免注册顺序影响恢复。
+    // 按工具名排序，避免宿主重启时仅仅换了注册顺序，就无法继续原任务。
     internal static RunProfile Capture(AgentDefinition definition) => new(
         definition.Version, definition.Model?.Route, definition.Model?.MaxRequestCost, definition.Required is not null,
         definition.Limits,
@@ -26,7 +26,7 @@ internal sealed record RunProfile(
                 (t as MutationTool)?.Policy, (t as ApprovalTool)?.ValidFor, (t as QueryTool)?.Timeout))],
         definition.LoadInput is not null, definition.SelectEvidence is not null, definition.MaxContextCharacters);
 
-    // 配置可逐项比较，委托只能检查是否存在。验收规则、提示词或回调语义变化时，宿主须主动升级领域版本。
+    // 只能比较配置值，无法识别回调里的业务规则是否改过。更改验收逻辑或提示词后，宿主需要更新领域版本。
     internal bool Matches(RunProfile other) => Version == other.Version && Route == other.Route &&
         RequestCost == other.RequestCost && HasRequiredStep == other.HasRequiredStep &&
         HasInput == other.HasInput && HasSelection == other.HasSelection &&
@@ -53,16 +53,16 @@ internal sealed record RunState(
 
     public ImmutableList<WriteAction> Actions { get; init; } = [];
 
-    // 同一运行串行写入。上一笔有了最终结果才会追加下一笔，所以只有末项可能未决。
+    // 上一笔写入有了明确结果才能追加下一笔，所以只需检查最后一笔。
     internal WriteAction? Pending => Actions.LastOrDefault() is
     { Status: not (WriteStatus.Confirmed or WriteStatus.Rejected or WriteStatus.Superseded) } action ? action : null;
 
-    // 一旦可能已发送，暂停和取消都不能代替下游回执或人工核对。
+    // 请求可能已经送达下游。即使用户取消了任务，也要先查清这笔写入是否生效。
     internal bool NeedsEvidence => Pending?.Status is WriteStatus.Sending or WriteStatus.Uncertain or WriteStatus.Pending;
 
     internal RunState Replace(WriteAction action) => this with { Actions = Actions.SetItem(Actions.Count - 1, action) };
 
-    // 有执行者时不能另领任务。外部结果未明时要先核对，核清后才处理暂停或取消。
+    // 有进程正在执行时，其他进程不能接手同一步。写入结果还没查清时，要先提醒调用方核对，即使用户已经要求暂停或取消。
     internal RunStatus Status => Loop.StopReason switch
     {
         AgentStopReason.Accepted => RunStatus.Succeeded,
@@ -76,14 +76,14 @@ internal sealed record RunState(
         _ => RunStatus.Running
     };
 
-    // 释放本次执行权。已请求取消时，只有确认没有待核对的写入才能结束运行。
+    // 这一步虽已结束，写入结果却可能还没查清。这时先记住用户的取消请求，等核对完再把任务标为已取消。
     internal RunState Finish(LoopState result) => this with
     {
         Owner = null,
         Loop = CancelRequested && !NeedsEvidence ? result.Stop(AgentStopReason.Cancelled) : result
     };
 
-    // 返回 null 表示当前状态不接受该命令，无需追加事件。取消不能抹去已经发出的写入。
+    // 当前状态下无法执行的命令返回 null，不为它追加事件。
     internal RunState? ApplyControl(RunEventKind kind, Guid? executionId, DateTimeOffset now)
     {
         if (Loop.StopReason.HasValue)
@@ -112,7 +112,7 @@ internal sealed record RunState(
     {
         if (Pending is { Status: WriteStatus.Sending } write)
         {
-            // 即使没有回执，下游也可能已经提交。恢复时先按原操作标识查证。
+            // 原进程可能在下单后、保存回执前退出。恢复时先用原操作键查单。
             return Replace(write with
             {
                 Status = WriteStatus.Uncertain
@@ -122,7 +122,7 @@ internal sealed record RunState(
         return Finish(Loop);
     }
 
-    // 记录审批决定。批准后还要复核目标，拒绝则终止本次运行。
+    // 批准只允许进入下一步检查，拒绝则直接结束任务。
     internal RunState RecordApproval(WriteAction action, AgentIdentity reviewer, ApprovalChoice choice, DateTimeOffset now)
     {
         var approved = choice == ApprovalChoice.Approve;
@@ -139,7 +139,7 @@ internal sealed record RunState(
         return approved ? next : next.Finish(Loop.Stop(AgentStopReason.ApprovalDeclined));
     }
 
-    // 提交复核结果时，批准可能已过期或被撤销。此时即使目标未变也不能进入待发送状态。
+    // 核对目标期间批准可能已过期，审批人也可能已失去权限。即使目标没变，此时也不能写入。
     internal RunState RecordTarget(WriteAction action, TargetVerdict verdict, AgentStopReason? failure)
     {
         if (failure.HasValue)
@@ -155,7 +155,8 @@ internal sealed record RunState(
         };
     }
 
-    // 发送意图、工具额度和批准消费必须一起提交。按原键重试不能延长首次发送确定的查证窗口。
+    // 把发送记录、工具次数和批准的使用时间一起保存，防止重启后重复使用同一次批准。
+    // 即使用原操作键重试，查询期限也从首次发送时算起。
     internal RunState ReserveWrite(WriteAction action, TimeSpan lookupWindow, DateTimeOffset now, Execution owner)
     {
         var sending = action with
@@ -175,7 +176,7 @@ internal sealed record RunState(
         };
     }
 
-    // 未派发的查证只退本次查证额度，原写入的结果依然未知。
+    // 这次没发出查询，可以退回一次查询额度。原写入是否成功仍然未知。
     internal RunState SkipLookup()
     {
         var action = Pending!;
@@ -186,7 +187,7 @@ internal sealed record RunState(
         }).Finish(Loop);
     }
 
-    // 仅本次执行者能确认未发出。退回尝试和工具额度，保留操作键及已冻结的写入内容。
+    // 确认请求未发出后，撤销这次尝试的计数，退回一次工具调用额度。保留原请求和操作键，避免恢复时重复下单。
     internal RunState SkipWrite(AgentStopReason? reason, ApprovalRecord? replacement)
     {
         var action = Pending!;
@@ -200,7 +201,8 @@ internal sealed record RunState(
         return next.Finish(reason.HasValue ? loop.Stop(reason.Value) : loop);
     }
 
-    // 只有查证明确未生效，且无审批、无人工核对、未取消、仍在幂等期内，才允许用原键重试。
+    // 即使查明原请求没有生效，也不能一律重发。
+    // 只有不需要审批、未经人工裁定、没有取消且仍在幂等期内的请求，才能用原操作键重试。
     internal RunState ApplyReceipt(WriteReceipt? receipt, bool lookup, DateTimeOffset now)
     {
         var action = Pending! with
@@ -263,7 +265,7 @@ internal sealed record RunState(
         }
     }
 
-    // 旧批准只覆盖原目标版本。保留旧动作供审计，后续须重新查询并申请批准。
+    // 目标变了，原批准不能用于新版本。留下旧记录供审计，让下一步重新查询并申请审批。
     private RunState Supersede(WriteAction action)
     {
         var changed = new TargetChangedStep(Loop.Steps.Count + 1, action.Request.OperationId);
@@ -274,7 +276,7 @@ internal sealed record RunState(
         }).Finish(loop);
     }
 
-    // 摘要会比私有快照保留更久。工具名取自注册表，引用只在记录最终验收时写入一次。
+    // 快照清理后仍能查到这些事件。工具名只取注册过的名称，证据步号只记录最终答案实际采用的那一组。
     internal RunEvent CreateEvent(RunEventKind kind, DateTimeOffset now, Execution? execution, bool? lookupDispatched)
     {
         var action = kind is RunEventKind.Prepared or RunEventKind.WriteReserved or RunEventKind.WriteRecorded
@@ -300,7 +302,7 @@ internal sealed record RunState(
                     DecisionAudit.Create(Key.Domain, reviewer, true),
                 RunEventKind.Reviewed when action?.Review is { } review =>
                     DecisionAudit.Create(Key.Domain, review.Reviewer, true, review.EvidenceReference),
-                // 领取时的授权只证明当时具备资格。是否真的查证要看同一执行标识的完成记录。
+                // 此时只能证明核对人有权查询。要判断是否真的发出了查询，还得看同一执行标识下的完成记录。
                 RunEventKind.Interrupted or RunEventKind.LookupReserved when execution?.Inspector is { } inspector =>
                     DecisionAudit.Create(Key.Domain, inspector, true),
                 _ when Loop.StopReason == AgentStopReason.AccessDenied =>

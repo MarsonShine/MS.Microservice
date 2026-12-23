@@ -7,40 +7,46 @@ public sealed record AgentIdentity(string TenantId, string SubjectId, string Age
 
 public interface IAgentAuthorization
 {
-    /// <summary>判断当前身份能否访问并推进本领域的普通运行。审计、接管和代查另行授权。</summary>
+    /// <summary>判断当前身份能否在指定领域访问和执行任务。</summary>
+    /// <remarks>审计、接手中断的写入和替他人查询结果都需要单独授权。</remarks>
     bool CanRun(AgentIdentity actor, string domain);
 
-    /// <summary>判断能否使用工具。argument 为 null 时只检查展示权限，派发前再按规范化后的实际参数授权。</summary>
+    /// <summary>判断当前用户能否看到或调用指定工具。</summary>
+    /// <paramref name="argument"/> 为 null 时，只检查能否展示工具。有实际参数时，还要检查用户能否操作对应的资源。
     bool CanUse(AgentIdentity actor, string domain, string tool, string? argument);
 }
 
-/// <summary>读取已有事实与再次执行工具可以分开授权。未实现时，按原工具和参数检查执行权限。</summary>
+/// <summary>允许用户查看过去的查询结果或写入记录，即使现在已不能调用原工具。未实现此接口时，仍按原工具和参数检查权限。</summary>
 public interface IEvidenceAccess
 {
-    /// <summary>按原工具和参数核对历史事实的读权。任一事实失权都会阻止普通推进，即使模型本轮不会看到它。</summary>
+    /// <summary>判断用户现在能否查看当时用该工具和参数取得的记录。</summary>
+    /// <remarks>只要有一条记录不再允许查看，任务就不能继续执行，即使本轮不打算把它发给模型。</remarks>
     bool CanReadEvidence(AgentIdentity actor, string domain, string tool, string argument);
 }
 
 /// <summary>仅允许查证原操作。宿主必须核对处理人和请求的业务范围，不得据此代为下单。</summary>
 public interface IReconciliationAccess
 {
-    /// <summary>核对处理人是否有权按原请求查询结果。通过此检查不会授予接管、核实或重发权限。</summary>
+    /// <summary>判断核对人能否按原操作键查询这笔业务的结果。</summary>
+    /// <remarks>允许查询并不意味着可以接手中断的任务、提交人工结论或重发原请求。</remarks>
     bool CanReconcile(AgentIdentity inspector, WriteRequest request);
 }
 
 /// <summary>核对人仅取得定位原操作所需的标识和进度。每次使用时都要重新授权。</summary>
 public sealed record ReconciliationTicket(Guid RunId, Guid OperationId, long Version, RunStatus Status);
 
-/// <summary>标识一次仍被占用的写入或查证。版本或执行者变化后须重新取得票据。</summary>
+/// <summary>记录需要接手的任务、操作、版本和执行者。版本或执行者改变后，请重新获取票据。</summary>
 public sealed record WriteRecoveryTicket(Guid RunId, Guid OperationId, long Version, Guid ExecutionId);
 
-/// <summary>由宿主单独授权解除未决写入的占用。普通核对人默认无权接管。</summary>
+/// <summary>允许获授权的核对人在原执行者退出后接手，查清写入结果。仅有查询权限的人不能接手。</summary>
 public interface IWriteRecoveryAccess : IReconciliationAccess
 {
-    /// <summary>判断处理人能否解除这笔写入或查证的占用。内核还会检查原操作的核对权。</summary>
+    /// <summary>判断核对人能否接手这次中断的操作。</summary>
+    /// <remarks>即使允许接手，内核也会单独检查核对人是否有权查询原操作。</remarks>
     bool CanRecover(AgentIdentity inspector, WriteRequest request);
 
-    /// <summary>根据可信的退出记录确认票据中的执行者已停止。仅凭超时或调用方声明不能返回 true。</summary>
+    /// <summary>根据宿主的退出记录，确认票据指定的执行者是否已停止。</summary>
+    /// <remarks>如果只是请求超时，或只有调用方声称进程已退出，请返回 false。</remarks>
     bool HasStopped(WriteRecoveryTicket ticket);
 }
 
@@ -82,13 +88,14 @@ public sealed record AgentLimits(
     decimal? MaxCost = null,
     int MaxAttemptsPerDecision = 3);
 
-/// <summary>一次逻辑决策可能因格式降级或瞬时故障发起多次请求。失败的尝试也占用额度。</summary>
-/// <param name="Decisions">逻辑决策数，包含脚本和必做步骤。同一决策内的重试不重复计数。</param>
-/// <param name="Requests">已占用的请求额度，包括已确认发送和发送情况不明的尝试。</param>
-/// <param name="ToolCalls">为查询、目标复核及写入等动作占用的工具次数。确认未调用时才退回。</param>
-/// <param name="Tokens">已收到可信用量的 token 总数。</param>
-/// <param name="Cost">已结算金额加上尚未结算的预留。未提供价格的路由无法据此推算账单。</param>
-/// <param name="UnreportedRequests">未取得可信 token 用量的请求数，包含发送情况不明的尝试。</param>
+/// <summary>记录本次任务已用和预留的额度。</summary>
+/// <remarks>例如，模型不支持指定格式，换一种格式重试后成功。这次决策共发出两个请求，Decisions 加 1，Requests 加 2。</remarks>
+/// <param name="Decisions">决策次数，包括脚本决定的动作和业务规定的必做步骤。重试不会重复计数。</param>
+/// <param name="Requests">已计入预算的模型请求数，包括暂时无法确认是否发出的请求。</param>
+/// <param name="ToolCalls">查询、复核目标和写入占用的工具调用次数。只有确定没调用时才会退回。</param>
+/// <param name="Tokens">根据可信用量记录累计的 token 数。</param>
+/// <param name="Cost">已结算的费用与仍在预留的金额之和。没有配置单价时，不能用这个值推算账单。</param>
+/// <param name="UnreportedRequests">尚未拿到可信 token 用量的请求数，包括无法确认是否发出的请求。</param>
 public sealed record AgentUsage(
     int Decisions = 0,
     int Requests = 0,
@@ -97,13 +104,14 @@ public sealed record AgentUsage(
     decimal Cost = 0,
     int UnreportedRequests = 0)
 {
-    /// <summary>有发送确认的次数。旧快照未区分发送与预留时保留空值。</summary>
+    /// <summary>已确认发给模型的请求数。旧快照未记录这个数时，值为 null。</summary>
     public int? SentRequests
     {
         get; init;
     }
 
-    /// <summary>尚不能确认是否已发送的次数。调用方退出时，这部分仍占用请求额度和费用上界。</summary>
+    /// <summary>已占用额度、还不能确定是否发出的请求数。</summary>
+    /// <remarks>进程退出后，这些请求仍按单次最高费用预留金额。若旧快照缺少发送次数，此值也为 null。</remarks>
     public int? ReservedRequests => Requests - SentRequests;
 }
 
@@ -117,7 +125,7 @@ public enum ModelFailure
     /// <summary>仅用于本地确定尚未发送的长度错误。提供商返回的超限错误仍算一次发送。</summary>
     InputTooLarge,
 
-    /// <summary>已收到用量，但按当前单价无法计算费用。</summary>
+    /// <summary>已收到 token 用量，但无法按当前单价算出总费用。</summary>
     InvalidUsage
 }
 
@@ -147,8 +155,9 @@ public sealed record ModelReply(
     int? Tokens = null,
     decimal? Cost = null)
 {
-    /// <summary>标明本次请求是否已发出。仅在派发前就能确定失败时填 false，无法判断时留空。</summary>
-    /// <remarks>旧网关返回的提案或用量也能确认发送。单独的错误类别不能证明已发送。</remarks>
+    /// <summary>记录网关能否确认请求已经发出。</summary>
+    /// <remarks>收到服务端响应时填 true，确定请求没有发出时填 false。连接中断且无法判断时留空。
+    /// 旧网关即使没填此项，返回的提案、用量或费用也可以证明请求已发出。仅凭错误类型无法判断。</remarks>
     public bool? WasSent
     {
         get; init;
@@ -169,8 +178,8 @@ public interface IModelGateway
         get;
     }
 
-    /// <summary>按当前格式发送一次已授权的模型输入，返回候选动作或失败原因及可确认的用量。</summary>
-    /// <remarks>关闭自动重试和重定向。取消或断连后仍可能计费，不能凭异常退回额度。
-    /// 仅在确定未发送时报告本地输入超限，或将 <see cref="ModelReply.WasSent"/> 设为 false。</remarks>
+    /// <summary>按指定格式请求一次模型，返回它建议的动作或失败原因，以及能确认的用量。</summary>
+    /// <remarks>请关闭自动重试和重定向，让内核逐次检查预算。取消或断连后仍可能计费。
+    /// 只有确定请求尚未发出，才能报告本地输入超限或将 <see cref="ModelReply.WasSent"/> 设为 false。</remarks>
     ValueTask<ModelReply> SendAsync(ModelInput input, CancellationToken cancellationToken);
 }

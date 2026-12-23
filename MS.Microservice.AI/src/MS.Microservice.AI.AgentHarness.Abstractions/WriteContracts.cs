@@ -9,7 +9,7 @@ public sealed record WriteTool(string ToolName, string Argument) : AgentProposal
 /// <summary>领域依据当前证据生成。Intent 标识同一运行中的业务意图，重复申请须产生相同的目标、版本和载荷。</summary>
 public sealed record WritePlan(string Intent, string Target, string TargetVersion, string Payload, string Preview);
 
-/// <summary>一次逻辑写入对应一个请求。重试和核对必须把同一个 OperationId 和原始内容交给下游。</summary>
+/// <summary>每笔写入只生成一个请求。重试写入或查询结果时，始终使用原来的 OperationId 和请求内容。</summary>
 public sealed record WriteRequest(
     Guid OperationId,
     Guid RunId,
@@ -44,7 +44,7 @@ public sealed record WriteReceipt(
     string? Value = null,
     DateTimeOffset? CheckAfter = null);
 
-/// <summary>准备和验证只使用现有数据。执行和查证分别只允许一次外调，适配器不得私自重试。</summary>
+/// <summary>准备请求和核实回执时只能使用已有资料。执行写入和查询结果时，每次最多调用一次外部服务，不能自行重试。</summary>
 public interface IWriteHandler
 {
     /// <summary>根据当前证据确定写入目标和内容。证据不足时返回空值，准备期间不能修改业务数据。</summary>
@@ -56,7 +56,7 @@ public interface IWriteHandler
     /// <summary>只查询原操作的结果。查不到记录时，除非能排除延迟生效，否则返回 Unknown。</summary>
     ValueTask<WriteReceipt> LookupAsync(WriteRequest request, CancellationToken token);
 
-    /// <summary>用冻结请求核实回执中的业务事实，例如订单是否采用了审批时的那份报价。</summary>
+    /// <summary>核对回执与原请求是否一致，例如订单金额是否与审批时的报价相符。</summary>
     bool Matches(WriteRequest request, string value);
 }
 
@@ -71,7 +71,8 @@ public sealed record SafeWriteTool(ToolContract Contract, IWriteHandler Handler,
 /// <summary>单独授予核实结果的权限。人工核实只能说明外部事实，不能授权重新发送请求。</summary>
 public interface IResultReview
 {
-    /// <summary>检查核实人能否为原操作签署结论。宿主仍须校验外部凭据的来源和真实性。</summary>
+    /// <summary>判断处理人能否为这笔业务提交人工核实结果。</summary>
+    /// <remarks>即使处理人有权限，宿主仍须核实凭据的来源和真实性。</remarks>
     bool CanReview(AgentIdentity reviewer, WriteRequest request);
 }
 

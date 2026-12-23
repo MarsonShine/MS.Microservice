@@ -4,7 +4,8 @@ namespace MS.Microservice.AI.AgentHarness;
 
 public sealed partial class AgentKernel
 {
-    /// <summary>只按原请求查证一次，不在本次调用中重发。查证次数、到期时间独立于正常任务预算。</summary>
+    /// <summary>按原操作键查询写入结果，返回更新后的进度。</summary>
+    /// <remarks>每次最多查询一次，不会重新写入。查询有自己的次数和期限限制。</remarks>
     public async Task<RunSnapshot> ReconcileAsync(string requestId, long expectedVersion, Guid operationId,
         CancellationToken token = default)
     {
@@ -18,7 +19,8 @@ public sealed partial class AgentKernel
         return Snapshot(await LookupAsync(state, actor, token).ConfigureAwait(false));
     }
 
-    /// <summary>可信宿主按原发起人定位运行。即便发起人已离职，核对人也只能取得未决操作的标识和进度。</summary>
+    /// <summary>为核对人获取尚未确认的操作编号和任务进度。</summary>
+    /// <remarks>用原发起人的身份定位任务，用核对人的权限决定能否查询。票据不含原始业务数据。</remarks>
     public async Task<ReconciliationTicket> GetReconciliationAsync(string requestId, AgentIdentity inspector,
         CancellationToken token = default)
     {
@@ -26,7 +28,8 @@ public sealed partial class AgentKernel
         return Ticket(state, state.Pending!.Request.OperationId);
     }
 
-    /// <summary>按原键查询一次。核对成功也不会代替发起人继续决策、申请审批或重发。</summary>
+    /// <summary>使用核对人的票据查询一次原操作的结果，返回最新进度。</summary>
+    /// <remarks>票据失效后请重新获取。即使确认已经写入，也不会替发起人继续执行任务、申请审批或再次写入。</remarks>
     public async Task<ReconciliationTicket> ReconcileAsAsync(string requestId, AgentIdentity inspector,
         ReconciliationTicket ticket, CancellationToken token = default)
     {
@@ -37,7 +40,8 @@ public sealed partial class AgentKernel
         return Ticket(result, ticket.OperationId);
     }
 
-    /// <summary>提交人工核实结论时，还要独立检查核实资格、回执摘要和操作键。</summary>
+    /// <summary>由核对人提交经人工核实的写入结果，返回更新后的票据。</summary>
+    /// <remarks>核对人还须有权确认结果。请提供与原操作匹配的回执和凭据编号，只接受已生效或确定未生效的结论。</remarks>
     public async Task<ReconciliationTicket> ResolveAsAsync(string requestId, AgentIdentity reviewer,
         ReconciliationTicket ticket, WriteReceipt receipt, string evidenceReference, CancellationToken token = default)
     {
@@ -59,7 +63,7 @@ public sealed partial class AgentKernel
         }
     }
 
-    // 发起人只用于定位原运行。核对人按当前操作单独授权，即使发起人已被禁用也可查证。
+    // 发起人离职后，财务仍可能需要查清最后一笔订单。因此这里只用发起人的身份查找任务。
     private async ValueTask<RunState> LoadForInspectionAsync(string requestId, AgentIdentity inspector, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
@@ -82,7 +86,7 @@ public sealed partial class AgentKernel
     private bool SameTenant(AgentIdentity person) => person.TenantId == actor.TenantId &&
         !string.IsNullOrWhiteSpace(person.SubjectId) && !string.IsNullOrWhiteSpace(person.AgentId);
 
-    // 核实操作归属和工具版本后再询问策略，防止把别的运行或旧契约下的请求交给当前处理器。
+    // 先确认请求属于当前任务且工具版本一致，避免把其他任务的数据交给当前工具的权限检查代码。
     private bool CanLookup(RunState state, AgentIdentity inspector)
     {
         if (!SameTenant(inspector) || state.Pending?.Request is not { } request ||
@@ -93,14 +97,14 @@ public sealed partial class AgentKernel
             return false;
         }
 
-        // 旧策略只保留原发起人在原权限范围内的查询能力，不会因此获得跨身份访问权。
+        // 未配置独立的核对权限时，只有仍能查看相关证据并执行原写入的发起人可以查证。
         return definition.Authorization is IReconciliationAccess access
             ? access.CanReconcile(inspector, request)
             : inspector == actor && CheckEvidence(state) is null &&
                 definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) is null;
     }
 
-    // 查证消耗独立的次数和时间窗口。未到唤醒时间不扣次数，额度耗尽也不能推断原操作未生效。
+    // 下游要求稍后再查时，提前调用不扣次数。即使用完查询次数，也不能认定写入失败。
     private async ValueTask<RunState> LookupAsync(RunState state, AgentIdentity inspector, CancellationToken token)
     {
         if (!CanLookup(state, inspector))
@@ -150,7 +154,8 @@ public sealed partial class AgentKernel
         return result ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
     }
 
-    /// <summary>宿主核实处理人身份与外部凭据后提交结论。只接受已生效或确定未生效，不能借此批准新的写入。</summary>
+    /// <summary>为当前任务提交人工核实的结果，返回最新进度。</summary>
+    /// <remarks>宿主须核实处理人身份和凭据来源。只能确认原操作已生效或确定未生效，不能据此批准新的写入。</remarks>
     public async Task<RunSnapshot> ResolveAsync(string requestId, long expectedVersion, AgentIdentity reviewer,
         WriteReceipt receipt, string evidenceReference, CancellationToken token = default)
     {
@@ -181,7 +186,8 @@ public sealed partial class AgentKernel
             throw new ArgumentException("核实结果必须与原请求和业务记录相符。", nameof(receipt));
         }
 
-        // 加载资料期间任一资格都可能被收回。普通入口重新核对发起人权限，独立入口只核对处理人的查证权。
+        // 读取资料期间可能有人调整权限。保存前要确认处理人仍有权提交核实结果。
+        // ResolveAsync 还要检查发起人能否访问任务，ResolveAsAsync 则检查核对人能否查询这笔业务。
         var allowed = delegated ? CanLookup(state, reviewer) : definition.Authorization.CanRun(actor, definition.Domain);
         if (!allowed || definition.ResultReview?.CanReview(reviewer, action.Request) != true)
         {
@@ -202,7 +208,7 @@ public sealed partial class AgentKernel
         state.Status is RunStatus.NeedsReconciliation or RunStatus.WaitingExternal &&
         state.Pending?.Request.OperationId == operationId;
 
-    // 键与摘要只证明回执指向原请求。确认生效时还必须由领域核对实际写入的内容。
+    // 操作键和摘要都对得上，也可能写错了内容。例如，订单金额还须与批准时的报价一致。
     private bool ValidReceipt(WriteAction action, WriteReceipt receipt)
     {
         var request = action.Request;
@@ -224,7 +230,7 @@ public sealed partial class AgentKernel
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            // 解析失败只说明回执不能作为证据，无法据此断定下游没有提交。
+            // 读不懂回执时仍有可能已经下单，不能因此重发。
             return false;
         }
     }

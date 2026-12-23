@@ -47,7 +47,7 @@ internal sealed class AzureResponsesChatAdapter(
             }
             catch (JsonException exception)
             {
-                // 响应体损坏时可能取不到请求编号，HTTP 状态仍能证明本次请求已经发出。
+                // 响应内容损坏时可能读不到请求编号。保留 HTTP 状态码，网关仍能确认服务端收到了请求。
                 throw InvalidResponse(model, request, responseId, "Azure Responses returned invalid JSON.",
                     exception, (int)response.StatusCode);
             }

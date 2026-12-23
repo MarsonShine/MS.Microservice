@@ -279,7 +279,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         }
         catch (JsonException error)
         {
-            // 保留调用方原本捕获的异常类型，同时让计费方能区分响应解析失败和本地序列化失败。
+            // 组装请求和解析响应都可能抛出 JsonException。保留异常类型，并附上 HTTP 状态码，网关才能确认请求已经发出。
             error.Data[nameof(HttpStatusCode)] = httpResponse.StatusCode;
             throw;
         }

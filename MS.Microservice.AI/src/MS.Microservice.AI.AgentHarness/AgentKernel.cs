@@ -3,8 +3,8 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-/// <summary>为一个可信身份装配可恢复的运行入口。宿主应从当前认证结果建立身份，不接受模型提供的范围。</summary>
-/// <remarks>启动、推进和控制运行前须先结束外层事务。否则业务操作可能已生效，记录操作键的事务却被回滚。</remarks>
+/// <summary>管理任务的执行进度，让宿主重启后可以从上次保存的位置继续。</summary>
+/// <remarks>启动、推进或控制任务前，请先结束外层事务。否则，业务系统可能已经收到订单，本地事务回滚后却找不到这笔订单的操作键。</remarks>
 public sealed partial class AgentKernel
 {
     private readonly AgentDefinition definition;
@@ -15,8 +15,9 @@ public sealed partial class AgentKernel
     private readonly IRunStore store;
     private readonly RunJournal journal;
 
-    /// <summary>为宿主已认证的发起人和代理创建运行入口。同一请求键在不同身份或领域下各自独立。</summary>
-    /// <remarks>从运行结束起保留私有快照，默认 30 天。<paramref name="retention"/> 须大于零且不超过 3650 天。</remarks>
+    /// <summary>使用宿主已认证的发起人和代理身份创建内核。</summary>
+    /// <remarks>请从登录信息取得身份，不能让模型指定租户或发起人。不同领域或身份可以使用相同的请求号。
+    /// 任务结束后默认保留快照 30 天。自定义的 <paramref name="retention"/> 须大于零且不超过 3650 天。</remarks>
     public AgentKernel(AgentDefinition definition, AgentIdentity actor, IRunStore store,
         TimeProvider? clock = null, TimeSpan? retention = null)
     {
@@ -38,11 +39,13 @@ public sealed partial class AgentKernel
         journal = new RunJournal(store, this.clock, keep);
     }
 
-    /// <summary>同一请求键只能用于同一目标和输入版本。重复启动不会延长截止时间或重置预算。</summary>
+    /// <summary>创建任务并返回初始进度，或返回同一请求上次保存的进度。</summary>
+    /// <remarks>重复调用时，目标和输入版本必须与首次请求一致，否则抛出 <see cref="InvalidOperationException"/>。原有预算和截止时间不变。</remarks>
     public Task<RunSnapshot> StartAsync(string requestId, string goal, string inputVersion,
         CancellationToken token = default) => StartCoreAsync(requestId, goal, inputVersion, null, token);
 
-    /// <summary>把请求键绑定到指定版本和内容标识。重复启动不能换资料或延长截止时间。</summary>
+    /// <summary>用指定版本的资料启动任务，或读取同一请求已有的进度。</summary>
+    /// <remarks>重复调用时会重新核对原文。即使版本号相同，资料内容变了也不能沿用原请求号。</remarks>
     public Task<RunSnapshot> StartWithInputAsync(string requestId, string goal, AgentInputReference input,
         CancellationToken token = default)
     {
@@ -50,7 +53,7 @@ public sealed partial class AgentKernel
         return StartCoreAsync(requestId, goal, input.Version, input, token);
     }
 
-    // 先确认能读到原件，再尝试创建。并发启动时以先提交的输入为准，后到的请求只能复用相同的任务。
+    // 两个进程可能同时启动同一请求。以先保存成功的任务为准，再检查另一个进程传来的目标和资料是否一致。
     private async Task<RunSnapshot> StartCoreAsync(string requestId, string goal, string inputVersion,
         AgentInputReference? input, CancellationToken token)
     {
@@ -72,12 +75,14 @@ public sealed partial class AgentKernel
         return Snapshot(state);
     }
 
-    /// <summary>读取当前身份可见的最新进度，不推进运行。运行不存在或已过保留期时抛出 <see cref="KeyNotFoundException"/>。</summary>
-    /// <remarks>失去领域访问权或无权查看已成功的结果时抛出 <see cref="UnauthorizedAccessException"/>。</remarks>
+    /// <summary>读取任务的最新进度，不执行下一步。</summary>
+    /// <exception cref="KeyNotFoundException">任务不存在，或快照已过期。</exception>
+    /// <exception cref="UnauthorizedAccessException">当前身份无权访问该领域，或无权查看已完成的答案。</exception>
     public async Task<RunSnapshot> GetAsync(string requestId, CancellationToken token = default) =>
         Snapshot(await LoadAsync(requestId, token).ConfigureAwait(false));
 
-    /// <summary>读取有权查看的快照及截至该版本的事件，隐藏决定人和凭据指纹。回放不会调用模型、工具或验收器。</summary>
+    /// <summary>读取当前可见的快照和截至该版本的事件，供宿主回放任务经过。</summary>
+    /// <remarks>回放不会调用模型、工具或验收器。需要核实谁作出了决定时，请使用 <see cref="ReadAuditAsync"/>。</remarks>
     public async Task<RunReplay> ReplayAsync(string requestId, CancellationToken token = default)
     {
         var state = await LoadAsync(requestId, token).ConfigureAwait(false);
@@ -88,8 +93,8 @@ public sealed partial class AgentKernel
         })]);
     }
 
-    /// <summary>按原运行范围读取脱敏事件，在读取前后分别检查审计资格。快照过期后仍可使用。</summary>
-    /// <remarks>核对引用前请检查 <see cref="RunEvent.EvidenceAccepted"/>。仅有查证领取事件时，派发情况仍未知。</remarks>
+    /// <summary>以审计员身份读取任务的事件摘要，快照过期后仍可查询。</summary>
+    /// <remarks>读取前后都会检查审计权限。只有 <see cref="RunEvent.EvidenceAccepted"/> 为 true 时，列出的步骤才是最终答案采用的证据。</remarks>
     public async Task<ImmutableArray<RunEvent>> ReadAuditAsync(string requestId, AgentIdentity auditor,
         CancellationToken token = default)
     {
@@ -110,15 +115,18 @@ public sealed partial class AgentKernel
         return events;
     }
 
-    /// <summary>最多发起一次模型或工具调用。准备写入等步骤只改变状态，版本过期或执行权已被领取时只返回当前进度。</summary>
+    /// <summary>将任务向前推进一步，返回最新进度。</summary>
+    /// <remarks>一步最多调用一次模型或工具。例如，准备订单只保存待提交的内容，不会下单。
+    /// 请传入上次读到的版本。如果版本已变或已有其他进程在执行，只返回当前进度。</remarks>
     public Task<RunSnapshot> StepAsync(string requestId, long expectedVersion, CancellationToken token = default) =>
         AdvanceAsync(requestId, expectedVersion, run: false, token);
 
-    /// <summary>从指定版本连续推进，直到需要等待、暂停、失去执行权或运行结束。版本不符时只返回当前进度。</summary>
+    /// <summary>从指定版本开始连续执行，直到任务结束、暂停、需要等待或遇到并发冲突。</summary>
+    /// <remarks>版本不符时只返回当前进度。请根据返回的状态判断下一步，例如等待审批时应先处理审批申请。</remarks>
     public Task<RunSnapshot> RunAsync(string requestId, long expectedVersion, CancellationToken token = default) =>
         AdvanceAsync(requestId, expectedVersion, run: true, token);
 
-    // 只在入口核对调用方看到的版本。后续每步使用前一步提交的版本，发生冲突就交还控制权。
+    // 只用调用方提供的版本检查第一步。此后沿用每一步保存成功的版本，避免覆盖其他进程刚提交的更改。
     private async Task<RunSnapshot> AdvanceAsync(string requestId, long expectedVersion, bool run, CancellationToken token)
     {
         AgentRuntime.RequireIndependentExecution();
@@ -155,7 +163,7 @@ public sealed partial class AgentKernel
         return Snapshot(state);
     }
 
-    // 先处理已冻结的写入，再准备上一步的写入提案。未决动作有了结果，才能向模型索取下一个决定。
+    // 保存写入请求后，最后一步仍是写入提案。先查找已保存的请求，避免为同一笔业务再生成一个操作键。
     private async Task<RunState?> AdvanceOnceAsync(RunState state, AgentInput? original, CancellationToken token)
     {
         if (CheckEvidence(state) is { } unavailable)
@@ -210,11 +218,12 @@ public sealed partial class AgentKernel
     private ValueTask<RunState?> StopAsync(RunState state, AgentStopReason reason, CancellationToken token) =>
         journal.TrySaveAsync(state.Finish(state.Loop.Stop(reason)), RunEventKind.Stopped, token);
 
-    // 结果来自领取时的循环，暂停或取消则以提交时的状态为准。
+    // 执行期间用户可能暂停或取消任务。保存结果时要保留这两个标记。
     private Task<RunState?> SaveResultAsync(RunState claim, LoopState result, CancellationToken token) =>
         CompleteAsync(claim, current => current.Finish(result), RunEventKind.Recorded, token);
 
-    // 版本变化时只重新计算如何记账，不重做外调。执行权已转移时返回 null，让调用方读取新进度。
+    // 保存结果时遇到版本冲突，可以重新尝试保存，不能再调用一次工具。
+    // 如果另一进程已经接手，就返回 null，让调用方重读进度。
     private async Task<RunState?> CompleteAsync(RunState claim, Func<RunState, RunState> apply,
         RunEventKind kind, CancellationToken token, bool? lookupDispatched = null)
     {
@@ -237,7 +246,7 @@ public sealed partial class AgentKernel
     private ValueTask<RunState> LoadAsync(string requestId, CancellationToken token) =>
         journal.LoadAsync(Authorize(requestId), token);
 
-    // 每次进入都重新检查领域权限。请求方只能提供请求号，不能指定要访问的租户或身份。
+    // 请求号只在当前领域和身份下有效。每次访问都要重新检查权限，防止用户被禁用后仍能继续操作。
     private RunKey Authorize(string requestId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
@@ -251,7 +260,7 @@ public sealed partial class AgentKernel
 
     private AgentStopReason? CheckEvidence(RunState state) => runtime.CheckEvidence(state.Loop, state.Actions);
 
-    // 失去任一历史证据的读权后只返回进度。已成功的运行直接拒绝读取，恢复权限后仍可取得原结果。
+    // 用户失去任一条证据的查看权限后，隐藏任务内容。已成功的任务还要拒绝读取答案，直到权限恢复。
     private RunSnapshot Snapshot(RunState state)
     {
         var compatible = profile.Matches(state.Profile);

@@ -9,7 +9,7 @@ internal sealed class ProgressTracker
     private readonly HashSet<ReadTool> readsSinceChange = [];
     private readonly List<(SubmitAnswer Candidate, string? Feedback)> revisions = [];
 
-    // 按历史顺序重建重复检测所需的记录。写入结果和目标变化都允许重新查询和修订答案。
+    // 重启后也要能识别重复查询。按原顺序读回步骤，遇到写入成功或目标变化时，允许重新查询和修改答案。
     internal static ProgressTracker Restore(IEnumerable<AgentStep> steps)
     {
         var progress = new ProgressTracker();
@@ -34,7 +34,7 @@ internal sealed class ProgressTracker
         return progress;
     }
 
-    // 事实或验收意见没有变化时，相同查询再次返回相同值就视为无进展，返回 false。
+    // 同一项查询又得到了相同的结果，且期间没有新事实或新的修改意见，就返回 false。
     public bool RecordRead(ReadTool request, string? value)
     {
         if (!latest.TryGetValue(request, out var previous) || previous != value)
@@ -47,7 +47,7 @@ internal sealed class ProgressTracker
         return readsSinceChange.Add(request);
     }
 
-    // 同一答案、证据序列和修改意见再次出现时返回 false，防止在多份草稿间反复切换。
+    // 同一份答案换了证据，仍值得再验一次。只有答案、引用的步号和修改意见都重复时才返回 false。
     public bool RecordRevision(SubmitAnswer candidate, string? feedback)
     {
         if (revisions.Any(prior => prior.Feedback == feedback &&
@@ -57,7 +57,7 @@ internal sealed class ProgressTracker
             return false;
         }
 
-        // 新的验收意见可能要求复查。相同意见只放行一次，防止查询和改答来回循环。
+        // 第一次收到新的修改意见时允许复查，避免同一条意见反复触发相同的查询。
         if (!revisions.Any(prior => prior.Feedback == feedback))
         {
             readsSinceChange.Clear();

@@ -32,10 +32,10 @@ public enum AgentStopReason
     ContextUnavailable,
     ContextTooLarge,
 
-    /// <summary>授权服务未能给出可靠结论。内核停止普通调度，不将服务故障记为拒绝授权。</summary>
+    /// <summary>授权服务出错，任务已停止。此时还无法判断用户是否有权限。</summary>
     AuthorizationFailed,
 
-    /// <summary>用量回执矛盾、计价超出声明上界或费用无法表示。停止后续请求，交由宿主核账。</summary>
+    /// <summary>用量记录有矛盾、费用超过预报的最高金额或无法计算。请先核对账单，内核已停止后续请求。</summary>
     ModelUsageInvalid
 }
 

@@ -10,7 +10,7 @@ public sealed record AgentContext(
     ImmutableList<ToolObservation> Observations,
     string? Feedback)
 {
-    /// <summary>向受信的领域代码提供原始资料。发送给模型的上下文不保留该字段。</summary>
+    /// <summary>供脚本和验收器核对原始资料。发给模型的数据中不包含这份原文。</summary>
     [JsonIgnore]
     public AgentInput? Input
     {
@@ -30,14 +30,16 @@ public abstract record AgentProposal;
 
 public sealed record ReadTool(string ToolName, string Query) : AgentProposal;
 
-/// <summary>提交候选答案，并引用本次可见的非空查询结果或已确认的写入回执。步号沿用原记录，筛选证据后也不能重新编号。</summary>
+/// <summary>提交候选答案，并用原始步号注明依据。</summary>
+/// <remarks>只能引用本轮看得到的非空查询结果或已确认的写入回执。例如，只保留第 2、5 步时，仍须引用 2 和 5。</remarks>
 public sealed record SubmitAnswer(string Answer, ImmutableArray<int> EvidenceSteps) : AgentProposal;
 
 public sealed record RequestHelp(string Reason) : AgentProposal;
 
 public interface IDecisionSource
 {
-    /// <summary>根据原始资料和已验证的事实提出下一步。可信脚本也必须通过提案申请工具调用，不能自行外调。</summary>
+    /// <summary>根据已有资料和查询结果建议下一步做什么。</summary>
+    /// <remarks>需要调用工具时，请返回相应的提案，由内核检查权限和预算。脚本不能自行调用外部服务。</remarks>
     ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken);
 }
 
@@ -53,11 +55,12 @@ public interface IReadOnlyTool
     ValueTask<string?> ReadAsync(string query, CancellationToken cancellationToken);
 }
 
-/// <summary>依据目标和已有观察独立验收答案。需要补查时返回修改意见，由循环统一调度工具。</summary>
+/// <summary>根据任务目标和已有证据判断能否接受答案。需要补查时，返回修改意见，由内核安排查询。</summary>
 public interface IGoalVerifier
 {
-    /// <summary>用原始资料核实候选答案。引用存在只说明取到了证据，仍需检查归属、版本和业务约束。</summary>
-    /// <remarks>可修正时返回 Revise，证据不足且需人工介入时返回 NeedsHelp，确定无法完成时返回 Rejected。</remarks>
+    /// <summary>对照原始资料，判断证据能否支持候选答案。</summary>
+    /// <remarks>内核只检查引用是否有效。验收器还要核对资料的归属和版本，并检查业务条件，例如购买凭证是否属于当前用户。
+    /// 能改正时返回 Revise，需要人工核实时返回 NeedsHelp，确定无法完成时返回 Rejected。</remarks>
     GoalVerification Verify(AgentContext context, SubmitAnswer candidate);
 }
 

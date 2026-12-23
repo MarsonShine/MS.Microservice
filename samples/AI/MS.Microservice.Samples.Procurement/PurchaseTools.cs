@@ -29,7 +29,7 @@ internal sealed class PurchaseWriter(
     public WritePlan? Prepare(AgentContext context, string argument) =>
         PurchaseRules.Prepare(context, argument, submitting);
 
-    // 供应商先独立提交，随后才模拟宿主退出或回执丢失。此时即使调用失败，订单也可能已经生效。
+    // 在供应商记账后再模拟进程退出或丢失回执，才能复现“订单已生成，采购人却没收到回复”的情况。
     public ValueTask<WriteReceipt> ExecuteAsync(WriteRequest request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -56,7 +56,7 @@ internal sealed class PurchaseWriter(
             ? new WriteReceipt(request.OperationId, request.Digest(), WriteOutcome.Unknown)
             : supplier.Lookup(request));
 
-    // 草稿须保留报价及其原始步号，订单还须对应本次操作键和冻结的整份草稿。
+    // 核对草稿时，要同时检查报价和询价的步号。核对订单时，还要确认操作键和整份草稿都与原请求一致。
     public bool Matches(WriteRequest request, string value)
     {
         if (submitting)

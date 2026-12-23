@@ -17,7 +17,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         }
     }
 
-    // 每次重新进入运行都按原范围和版本取资料。内容不符时留住进度，宿主恢复原件后可从原版本继续。
+    // 恢复任务时要读回当初使用的那份资料。即使版本号相同，也得核对内容，免得用改过的原文解释旧证据。
     internal async ValueTask<AgentInput?> LoadInputAsync(string requestId, AgentInputReference? input,
         CancellationToken token)
     {
@@ -43,7 +43,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         return new AgentInput(input, content);
     }
 
-    // 截止时间只在启动时确定。新运行的发送次数从零开始，旧快照缺少该字段时仍表示未知。
+    // 只在新建任务时计算截止时间并把发送次数设为零。恢复旧任务时不能重算期限，也不能把缺失的计数当成零。
     internal LoopState Start(string goal)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(goal);
@@ -59,7 +59,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         });
     }
 
-    // 待重试的查询仍占一次工具额度。只有新决策才询问必做步骤，模型重试沿用原决策。
+    // 查询超时后再试一次，要再扣一次工具调用次数。模型重试仍属于同一次决策，不能重新安排必做步骤。
     internal LoopState Reserve(LoopState state, IReadOnlyList<WriteAction> actions, AgentInput? input)
     {
         if (Budget.CheckStep(state, clock.GetUtcNow()) is { } exceeded)
@@ -114,7 +114,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         return Budget.ReserveDecision(state);
     }
 
-    // 宿主退出时保留领取现场。运行期限耗尽则提交明确的停止原因，迟到的业务结果不能继续推进。
+    // 调用方取消时，向上传递取消异常，宿主稍后仍可恢复任务。任务本身到期时，记录 DeadlineReached。
     internal async ValueTask<LoopState> ExecuteAsync(LoopState state, ProgressTracker progress,
         IReadOnlyList<WriteAction> actions, AgentInput? original, CancellationToken token)
     {
@@ -137,7 +137,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             token.ThrowIfCancellationRequested();
             if (timeout.IsCancellationRequested || clock.GetUtcNow() >= state.Deadline)
             {
-                // 迟到的结果不再推进任务，已经确认的实际费用仍要结算。
+                // 回复来得太晚，不能再执行其中的建议，但这次调用产生的费用仍要计入预算。
                 return state with
                 {
                     Usage = result.Usage,
@@ -150,13 +150,13 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         catch (Exception error) when (error is not OutOfMemoryException &&
             (token.IsCancellationRequested || timeout.IsCancellationRequested))
         {
-            // 有些驱动在取消时关闭连接并抛出 IOException。由触发取消的令牌区分宿主退出与运行到期。
+            // 有些驱动取消请求时会关闭连接，抛出 IOException。要看哪个令牌被取消，才能分清是调用方中止还是任务到期。
             token.ThrowIfCancellationRequested();
             return state.Stop(AgentStopReason.DeadlineReached);
         }
     }
 
-    // 查无记录可以触发补查。只有可识别的瞬时超时才重试，失败和非法结果都不能作为证据。
+    // 没查到记录也有用，例如可以改查补充凭证。查询失败或返回的数据不合要求时，不能当作“查无记录”处理。
     private async ValueTask<LoopState> ReadAsync(LoopState state, ReadTool request, ProgressTracker progress, CancellationToken token)
     {
         var denied = AgentDefinition.CheckAccess(() => definition.Authorization.CanRun(actor, definition.Domain))
@@ -182,7 +182,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
         {
-            // 只有上面能识别的超时才可以重试。普通 I/O 失败不能自动消耗下一次工具额度。
+            // 普通 I/O 错误未必是超时，直接重试可能白白用掉下一次查询机会。
             return state.Stop(AgentStopReason.ToolFailed);
         }
 
@@ -196,7 +196,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         return state.Append(observation, progress.RecordRead(request, value) ? null : AgentStopReason.NoProgress);
     }
 
-    // 受信脚本和验收器需要原件，模型只能接收 ModelContext 投影后的结果。工具授权不可用时不构造上下文。
+    // 脚本和验收器要核对原文，不能把这份上下文直接发给模型。发送前由 ModelContext 选出允许公开的字段。
     internal AgentContext? Context(LoopState state, AgentInput? input)
     {
         var tools = definition.VisibleTools(actor);
@@ -208,7 +208,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         };
     }
 
-    // 先执行必做提案，再按注册选择模型或受信脚本。模型只能引用本轮展示的证据，领域仍用原件验收。
+    // 有必做步骤时直接采用它，不再询问模型或脚本。模型只能引用本轮看到的证据，验收时仍要查原文。
     private async ValueTask<LoopState> DecideAsync(LoopState state, ProgressTracker progress,
         IReadOnlyList<WriteAction> actions, AgentInput? original, CancellationToken token)
     {
@@ -270,7 +270,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             token.ThrowIfCancellationRequested();
         }
 
-        // 等待模型回复期间，原本有权使用的证据可能已被收回。
+        // 模型回复前，用户可能已失去查看某条证据的权限。
         if (CheckEvidence(state, actions) is { } lost)
         {
             return state.Stop(lost);
@@ -297,7 +297,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             : RecordVerdict(state, progress, answer, check);
     }
 
-    // 一次领取只调用一次网关。没有回执时保留预留，重试和格式降级都要重新领取。
+    // 这里每次只调用一次网关。即使只是换个格式再试，也得先回到主循环检查剩余预算。
     private async ValueTask<(LoopState State, AgentProposal? Proposal)> RequestModelAsync(
         LoopState state, IModelGateway model, ModelInput input, CancellationToken token)
     {
@@ -331,7 +331,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         return (state, reply.Proposal);
     }
 
-    // 只有通过验收的候选答案可以交付。修改意见重复且答案与引用都没变时停止空转。
+    // 答案、引用和修改意见都与上次相同，继续要求修改只会重复同一轮对话。
     private static LoopState RecordVerdict(LoopState state, ProgressTracker progress, SubmitAnswer answer,
         GoalVerification check)
     {
@@ -345,7 +345,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         return state.Append(new DecisionStep(state.Steps.Count + 1, answer, check), reason, check.Feedback);
     }
 
-    // 提案通过校验后只记入下一步待办，真正派发前还需按当前权限重新检查。
+    // 这里只记录下一步的建议。等到真正调用工具时，用户的权限可能已经变了。
     private LoopState RecordProposal(LoopState state, AgentProposal proposal, CancellationToken token)
     {
         try
@@ -369,7 +369,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             : state.Append(new DecisionStep(state.Steps.Count + 1, proposal), stop);
     }
 
-    // 只保留注册过的工具名。未知名称和参数都可能包含模型复述的私有内容。
+    // 模型可能把用户资料填进工具名或参数里。记录无效请求时丢弃参数，工具名只保留已注册的名称。
     private LoopState RejectArgument(LoopState state, AgentProposal proposal)
     {
         var safe = proposal switch
@@ -388,14 +388,14 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             !string.IsNullOrWhiteSpace(name) && definition.Tools.ContainsKey(name) ? name : string.Empty;
     }
 
-    // 选择器和验收器都会读到历史原件。必须先检查全部证据，包括本轮可能被筛掉的事实。
+    // 筛选证据的代码本身就能看到全部原文。若先筛选再检查权限，已经无权查看的资料也会被读到。
     internal AgentStopReason? CheckEvidence(LoopState state, IReadOnlyList<WriteAction> actions) =>
         AgentDefinition.CheckAccess(() => definition.Authorization.CanRun(actor, definition.Domain) &&
             actions.All(action => definition.CanReadEvidence(actor, action.Request.Tool, action.Request.Argument)) &&
             state.Steps.OfType<ToolObservation>().All(item =>
                 definition.CanReadEvidence(actor, item.Request.ToolName, item.Request.Query)));
 
-    // 失败尝试占用步骤，沿用本次决策的尝试次数。只有格式、瞬时失败和动作纠错有下一次机会。
+    // 失败也占一步。重试时保留已有的尝试次数，否则每次改格式都会重置重试上限。
     private LoopState FailedAttempt(LoopState state, ModelFailure failure)
     {
         var step = new ModelAttemptStep(state.Steps.Count + 1, failure, state.Format);
@@ -421,7 +421,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
     private GoalVerification? Verify(AgentContext context, AgentContext presented, SubmitAnswer answer,
         CancellationToken token)
     {
-        // 步号由内核分配。先确认引用指向有效查询或已核实的写入，再让领域判断证据能否支持结论。
+        // 内核只检查本轮能否引用这些步骤。至于证据能否支持答案，例如订单是否属于该用户，由业务规则判断。
         if (answer.EvidenceSteps.IsDefaultOrEmpty || !answer.EvidenceSteps.All(HasEvidence))
         {
             return new GoalVerification(GoalVerdict.Revise, "请引用本次运行中查到有效内容的步骤。");
