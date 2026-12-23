@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.Samples.Procurement.Domain;
@@ -12,17 +11,17 @@ public sealed class PurchaseScript : IDecisionSource
 
     private static AgentProposal Next(AgentContext context)
     {
-        var draft = PurchaseRules.LatestDraft(context);
+        var saved = PurchaseRules.LatestDraft(context);
+        var draft = saved is null ? null : Draft.FromJson(saved.Value);
         var order = context.Writes.LastOrDefault(w => w.Tool == "submit-order");
-        if (draft is not null && order is not null)
+        if (saved is not null && draft is not null && order is not null)
         {
-            var quoted = JsonSerializer.Deserialize<Draft>(draft.Value)!.QuoteStep;
-            return new SubmitAnswer(PurchaseRules.Answer, [quoted, draft.Number, order.Number]);
+            return new SubmitAnswer(PurchaseRules.Answer, [draft.QuoteStep, saved.Number, order.Number]);
         }
 
         if (draft is not null && context.Feedback is not null)
         {
-            return new ReadTool("quote", JsonSerializer.Deserialize<Draft>(draft.Value)!.Quote.Supplier);
+            return new ReadTool("quote", draft.Quote.Supplier);
         }
 
         foreach (var supplier in new[] { "A", "B" })
@@ -33,13 +32,13 @@ public sealed class PurchaseScript : IDecisionSource
                 return new ReadTool("quote", supplier);
             }
 
-            if (read.Value is null || JsonSerializer.Deserialize<Quote>(read.Value) is not { } quote ||
+            if (read.Value is null || Quote.FromJson(read.Value) is not { } quote ||
                 !PurchaseRules.Eligible(quote))
             {
                 continue;
             }
 
-            var current = draft is not null && JsonSerializer.Deserialize<Draft>(draft.Value)?.Quote == quote;
+            var current = draft?.Quote == quote;
             return new WriteTool(current ? "submit-order" : "save-draft", supplier);
         }
 

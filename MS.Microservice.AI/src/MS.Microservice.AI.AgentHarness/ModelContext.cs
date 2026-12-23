@@ -5,7 +5,26 @@ namespace MS.Microservice.AI.AgentHarness;
 /// <summary>只把领域明确允许的事实交给模型。验收和核对仍使用原始观察，不能用模型看到的摘要替代。</summary>
 internal static class ModelContext
 {
-    internal static AgentContext? Project(AgentDefinition definition, AgentContext context)
+    internal static ModelInput? Build(AgentDefinition definition, AgentContext context, ModelFormat format)
+    {
+        var visible = Project(definition, context);
+        if (visible is null)
+        {
+            return null;
+        }
+
+        var tools = visible.AvailableTools.Select(name =>
+        {
+            var tool = definition.Tools[name];
+            return new ToolDescription(name, tool.Contract.Description, tool is MutationTool ? "write" : "read")
+            {
+                ArgumentSchema = tool.Contract.ArgumentSchema
+            };
+        });
+        return new ModelInput(visible, [.. tools], format);
+    }
+
+    private static AgentContext? Project(AgentDefinition definition, AgentContext context)
     {
         try
         {

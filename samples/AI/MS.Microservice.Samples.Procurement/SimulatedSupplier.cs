@@ -67,7 +67,7 @@ public sealed class SimulatedSupplier
             return TargetVerdict.Blocked;
         }
 
-        var draft = JsonSerializer.Deserialize<Draft>(request.Plan.Payload);
+        var draft = Draft.FromJson(request.Plan.Payload);
         return draft is not null && state.Draft == draft && draft.Quote == state.Current &&
             draft.Number == request.Plan.Target ? TargetVerdict.Current : TargetVerdict.Changed;
     }
@@ -108,7 +108,7 @@ public sealed class SimulatedSupplier
         }
         else
         {
-            var draft = JsonSerializer.Deserialize<DraftRequest>(request.Plan.Payload);
+            var draft = DraftRequest.FromJson(request.Plan.Payload);
             if (request.Tool != "save-draft" || draft is not { QuoteStep: > 0 } || draft.Quote != state.Current ||
                 !PurchaseRules.Eligible(draft.Quote) || state.Order is not null)
             {

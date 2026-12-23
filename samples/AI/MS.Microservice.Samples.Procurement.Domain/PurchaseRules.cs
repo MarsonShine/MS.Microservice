@@ -3,17 +3,31 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.Samples.Procurement.Domain;
 
-public sealed record Quote(string Supplier, string Product, int Quantity, int Available, decimal TaxIncludedTotal, int Version);
-public sealed record DraftRequest(int QuoteStep, Quote Quote);
+public sealed record Quote(string Supplier, string Product, int Quantity, int Available, decimal TaxIncludedTotal, int Version)
+{
+    public static Quote? FromJson(string value) => JsonSerializer.Deserialize<Quote>(value);
+}
+
+public sealed record DraftRequest(int QuoteStep, Quote Quote)
+{
+    public static DraftRequest? FromJson(string value) => JsonSerializer.Deserialize<DraftRequest>(value);
+}
+
 public sealed record Draft(string Number, Quote Quote)
 {
+    public static Draft? FromJson(string value) => JsonSerializer.Deserialize<Draft>(value);
+
     /// <summary>保存草稿时实际采用的报价步号。成交后再询价，不能用新报价替代原始成交依据。</summary>
     public int QuoteStep
     {
         get; init;
     }
 }
-public sealed record Order(string Number, Guid OperationId, Draft Draft);
+
+public sealed record Order(string Number, Guid OperationId, Draft Draft)
+{
+    public static Order? FromJson(string value) => JsonSerializer.Deserialize<Order>(value);
+}
 
 public sealed class PurchaseRules : IGoalVerifier
 {
@@ -43,7 +57,7 @@ public sealed class PurchaseRules : IGoalVerifier
     {
         var step = Latest(context, supplier);
         if (context.Goal != Goal || step?.Value is null ||
-            JsonSerializer.Deserialize<Quote>(step.Value) is not { } quote ||
+            Quote.FromJson(step.Value) is not { } quote ||
             quote.Supplier != supplier || !Eligible(quote))
         {
             return null;
@@ -58,7 +72,7 @@ public sealed class PurchaseRules : IGoalVerifier
         }
 
         var saved = LatestDraft(context);
-        if (saved is null || JsonSerializer.Deserialize<Draft>(saved.Value) is not { } draft || draft.Quote != quote)
+        if (saved is null || Draft.FromJson(saved.Value) is not { } draft || draft.Quote != quote)
         {
             return null;
         }
@@ -75,8 +89,8 @@ public sealed class PurchaseRules : IGoalVerifier
             return new(GoalVerdict.Revise, "请引用经过审批并已确认提交的订单，只有草稿不能证明采购完成。");
         }
 
-        var order = JsonSerializer.Deserialize<Order>(submitted.Value);
-        var draft = JsonSerializer.Deserialize<Draft>(saved.Value);
+        var order = Order.FromJson(submitted.Value);
+        var draft = Draft.FromJson(saved.Value);
         if (order is null || draft is null || string.IsNullOrWhiteSpace(order.Number) ||
             string.IsNullOrWhiteSpace(draft.Number) || submitted.ApprovalId == Guid.Empty || submitted.OperationId == Guid.Empty ||
             order.OperationId != submitted.OperationId || order.Draft != draft || !Eligible(draft.Quote))
@@ -86,7 +100,7 @@ public sealed class PurchaseRules : IGoalVerifier
 
         var step = context.Observations.FirstOrDefault(item => item.Number == draft.QuoteStep);
         if (step?.Value is null || step.Request != new ReadTool("quote", draft.Quote.Supplier) ||
-            JsonSerializer.Deserialize<Quote>(step.Value) != draft.Quote || step.Number >= saved.Number ||
+            Quote.FromJson(step.Value) != draft.Quote || step.Number >= saved.Number ||
             saved.Number >= submitted.Number || candidate.EvidenceSteps.Length != 3 ||
             !candidate.EvidenceSteps.Contains(step.Number) || !candidate.EvidenceSteps.Contains(saved.Number) ||
             !candidate.EvidenceSteps.Contains(submitted.Number))

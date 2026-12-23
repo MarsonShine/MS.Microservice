@@ -11,6 +11,30 @@ namespace MS.Microservice.Samples.AgentHarness.Tests;
 public sealed class DomainBoundaryTests
 {
     [Fact]
+    public async Task WarrantyUsesTheSharedReadOnlyContract()
+    {
+        using var env = new DemoWorkspace();
+        var contract = new ReadOnlyContract(new ReadTool("purchase", WarrantyRules.Device));
+        var demo = new WarrantyDemo(env.Store(), WarrantyCase.Valid, contract);
+        var start = await demo.Kernel.StartAsync("case", WarrantyRules.Goal, "Valid");
+        await contract.VerifyAsync(demo.Kernel, "case", start, "K1");
+        Assert.Single(demo.Calls);
+    }
+
+    [Fact]
+    public async Task ProcurementUsesTheSharedReadOnlyContractWithoutSavingADraft()
+    {
+        using var env = new DemoWorkspace();
+        var contract = new ReadOnlyContract(new ReadTool("quote", "B"));
+        var demo = env.Open(model: contract);
+        var start = await demo.Kernel.StartAsync(ProcurementDemo.RequestId, PurchaseRules.Goal, "input-1");
+        await contract.VerifyAsync(demo.Kernel, ProcurementDemo.RequestId, start, PurchaseRules.Product);
+        var business = env.Supplier().Inspect();
+        Assert.Equal(0, business.DraftCalls);
+        Assert.Equal(0, business.SubmitCalls);
+    }
+
+    [Fact]
     public async Task SameActorStoreAndRequestIdStillHaveSeparateHistories()
     {
         using var env = new DemoWorkspace();

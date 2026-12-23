@@ -2,6 +2,8 @@
 Status: idle
 Task: none
 
+2026-12-23 [Agent Harness V1.1 P3](../validation/T-20261223-AGENT-HARNESS-V11-P3/summary.md) 已通过内核重构验收。474 项测试全部通过，8 条运行轨迹一致，旧调用方可加载新库并恢复 4 类 V1 历史运行。
+
 2026-12-23 [Agent Harness V1.1 P2](../validation/T-20261223-AGENT-HARNESS-V11-P2/summary.md) 已通过领域契约验收。冻结版本输入、按步号选择证据、DTO 参数与脱敏审计已接入，471 项测试通过。
 
 2026-12-23 [Agent Harness V1.1 P1](../validation/T-20261223-AGENT-HARNESS-V11-P1/summary.md) 已通过运行安全验收。外层事务回滚不再造成重复写入，授权核对不恢复采购权限。AI、示例及架构测试共 444 项通过。

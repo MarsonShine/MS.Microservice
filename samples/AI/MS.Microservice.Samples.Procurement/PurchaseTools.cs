@@ -59,13 +59,13 @@ internal sealed class PurchaseWriter(
     {
         if (submitting)
         {
-            var order = JsonSerializer.Deserialize<Order>(value);
+            var order = Order.FromJson(value);
             return order is not null && order.OperationId == request.OperationId &&
-                order.Draft == JsonSerializer.Deserialize<Draft>(request.Plan.Payload);
+                order.Draft == Draft.FromJson(request.Plan.Payload);
         }
 
-        var draft = JsonSerializer.Deserialize<Draft>(value);
-        var expected = JsonSerializer.Deserialize<DraftRequest>(request.Plan.Payload);
+        var draft = Draft.FromJson(value);
+        var expected = DraftRequest.FromJson(request.Plan.Payload);
         return draft is not null && expected is not null && draft.QuoteStep == expected.QuoteStep &&
             draft.Quote == expected.Quote;
     }

@@ -176,7 +176,7 @@ public sealed partial class AgentKernel
         {
             Review = new ManualReview(reviewer, evidenceReference, clock.GetUtcNow())
         };
-        var next = RecordReceipt(state.Replace(reviewed), receipt, lookup: true);
+        var next = state.Replace(reviewed).ApplyReceipt(receipt, true, clock.GetUtcNow());
         var saved = await journal.TrySaveAsync(next, RunEventKind.Reviewed, token).ConfigureAwait(false);
         return saved ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
     }
@@ -209,68 +209,6 @@ public sealed partial class AgentKernel
         {
             // 解析失败只说明回执不能作为证据，无法据此断定下游没有提交。
             return false;
-        }
-    }
-
-    private RunState RecordReceipt(RunState state, WriteReceipt? receipt, bool lookup)
-    {
-        var action = state.Pending! with
-        {
-            CheckAfter = null
-        };
-        var request = action.Request;
-        var loop = state.Loop;
-        var outcome = receipt is not null && ValidReceipt(action, receipt) ? receipt.Outcome : WriteOutcome.Unknown;
-        switch (outcome)
-        {
-            case WriteOutcome.TargetChanged when action.Approval is not null:
-                return Supersede(state, action);
-
-            case WriteOutcome.Confirmed:
-                var fact = new WriteObservation(loop.Steps.Count + 1, request.OperationId, request.Tool,
-                    request.ToolVersion, receipt!.Value!, action.Approval?.ApprovalId);
-                return state.Replace(action with
-                {
-                    Status = WriteStatus.Confirmed
-                }).Finish(loop.Append(fact));
-
-            case WriteOutcome.Rejected:
-                return state.Replace(action with
-                {
-                    Status = WriteStatus.Rejected
-                })
-                    .Finish(loop.Stop(AgentStopReason.WriteRejected));
-
-            case WriteOutcome.NotApplied when lookup:
-                if (action.Review is not null || action.Approval is not null ||
-                    state.CancelRequested || clock.GetUtcNow() >= action.RetryUntil)
-                {
-                    var reason = action.Review is not null || action.Approval is not null
-                        ? AgentStopReason.WriteRejected : AgentStopReason.IdempotencyExpired;
-                    return state.Replace(action with
-                    {
-                        Status = WriteStatus.Rejected
-                    }).Finish(loop.Stop(reason));
-                }
-
-                return state.Replace(action with
-                {
-                    Status = WriteStatus.Ready
-                }).Finish(loop);
-
-            case WriteOutcome.Pending when receipt!.CheckAfter is { } wake && wake > clock.GetUtcNow()
-                && wake <= action.LookupUntil:
-                return state.Replace(action with
-                {
-                    Status = WriteStatus.Pending,
-                    CheckAfter = wake
-                }).Finish(loop);
-
-            default:
-                return state.Replace(action with
-                {
-                    Status = WriteStatus.Uncertain
-                }).Finish(loop);
         }
     }
 }

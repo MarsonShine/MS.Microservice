@@ -19,7 +19,8 @@ public sealed class AgentDefinition
     {
         get;
     }
-    /// <summary>配置后必须提供冻结输入。读不到指定版本时暂停推进，宿主修复资料后可按原版本重试。</summary>
+
+    /// <summary>配置后须按原版本加载输入。资料缺失或内容变化时抛出 InvalidOperationException，恢复原文后可沿用原进度。</summary>
     public InputLoader? LoadInput
     {
         get; init;

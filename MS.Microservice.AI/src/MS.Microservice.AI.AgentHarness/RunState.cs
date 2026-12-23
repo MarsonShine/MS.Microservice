@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text.Json;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
@@ -59,6 +58,7 @@ internal sealed record RunState(
 
     internal RunState Replace(WriteAction action) => this with { Actions = Actions.SetItem(Actions.Count - 1, action) };
 
+    // 有执行者时不能另领任务。外部结果未明时要先核对，核清后才处理暂停或取消。
     internal RunStatus Status => Loop.StopReason switch
     {
         AgentStopReason.Accepted => RunStatus.Succeeded,
@@ -78,7 +78,31 @@ internal sealed record RunState(
         Loop = CancelRequested && !NeedsEvidence ? result.Stop(AgentStopReason.Cancelled) : result
     };
 
-    internal RunState Interrupt()
+    internal RunState? ApplyControl(RunEventKind kind, Guid? executionId, DateTimeOffset now)
+    {
+        if (Loop.StopReason.HasValue)
+        {
+            return null;
+        }
+
+        return kind switch
+        {
+            RunEventKind.PauseRequested when CanPause => this with { Paused = true },
+            RunEventKind.Resumed when Status == RunStatus.Paused && Loop.Deadline <= now =>
+                Finish(Loop.Stop(AgentStopReason.DeadlineReached)),
+            RunEventKind.Resumed when Status == RunStatus.Paused => this with { Paused = false },
+            RunEventKind.CancelRequested when !CancelRequested && Owner is null && !NeedsEvidence =>
+                Finish(Loop.Stop(AgentStopReason.Cancelled)),
+            RunEventKind.CancelRequested when !CancelRequested => this with { CancelRequested = true },
+            RunEventKind.Interrupted when Owner is not null && Owner.Id == executionId => Interrupt(),
+            _ => null
+        };
+    }
+
+    private bool CanPause => !Paused && !CancelRequested &&
+        Status is RunStatus.Running or RunStatus.Executing or RunStatus.WaitingExternal or RunStatus.NeedsReconciliation;
+
+    private RunState Interrupt()
     {
         if (Pending is { Status: WriteStatus.Sending } write)
         {
@@ -90,6 +114,78 @@ internal sealed record RunState(
         }
 
         return Finish(Loop);
+    }
+
+    internal RunState ApplyReceipt(WriteReceipt? receipt, bool lookup, DateTimeOffset now)
+    {
+        var action = Pending! with
+        {
+            CheckAfter = null
+        };
+        var request = action.Request;
+        var loop = Loop;
+        var outcome = receipt?.Outcome ?? WriteOutcome.Unknown;
+        switch (outcome)
+        {
+            case WriteOutcome.TargetChanged when action.Approval is not null:
+                return Supersede(action);
+
+            case WriteOutcome.Confirmed:
+                var fact = new WriteObservation(loop.Steps.Count + 1, request.OperationId, request.Tool,
+                    request.ToolVersion, receipt!.Value!, action.Approval?.ApprovalId);
+                return Replace(action with
+                {
+                    Status = WriteStatus.Confirmed
+                }).Finish(loop.Append(fact));
+
+            case WriteOutcome.Rejected:
+                return Replace(action with
+                {
+                    Status = WriteStatus.Rejected
+                })
+                    .Finish(loop.Stop(AgentStopReason.WriteRejected));
+
+            case WriteOutcome.NotApplied when lookup:
+                if (action.Review is not null || action.Approval is not null ||
+                    CancelRequested || now >= action.RetryUntil)
+                {
+                    var reason = action.Review is not null || action.Approval is not null
+                        ? AgentStopReason.WriteRejected : AgentStopReason.IdempotencyExpired;
+                    return Replace(action with
+                    {
+                        Status = WriteStatus.Rejected
+                    }).Finish(loop.Stop(reason));
+                }
+
+                return Replace(action with
+                {
+                    Status = WriteStatus.Ready
+                }).Finish(loop);
+
+            case WriteOutcome.Pending when receipt!.CheckAfter is { } wake && wake > now
+                && wake <= action.LookupUntil:
+                return Replace(action with
+                {
+                    Status = WriteStatus.Pending,
+                    CheckAfter = wake
+                }).Finish(loop);
+
+            default:
+                return Replace(action with
+                {
+                    Status = WriteStatus.Uncertain
+                }).Finish(loop);
+        }
+    }
+
+    internal RunState Supersede(WriteAction action)
+    {
+        var changed = new TargetChangedStep(Loop.Steps.Count + 1, action.Request.OperationId);
+        var loop = Loop.Append(changed, feedback: "目标版本已变化，请重新查询并按最新资料申请审批。");
+        return Replace(action with
+        {
+            Status = WriteStatus.Superseded
+        }).Finish(loop);
     }
 
     internal RunEvent CreateEvent(RunEventKind kind, DateTimeOffset now, Execution? execution)
@@ -121,42 +217,5 @@ internal sealed record RunState(
                 _ => null
             }
         };
-    }
-}
-
-/// <summary>序列化和版本检查集中在这里，存储适配器不用理解领域数据。</summary>
-internal sealed class RunJournal(IRunStore store, TimeProvider clock, TimeSpan retention)
-{
-    internal async ValueTask<RunState> LoadAsync(RunKey key, CancellationToken token)
-    {
-        var row = await store.ReadAsync(key, token).ConfigureAwait(false);
-        if (row is null || row.ExpiresAt <= clock.GetUtcNow())
-        {
-            throw new KeyNotFoundException("运行不存在或已超过保留期。");
-        }
-
-        var state = JsonSerializer.Deserialize<RunState>(row.Payload);
-        if (state is null || state.Key != key || state.Version != row.Version ||
-            state.Input is { } input && input.Version != state.InputVersion)
-        {
-            throw new InvalidDataException("运行快照与请求范围或版本不一致。");
-        }
-
-        return state;
-    }
-
-    internal async ValueTask<RunState?> TrySaveAsync(RunState state, RunEventKind kind,
-        CancellationToken token, Execution? completed = null)
-    {
-        var now = clock.GetUtcNow();
-        var next = state with
-        {
-            Version = checked(state.Version + 1)
-        };
-        var entry = next.CreateEvent(kind, now, completed ?? next.Owner);
-        // 未完成的动作仍可能需要核对。只有运行结束后才开始计算恢复资料的保留期。
-        var row = new StoredRun(next.Version, JsonSerializer.Serialize(next),
-            next.Loop.StopReason.HasValue ? now + retention : null);
-        return await store.TryCommitAsync(next.Key, state.Version, row, entry, token).ConfigureAwait(false) ? next : null;
     }
 }

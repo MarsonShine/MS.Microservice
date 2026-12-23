@@ -47,9 +47,16 @@ public sealed record WriteReceipt(
 /// <summary>准备和验证只使用现有数据。执行和查证分别只允许一次外调，适配器不得私自重试。</summary>
 public interface IWriteHandler
 {
+    /// <summary>根据当前证据确定写入目标和内容。证据不足时返回空值，准备期间不能修改业务数据。</summary>
     WritePlan? Prepare(AgentContext context, string argument);
+
+    /// <summary>按原操作键提交一次。取消或超时后，下游可能已经受理，不能据此认定写入失败或换键再发。</summary>
     ValueTask<WriteReceipt> ExecuteAsync(WriteRequest request, CancellationToken token);
+
+    /// <summary>只查询原操作的结果。查不到记录时，除非能排除延迟生效，否则返回 Unknown。</summary>
     ValueTask<WriteReceipt> LookupAsync(WriteRequest request, CancellationToken token);
+
+    /// <summary>用冻结请求核实回执中的业务事实，例如订单是否采用了审批时的那份报价。</summary>
     bool Matches(WriteRequest request, string value);
 }
 

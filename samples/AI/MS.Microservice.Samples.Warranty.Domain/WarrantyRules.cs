@@ -3,8 +3,15 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.Samples.Warranty.Domain;
 
-public sealed record Purchase(string Tenant, string Buyer, string Device, string Model, DateOnly PurchasedOn);
-public sealed record Terms(string Model, DateOnly EffectiveFrom, DateOnly EffectiveTo, int Months, string? Note = null);
+public sealed record Purchase(string Tenant, string Buyer, string Device, string Model, DateOnly PurchasedOn)
+{
+    public static Purchase? FromJson(string value) => JsonSerializer.Deserialize<Purchase>(value);
+}
+
+public sealed record Terms(string Model, DateOnly EffectiveFrom, DateOnly EffectiveTo, int Months, string? Note = null)
+{
+    public static Terms? FromJson(string value) => JsonSerializer.Deserialize<Terms>(value);
+}
 
 public sealed class WarrantyRules(AgentIdentity owner, DateOnly today) : IGoalVerifier
 {
@@ -44,8 +51,8 @@ public sealed class WarrantyRules(AgentIdentity owner, DateOnly today) : IGoalVe
             return new(GoalVerdict.Revise, "引用的步骤必须包含本次查询取得的两份有效记录。");
         }
 
-        var proof = JsonSerializer.Deserialize<Purchase>(receipt.Value);
-        var terms = JsonSerializer.Deserialize<Terms>(policy.Value);
+        var proof = Purchase.FromJson(receipt.Value);
+        var terms = Terms.FromJson(policy.Value);
         if (proof is null || terms is null || !OwnPurchase(proof) || !Applies(terms, proof))
         {
             return new(GoalVerdict.NeedsHelp, CheckOwnership);

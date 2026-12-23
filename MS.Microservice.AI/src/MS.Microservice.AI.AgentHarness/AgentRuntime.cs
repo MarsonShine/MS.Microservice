@@ -3,42 +3,10 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-/// <summary>同一逻辑决策的重试沿用原上下文，但每次都先扣减一次请求额度。</summary>
-internal sealed record LoopState(
-    string Goal,
-    DateTimeOffset Deadline,
-    ImmutableList<AgentStep> Steps,
-    AgentUsage Usage,
-    AgentStopReason? StopReason = null,
-    int Attempts = 0,
-    ModelFormat Format = ModelFormat.Schema,
-    string? Feedback = null,
-    AgentProposal? Required = null)
-{
-    internal ReadTool? PendingRead => Steps.LastOrDefault() switch
-    {
-        DecisionStep { Proposal: ReadTool read } => read,
-        ReadTimeoutStep failed => failed.Request,
-        _ => null
-    };
-    internal WriteTool? PendingWrite => Steps.LastOrDefault() is DecisionStep { Proposal: WriteTool write } ? write : null;
-
-    internal LoopState Stop(AgentStopReason reason) => this with { StopReason = reason };
-
-    internal LoopState Append(AgentStep step, AgentStopReason? stop = null, string? feedback = null) =>
-        this with
-        {
-            Steps = Steps.Add(step),
-            StopReason = stop,
-            Feedback = feedback,
-            Required = null,
-            Attempts = 0
-        };
-}
-
 internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity actor, TimeProvider clock)
 {
     private readonly AgentLimits limits = definition.Limits;
+    internal AgentBudget Budget { get; } = new(definition.Limits, definition.Model is not null, definition.Model?.MaxRequestCost);
 
     // 工具可能先在外部生效。调用者若随后回滚，就会一并抹掉防止重复写入的操作键。
     internal static void RequireIndependentExecution()
@@ -91,14 +59,9 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
 
     internal LoopState Reserve(LoopState state, IReadOnlyList<WriteAction> actions, AgentInput? input)
     {
-        if (state.Steps.Count >= limits.MaxSteps)
+        if (Budget.CheckStep(state, clock.GetUtcNow()) is { } exceeded)
         {
-            return state.Stop(AgentStopReason.StepLimitReached);
-        }
-
-        if (clock.GetUtcNow() >= state.Deadline)
-        {
-            return state.Stop(AgentStopReason.DeadlineReached);
+            return state.Stop(exceeded);
         }
 
         if (!CanSeeEvidence(state, actions))
@@ -106,83 +69,33 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             return state.Stop(AgentStopReason.AccessDenied);
         }
 
-        var usage = state.Usage;
         if (state.PendingRead is { } request)
         {
-            if (definition.CheckRead(actor, request) is { } reason)
-            {
-                return state.Stop(reason);
-            }
+            var reason = definition.CheckRead(actor, request) ?? Budget.CheckTool(state);
+            return reason.HasValue ? state.Stop(reason.Value) : AgentBudget.ReserveTool(state);
+        }
 
-            return usage.ToolCalls >= limits.MaxToolCalls
-                ? state.Stop(AgentStopReason.ToolLimitReached)
-                : state with
+        if (Budget.CheckDecision(state) is { } denied)
+        {
+            return state.Stop(denied);
+        }
+
+        if (state.Attempts == 0 && definition.Required is { } required)
+        {
+            try
+            {
+                state = state with
                 {
-                    Usage = usage with
-                    {
-                        ToolCalls = usage.ToolCalls + 1
-                    }
+                    Required = required(Context(state, input))
                 };
-        }
-
-        if (state.Attempts == 0)
-        {
-            if (usage.Decisions >= limits.MaxDecisions)
-            {
-                return state.Stop(AgentStopReason.DecisionLimitReached);
             }
-
-            usage = usage with
+            catch (Exception error) when (error is not OutOfMemoryException)
             {
-                Decisions = usage.Decisions + 1
-            };
-            if (definition.Required is { } required)
-            {
-                try
-                {
-                    state = state with
-                    {
-                        Required = required(Context(state, input))
-                    };
-                }
-                catch (Exception error) when (error is not OutOfMemoryException)
-                {
-                    return state.Stop(AgentStopReason.InvalidProposal);
-                }
+                return state.Stop(AgentStopReason.InvalidProposal);
             }
         }
-        else if (state.Attempts >= limits.MaxAttemptsPerDecision)
-        {
-            return state.Stop(AgentStopReason.ModelFailed);
-        }
 
-        if (state.Required is null && definition.Model is { } model)
-        {
-            if (usage.Requests >= limits.MaxRequests)
-            {
-                return state.Stop(AgentStopReason.RequestLimitReached);
-            }
-
-            var reserve = model.MaxRequestCost ?? 0;
-            if (limits.MaxCost is { } cap && reserve > cap - usage.Cost)
-            {
-                return state.Stop(AgentStopReason.CostLimitReached);
-            }
-
-            // 发出请求后可能收不到回执。先按上界记账，只有收到可信用量才能退回差额。
-            usage = usage with
-            {
-                Requests = usage.Requests + 1,
-                Cost = usage.Cost + reserve,
-                UnreportedRequests = usage.UnreportedRequests + 1
-            };
-        }
-
-        return state with
-        {
-            Usage = usage,
-            Attempts = state.Attempts + 1
-        };
+        return Budget.ReserveDecision(state);
     }
 
     internal async ValueTask<LoopState> ExecuteAsync(LoopState state, ProgressTracker progress,
@@ -193,7 +106,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             : state.Deadline - clock.GetUtcNow();
         if (state.Deadline != DateTimeOffset.MaxValue && remaining <= TimeSpan.Zero)
         {
-            return StopBeforeCall(state, AgentStopReason.DeadlineReached);
+            return Budget.StopBeforeCall(state, AgentStopReason.DeadlineReached);
         }
 
         using var timeout = new CancellationTokenSource(remaining, clock);
@@ -227,7 +140,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
     {
         if (!definition.Authorization.CanRun(actor, definition.Domain) || definition.CheckRead(actor, request).HasValue)
         {
-            return StopBeforeCall(state, AgentStopReason.AccessDenied);
+            return Budget.StopBeforeCall(state, AgentStopReason.AccessDenied);
         }
 
         var tool = (QueryTool)definition.Tools[request.ToolName];
@@ -272,7 +185,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
     {
         if (!CanSeeEvidence(state, actions))
         {
-            return StopBeforeCall(state, AgentStopReason.AccessDenied);
+            return Budget.StopBeforeCall(state, AgentStopReason.AccessDenied);
         }
 
         var context = Context(state, original);
@@ -284,63 +197,31 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         }
         else if (definition.Model is { } model)
         {
-            var visible = ModelContext.Project(definition, context);
-            if (visible is null)
+            var input = ModelContext.Build(definition, context, state.Format);
+            if (input is null)
             {
-                return StopBeforeCall(state, AgentStopReason.ContextUnavailable);
+                return Budget.StopBeforeCall(state, AgentStopReason.ContextUnavailable);
             }
 
-            var tools = visible.AvailableTools.Select(name =>
-                new ToolDescription(name, definition.Tools[name].Contract.Description,
-                    definition.Tools[name] is MutationTool ? "write" : "read")
-                {
-                    ArgumentSchema = definition.Tools[name].Contract.ArgumentSchema
-                }).ToImmutableArray();
-            presented = visible;
-            var input = new ModelInput(visible, tools, state.Format);
             if (definition.MaxContextCharacters is { } limit && System.Text.Json.JsonSerializer.Serialize(input).Length > limit)
             {
-                return StopBeforeCall(state, AgentStopReason.ContextTooLarge);
+                return Budget.StopBeforeCall(state, AgentStopReason.ContextTooLarge);
             }
 
             if (!CanSeeEvidence(state, actions))
             {
-                return StopBeforeCall(state, AgentStopReason.AccessDenied);
+                return Budget.StopBeforeCall(state, AgentStopReason.AccessDenied);
             }
 
-            ModelReply reply;
-            try
+            var attempt = await RequestModelAsync(state, model, input, token).ConfigureAwait(false);
+            if (attempt.Proposal is null)
             {
-                reply = await model.SendAsync(input, token).ConfigureAwait(false);
-            }
-            catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
-            {
-                return FailedAttempt(state, ModelFailure.Permanent);
+                return attempt.State;
             }
 
-            token.ThrowIfCancellationRequested();
-            if (reply is null)
-            {
-                return FailedAttempt(state, ModelFailure.Permanent);
-            }
-
-            if (reply is { Failure: ModelFailure.InputTooLarge, Tokens: null, Cost: null, Proposal: null })
-            {
-                return StopBeforeCall(state, AgentStopReason.ContextTooLarge);
-            }
-
-            state = Settle(state, model, reply);
-            if (state.StopReason is not null)
-            {
-                return state;
-            }
-
-            if (reply.Proposal is null || reply.Failure.HasValue)
-            {
-                return FailedAttempt(state, reply.Failure ?? ModelFailure.InvalidOutput);
-            }
-
-            proposal = reply.Proposal;
+            state = attempt.State;
+            presented = input.Context;
+            proposal = attempt.Proposal;
         }
         else
         {
@@ -362,39 +243,75 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             return state.Stop(AgentStopReason.AccessDenied);
         }
 
-        var number = state.Steps.Count + 1;
-        if (proposal is SubmitAnswer answer)
+        if (proposal is not SubmitAnswer answer)
         {
-            GoalVerification check;
-            try
-            {
-                check = Verify(context, presented, answer);
-            }
-            catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
-            {
-                return state.Stop(AgentStopReason.VerifierFailed);
-            }
-
-            if (check is null)
-            {
-                return state.Stop(AgentStopReason.VerifierFailed);
-            }
-
-            if (!CanSeeEvidence(state, actions))
-            {
-                return state.Stop(AgentStopReason.AccessDenied);
-            }
-
-            var reason = check.Verdict switch
-            {
-                GoalVerdict.Accepted => AgentStopReason.Accepted,
-                GoalVerdict.NeedsHelp => AgentStopReason.HelpRequested,
-                GoalVerdict.Revise => progress.RecordRevision(answer, check.Feedback) ? (AgentStopReason?)null : AgentStopReason.NoProgress,
-                _ => AgentStopReason.Rejected
-            };
-            return state.Append(new DecisionStep(number, proposal, check), reason, check.Feedback);
+            return RecordProposal(state, proposal, token);
         }
 
+        var check = Verify(context, presented, answer, token);
+        if (check is null)
+        {
+            return state.Stop(AgentStopReason.VerifierFailed);
+        }
+
+        return CanSeeEvidence(state, actions)
+            ? RecordVerdict(state, progress, answer, check)
+            : state.Stop(AgentStopReason.AccessDenied);
+    }
+
+    private async ValueTask<(LoopState State, AgentProposal? Proposal)> RequestModelAsync(
+        LoopState state, IModelGateway model, ModelInput input, CancellationToken token)
+    {
+        ModelReply reply;
+        try
+        {
+            reply = await model.SendAsync(input, token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
+        {
+            return (FailedAttempt(state, ModelFailure.Permanent), null);
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (reply is null)
+        {
+            return (FailedAttempt(state, ModelFailure.Permanent), null);
+        }
+
+        if (reply is { Failure: ModelFailure.InputTooLarge, Tokens: null, Cost: null, Proposal: null })
+        {
+            return (Budget.StopBeforeCall(state, AgentStopReason.ContextTooLarge), null);
+        }
+
+        state = Budget.Settle(state, reply);
+        if (state.StopReason is not null)
+        {
+            return (state, null);
+        }
+
+        if (reply.Proposal is null || reply.Failure.HasValue)
+        {
+            return (FailedAttempt(state, reply.Failure ?? ModelFailure.InvalidOutput), null);
+        }
+
+        return (state, reply.Proposal);
+    }
+
+    private static LoopState RecordVerdict(LoopState state, ProgressTracker progress, SubmitAnswer answer,
+        GoalVerification check)
+    {
+        var reason = check.Verdict switch
+        {
+            GoalVerdict.Accepted => AgentStopReason.Accepted,
+            GoalVerdict.NeedsHelp => AgentStopReason.HelpRequested,
+            GoalVerdict.Revise => progress.RecordRevision(answer, check.Feedback) ? (AgentStopReason?)null : AgentStopReason.NoProgress,
+            _ => AgentStopReason.Rejected
+        };
+        return state.Append(new DecisionStep(state.Steps.Count + 1, answer, check), reason, check.Feedback);
+    }
+
+    private LoopState RecordProposal(LoopState state, AgentProposal proposal, CancellationToken token)
+    {
         try
         {
             proposal = definition.Normalize(proposal);
@@ -413,7 +330,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         };
         return stop == AgentStopReason.InvalidProposal
             ? RejectArgument(state, proposal)
-            : state.Append(new DecisionStep(number, proposal), stop);
+            : state.Append(new DecisionStep(state.Steps.Count + 1, proposal), stop);
     }
 
     private static LoopState RejectArgument(LoopState state, AgentProposal proposal)
@@ -437,54 +354,6 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         state.Steps.OfType<ToolObservation>().All(item =>
             definition.CanReadEvidence(actor, item.Request.ToolName, item.Request.Query));
 
-    internal LoopState StopBeforeCall(LoopState state, AgentStopReason reason)
-    {
-        var usage = state.Usage;
-        if (state.PendingRead is not null)
-        {
-            usage = usage with
-            {
-                ToolCalls = usage.ToolCalls - 1
-            };
-        }
-        else if (state.Required is null && definition.Model is { } model)
-        {
-            usage = usage with
-            {
-                Requests = usage.Requests - 1,
-                Cost = usage.Cost - (model.MaxRequestCost ?? 0),
-                UnreportedRequests = usage.UnreportedRequests - 1
-            };
-        }
-
-        return state with
-        {
-            StopReason = reason,
-            Usage = usage
-        };
-    }
-
-    private static LoopState Settle(LoopState state, IModelGateway model, ModelReply reply)
-    {
-        var usage = state.Usage;
-        if (reply.Cost < 0 || reply.Cost > model.MaxRequestCost || reply.Tokens < 0)
-        {
-            return state.Stop(AgentStopReason.ModelFailed);
-        }
-
-        var cost = reply.Cost is { } actual ? usage.Cost - (model.MaxRequestCost ?? 0) + actual : usage.Cost;
-        return state with
-        {
-            Usage = usage with
-            {
-                SentRequests = usage.SentRequests + 1,
-                Tokens = usage.Tokens + (reply.Tokens ?? 0),
-                Cost = cost,
-                UnreportedRequests = usage.UnreportedRequests - (reply.Tokens.HasValue ? 1 : 0)
-            }
-        };
-    }
-
     private LoopState FailedAttempt(LoopState state, ModelFailure failure)
     {
         var step = new ModelAttemptStep(state.Steps.Count + 1, failure, state.Format);
@@ -507,7 +376,8 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         };
     }
 
-    private GoalVerification Verify(AgentContext context, AgentContext presented, SubmitAnswer answer)
+    private GoalVerification? Verify(AgentContext context, AgentContext presented, SubmitAnswer answer,
+        CancellationToken token)
     {
         // 步号由内核分配。先确认引用指向有效查询或已核实的写入，再让领域判断证据能否支持结论。
         if (answer.EvidenceSteps.IsDefaultOrEmpty || !answer.EvidenceSteps.All(HasEvidence))
@@ -515,7 +385,14 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             return new GoalVerification(GoalVerdict.Revise, "请引用本次运行中查到有效内容的步骤。");
         }
 
-        return definition.Verifier.Verify(context, answer);
+        try
+        {
+            return definition.Verifier.Verify(context, answer);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
+        {
+            return null;
+        }
 
         bool HasEvidence(int number) =>
             presented.Writes.Any(item => item.Number == number) ||

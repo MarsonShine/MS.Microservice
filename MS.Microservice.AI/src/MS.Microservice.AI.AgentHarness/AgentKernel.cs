@@ -4,6 +4,7 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 namespace MS.Microservice.AI.AgentHarness;
 
 /// <summary>为一个可信身份装配可恢复的运行入口。宿主应从当前认证结果建立身份，不接受模型提供的范围。</summary>
+/// <remarks>启动、推进和控制运行前须先结束外层事务。否则业务操作可能已生效，记录操作键的事务却被回滚。</remarks>
 public sealed partial class AgentKernel
 {
     private readonly AgentDefinition definition;
@@ -195,7 +196,7 @@ public sealed partial class AgentKernel
 
         if (!CanSeeEvidence(current))
         {
-            var denied = runtime.StopBeforeCall(reserved, AgentStopReason.AccessDenied);
+            var denied = runtime.Budget.StopBeforeCall(reserved, AgentStopReason.AccessDenied);
             return await SaveResultAsync(current, denied, token).ConfigureAwait(false);
         }
 

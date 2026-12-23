@@ -136,5 +136,6 @@ public interface IModelGateway
         get;
     }
 
+    /// <summary>只发送本次授权的资料。取消时停止等待，已经发出的请求仍可能计费。只有确定未发送时才能报告本地输入超限。</summary>
     ValueTask<ModelReply> SendAsync(ModelInput input, CancellationToken cancellationToken);
 }

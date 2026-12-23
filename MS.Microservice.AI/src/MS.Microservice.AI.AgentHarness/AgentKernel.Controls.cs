@@ -25,38 +25,12 @@ public sealed partial class AgentKernel
     {
         AgentRuntime.RequireIndependentExecution();
         var state = await LoadAsync(requestId, token).ConfigureAwait(false);
-        if (state.Version != expectedVersion || state.Loop.StopReason.HasValue || !profile.Matches(state.Profile))
+        if (state.Version != expectedVersion || !profile.Matches(state.Profile))
         {
             return Snapshot(state);
         }
 
-        RunState? next = kind switch
-        {
-            RunEventKind.PauseRequested when state.Status is RunStatus.Running or RunStatus.Executing
-                or RunStatus.WaitingExternal or RunStatus.NeedsReconciliation
-                && !state.Paused && !state.CancelRequested =>
-                state with
-                {
-                    Paused = true
-                },
-            RunEventKind.Resumed when state.Status == RunStatus.Paused =>
-                state.Loop.Deadline <= clock.GetUtcNow()
-                    ? state.Finish(state.Loop.Stop(AgentStopReason.DeadlineReached))
-                    : state with
-                    {
-                        Paused = false
-                    },
-            RunEventKind.CancelRequested when !state.CancelRequested =>
-                state.Owner is null && !state.NeedsEvidence ? state.Finish(state.Loop.Stop(AgentStopReason.Cancelled)) :
-                    state with
-                    {
-                        CancelRequested = true
-                    },
-            RunEventKind.Interrupted when state.Owner is not null && state.Owner.Id == executionId =>
-                state.Interrupt(),
-            _ => null
-        };
-
+        var next = state.ApplyControl(kind, executionId, clock.GetUtcNow());
         if (next is null)
         {
             return Snapshot(state);

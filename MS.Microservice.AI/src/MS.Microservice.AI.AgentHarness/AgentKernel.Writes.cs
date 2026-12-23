@@ -66,25 +66,9 @@ public sealed partial class AgentKernel
         return await journal.TrySaveAsync(prepared, kind, token).ConfigureAwait(false);
     }
 
-    private AgentStopReason? CheckWrite(RunState state, WriteTool proposal)
-    {
-        if (state.Loop.Steps.Count >= definition.Limits.MaxSteps)
-        {
-            return AgentStopReason.StepLimitReached;
-        }
-
-        if (clock.GetUtcNow() >= state.Loop.Deadline)
-        {
-            return AgentStopReason.DeadlineReached;
-        }
-
-        if (state.Loop.Usage.ToolCalls >= definition.Limits.MaxToolCalls)
-        {
-            return AgentStopReason.ToolLimitReached;
-        }
-
-        return definition.CheckWrite(actor, proposal);
-    }
+    private AgentStopReason? CheckWrite(RunState state, WriteTool proposal) =>
+        runtime.Budget.CheckStep(state.Loop, clock.GetUtcNow()) ?? runtime.Budget.CheckTool(state.Loop)
+            ?? definition.CheckWrite(actor, proposal);
 
     private async Task<RunState?> DispatchAsync(RunState state, WriteAction action, CancellationToken token)
     {
@@ -131,17 +115,10 @@ public sealed partial class AgentKernel
                 ConsumedAt = now
             } : null
         };
-        var usage = state.Loop.Usage;
         var reserved = state.Replace(sending) with
         {
             Owner = new Execution(Guid.NewGuid(), clock.GetUtcNow(), request.Tool),
-            Loop = state.Loop with
-            {
-                Usage = usage with
-                {
-                    ToolCalls = usage.ToolCalls + 1
-                }
-            }
+            Loop = AgentBudget.ReserveTool(state.Loop)
         };
         return await IssueAsync(reserved, null, token).ConfigureAwait(false);
     }
@@ -189,7 +166,10 @@ public sealed partial class AgentKernel
         var timeout = deadline - now < tool.Policy.Timeout ? deadline - now : tool.Policy.Timeout;
         var receipt = await CallAsync(tool, request, lookup, timeout, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        return await CompleteAsync(current, s => RecordReceipt(s, receipt, lookup), recorded, token).ConfigureAwait(false);
+        // 匹配回执只做一次。提交遇到暂停或取消时，用同一份已验证的事实重新计算状态。
+        var verified = receipt is not null && ValidReceipt(action, receipt) ? receipt : null;
+        return await CompleteAsync(current, s => s.ApplyReceipt(verified, lookup, clock.GetUtcNow()), recorded, token)
+            .ConfigureAwait(false);
     }
 
     private RunState SkipCall(RunState state, bool lookup)
@@ -204,14 +184,7 @@ public sealed partial class AgentKernel
         }
 
         // 只有仍持有执行权且尚未调用处理器的进程能确认未发送。恢复进程只能按原键查证。
-        var usage = state.Loop.Usage;
-        var loop = state.Loop with
-        {
-            Usage = usage with
-            {
-                ToolCalls = usage.ToolCalls - 1
-            }
-        };
+        var loop = AgentBudget.ReleaseTool(state.Loop);
         var unsent = action with
         {
             Status = WriteStatus.Ready,

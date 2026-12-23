@@ -126,17 +126,10 @@ public sealed partial class AgentKernel
         ApprovalTool tool, CancellationToken token)
     {
         var start = clock.GetUtcNow();
-        var usage = state.Loop.Usage;
         var reserved = state with
         {
             Owner = new Execution(Guid.NewGuid(), start, action.Request.Tool),
-            Loop = state.Loop with
-            {
-                Usage = usage with
-                {
-                    ToolCalls = usage.ToolCalls + 1
-                }
-            }
+            Loop = AgentBudget.ReserveTool(state.Loop)
         };
         if (await journal.TrySaveAsync(reserved, RunEventKind.TargetReserved, token).ConfigureAwait(false) is null)
         {
@@ -210,7 +203,7 @@ public sealed partial class AgentKernel
                     Status = WriteStatus.Ready
                 }).Finish(state.Loop);
             case TargetVerdict.Changed:
-                return Supersede(state, action);
+                return state.Supersede(action);
             default:
                 return state.Replace(action with
                 {
@@ -218,15 +211,5 @@ public sealed partial class AgentKernel
                 })
                     .Finish(state.Loop.Stop(AgentStopReason.TargetBlocked));
         }
-    }
-
-    private static RunState Supersede(RunState state, WriteAction action)
-    {
-        var changed = new TargetChangedStep(state.Loop.Steps.Count + 1, action.Request.OperationId);
-        var loop = state.Loop.Append(changed, feedback: "目标版本已变化，请重新查询并按最新资料申请审批。");
-        return state.Replace(action with
-        {
-            Status = WriteStatus.Superseded
-        }).Finish(loop);
     }
 }

@@ -176,6 +176,12 @@ PostgreSQL 私有快照默认在终态后保留 30 天，可在创建内核时�
 
 发现不兼容时先停止新调度，保留全部原键、事件、业务账本和冻结版本。使用与该运行匹配的宿主查证未决操作。只有验证目标旧版本能读取相关记录并保持权限限制后才能回退。不得清库或换键重跑。
 
+### 怎样验证升级
+
+[决策契约测试](../../MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests/DecisionContractTests.cs)用相同查询和故障顺序分别运行内存与持久化入口，比较停止原因、答案、可见步骤和用量。新增领域可以复用测试项目中的 [ReadOnlyContract](../../test/MS.Microservice.Samples.AgentHarness.Tests/ReadOnlyContract.cs)。按[领域边界测试](../../test/MS.Microservice.Samples.AgentHarness.Tests/DomainBoundaryTests.cs)装配真实宿主，给出一条合法查询和一项应当对模型可见的事实。测试会检查逐步调用、纠错、移交和回放，不需要在业务项目引入测试接口。
+
+升级已部署的宿主前，另存一份旧运行和对应的业务账本。先用旧代码重新编译，再用原来编译好的程序直接加载新库。分别检查待批、已发未确认、暂停和已完成的记录。已发未确认的操作只能按原键核实。已完成记录应保持原版本，不能再发起调用。可按[兼容性验收记录](../validation/T-20261223-AGENT-HARNESS-V11-P3/summary.md)比较结果。新版本能读旧数据，不能据此推断旧版本也能安全读回新数据。
+
 ## 把骨架用于自己的领域
 
 1. **写出验收条件。** 列清结果、证据、有效期和无法继续时的处理方式。领域项目只引用 `AgentHarness.Abstractions`，将能由代码判断的条件放进 `IGoalVerifier`。先测伪造结论、过期证据和引用错位。

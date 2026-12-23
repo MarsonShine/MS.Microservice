@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.Samples.Warranty.Domain;
@@ -38,8 +37,8 @@ public sealed class WarrantyScript(DateOnly today) : IDecisionSource
             return new ReadTool("terms", WarrantyRules.Device);
         }
 
-        var proof = JsonSerializer.Deserialize<Purchase>(receipt.Value)!;
-        var terms = policy.Value is null ? null : JsonSerializer.Deserialize<Terms>(policy.Value);
+        var proof = Purchase.FromJson(receipt.Value)!;
+        var terms = policy.Value is null ? null : Terms.FromJson(policy.Value);
         if (terms is null || terms.Model != proof.Model || today < terms.EffectiveFrom || today > terms.EffectiveTo)
         {
             return new RequestHelp(MissingTerms);

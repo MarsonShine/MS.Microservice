@@ -39,14 +39,14 @@ public sealed class WarrantyDemo : IAgentAuthorization
         purchase = new Purchase(data == WarrantyCase.Foreign ? "other" : Customer.TenantId,
             Customer.SubjectId, WarrantyRules.Device, "K1", purchased);
         var rules = new WarrantyRules(Customer, Today);
+        bool OwnReceipt(string value) => Purchase.FromJson(value) is { } proof && rules.OwnPurchase(proof);
+
         var tools = new AgentTool[]
         {
-            Register("purchase", "查看当前客户的购买凭证", value =>
-                JsonSerializer.Deserialize<Purchase>(value) is { } proof && rules.OwnPurchase(proof)),
-            Register("supplement", "补查当前客户的备用凭证", value =>
-                JsonSerializer.Deserialize<Purchase>(value) is { } proof && rules.OwnPurchase(proof)),
+            Register("purchase", "查看当前客户的购买凭证", OwnReceipt),
+            Register("supplement", "补查当前客户的备用凭证", OwnReceipt),
             Register("terms", "查询该设备的保修条款", value =>
-                JsonSerializer.Deserialize<Terms>(value) is { Months: > 0 and <= 120 })
+                Terms.FromJson(value) is { Months: > 0 and <= 120 })
         };
         var limits = new AgentLimits(20, 9, 10, 6, TimeSpan.FromMinutes(2));
         var definition = new AgentDefinition(DomainName, "v1.1", limits, this, rules, tools,
@@ -77,7 +77,7 @@ public sealed class WarrantyDemo : IAgentAuthorization
 
     private static string VisiblePurchase(string value)
     {
-        var proof = JsonSerializer.Deserialize<Purchase>(value)!;
+        var proof = Purchase.FromJson(value)!;
         return JsonSerializer.Serialize(new
         {
             proof.Device,
@@ -88,7 +88,7 @@ public sealed class WarrantyDemo : IAgentAuthorization
 
     private static string VisibleTerms(string value)
     {
-        var terms = JsonSerializer.Deserialize<Terms>(value)!;
+        var terms = Terms.FromJson(value)!;
         return JsonSerializer.Serialize(new
         {
             terms.Model,

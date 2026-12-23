@@ -25,23 +25,23 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
     {
         this.supplier = supplier;
         var quote = new QueryTool(new ToolContract("quote", "1", "查指定供应商库存和含税报价", KnownSupplier,
-            value => JsonSerializer.Deserialize<Quote>(value) is { Quantity: > 0, Available: >= 0, Version: > 0 })
+            value => Quote.FromJson(value) is { Quantity: > 0, Available: >= 0, Version: > 0 })
         {
-            ModelValue = value => JsonSerializer.Serialize(QuoteFields(JsonSerializer.Deserialize<Quote>(value)!)),
+            ModelValue = value => JsonSerializer.Serialize(QuoteFields(Quote.FromJson(value)!)),
             ModelArgument = supplier => supplier
         },
             new QuoteTool(supplier), TimeSpan.FromSeconds(5));
         var policy = new WritePolicy(TimeSpan.FromDays(1), TimeSpan.FromDays(2), TimeSpan.FromSeconds(10));
         var save = new SafeWriteTool(
             new ToolContract("save-draft", "2", "按已核实的报价保存草稿", KnownSupplier,
-                value => JsonSerializer.Deserialize<Draft>(value) is { Number.Length: > 0 })
+                value => Draft.FromJson(value) is { Number.Length: > 0 })
             {
                 ModelValue = DraftSummary
             },
             new PurchaseWriter(supplier, false, fault, null), policy);
         var submit = new ApprovalTool(
             new ToolContract("submit-order", "2", "申请批准并提交与草稿一致的订单", KnownSupplier,
-                value => JsonSerializer.Deserialize<Order>(value) is { Number.Length: > 0 })
+                value => Order.FromJson(value) is { Number.Length: > 0 })
             {
                 ModelValue = OrderSummary
             },
@@ -65,7 +65,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
 
     private static string DraftSummary(string value)
     {
-        var draft = JsonSerializer.Deserialize<Draft>(value)!;
+        var draft = Draft.FromJson(value)!;
         return JsonSerializer.Serialize(new
         {
             draft.Number,
@@ -76,7 +76,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
 
     private static string OrderSummary(string value)
     {
-        var order = JsonSerializer.Deserialize<Order>(value)!;
+        var order = Order.FromJson(value)!;
         var quote = order.Draft.Quote;
         return JsonSerializer.Serialize(new
         {
