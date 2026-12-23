@@ -296,6 +296,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             : RecordVerdict(state, progress, answer, check);
     }
 
+    // 一次领取只调用一次网关。没有回执时保留预留，重试和格式降级都要重新领取。
     private async ValueTask<(LoopState State, AgentProposal? Proposal)> RequestModelAsync(
         LoopState state, IModelGateway model, ModelInput input, CancellationToken token)
     {
@@ -313,11 +314,6 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         if (reply is null)
         {
             return (FailedAttempt(state, ModelFailure.Permanent), null);
-        }
-
-        if (reply is { Failure: ModelFailure.InputTooLarge, Tokens: null, Cost: null, Proposal: null })
-        {
-            return (Budget.StopBeforeCall(state, AgentStopReason.ContextTooLarge), null);
         }
 
         state = Budget.Settle(state, reply);
@@ -394,6 +390,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             state.Steps.OfType<ToolObservation>().All(item =>
                 definition.CanReadEvidence(actor, item.Request.ToolName, item.Request.Query)));
 
+    // 失败尝试占用步骤，沿用本次决策的尝试次数。只有格式、瞬时失败和动作纠错有下一次机会。
     private LoopState FailedAttempt(LoopState state, ModelFailure failure)
     {
         var step = new ModelAttemptStep(state.Steps.Count + 1, failure, state.Format);

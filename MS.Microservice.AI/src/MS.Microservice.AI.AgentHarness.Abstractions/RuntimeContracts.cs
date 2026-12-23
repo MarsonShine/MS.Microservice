@@ -81,6 +81,12 @@ public sealed record AgentLimits(
     int MaxAttemptsPerDecision = 3);
 
 /// <summary>一次逻辑决策可能因格式降级或瞬时故障发起多次请求。失败的尝试也占用额度。</summary>
+/// <param name="Decisions">逻辑决策数，包含脚本和必做步骤。同一决策内的重试不重复计数。</param>
+/// <param name="Requests">已占用的请求额度，包括已确认发送和发送情况不明的尝试。</param>
+/// <param name="ToolCalls">为查询、目标复核及写入等动作占用的工具次数。确认未调用时才退回。</param>
+/// <param name="Tokens">已收到可信用量的 token 总数。</param>
+/// <param name="Cost">已结算金额加上尚未结算的预留。未提供价格的路由无法据此推算账单。</param>
+/// <param name="UnreportedRequests">未取得可信 token 用量的请求数，包含发送情况不明的尝试。</param>
 public sealed record AgentUsage(
     int Decisions = 0,
     int Requests = 0,
@@ -107,7 +113,10 @@ public enum ModelFailure
     Permanent,
 
     /// <summary>仅用于本地确定尚未发送的长度错误。提供商返回的超限错误仍算一次发送。</summary>
-    InputTooLarge
+    InputTooLarge,
+
+    /// <summary>已收到用量，但按当前单价无法计算费用。</summary>
+    InvalidUsage
 }
 
 public enum ModelFormat
@@ -134,7 +143,15 @@ public sealed record ModelReply(
     AgentProposal? Proposal,
     ModelFailure? Failure = null,
     int? Tokens = null,
-    decimal? Cost = null);
+    decimal? Cost = null)
+{
+    /// <summary>标明本次请求是否已发出。仅在派发前就能确定失败时填 false，无法判断时留空。</summary>
+    /// <remarks>旧网关返回的提案或用量也能确认发送。单独的错误类别不能证明已发送。</remarks>
+    public bool? WasSent
+    {
+        get; init;
+    }
+}
 
 /// <summary>每次调用最多发送一次请求，重试和格式降级由内核决定。</summary>
 public interface IModelGateway
@@ -150,6 +167,8 @@ public interface IModelGateway
         get;
     }
 
-    /// <summary>只发送本次授权的资料。取消时停止等待，已经发出的请求仍可能计费。只有确定未发送时才能报告本地输入超限。</summary>
+    /// <summary>按当前格式发送一次已授权的模型输入，返回候选动作或失败原因及可确认的用量。</summary>
+    /// <remarks>关闭自动重试和重定向。取消或断连后仍可能计费，不能凭异常退回额度。
+    /// 仅在确定未发送时报告本地输入超限，或将 <see cref="ModelReply.WasSent"/> 设为 false。</remarks>
     ValueTask<ModelReply> SendAsync(ModelInput input, CancellationToken cancellationToken);
 }

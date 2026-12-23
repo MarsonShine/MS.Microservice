@@ -33,7 +33,10 @@ public enum AgentStopReason
     ContextTooLarge,
 
     /// <summary>授权服务未能给出可靠结论。内核停止普通调度，不将服务故障记为拒绝授权。</summary>
-    AuthorizationFailed
+    AuthorizationFailed,
+
+    /// <summary>用量回执矛盾、计价超出声明上界或费用无法表示。停止后续请求，交由宿主核账。</summary>
+    ModelUsageInvalid
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]

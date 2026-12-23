@@ -89,6 +89,123 @@ public sealed class ModelBoundaryTests
     }
 
     [Fact]
+    public async Task InvalidRouteIsRejectedBeforeProviderDispatch()
+    {
+        using var transport = new Transport(Help);
+        using var services = CreateServices(transport);
+        var provider = services.GetRequiredService<IAIProviderFactory>().GetRequiredChatProvider("OpenAI");
+        var route = new AIResolvedModel { Provider = "OpenAI", Model = "offline", MaxOutputTokens = 0 };
+        var gateway = new ChatModelGateway(provider, route, "核对库存。", new ModelPricing(1m, .01m, .02m));
+        var definition = new AgentDefinition("stock", "2", Limits, new TestAccess(), new StockVerifier(), [], model: gateway);
+
+        var result = await new AgentLoop(definition, Actor).RunAsync("item");
+
+        Assert.Empty(transport.Bodies);
+        Assert.Equal(AgentStopReason.ModelFailed, result.StopReason);
+        Assert.Equal(new AgentUsage(Decisions: 1) { SentRequests = 0 }, result.Usage);
+    }
+
+    [Theory]
+    [InlineData("disconnect")]
+    [InlineData("configuration")]
+    [InlineData("local-json")]
+    public async Task AFailureWithoutResponseEvidenceKeepsTheReservation(string failure)
+    {
+        using var transport = new Transport(failure, Help);
+        using var services = CreateServices(transport);
+        var result = await new Scenario().Create(services, Limits with
+        {
+            MaxRequests = 1
+        },
+            new ModelPricing(1m, .01m, .02m)).RunAsync("item");
+
+        Assert.Single(transport.Bodies);
+        Assert.Equal(1, result.Usage.Requests);
+        Assert.Equal(0, result.Usage.SentRequests);
+        Assert.Equal(1, result.Usage.ReservedRequests);
+        Assert.Equal(1, result.Usage.UnreportedRequests);
+        Assert.Equal(1m, result.Usage.Cost);
+    }
+
+    [Theory]
+    [InlineData("no-usage")]
+    [InlineData("no-choice")]
+    [InlineData("redirect")]
+    public async Task AResponseConfirmsDispatchEvenWhenUsageIsMissing(string kind)
+    {
+        using var transport = new Transport(kind, Help);
+        using var services = CreateServices(transport);
+        var result = await new Scenario().Create(services, Limits with
+        {
+            MaxRequests = 1
+        },
+            new ModelPricing(1m, .01m, .02m)).RunAsync("item");
+
+        Assert.Single(transport.Bodies);
+        Assert.Equal(1, result.Usage.Requests);
+        Assert.Equal(1, result.Usage.SentRequests);
+        Assert.Equal(0, result.Usage.ReservedRequests);
+        Assert.Equal(1, result.Usage.UnreportedRequests);
+        Assert.Equal(1m, result.Usage.Cost);
+    }
+
+    [Fact]
+    public async Task PricingAboveTheDeclaredMaximumStillRecordsTheSendAndStops()
+    {
+        using var transport = new Transport(Read, Answer);
+        using var services = CreateServices(transport);
+        var scenario = new Scenario();
+        var result = await scenario.Create(services, Limits, new ModelPricing(.03m, .01m, .02m)).RunAsync("item");
+
+        Assert.Single(transport.Bodies);
+        Assert.Empty(scenario.Tool.Queries);
+        Assert.Equal(1, result.Usage.SentRequests);
+        Assert.Equal(0, result.Usage.ReservedRequests);
+        Assert.Equal(3, result.Usage.Tokens);
+        Assert.Equal(0, result.Usage.UnreportedRequests);
+        Assert.Equal(.04m, result.Usage.Cost);
+        Assert.Equal(AgentStopReason.ModelUsageInvalid, result.StopReason);
+    }
+
+    [Fact]
+    public async Task AnUnrepresentablePriceCannotEraseTheDispatch()
+    {
+        using var transport = new Transport(Read, Answer);
+        using var services = CreateServices(transport);
+        var result = await new Scenario().Create(services, Limits, new ModelPricing(1m, decimal.MaxValue, 1m))
+            .RunAsync("item");
+
+        Assert.Single(transport.Bodies);
+        Assert.Equal(AgentStopReason.ModelUsageInvalid, result.StopReason);
+        Assert.Equal(1, result.Usage.SentRequests);
+        Assert.Equal(1m, result.Usage.Cost);
+        Assert.Equal(3, result.Usage.Tokens);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NeitherMissingUsageNorContradictoryDispatchCanRefundAPricedRequest(bool contradictory)
+    {
+        var reply = new ModelReply(new RequestHelp("缺少资料"), Cost: 0m) { WasSent = !contradictory };
+        var definition = new AgentDefinition("stock", "2", Limits, new TestAccess(), new StockVerifier(), [],
+            model: new FixedReply(reply));
+        var result = await new AgentLoop(definition, Actor).RunAsync("item");
+
+        Assert.Equal(contradictory ? AgentStopReason.ModelUsageInvalid : AgentStopReason.HelpRequested, result.StopReason);
+        Assert.Equal(1, result.Usage.SentRequests);
+        Assert.Equal(1, result.Usage.UnreportedRequests);
+        Assert.Equal(1m, result.Usage.Cost);
+    }
+
+    private sealed class FixedReply(ModelReply reply) : IModelGateway
+    {
+        public string Route => "offline";
+        public decimal? MaxRequestCost => 1m;
+        public ValueTask<ModelReply> SendAsync(ModelInput input, CancellationToken token) => ValueTask.FromResult(reply);
+    }
+
+    [Fact]
     public async Task TrustedInstructionsStaySeparateAcrossReadsAndCorrection()
     {
         var scenario = new Scenario();
@@ -148,6 +265,7 @@ public sealed class ModelBoundaryTests
         Assert.Equal(AgentStopReason.HelpRequested, result.StopReason);
         Assert.Equal(3, result.Usage.Requests);
         Assert.Equal(1, result.Usage.Decisions);
+        Assert.Equal(3, result.Usage.SentRequests);
         Assert.Equal(["json_schema", "json_object", "json_object"], transport.Bodies.Select(body =>
             body.GetProperty("response_format").GetProperty("type").GetString()));
     }
@@ -279,6 +397,7 @@ public sealed class ModelBoundaryTests
         var scenario = new Scenario();
         var result = await scenario.Create(services, Limits, new ModelPricing(1m, .01m, .02m)).RunAsync("item");
         Assert.Equal(AgentStopReason.ModelFailed, result.StopReason);
+        Assert.Equal(1, result.Usage.SentRequests);
         Assert.Equal(ModelFailure.Permanent, Assert.Single(result.Steps.OfType<ModelAttemptStep>()).Failure);
         Assert.Single(transport.Bodies);
         Assert.Equal(1m, result.Usage.Cost);
@@ -472,6 +591,19 @@ public sealed class ModelBoundaryTests
             Bodies.Add(await request.Content!.ReadFromJsonAsync<JsonElement>(token));
             return reply switch
             {
+                "disconnect" => throw new HttpRequestException(),
+                "configuration" => throw new AIConfigurationException("缺少本地配置"),
+                "local-json" => throw new JsonException(),
+                "redirect" => new HttpResponseMessage(HttpStatusCode.TemporaryRedirect)
+                {
+                    Headers = { Location = new Uri("https://offline.invalid/redirect") },
+                    Content = new StringContent("{}")
+                },
+                "no-choice" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") },
+                "no-usage" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { choices = new[] { new { message = new { content = Help } } } })
+                },
                 "truncated" => new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent("{")

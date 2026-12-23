@@ -47,7 +47,9 @@ internal sealed class AzureResponsesChatAdapter(
             }
             catch (JsonException exception)
             {
-                throw InvalidResponse(model, request, responseId, "Azure Responses returned invalid JSON.", exception);
+                // 响应体损坏时可能取不到请求编号，HTTP 状态仍能证明本次请求已经发出。
+                throw InvalidResponse(model, request, responseId, "Azure Responses returned invalid JSON.",
+                    exception, (int)response.StatusCode);
             }
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -359,7 +361,8 @@ internal sealed class AzureResponsesChatAdapter(
             scenario: model.Scenario, requestId: request.RequestId, providerRequestId: responseId);
 
     private static AIProviderException InvalidResponse(AIResolvedModel model, AIChatRequest request, string? responseId,
-        string message, Exception? inner = null)
+        string message, Exception? inner = null, int? statusCode = null)
         => new(message, AIErrorCodes.ResponseInvalid, provider: Provider, model: model.Model,
-            scenario: model.Scenario, requestId: request.RequestId, providerRequestId: responseId, innerException: inner);
+            scenario: model.Scenario, requestId: request.RequestId, providerRequestId: responseId,
+            statusCode: statusCode, innerException: inner);
 }

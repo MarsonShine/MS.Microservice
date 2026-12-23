@@ -272,7 +272,18 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             throw await CreateProviderExceptionAsync(httpResponse, model, request, cancellationToken).ConfigureAwait(false);
         }
 
-        var envelope = await httpResponse.Content.ReadFromJsonAsync<OpenAICompatibleChatCompletionEnvelope>(SerializerOptions, cancellationToken).ConfigureAwait(false);
+        OpenAICompatibleChatCompletionEnvelope? envelope;
+        try
+        {
+            envelope = await httpResponse.Content.ReadFromJsonAsync<OpenAICompatibleChatCompletionEnvelope>(SerializerOptions, cancellationToken).ConfigureAwait(false);
+        }
+        catch (JsonException error)
+        {
+            // 保留调用方原本捕获的异常类型，同时让计费方能区分响应解析失败和本地序列化失败。
+            error.Data[nameof(HttpStatusCode)] = httpResponse.StatusCode;
+            throw;
+        }
+
         var providerRequestId = GetProviderRequestId(httpResponse) ?? envelope?.Id;
         if (envelope is null || ReadChoice(envelope, model, request, httpResponse.StatusCode, providerRequestId) is not { } choice)
         {
@@ -283,7 +294,8 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                 model: model.Model,
                 scenario: model.Scenario,
                 requestId: request.RequestId,
-                providerRequestId: providerRequestId);
+                providerRequestId: providerRequestId,
+                statusCode: (int)httpResponse.StatusCode);
         }
 
         return new AIChatResponse

@@ -125,6 +125,19 @@ public sealed class AzureResponsesChatTests
     }
 
     [Fact]
+    public async Task InvalidResponseBodyRetainsTheHttpStatusWithoutARequestId()
+    {
+        using var handler = new RecordingHandler((_, _) => Task.FromResult(JsonResponse("{")));
+        using var services = BuildServices(handler);
+        var failure = await Assert.ThrowsAsync<AIProviderException>(async () =>
+            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest()));
+
+        Assert.Equal(AIErrorCodes.ResponseInvalid, failure.ErrorCode);
+        Assert.Equal((int)HttpStatusCode.OK, failure.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
     public async Task ExplicitRefusalIsAContentSafetyFailure()
     {
         using var handler = new RecordingHandler((_, _) => Task.FromResult(JsonResponse("""
