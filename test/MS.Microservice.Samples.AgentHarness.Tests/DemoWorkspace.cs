@@ -22,14 +22,12 @@ internal sealed class ScriptGateway(IDecisionSource script) : IModelGateway
 {
     public string Route => "test/script";
     public decimal? MaxRequestCost => null;
-    internal int Calls
-    {
-        get; private set;
-    }
+    internal List<ModelInput> Inputs { get; } = [];
+    internal int Calls => Inputs.Count;
 
     public async ValueTask<ModelReply> SendAsync(ModelInput input, CancellationToken cancellationToken)
     {
-        Calls++;
+        Inputs.Add(input);
         return new ModelReply(await script.DecideAsync(input.Context, cancellationToken));
     }
 }

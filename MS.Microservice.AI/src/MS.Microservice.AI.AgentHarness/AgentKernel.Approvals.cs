@@ -23,6 +23,7 @@ public sealed partial class AgentKernel
     public async Task<ApprovalResult> DecideAsync(string requestId, AgentIdentity reviewer,
         ApprovalPreview preview, ApprovalChoice choice, CancellationToken token = default)
     {
+        AgentRuntime.RequireIndependentExecution();
         if (choice is not (ApprovalChoice.Approve or ApprovalChoice.Decline))
         {
             throw new ArgumentOutOfRangeException(nameof(choice));
@@ -148,7 +149,10 @@ public sealed partial class AgentKernel
                 .ConfigureAwait(false);
         }
 
-        var failure = CanSeeEvidence(current) ? CheckApproval(current, action, false) : AgentStopReason.AccessDenied;
+        var request = action.Request;
+        var failure = CanSeeEvidence(current)
+            ? definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) ?? CheckApproval(current, action, false)
+            : AgentStopReason.AccessDenied;
         if (failure is { } reason)
         {
             return await CompleteAsync(current, s => s.Finish(s.Loop.Stop(reason)), RunEventKind.TargetRecorded, token)

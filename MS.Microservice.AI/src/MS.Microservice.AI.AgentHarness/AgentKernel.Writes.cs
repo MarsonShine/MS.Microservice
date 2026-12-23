@@ -12,7 +12,16 @@ public sealed partial class AgentKernel
         }
 
         var tool = (MutationTool)definition.Tools[proposal.ToolName];
-        var plan = tool.Handler.Prepare(runtime.Context(state.Loop), proposal.Argument);
+        WritePlan? plan;
+        try
+        {
+            plan = tool.Handler.Prepare(runtime.Context(state.Loop), proposal.Argument);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
+        {
+            return await StopAsync(state, AgentStopReason.ToolFailed, token).ConfigureAwait(false);
+        }
+
         if (plan is null || string.IsNullOrWhiteSpace(plan.Intent) || string.IsNullOrWhiteSpace(plan.Target) ||
             string.IsNullOrWhiteSpace(plan.TargetVersion) || string.IsNullOrWhiteSpace(plan.Payload) ||
             string.IsNullOrWhiteSpace(plan.Preview))
@@ -133,11 +142,12 @@ public sealed partial class AgentKernel
                 }
             }
         };
-        return await IssueAsync(reserved, lookup: false, token).ConfigureAwait(false);
+        return await IssueAsync(reserved, null, token).ConfigureAwait(false);
     }
 
-    private async Task<RunState?> IssueAsync(RunState reserved, bool lookup, CancellationToken token)
+    private async Task<RunState?> IssueAsync(RunState reserved, AgentIdentity? inspector, CancellationToken token)
     {
+        var lookup = inspector is not null;
         var intent = lookup ? RunEventKind.LookupReserved : RunEventKind.WriteReserved;
         if (await journal.TrySaveAsync(reserved, intent, token).ConfigureAwait(false) is null)
         {
@@ -164,8 +174,11 @@ public sealed partial class AgentKernel
                 .Finish(s.Loop.Stop(failure)), recorded, token).ConfigureAwait(false);
         }
 
-        if (!CanSeeEvidence(current) || (!lookup && (current.CancelRequested || current.Paused ||
-            now >= current.Loop.Deadline || now >= action.RetryUntil)) || (lookup && now >= action.LookupUntil))
+        var allowed = inspector is not null
+            ? CanLookup(current, inspector) && now < action.LookupUntil
+            : CanSeeEvidence(current) && definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) is null
+                && !current.CancelRequested && !current.Paused && now < current.Loop.Deadline && now < action.RetryUntil;
+        if (!allowed)
         {
             // 领取后条件发生变化，尚未外调，可以确定本次没有写入。
             return await CompleteAsync(current, s => SkipCall(s, lookup), recorded, token).ConfigureAwait(false);
@@ -189,18 +202,38 @@ public sealed partial class AgentKernel
             }).Finish(state.Loop);
         }
 
-        var unsent = state.Replace(action with
+        // 只有仍持有执行权且尚未调用处理器的进程能确认未发送。恢复进程只能按原键查证。
+        var usage = state.Loop.Usage;
+        var loop = state.Loop with
         {
-            Status = WriteStatus.Ready
-        });
+            Usage = usage with
+            {
+                ToolCalls = usage.ToolCalls - 1
+            }
+        };
+        var unsent = action with
+        {
+            Status = WriteStatus.Ready,
+            Attempts = action.Attempts - 1
+        };
+        if (state.Paused && !state.CancelRequested && action.Approval is { } grant)
+        {
+            // 原批准已在领取时消费。恢复后必须重新批准同一份请求，不能延长原来的有效期。
+            unsent = unsent with
+            {
+                Status = WriteStatus.WaitingApproval,
+                Approval = new ApprovalRecord(Guid.NewGuid(), grant.RequestDigest, grant.ExpiresAt)
+            };
+        }
+
         if (state.CancelRequested || state.Paused)
         {
-            return unsent.Finish(state.Loop);
+            return state.Replace(unsent).Finish(loop);
         }
 
         var reason = clock.GetUtcNow() >= state.Loop.Deadline ? AgentStopReason.DeadlineReached :
             clock.GetUtcNow() >= action.RetryUntil ? AgentStopReason.IdempotencyExpired : AgentStopReason.AccessDenied;
-        return unsent.Finish(state.Loop.Stop(reason));
+        return state.Replace(unsent).Finish(loop.Stop(reason));
     }
 
     private async ValueTask<WriteReceipt?> CallAsync(MutationTool tool, WriteRequest request, bool lookup,

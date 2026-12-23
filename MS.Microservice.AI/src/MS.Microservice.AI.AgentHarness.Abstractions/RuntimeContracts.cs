@@ -13,13 +13,41 @@ public interface IAgentAuthorization
     bool CanUse(AgentIdentity actor, string domain, string tool, string? argument);
 }
 
+/// <summary>读取已有事实与再次执行工具可以分开授权。未实现时，按原工具和参数检查执行权限。</summary>
+public interface IEvidenceAccess
+{
+    bool CanReadEvidence(AgentIdentity actor, string domain, string tool, string argument);
+}
+
+/// <summary>仅允许查证原操作。宿主必须核对处理人和请求的业务范围，不得据此代为下单。</summary>
+public interface IReconciliationAccess
+{
+    bool CanReconcile(AgentIdentity inspector, WriteRequest request);
+}
+
+/// <summary>核对人仅取得定位原操作所需的标识和进度。每次使用时都要重新授权。</summary>
+public sealed record ReconciliationTicket(Guid RunId, Guid OperationId, long Version, RunStatus Status);
+
 /// <summary>校验器只检查已有数据。需要查询外部系统时，请注册独立工具。</summary>
 public sealed record ToolContract(
     string Name,
     string Version,
     string Description,
     Func<string, bool> AcceptsInput,
-    Func<string, bool> AcceptsOutput);
+    Func<string, bool> AcceptsOutput)
+{
+    /// <summary>从已验证的原文选出可交给模型的字段。缺少声明或转换失败时，内核停止发送。纯文本也要显式声明。</summary>
+    public Func<string, string>? ModelValue
+    {
+        get; init;
+    }
+
+    /// <summary>查询参数默认不发给模型。确实需要区分多次查询时，只返回允许公开的标识。</summary>
+    public Func<string, string>? ModelArgument
+    {
+        get; init;
+    }
+}
 
 public abstract record AgentTool(ToolContract Contract);
 

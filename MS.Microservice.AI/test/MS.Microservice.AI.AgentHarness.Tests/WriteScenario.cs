@@ -8,7 +8,10 @@ internal sealed class WriteScenario : IWriteHandler, IResultReview, IGoalVerifie
     internal static readonly AgentIdentity Actor = new("tenant", "operator", "bot");
     internal static readonly AgentIdentity Reviewer = new("tenant", "auditor", "desk");
     internal static readonly ToolContract Contract =
-        new("save", "v1", "保存已经核对的内容", value => value is "A" or "B", receipt => receipt.StartsWith("saved-"));
+        new("save", "v1", "保存已经核对的内容", value => value is "A" or "B", receipt => receipt.StartsWith("saved-"))
+        {
+            ModelValue = value => value
+        };
 
     private readonly TestDirectory directory = new();
     internal readonly TestAccess Access = new();
@@ -21,6 +24,7 @@ internal sealed class WriteScenario : IWriteHandler, IResultReview, IGoalVerifie
     internal WritePolicy Policy = new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(10), 2);
     internal Func<WriteRequest, ValueTask<WriteReceipt>>? Send;
     internal Func<WriteRequest, WriteReceipt>? Lookup;
+    internal Func<WriteRequest, string, bool>? Match;
     internal Func<AgentContext, AgentProposal>? Decide;
 
     internal AgentDefinition Definition(MutationTool? registration = null) => new(
@@ -73,7 +77,8 @@ internal sealed class WriteScenario : IWriteHandler, IResultReview, IGoalVerifie
         return ValueTask.FromResult(result);
     }
 
-    public bool Matches(WriteRequest request, string value) => value == "saved-" + request.Plan.Payload;
+    public bool Matches(WriteRequest request, string value) =>
+        Match?.Invoke(request, value) ?? value == "saved-" + request.Plan.Payload;
 
     public bool CanReview(AgentIdentity reviewer, WriteRequest request) => reviewer == Reviewer;
 

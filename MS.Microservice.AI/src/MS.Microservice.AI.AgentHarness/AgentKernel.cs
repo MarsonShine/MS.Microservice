@@ -38,6 +38,7 @@ public sealed partial class AgentKernel
     public async Task<RunSnapshot> StartAsync(string requestId, string goal, string inputVersion,
         CancellationToken token = default)
     {
+        AgentRuntime.RequireIndependentExecution();
         ArgumentException.ThrowIfNullOrWhiteSpace(inputVersion);
         var key = Authorize(requestId);
         var initial = new RunState(key, Guid.NewGuid(), inputVersion, profile, runtime.Start(goal));
@@ -72,6 +73,7 @@ public sealed partial class AgentKernel
 
     private async Task<RunSnapshot> AdvanceAsync(string requestId, long expectedVersion, bool run, CancellationToken token)
     {
+        AgentRuntime.RequireIndependentExecution();
         var state = await LoadAsync(requestId, token).ConfigureAwait(false);
         if (state.Version != expectedVersion || !profile.Matches(state.Profile))
         {
@@ -120,7 +122,7 @@ public sealed partial class AgentKernel
             return await PrepareAsync(state, write, token).ConfigureAwait(false);
         }
 
-        var reserved = runtime.Reserve(state.Loop);
+        var reserved = runtime.Reserve(state.Loop, state.Actions);
         if (reserved.StopReason.HasValue)
         {
             return await journal.TrySaveAsync(state.Finish(reserved), RunEventKind.Stopped, token).ConfigureAwait(false);
@@ -155,7 +157,7 @@ public sealed partial class AgentKernel
         }
 
         var progress = ProgressTracker.Restore(reserved.Steps);
-        var result = await runtime.ExecuteAsync(reserved, progress, token).ConfigureAwait(false);
+        var result = await runtime.ExecuteAsync(reserved, progress, current.Actions, token).ConfigureAwait(false);
         return await SaveResultAsync(current, result, token).ConfigureAwait(false);
     }
 
@@ -199,19 +201,18 @@ public sealed partial class AgentKernel
         return new RunKey(definition.Domain, actor, requestId);
     }
 
-    private bool CanSeeEvidence(RunState state) =>
-        definition.Authorization.CanRun(actor, definition.Domain)
-        && state.Actions.All(action => definition.Authorization.CanUse(actor, definition.Domain, action.Request.Tool, null)
-            && definition.Authorization.CanUse(actor, definition.Domain, action.Request.Tool, action.Request.Argument))
-        && state.Loop.Steps.OfType<ToolObservation>().All(item =>
-            definition.Authorization.CanUse(actor, definition.Domain, item.Request.ToolName, null) &&
-            definition.Authorization.CanUse(actor, definition.Domain, item.Request.ToolName, item.Request.Query));
+    private bool CanSeeEvidence(RunState state) => runtime.CanSeeEvidence(state.Loop, state.Actions);
 
     private RunSnapshot Snapshot(RunState state)
     {
         var compatible = profile.Matches(state.Profile);
         var status = compatible || state.Loop.StopReason.HasValue ? state.Status : RunStatus.Incompatible;
         var visible = CanSeeEvidence(state);
+        if (!visible && state.Status == RunStatus.Succeeded)
+        {
+            throw new UnauthorizedAccessException("当前身份无权读取该结果所依据的证据。");
+        }
+
         return new RunSnapshot(state.Id, state.Version, visible ? state.Loop.Goal : string.Empty, state.InputVersion,
             state.Profile.Version, status, state.Loop.StopReason, state.Loop.Deadline, state.Profile.Limits,
             state.Loop.Usage, state.Owner?.Id, visible ? [.. state.Loop.Steps] : [],

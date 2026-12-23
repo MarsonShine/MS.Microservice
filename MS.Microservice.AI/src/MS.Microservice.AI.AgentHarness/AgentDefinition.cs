@@ -135,6 +135,24 @@ public sealed class AgentDefinition
     internal ImmutableArray<string> VisibleTools(AgentIdentity actor) =>
         [.. toolNames.Where(name => Authorization.CanUse(actor, Domain, name, null))];
 
+    internal bool CanReadEvidence(AgentIdentity actor, string tool, string argument) =>
+        Authorization is IEvidenceAccess access
+            ? access.CanReadEvidence(actor, Domain, tool, argument)
+            : Authorization.CanUse(actor, Domain, tool, null) && Authorization.CanUse(actor, Domain, tool, argument);
+
+    internal static bool Accepts(Func<string, bool> check, string value)
+    {
+        try
+        {
+            return check(value);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // 校验器可能直接解析业务数据。解析失败时，不能把原文或异常消息当成可用证据。
+            return false;
+        }
+    }
+
     internal AgentStopReason? CheckRead(AgentIdentity actor, ReadTool request) =>
         CheckTool<QueryTool>(actor, request.ToolName, request.Query);
 
@@ -145,7 +163,7 @@ public sealed class AgentDefinition
         where TTool : AgentTool
     {
         if (string.IsNullOrWhiteSpace(name) || !Tools.TryGetValue(name, out var tool) ||
-            tool is not TTool || argument is null || !tool.Contract.AcceptsInput(argument))
+            tool is not TTool || argument is null || !Accepts(tool.Contract.AcceptsInput, argument))
         {
             return AgentStopReason.InvalidProposal;
         }

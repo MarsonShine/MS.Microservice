@@ -36,19 +36,22 @@ public sealed class AgentLoop
     /// <summary>每次调用使用独立的观察记录和预算。调用方取消时，未执行的提案不会继续调度。</summary>
     public async Task<AgentRunResult> RunAsync(string goal, CancellationToken cancellationToken = default)
     {
+        AgentRuntime.RequireIndependentExecution();
         var state = runtime.Start(goal);
         var progress = new ProgressTracker();
         while (state.StopReason is null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            state = runtime.Reserve(state);
+            state = runtime.Reserve(state, []);
             if (state.StopReason is null)
             {
-                state = await runtime.ExecuteAsync(state, progress, cancellationToken).ConfigureAwait(false);
+                state = await runtime.ExecuteAsync(state, progress, [], cancellationToken).ConfigureAwait(false);
             }
         }
 
-        return new AgentRunResult(state.StopReason.Value, [.. state.Steps])
+        var visible = runtime.CanSeeEvidence(state, []);
+        return new AgentRunResult(visible ? state.StopReason.Value : AgentStopReason.AccessDenied,
+            visible ? [.. state.Steps] : [])
         {
             Usage = state.Usage
         };

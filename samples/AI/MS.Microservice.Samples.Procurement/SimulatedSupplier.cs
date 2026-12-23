@@ -13,11 +13,13 @@ public sealed class SimulatedSupplier
 {
     private readonly string file;
     private readonly string revocation;
+    private readonly string disabled;
     private static readonly Quote OutOfStock = new("A", PurchaseRules.Product, PurchaseRules.Quantity, 0, 450m, 1);
 
     public SimulatedSupplier(string directory)
     {
         file = Path.Combine(Directory.CreateDirectory(directory).FullName, "supplier.json");
+        disabled = Path.Combine(directory, "buyer.disabled");
         revocation = Path.Combine(directory, "submit.revoked");
     }
 
@@ -51,7 +53,9 @@ public sealed class SimulatedSupplier
     }
 
     // 查看回放只需要当前授权和快照。模拟权限单独保存，供应商账本离线时仍能查阅历史。
-    public bool CanSubmit => !File.Exists(revocation);
+    public bool CanRun => !File.Exists(disabled);
+    public bool CanSubmit => CanRun && !File.Exists(revocation);
+    public void DisableBuyer() => File.WriteAllText(disabled, "disabled");
     public void Revoke() => File.WriteAllText(revocation, "revoked");
 
     internal TargetVerdict Check(WriteRequest request) => Check(Read(), request);

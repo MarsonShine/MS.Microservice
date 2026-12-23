@@ -193,9 +193,25 @@ public sealed class ModelBoundaryTests
         var result = await scenario.Create(services, Limits).RunAsync("item");
 
         Assert.Equal(AgentStopReason.AccessDenied, result.StopReason);
+        Assert.Empty(result.Steps);
         Assert.Single(transport.Bodies);
         Assert.Single(scenario.Tool.Queries);
         Assert.Equal(1, result.Usage.Requests);
+    }
+
+    [Fact]
+    public async Task TruncatedProviderEnvelopeIsNotAnActionToCorrect()
+    {
+        using var transport = new Transport("truncated");
+        using var services = CreateServices(transport);
+        var scenario = new Scenario();
+        var result = await scenario.Create(services, Limits, new ModelPricing(1m, .01m, .02m)).RunAsync("item");
+        Assert.Equal(AgentStopReason.ModelFailed, result.StopReason);
+        Assert.Equal(ModelFailure.Permanent, Assert.Single(result.Steps.OfType<ModelAttemptStep>()).Failure);
+        Assert.Single(transport.Bodies);
+        Assert.Equal(1m, result.Usage.Cost);
+        Assert.Equal(1, result.Usage.UnreportedRequests);
+        Assert.Empty(scenario.Tool.Queries);
     }
 
     [Fact]
@@ -240,6 +256,87 @@ public sealed class ModelBoundaryTests
         Assert.DoesNotContain("Payload", data.GetRawText());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingOrBrokenProjectionNeverFallsBackToOriginalEvidence(bool broken)
+    {
+        using var transport = new Transport(Read);
+        using var services = CreateServices(transport);
+        var query = new LookupTool("stock", _ => "private-read");
+        var contract = new ToolContract("stock", "1", "查询", _ => true, _ => true)
+        {
+            ModelValue = broken ? _ => throw new JsonException("private") : null
+        };
+        var definition = new AgentDefinition("stock", "1", Limits, new TestAccess(), new StockVerifier(),
+            [new QueryTool(contract, query)], model: Gateway(services));
+        var result = await new AgentLoop(definition, Actor).RunAsync("item");
+        Assert.Equal(AgentStopReason.ContextUnavailable, result.StopReason);
+        Assert.Single(transport.Bodies);
+        Assert.Single(query.Queries);
+    }
+
+    [Fact]
+    public async Task CorrectionsFallbackAndRetriesSeeOnlyProjectedFields()
+    {
+        using var directory = new TestDirectory();
+        using var scenario = new WriteScenario();
+        var answer = Answer.Replace("[2]", "[2,4]");
+        using var transport = new Transport(answer.Replace("12", "99"), "unsupported", "transient", answer);
+        using var services = CreateServices(transport);
+        var read = new QueryTool(new ToolContract("stock", "1", "查库存", _ => true, _ => true)
+        {
+            ModelValue = value => JsonDocumentValue(value, "Count")
+        }, new LookupTool("stock", _ => """{"Count":"12","Owner":"private-owner"}"""));
+        var save = WriteScenario.Contract with
+        {
+            AcceptsOutput = _ => true,
+            ModelValue = value => JsonDocumentValue(value, "Status")
+        };
+        scenario.Send = request => ValueTask.FromResult(WriteScenario.Receipt(request, WriteOutcome.Confirmed,
+            """{"Status":"done","Nested":{"Operation":"private-operation"}}"""));
+        scenario.Match = (_, value) => value.Contains("private-operation");
+        var definition = new AgentDefinition("warehouse", "1", Limits, scenario.Access, new PrivateVerifier(),
+            [read, new SafeWriteTool(save, scenario, scenario.Policy)], model: Gateway(services),
+            requiredStep: context => context.Observations.IsEmpty ? new ReadTool("stock", "private-argument")
+                : context.Writes.IsEmpty ? new WriteTool("save", "A") : null);
+        var host = new AgentKernel(definition, Actor, directory.Open());
+        var start = await host.StartAsync("id", "item", "1");
+        var result = await host.RunAsync("id", start.Version);
+        Assert.Equal(RunStatus.Succeeded, result.Status);
+        Assert.Equal(4, transport.Bodies.Count);
+        Assert.Single(scenario.Sends);
+        Assert.All(transport.Bodies, body =>
+        {
+            var text = Messages(body)[1].GetProperty("content").GetString()!;
+            Assert.DoesNotContain("private-", text);
+            var data = JsonSerializer.Deserialize<JsonElement>(text);
+            Assert.Equal("12", data.GetProperty("Observations")[0].GetProperty("Value").GetString());
+            Assert.Equal("done", data.GetProperty("Writes")[0].GetProperty("Value").GetString());
+        });
+    }
+
+    private static string JsonDocumentValue(string value, string key) =>
+        JsonSerializer.Deserialize<JsonElement>(value).GetProperty(key).GetString()!;
+
+    private sealed class PrivateVerifier : IGoalVerifier
+    {
+        public GoalVerification Verify(AgentContext context, SubmitAnswer candidate)
+        {
+            var original = context.Observations[0].Value!.Contains("private-owner") &&
+                context.Writes[0].Value.Contains("private-operation");
+            return original && candidate.Answer == "12" ? new GoalVerification(GoalVerdict.Accepted)
+                : new GoalVerification(GoalVerdict.Revise, "private-feedback");
+        }
+    }
+
+    private static ChatModelGateway Gateway(IServiceProvider services)
+    {
+        var provider = services.GetRequiredService<IAIProviderFactory>().GetRequiredChatProvider("OpenAI");
+        var model = new AIResolvedModel { Provider = "OpenAI", Model = "offline" };
+        return new ChatModelGateway(provider, model, "核对库存。");
+    }
+
     private static JsonElement Messages(JsonElement body) => body.GetProperty("messages");
 
     private sealed class Scenario(string value = "12") : IAgentAuthorization
@@ -261,7 +358,10 @@ public sealed class ModelBoundaryTests
             var model = new AIResolvedModel { Provider = "OpenAI", Model = "offline", MaxRetryAttempts = 5 };
             var gateway = new ChatModelGateway(provider, model, "核对库存。", pricing);
             var contract = new ToolContract("stock", "1", "按编号查询库存",
-                input => input is "item" or "outside", output => int.TryParse(output, out _));
+                input => input is "item" or "outside", output => int.TryParse(output, out _))
+            {
+                ModelValue = value => value
+            };
             return new AgentLoop(new AgentDefinition("stock", "1", limits, this, new StockVerifier(),
                 [new QueryTool(contract, Tool)], model: gateway), Actor);
         }
@@ -298,6 +398,10 @@ public sealed class ModelBoundaryTests
             Bodies.Add(await request.Content!.ReadFromJsonAsync<JsonElement>(token));
             return reply switch
             {
+                "truncated" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{")
+                },
                 "unsupported" => new HttpResponseMessage(HttpStatusCode.BadRequest)
                 {
                     Content = JsonContent.Create(new { error = new { message = "unsupported response_format" } })

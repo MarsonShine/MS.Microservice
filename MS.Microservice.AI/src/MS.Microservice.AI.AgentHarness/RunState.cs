@@ -55,10 +55,10 @@ internal sealed record RunState(
         AgentStopReason.Cancelled => RunStatus.Cancelled,
         not null => RunStatus.Failed,
         _ when Owner is not null => RunStatus.Executing,
-        _ when Pending?.Status == WriteStatus.WaitingApproval => RunStatus.WaitingApproval,
         _ when Pending?.Status == WriteStatus.Pending => RunStatus.WaitingExternal,
         _ when NeedsEvidence => RunStatus.NeedsReconciliation,
         _ when Paused => RunStatus.Paused,
+        _ when Pending?.Status == WriteStatus.WaitingApproval => RunStatus.WaitingApproval,
         _ => RunStatus.Running
     };
 

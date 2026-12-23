@@ -8,6 +8,72 @@ public sealed class SafeWriteTests : IDisposable
 {
     private readonly WriteScenario scenario = new();
 
+    [Fact]
+    public async Task AnUnreadableReceiptCannotProveThatAWriteWasNotApplied()
+    {
+        scenario.Match = (_, _) => throw new InvalidOperationException("private");
+        var pending = await scenario.StartAsync();
+        Assert.Equal(RunStatus.NeedsReconciliation, pending.Status);
+        Assert.Null(pending.ExecutionId);
+        Assert.Empty(pending.Steps.OfType<WriteObservation>());
+        scenario.Match = null;
+        var request = Assert.Single(scenario.Sends);
+        var checkedRun = await scenario.Open().ReconcileAsync(Id, pending.Version, request.OperationId);
+        Assert.Equal(WriteStatus.Confirmed, Assert.Single(checkedRun.Actions).Status);
+        Assert.Single(scenario.Sends);
+        Assert.Single(scenario.Records);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PauseDuringSendSurvivesRestartAndAllowsOnlyNecessaryChecks(bool lost, bool cancel)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scenario.Send = async request =>
+        {
+            var receipt = scenario.Apply(request);
+            entered.SetResult();
+            await release.Task;
+            return lost ? throw new TimeoutException() : receipt;
+        };
+        var running = scenario.StartAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var kernel = scenario.Open();
+        var sending = await kernel.GetAsync(Id);
+        var paused = await kernel.PauseAsync(Id, sending.Version);
+        if (cancel)
+        {
+            await kernel.CancelAsync(Id, paused.Version);
+        }
+
+        release.SetResult();
+        var result = await running;
+        Assert.True(paused.PauseRequested);
+        Assert.Equal(sending.ExecutionId, paused.ExecutionId);
+        Assert.True((await scenario.Open().GetAsync(Id)).PauseRequested);
+        if (lost)
+        {
+            Assert.Equal(RunStatus.NeedsReconciliation, result.Status);
+            var waiting = await scenario.Open().ResumeAsync(Id, result.Version);
+            Assert.Equal(result.Version, waiting.Version);
+            result = await scenario.Open().ReconcileAsync(Id, waiting.Version, scenario.Sends[0].OperationId);
+            Assert.Single(scenario.Checks);
+        }
+
+        Assert.Equal(cancel ? RunStatus.Cancelled : RunStatus.Paused, result.Status);
+        Assert.Single(result.Steps.OfType<WriteObservation>());
+        Assert.Equal(result.Version, (await kernel.RunAsync(Id, result.Version)).Version);
+        Assert.Single(scenario.Decisions);
+        var resumed = await kernel.ResumeAsync(Id, result.Version);
+        var final = await kernel.RunAsync(Id, resumed.Version);
+        Assert.Equal(cancel ? RunStatus.Cancelled : RunStatus.Succeeded, final.Status);
+        Assert.Single(scenario.Records);
+        Assert.Single(scenario.Sends);
+    }
+
     [Theory]
     [InlineData("timeout")]
     [InlineData("wrong-key")]

@@ -49,7 +49,7 @@ public sealed class WarrantyDemo : IAgentAuthorization
                 JsonSerializer.Deserialize<Terms>(value) is { Months: > 0 and <= 120 })
         };
         var limits = new AgentLimits(20, 9, 10, 6, TimeSpan.FromMinutes(2));
-        var definition = new AgentDefinition(DomainName, "v1", limits, this, rules, tools,
+        var definition = new AgentDefinition(DomainName, "v1.1", limits, this, rules, tools,
             model is null ? new WarrantyScript(Today) : null, model);
         Kernel = new AgentKernel(definition, Customer, store);
     }
@@ -69,8 +69,34 @@ public sealed class WarrantyDemo : IAgentAuthorization
             purchase.Buyer == actor.SubjectId));
 
     private QueryTool Register(string name, string usage, Func<string, bool> accepts) =>
-        new(new ToolContract(name, "v1", usage, id => id == WarrantyRules.Device, accepts),
+        new(new ToolContract(name, "v1", usage, id => id == WarrantyRules.Device, accepts)
+        {
+            ModelValue = name == "terms" ? VisibleTerms : VisiblePurchase
+        },
             new Lookup(name, Read), TimeSpan.FromSeconds(3));
+
+    private static string VisiblePurchase(string value)
+    {
+        var proof = JsonSerializer.Deserialize<Purchase>(value)!;
+        return JsonSerializer.Serialize(new
+        {
+            proof.Device,
+            proof.Model,
+            proof.PurchasedOn
+        });
+    }
+
+    private static string VisibleTerms(string value)
+    {
+        var terms = JsonSerializer.Deserialize<Terms>(value)!;
+        return JsonSerializer.Serialize(new
+        {
+            terms.Model,
+            terms.EffectiveFrom,
+            terms.EffectiveTo,
+            terms.Months
+        });
+    }
 
     private string? Read(string tool)
     {

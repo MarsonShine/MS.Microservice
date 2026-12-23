@@ -26,7 +26,10 @@ public enum AgentStopReason
     ApprovalDeclined,
     ApprovalExpired,
     ApprovalMismatch,
-    TargetBlocked
+    TargetBlocked,
+    ToolFailed,
+    VerifierFailed,
+    ContextUnavailable
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]

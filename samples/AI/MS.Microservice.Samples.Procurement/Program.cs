@@ -46,6 +46,17 @@ try
         case "quote510":
             supplier.Reprice(command == "quote490" ? 490 : 510);
             break;
+        case "inspect":
+            var result = await demo.InspectOrderAsync();
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                result.Version,
+                Status = result.Status.ToString()
+            }));
+            return 0;
+        case "disable":
+            supplier.DisableBuyer();
+            return 0;
         case "revoke":
             supplier.Revoke();
             break;
@@ -76,7 +87,19 @@ try
     var replay = await demo.Kernel.ReplayAsync(RequestId);
     var approval = replay.Snapshot.Status == RunStatus.WaitingApproval && command != "replay"
         ? await demo.Kernel.GetApprovalAsync(RequestId, Manager) : null;
-    Console.WriteLine(Diagnostics.Describe(replay, command == "replay" ? null : supplier.Inspect(), approval));
+    object? business = null;
+    if (command != "replay")
+    {
+        var summary = supplier.Inspect();
+        business = supplier.CanSubmit ? summary : new
+        {
+            summary.SubmitCalls,
+            summary.OrderCount,
+            summary.CanSubmit
+        };
+    }
+
+    Console.WriteLine(Diagnostics.Describe(replay, business, approval));
     return 0;
 }
 catch (Exception error) when (error is ArgumentException or FormatException or KeyNotFoundException or UnauthorizedAccessException)

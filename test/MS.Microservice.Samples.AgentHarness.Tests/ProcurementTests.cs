@@ -20,6 +20,59 @@ public sealed class ProcurementTests : IDisposable
     }
 
     [Fact]
+    public async Task AnInspectorCanOnlyCheckTheBoundOrderAfterTheBuyerLeaves()
+    {
+        var preview = await ApprovedAsync();
+        var lost = await env.Open(Fault.LoseOrderReceipt).ContinueAsync();
+        env.Supplier().DisableBuyer();
+        var demo = env.Open();
+        var host = demo.Kernel;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetAsync(RequestId));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetReconciliationAsync(RequestId, Manager));
+        var foreign = Inspector with
+        {
+            TenantId = "other"
+        };
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetReconciliationAsync(RequestId, foreign));
+        var ticket = await host.GetReconciliationAsync(RequestId, Inspector);
+        Assert.Equal(preview.Request.OperationId, ticket.OperationId);
+        Assert.Equal(lost.RunId, ticket.RunId);
+        foreach (var invalid in new[] { ticket with { OperationId = Guid.NewGuid() },
+            ticket with { RunId = Guid.NewGuid() }, ticket with { Version = ticket.Version - 1 } })
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => host.ReconcileAsAsync(RequestId, Inspector, invalid));
+        }
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.ReconcileAsAsync(RequestId, Manager, ticket));
+        var checkedOrder = await demo.InspectOrderAsync();
+        Assert.Equal(RunStatus.Running, checkedOrder.Status);
+        Assert.Equal(lost.Version + 2, checkedOrder.Version);
+        Assert.Equal(ticket.OperationId, checkedOrder.OperationId);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => demo.ContinueAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => demo.InspectOrderAsync());
+        Assert.Equal(1, env.Supplier().Inspect().OrderCount);
+        Assert.Equal(1, env.Supplier().Inspect().SubmitCalls);
+    }
+
+    [Fact]
+    public async Task ARevokedBuyerDoesNotNeedThePrivateOrderToRequestAStatusCheck()
+    {
+        await ApprovedAsync();
+        var lost = await env.Open(Fault.LoseOrderReceipt).ContinueAsync();
+        env.Supplier().Revoke();
+        var current = await env.Open().Kernel.GetAsync(RequestId);
+        Assert.Empty(current.Actions);
+        var checkedOrder = await env.Open().ReconcileAsync();
+        Assert.Equal(RunStatus.Running, checkedOrder.Status);
+        Assert.Empty(checkedOrder.Actions);
+        Assert.Equal(lost.Usage, checkedOrder.Usage);
+        var business = env.Supplier().Inspect();
+        Assert.False(business.CanSubmit);
+        Assert.Equal(1, business.OrderCount);
+        Assert.Equal(1, business.SubmitCalls);
+    }
+
+    [Fact]
     public async Task FiveKeyboardsRequireEvidenceFromTheSelectedSupplier()
     {
         var preview = await ApprovedAsync();

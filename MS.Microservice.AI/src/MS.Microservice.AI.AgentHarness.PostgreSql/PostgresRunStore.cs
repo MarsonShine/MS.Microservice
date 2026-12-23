@@ -29,6 +29,12 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
     public async ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next,
         RunEvent entry, CancellationToken token)
     {
+        // Npgsql 默认加入环境事务。此时 SQL 即便返回成功，另一条连接也未必能读到发送意图。
+        if (System.Transactions.Transaction.Current is not null)
+        {
+            throw new InvalidOperationException("运行快照和事件必须在调用方事务之外提交。");
+        }
+
         if (next.Version != checked(expectedVersion + 1) || entry.Version != next.Version)
         {
             throw new ArgumentException("快照与事件必须同时递增一个版本。");

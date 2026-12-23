@@ -64,6 +64,14 @@ public sealed class DomainBoundaryTests
         Assert.Equal(PurchaseRules.Answer, completed.Answer?.Answer);
         Assert.Equal(buyer.Calls, completed.Usage.Requests);
         Assert.Equal(1, env.Supplier().Inspect().OrderCount);
+        var receipt = buyer.Inputs[^1].Context.Writes[^1];
+        Assert.Equal(Guid.Empty, receipt.OperationId);
+        Assert.Null(receipt.ApprovalId);
+        Assert.DoesNotContain("OperationId", receipt.Value);
+        Assert.DoesNotContain(completed.Actions[^1].Request.OperationId.ToString(), receipt.Value);
+        var proof = warranty.Inputs[^1].Context.Observations.Single(o => o.Request.ToolName == "supplement");
+        Assert.DoesNotContain("Tenant", proof.Value);
+        Assert.DoesNotContain("Buyer", proof.Value);
     }
 
     [Fact]

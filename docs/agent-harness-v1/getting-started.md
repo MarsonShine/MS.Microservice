@@ -108,6 +108,28 @@ dotnet $procurement reconcile $lost
 
 `status` 可见已经存在一张订单。`recover` 只解除原执行者的占用。`offline` 模拟核对服务不可用，运行应留在 `NeedsReconciliation`。随后核对成功才可接续。检查 `DraftCalls`、`SubmitCalls`、`DraftCount` 和 `OrderCount` 都为 1。
 
+### 订单已生效，采购人已离职
+
+先在新目录中模拟订单回执丢失。核对人使用独立身份取得原操作的标识，核实后只输出版本和状态。即使显示 `Running`，也只表示已核清写入，原采购人仍然不能再推进任务。
+
+```powershell
+$left = Join-Path $work 'left'
+$p = dotnet $procurement start $left | ConvertFrom-Json
+dotnet $procurement approve $left $p.Approval.ApprovalId
+dotnet $procurement run-lost $left
+dotnet $procurement disable $left
+dotnet $procurement inspect $left
+```
+
+使用原发起人的可信范围创建 `AgentKernel`。由宿主认证核对人，再依次调用 `GetReconciliationAsync` 和 `ReconcileAsAsync`。两次都检查 `IReconciliationAccess`，后一次还会核对运行、操作和版本。提交人工结论用 `ResolveAsAsync`，并额外配置 `IResultReview`。不要把命令行里模拟身份切换的做法搬到生产接口。
+
+### V1.1 的运行限制
+
+- 先结束宿主的业务事务。环境事务内的启动、推进、审批、控制和核对会抛出 `InvalidOperationException`。外部写入不能随着调用方回滚，发送意图必须先独立提交。
+- `CanUse` 决定是否执行工具。可选的 `IEvidenceAccess` 只决定能否查看指定证据，未提供时沿用原资源权限。已完成的成功记录失去读权时拒绝访问，恢复权限后仍能读取原结论。
+- 如果在高风险批准已消费、处理器尚未调用时暂停，恢复后需重新批准同一请求。若已经发出，先按原键核对。取消会阻止新动作，仍须记录已经发生的业务效果。
+- 受信脚本和验收器可以读取原始证据。把模型接到 `IModelGateway`，为每个 `ToolContract` 指定 `ModelValue`，按需指定 `ModelArgument`。未声明可见值或转换失败会停止发送。目标和工具说明也会发给提供商，不能包含私有原文。
+
 ## 把骨架用于自己的领域
 
 1. **写出验收条件。** 列清结果、证据、有效期和无法继续时的处理方式。领域项目只引用 `AgentHarness.Abstractions`，将能由代码判断的条件放进 `IGoalVerifier`。先测伪造结论、过期证据和引用错位。

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using MS.Microservice.AI.AgentHarness.Abstractions;
+using System.Transactions;
 using Xunit;
 
 namespace MS.Microservice.AI.AgentHarness.PostgreSql.Tests;
@@ -7,6 +8,67 @@ namespace MS.Microservice.AI.AgentHarness.PostgreSql.Tests;
 public sealed class WriteRecoveryTests
 {
     private static readonly AgentIdentity Actor = new("tenant", "buyer", "agent");
+
+    [DatabaseFact]
+    public async Task ACallerRollbackCannotEraseTheIntentOfAnExternalWrite()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var provider = new Provider(id);
+        var sends = new List<(Guid Operation, bool Enlisted, bool Visible)>();
+        provider.BeforeSend = async request =>
+        {
+            var enlisted = Transaction.Current is not null;
+            using var isolated = new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
+            await using var observer = DatabaseFactAttribute.Open();
+            var run = await provider.Open(new PostgresRunStore(observer)).GetAsync(id);
+            var visible = run.Actions.Any(action => action.Request == request && action.Status == WriteStatus.Sending);
+            sends.Add((request.OperationId, enlisted, visible));
+        };
+
+        try
+        {
+            await using var db = DatabaseFactAttribute.Open();
+            var host = provider.Open(new PostgresRunStore(db));
+            var initial = await host.StartAsync(id, "save", "1");
+            Exception? error;
+            using (var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+            {
+                error = await Record.ExceptionAsync(() => host.RunAsync(id, initial.Version));
+                // 模拟调用者回滚。外部账本独立于数据库，已发送的写入不会跟着撤销。
+            }
+
+            await using var fresh = DatabaseFactAttribute.Open();
+            var restarted = provider.Open(new PostgresRunStore(fresh));
+            var before = await restarted.ReplayAsync(id);
+            Assert.Equal(initial.Version, before.Snapshot.Version);
+            Assert.Equal(initial.Usage, before.Snapshot.Usage);
+            var started = Assert.Single(before.Events);
+            using (var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+            {
+                var store = new PostgresRunStore(fresh);
+                var key = new RunKey("crash", Actor, id);
+                var row = await store.ReadAsync(key, default);
+                Assert.NotNull(row);
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    store.TryCommitAsync(key, 0, row, started, default).AsTask());
+            }
+
+            var previous = provider.Calls();
+            var final = await restarted.RunAsync(id, before.Snapshot.Version);
+            Assert.Equal(RunStatus.Succeeded, final.Status);
+            Assert.True(error is InvalidOperationException && previous == 0,
+                $"error={error?.GetType().Name}, before={previous}, after={provider.Calls()}, " +
+                $"keys={sends.Select(s => s.Operation).Distinct().Count()}, " +
+                $"enlisted/visible={string.Join(",", sends.Select(s => (s.Enlisted, s.Visible)))}");
+            var operation = Assert.Single(final.Actions).Request.OperationId;
+            Assert.Equal((operation, false, true), Assert.Single(sends));
+            Assert.Equal(1, provider.Calls());
+        }
+        finally
+        {
+            File.Delete(provider.FilePath);
+        }
+    }
 
     [DatabaseFact]
     public async Task CrashBoundariesDoNotRepeatAnExternalEffect()
@@ -163,6 +225,11 @@ public sealed class WriteRecoveryTests
 
     private sealed class Provider(string id) : IAgentAuthorization, IGoalVerifier, IDecisionSource, IWriteHandler, IApprovalGate
     {
+        internal Func<WriteRequest, Task>? BeforeSend
+        {
+            get; set;
+        }
+
         internal string FilePath { get; } = Path.Combine(AppContext.BaseDirectory, id + ".effect");
         internal int Lookups
         {
@@ -194,6 +261,11 @@ public sealed class WriteRecoveryTests
 
         public async ValueTask<WriteReceipt> ExecuteAsync(WriteRequest request, CancellationToken token)
         {
+            if (BeforeSend is not null)
+            {
+                await BeforeSend(request);
+            }
+
             // 每次调用都追加一行。即使键相同，也能直接看出内核有没有多发一次请求。
             await File.AppendAllTextAsync(FilePath, request.Digest() + Environment.NewLine, token);
             return new WriteReceipt(request.OperationId, request.Digest(), WriteOutcome.Confirmed, "ok");

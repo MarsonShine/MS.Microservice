@@ -151,9 +151,10 @@ public sealed class RunControlTests : IDisposable
         var other = await Open().StartAsync("other", Goal, "v");
         await Open().RunAsync("other", other.Version);
         access.ToolsEnabled = false;
-        var snapshot = (await Open().ReplayAsync("other")).Snapshot;
-        Assert.Empty(snapshot.Steps);
-        Assert.Null(snapshot.Answer);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Open().ReplayAsync("other"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Open().GetAsync("other"));
+        access.ToolsEnabled = true;
+        Assert.Equal(RunStatus.Succeeded, (await Open().GetAsync("other")).Status);
     }
 
     [Fact]

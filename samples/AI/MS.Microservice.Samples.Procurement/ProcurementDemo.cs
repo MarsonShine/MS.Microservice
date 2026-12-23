@@ -6,10 +6,11 @@ using MS.Microservice.Samples.Procurement.Domain;
 namespace MS.Microservice.Samples.Procurement;
 
 /// <summary>业务数据和内核快照分别提交，可用两个进程复现订单已生效却未收到回执的场景。</summary>
-public sealed class ProcurementDemo : IAgentAuthorization
+public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
 {
     public const string DomainName = "procurement";
     public const string RequestId = "keyboards";
+    public static readonly AgentIdentity Inspector = new("tenant", "accountant", "settlement");
     public static readonly AgentIdentity Manager = new("tenant", "manager", "approval-desk");
     private static readonly AgentIdentity Buyer = new("tenant", "operator", "bot");
     private readonly SimulatedSupplier supplier;
@@ -24,30 +25,80 @@ public sealed class ProcurementDemo : IAgentAuthorization
     {
         this.supplier = supplier;
         var quote = new QueryTool(new ToolContract("quote", "1", "查指定供应商库存和含税报价", KnownSupplier,
-            value => JsonSerializer.Deserialize<Quote>(value) is { Quantity: > 0, Available: >= 0, Version: > 0 }),
+            value => JsonSerializer.Deserialize<Quote>(value) is { Quantity: > 0, Available: >= 0, Version: > 0 })
+        {
+            ModelValue = value => JsonSerializer.Serialize(QuoteFields(JsonSerializer.Deserialize<Quote>(value)!)),
+            ModelArgument = supplier => supplier
+        },
             new QuoteTool(supplier), TimeSpan.FromSeconds(5));
         var policy = new WritePolicy(TimeSpan.FromDays(1), TimeSpan.FromDays(2), TimeSpan.FromSeconds(10));
         var save = new SafeWriteTool(
             new ToolContract("save-draft", "1", "按已核实的报价保存草稿", KnownSupplier,
-                value => JsonSerializer.Deserialize<Draft>(value) is { Number.Length: > 0 }),
+                value => JsonSerializer.Deserialize<Draft>(value) is { Number.Length: > 0 })
+            {
+                ModelValue = DraftSummary
+            },
             new PurchaseWriter(supplier, false, fault, null), policy);
         var submit = new ApprovalTool(
             new ToolContract("submit-order", "1", "申请批准并提交与草稿一致的订单", KnownSupplier,
-                value => JsonSerializer.Deserialize<Order>(value) is { Number.Length: > 0 }),
+                value => JsonSerializer.Deserialize<Order>(value) is { Number.Length: > 0 })
+            {
+                ModelValue = OrderSummary
+            },
             new PurchaseWriter(supplier, true, fault, afterSubmit), policy,
             new OrderApproval(supplier, Manager), TimeSpan.FromHours(1));
         var limits = new AgentLimits(40, 18, 20, 16, TimeSpan.FromHours(4));
-        var definition = new AgentDefinition(DomainName, "v1", limits, this, new PurchaseRules(),
+        var definition = new AgentDefinition(DomainName, "v1.1", limits, this, new PurchaseRules(),
             [quote, save, submit], model is null ? new PurchaseScript() : null, model);
         Kernel = new AgentKernel(definition, Buyer, store);
     }
 
-    public bool CanRun(AgentIdentity actor, string domain) => actor == Buyer && domain == DomainName;
+    private static object QuoteFields(Quote quote) => new
+    {
+        quote.Supplier,
+        quote.Product,
+        quote.Quantity,
+        quote.Available,
+        quote.TaxIncludedTotal,
+        quote.Version
+    };
+
+    private static string DraftSummary(string value)
+    {
+        var draft = JsonSerializer.Deserialize<Draft>(value)!;
+        return JsonSerializer.Serialize(new
+        {
+            draft.Number,
+            Quote = QuoteFields(draft.Quote)
+        });
+    }
+
+    private static string OrderSummary(string value)
+    {
+        var order = JsonSerializer.Deserialize<Order>(value)!;
+        var quote = order.Draft.Quote;
+        return JsonSerializer.Serialize(new
+        {
+            order.Number,
+            Draft = order.Draft.Number,
+            quote.Supplier,
+            quote.Quantity,
+            quote.TaxIncludedTotal,
+            quote.Version
+        });
+    }
+
+    public bool CanRun(AgentIdentity actor, string domain) => actor == Buyer && domain == DomainName && supplier.CanRun;
 
     // 复核报价和提交订单是两个独立步骤。即使宿主一直在运行，提交前也要检查采购人是否仍有权限。
     public bool CanUse(AgentIdentity actor, string domain, string tool, string? argument) =>
         CanRun(actor, domain) && (argument is null || KnownSupplier(argument)) &&
         (tool is "quote" or "save-draft" || (tool == "submit-order" && supplier.CanSubmit));
+
+    public bool CanReconcile(AgentIdentity inspector, WriteRequest request) =>
+        (inspector == Inspector || inspector == Buyer && supplier.CanSubmit) &&
+        request.Scope == new RunKey(DomainName, Buyer, RequestId) &&
+        request.Tool is "save-draft" or "submit-order" && KnownSupplier(request.Argument);
 
     private static bool KnownSupplier(string supplier) => supplier is "A" or "B";
 
@@ -74,6 +125,13 @@ public sealed class ProcurementDemo : IAgentAuthorization
         return await Kernel.RunAsync(RequestId, current.Version, token);
     }
 
+    /// <summary>模拟财务人员按原键核对，只返回进度。原采购人失去运行权限后也可使用。</summary>
+    public async Task<ReconciliationTicket> InspectOrderAsync(CancellationToken token = default)
+    {
+        var ticket = await Kernel.GetReconciliationAsync(RequestId, Inspector, token);
+        return await Kernel.ReconcileAsAsync(RequestId, Inspector, ticket, token);
+    }
+
     public async Task<RunSnapshot> ReconcileAsync(CancellationToken token = default)
     {
         var current = await Kernel.GetAsync(RequestId, token);
@@ -82,9 +140,9 @@ public sealed class ProcurementDemo : IAgentAuthorization
             return current;
         }
 
-        var action = current.Actions.LastOrDefault() ?? throw new UnauthorizedAccessException("请由有权查看原请求的人员核实。");
-        var verified = await Kernel.ReconcileAsync(RequestId, current.Version, action.Request.OperationId, token);
-        return verified.Status == RunStatus.Running
-            ? await Kernel.RunAsync(RequestId, verified.Version, token) : verified;
+        var verified = await InspectOrderAsync(token);
+        return verified.Status == RunStatus.Running && supplier.CanSubmit
+            ? await Kernel.RunAsync(RequestId, verified.Version, token)
+            : await Kernel.GetAsync(RequestId, token);
     }
 }

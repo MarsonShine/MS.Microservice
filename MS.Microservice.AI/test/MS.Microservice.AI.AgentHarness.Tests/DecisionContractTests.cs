@@ -15,7 +15,10 @@ public sealed class DecisionContractTests
         var responses = 0;
         var handler = new LookupTool("get", _ => responses++ == 0 ? throw new TimeoutException() : "12");
         var gateway = new AnswerGateway();
-        var query = new QueryTool(new ToolContract("get", "v3", "读库存", x => x == "item", x => x == "12"),
+        var query = new QueryTool(new ToolContract("get", "v3", "读库存", x => x == "item", x => x == "12")
+        {
+            ModelValue = value => value
+        },
             handler, TimeSpan.FromSeconds(5));
         var limits = new AgentLimits(8, 2, 1, calls, TimeSpan.FromSeconds(30));
         var definition = new AgentDefinition("stock", "1", limits, new TestAccess(), new StockVerifier(),

@@ -88,6 +88,11 @@ public sealed class ChatModelGateway : IModelGateway
             return new ModelReply(proposal, proposal is null ? ModelFailure.InvalidOutput : null,
                 known ? usage.TotalTokens : null, cost);
         }
+        catch (JsonException)
+        {
+            // 响应外层已损坏，无法确认用量。只有成功解包后的动作格式错误才交给模型纠正。
+            return new ModelReply(null, ModelFailure.Permanent);
+        }
         catch (AIException exception) when (exception.ErrorCode == AIErrorCodes.UnsupportedResponseFormat)
         {
             return new ModelReply(null, ModelFailure.UnsupportedFormat);
