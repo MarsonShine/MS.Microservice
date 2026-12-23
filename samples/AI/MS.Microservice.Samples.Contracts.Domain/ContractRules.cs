@@ -20,6 +20,7 @@ public sealed class ContractRules : IGoalVerifier
         RespectRequiredConstructorParameters = true
     };
 
+    /// <summary>核对同一合同版本的付款期限建议。主合同和补充协议不一致时，须由已签署的确认函指明采用哪份约定。</summary>
     public GoalVerification Verify(AgentContext context, SubmitAnswer candidate)
     {
         if (context.Goal != Goal || Parse(candidate.Answer) is not { } suggestion)
@@ -63,6 +64,7 @@ public sealed class ContractRules : IGoalVerifier
             : new(GoalVerdict.Revise, "请重新核对付款天数，只引用决定本次期限的条款。");
     }
 
+    // 漏查或漏引可以补正。最新查询与原件不符、版本不符或原件未签署时，必须交给法务核实。
     private static GoalVerification? CheckEvidence(AgentContext context, SubmitAnswer candidate,
         ContractFile file, string[] sections)
     {

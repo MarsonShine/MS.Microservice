@@ -26,6 +26,7 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
             reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2));
     }
 
+    /// <summary>在调用方事务之外提交一版快照和事件。检测到环境事务时抛出 <see cref="InvalidOperationException"/>。</summary>
     public async ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next,
         RunEvent entry, CancellationToken token)
     {

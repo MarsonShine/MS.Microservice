@@ -253,6 +253,29 @@ public sealed class ModelBoundaryTests
     }
 
     [Fact]
+    public async Task EachFallbackOrRetryRequiresAnotherStepEvenAfterReopening()
+    {
+        using var directory = new TestDirectory();
+        using var transport = new Transport("unsupported", "transient", Help);
+        using var services = CreateServices(transport);
+        var definition = new AgentDefinition("stock", "1", Limits, new TestAccess(), new StockVerifier(), [],
+            model: Gateway(services));
+        AgentKernel Open() => new(definition, Actor, directory.Open());
+
+        var state = await Open().StartAsync("fallback", "item", "1");
+        for (var count = 1; count <= 3; count++)
+        {
+            state = await Open().StepAsync("fallback", state.Version);
+            Assert.Equal(count, transport.Bodies.Count);
+            Assert.Equal(count, state.Usage.SentRequests);
+            Assert.Equal(1, state.Usage.Decisions);
+            Assert.Equal(0, state.Usage.ToolCalls);
+        }
+
+        Assert.Equal(AgentStopReason.HelpRequested, state.Reason);
+    }
+
+    [Fact]
     public async Task FormatFallbackAndTransientRetryAreOneDecisionButThreeSends()
     {
         using var transport = new Transport("unsupported", "transient", Help);

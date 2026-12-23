@@ -4,6 +4,7 @@ namespace MS.Microservice.AI.AgentHarness;
 
 public sealed partial class AgentKernel
 {
+    // 先把请求内容、目标版本和操作键一起冻结。准备阶段只写运行快照，恢复时沿用原请求。
     private async Task<RunState?> PrepareAsync(RunState state, WriteTool proposal, AgentInput? original,
         CancellationToken token)
     {
@@ -71,10 +72,12 @@ public sealed partial class AgentKernel
         return await journal.TrySaveAsync(prepared, kind, token).ConfigureAwait(false);
     }
 
+    // 准备到派发之间可能经历长时间的审批，两处都要检查期限、额度和当前写权限。
     private AgentStopReason? CheckWrite(RunState state, WriteTool proposal) =>
         runtime.Budget.CheckStep(state.Loop, clock.GetUtcNow()) ?? runtime.Budget.CheckTool(state.Loop)
             ?? definition.CheckWrite(actor, proposal);
 
+    // 刚获批的请求先复核目标。只有已就绪且仍在幂等期内的请求才可以领取发送权。
     private async Task<RunState?> DispatchAsync(RunState state, WriteAction action, CancellationToken token)
     {
         var request = action.Request;
@@ -86,7 +89,7 @@ public sealed partial class AgentKernel
 
         if (definition.Tools[request.Tool] is ApprovalTool guarded)
         {
-            if (CheckApproval(state, action, false) is { } denied)
+            if (CheckApproval(state, action, consumed: false) is { } denied)
             {
                 return await StopAsync(state, denied, token).ConfigureAwait(false);
             }
@@ -109,36 +112,18 @@ public sealed partial class AgentKernel
 
         var now = clock.GetUtcNow();
         var policy = ((MutationTool)definition.Tools[request.Tool]).Policy;
-        // 记录发送意图的同一次提交会消费批准。即便进程此后退出，也只能先核对这笔写入。
-        var sending = action with
-        {
-            Status = WriteStatus.Sending,
-            Attempts = action.Attempts + 1,
-            LookupUntil = action.Attempts == 0 ? now + policy.LookupWindow : action.LookupUntil,
-            Approval = action.Approval is { } grant ? grant with
-            {
-                ConsumedAt = now
-            } : null
-        };
-        var reserved = state.Replace(sending) with
-        {
-            Owner = new Execution(Guid.NewGuid(), clock.GetUtcNow(), request.Tool),
-            Loop = AgentBudget.ReserveTool(state.Loop)
-        };
-        return await IssueAsync(reserved, null, token).ConfigureAwait(false);
+        var owner = new Execution(Guid.NewGuid(), clock.GetUtcNow(), request.Tool);
+        var reserved = state.ReserveWrite(action, policy.LookupWindow, now, owner);
+        return await IssueAsync(reserved, inspector: null, token).ConfigureAwait(false);
     }
 
+    // 领取后重新检查派发条件。查证沿用原操作键和独立期限，由 CanLookup 区分核对人授权和旧策略下的原写权限。
     private async Task<RunState?> IssueAsync(RunState reserved, AgentIdentity? inspector, CancellationToken token)
     {
         var lookup = inspector is not null;
         var intent = lookup ? RunEventKind.LookupReserved : RunEventKind.WriteReserved;
-        if (await journal.TrySaveAsync(reserved, intent, token).ConfigureAwait(false) is null)
-        {
-            return null;
-        }
-
-        var current = await journal.LoadAsync(reserved.Key, token).ConfigureAwait(false);
-        if (current.Owner != reserved.Owner)
+        var current = await journal.TryClaimAsync(reserved, intent, token).ConfigureAwait(false);
+        if (current is null)
         {
             return null;
         }
@@ -148,7 +133,7 @@ public sealed partial class AgentKernel
         var tool = (MutationTool)definition.Tools[request.Tool];
         var recorded = lookup ? RunEventKind.LookupRecorded : RunEventKind.WriteRecorded;
         var now = clock.GetUtcNow();
-        if (!lookup && tool is ApprovalTool && CheckApproval(current, action, true) is { } failure)
+        if (!lookup && tool is ApprovalTool && CheckApproval(current, action, consumed: true) is { } failure)
         {
             return await CompleteAsync(current, s => s.Replace(action with
             {
@@ -164,9 +149,7 @@ public sealed partial class AgentKernel
             current.CancelRequested || current.Paused || now >= current.Loop.Deadline || now >= action.RetryUntil;
         if (denied.HasValue || blocked)
         {
-            // 领取后条件发生变化，尚未外调，可以确定本次没有写入。
-            return await CompleteAsync(current, s => SkipCall(s, lookup, denied), recorded, token,
-                lookupDispatched: lookup ? false : null).ConfigureAwait(false);
+            return await SkipCallAsync(current, lookup, denied, token).ConfigureAwait(false);
         }
 
         var deadline = lookup ? action.LookupUntil : current.Loop.Deadline;
@@ -175,8 +158,7 @@ public sealed partial class AgentKernel
         token.ThrowIfCancellationRequested();
         if (!dispatched)
         {
-            return await CompleteAsync(current, s => SkipCall(s, lookup, AgentStopReason.ToolFailed), recorded, token,
-                lookupDispatched: lookup ? false : null).ConfigureAwait(false);
+            return await SkipCallAsync(current, lookup, AgentStopReason.ToolFailed, token).ConfigureAwait(false);
         }
 
         // 匹配回执只做一次。提交遇到暂停或取消时，用同一份已验证的事实重新计算状态。
@@ -185,45 +167,35 @@ public sealed partial class AgentKernel
             lookupDispatched: lookup ? true : null).ConfigureAwait(false);
     }
 
-    private RunState SkipCall(RunState state, bool lookup, AgentStopReason? denied)
+    // 只在确定未调用处理器时退回预留。提交冲突后按最新控制请求重新判断是否需要重批。
+    private Task<RunState?> SkipCallAsync(RunState claim, bool lookup, AgentStopReason? denied, CancellationToken token)
     {
-        var action = state.Pending!;
         if (lookup)
         {
-            return state.Replace(action with
+            return CompleteAsync(claim, state => state.SkipLookup(), RunEventKind.LookupRecorded, token,
+                lookupDispatched: false);
+        }
+
+        return CompleteAsync(claim, FinishUnsentWrite, RunEventKind.WriteRecorded, token);
+
+        RunState FinishUnsentWrite(RunState state)
+        {
+            var action = state.Pending!;
+            if (state.CancelRequested || state.Paused)
             {
-                Status = WriteStatus.Uncertain,
-                Lookups = action.Lookups - 1
-            }).Finish(state.Loop);
-        }
+                // 原批准已在领取时消费。暂停后只能重批同一个请求，且不能延长有效期。
+                var replacement = !state.CancelRequested && action.Approval is { } grant
+                    ? new ApprovalRecord(Guid.NewGuid(), grant.RequestDigest, grant.ExpiresAt) : null;
+                return state.SkipWrite(reason: null, replacement);
+            }
 
-        // 只有仍持有执行权且尚未调用处理器的进程能确认未发送。恢复进程只能按原键查证。
-        var loop = AgentBudget.ReleaseTool(state.Loop);
-        var unsent = action with
-        {
-            Status = WriteStatus.Ready,
-            Attempts = action.Attempts - 1
-        };
-        if (state.Paused && !state.CancelRequested && action.Approval is { } grant)
-        {
-            // 原批准已在领取时消费。恢复后必须重新批准同一份请求，不能延长原来的有效期。
-            unsent = unsent with
-            {
-                Status = WriteStatus.WaitingApproval,
-                Approval = new ApprovalRecord(Guid.NewGuid(), grant.RequestDigest, grant.ExpiresAt)
-            };
+            var reason = clock.GetUtcNow() >= state.Loop.Deadline ? AgentStopReason.DeadlineReached :
+                clock.GetUtcNow() >= action.RetryUntil ? AgentStopReason.IdempotencyExpired : denied ?? AgentStopReason.AccessDenied;
+            return state.SkipWrite(reason, replacement: null);
         }
-
-        if (state.CancelRequested || state.Paused)
-        {
-            return state.Replace(unsent).Finish(loop);
-        }
-
-        var reason = clock.GetUtcNow() >= state.Loop.Deadline ? AgentStopReason.DeadlineReached :
-            clock.GetUtcNow() >= action.RetryUntil ? AgentStopReason.IdempotencyExpired : denied ?? AgentStopReason.AccessDenied;
-        return state.Replace(unsent).Finish(loop.Stop(reason));
     }
 
+    // 仅在调用处理器前超时才返回未派发。进入处理器后即使没有回执，也必须保留原键供后续查证。
     private async ValueTask<(bool Dispatched, WriteReceipt? Receipt)> CallAsync(MutationTool tool, WriteRequest request, bool lookup,
         TimeSpan timeout, CancellationToken token)
     {

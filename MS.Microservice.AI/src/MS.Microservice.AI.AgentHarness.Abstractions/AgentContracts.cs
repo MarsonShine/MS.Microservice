@@ -10,7 +10,7 @@ public sealed record AgentContext(
     ImmutableList<ToolObservation> Observations,
     string? Feedback)
 {
-    /// <summary>只有受信脚本、写入准备和验收器可使用原文。模型上下文不保留该字段。</summary>
+    /// <summary>向受信的领域代码提供原始资料。发送给模型的上下文不保留该字段。</summary>
     [JsonIgnore]
     public AgentInput? Input
     {
@@ -30,7 +30,7 @@ public abstract record AgentProposal;
 
 public sealed record ReadTool(string ToolName, string Query) : AgentProposal;
 
-/// <summary>提交候选答案。证据编号指向本次运行中的读取步骤，例如首次决策后取得的证据编号为 2。</summary>
+/// <summary>提交候选答案，并引用本次可见的非空查询结果或已确认的写入回执。步号沿用原记录，筛选证据后也不能重新编号。</summary>
 public sealed record SubmitAnswer(string Answer, ImmutableArray<int> EvidenceSteps) : AgentProposal;
 
 public sealed record RequestHelp(string Reason) : AgentProposal;

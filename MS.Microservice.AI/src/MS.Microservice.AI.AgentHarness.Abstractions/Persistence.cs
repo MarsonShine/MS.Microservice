@@ -116,11 +116,13 @@ public sealed record StoredRun(long Version, string Payload, DateTimeOffset? Exp
 /// <summary>版本从 1 开始。创建时预期版本为 0。只有快照、用量、执行归属和事件都提交成功，才允许执行下一步。</summary>
 public interface IRunStore
 {
+    /// <summary>读取最后提交的私有快照。未创建或已清理时返回空，仍有快照时由内核检查保留期。</summary>
     ValueTask<StoredRun?> ReadAsync(RunKey key, CancellationToken token);
 
-    /// <summary>版本冲突时返回 false，调用方需重新读取，不能继续执行手中的旧提案。</summary>
+    /// <summary>按预期版本原子提交下一版快照和同版本事件。版本冲突时返回 false，调用方须重读后再决定下一步。</summary>
     ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next, RunEvent entry, CancellationToken token);
 
+    /// <summary>按版本升序读取事件，包含指定的上界。回放时传入已读快照的版本，避免混入后续变更。</summary>
     ValueTask<ImmutableArray<RunEvent>> ReadEventsAsync(RunKey key, long throughVersion, CancellationToken token);
 }
 

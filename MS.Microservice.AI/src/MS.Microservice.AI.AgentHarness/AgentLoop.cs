@@ -2,7 +2,7 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-/// <summary>一次决策或一次查询各占一步。真实模型的每次发送还会单独计入请求额度。</summary>
+/// <summary>在内存中执行只读任务。模型重试会占用新的步骤和请求额度，仍属于同一次决策。</summary>
 public sealed class AgentLoop
 {
     private readonly AgentRuntime runtime;
@@ -23,6 +23,7 @@ public sealed class AgentLoop
         runtime = new AgentRuntime(definition, new AgentIdentity("local", "local", "local"), TimeProvider.System);
     }
 
+    /// <summary>为指定身份创建只读的内存入口。定义中含有写工具时抛出 <see cref="ArgumentException"/>。</summary>
     public AgentLoop(AgentDefinition definition, AgentIdentity actor, TimeProvider? clock = null)
     {
         if (definition.Tools.Values.Any(tool => tool is MutationTool))
@@ -37,7 +38,7 @@ public sealed class AgentLoop
     public Task<AgentRunResult> RunAsync(string goal, CancellationToken cancellationToken = default) =>
         RunCoreAsync(string.Empty, goal, null, cancellationToken);
 
-    /// <summary>供只读任务按版本加载资料。内存入口不会跨调用保存请求键或运行进度。</summary>
+    /// <summary>按请求号和内容标识加载原始资料。重复调用会重新执行，内存入口不按请求号去重。</summary>
     public Task<AgentRunResult> RunWithInputAsync(string requestId, string goal, AgentInputReference input,
         CancellationToken cancellationToken = default)
     {
@@ -45,6 +46,7 @@ public sealed class AgentLoop
         return RunCoreAsync(requestId, goal, input, cancellationToken);
     }
 
+    // 每次调用都从空历史和独立预算开始。返回前再检查一次读权，避免泄露执行期间已被撤权的证据。
     private async Task<AgentRunResult> RunCoreAsync(string requestId, string goal, AgentInputReference? input,
         CancellationToken cancellationToken)
     {

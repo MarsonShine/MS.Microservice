@@ -86,11 +86,71 @@ public sealed class InFlightControlTests
         Assert.Single(scenario.Records);
     }
 
+    [Theory]
+    [InlineData(RunEventKind.Reserved)]
+    [InlineData(RunEventKind.TargetReserved)]
+    [InlineData(RunEventKind.WriteReserved)]
+    [InlineData(RunEventKind.LookupReserved)]
+    public async Task LosingAClaimDuringCommitPreventsDispatch(RunEventKind interruptAt)
+    {
+        using var scenario = new WriteScenario();
+        using var directory = new TestDirectory();
+        var gate = new Gate();
+        var registration = new ApprovalTool(Contract, scenario, scenario.Policy, gate, TimeSpan.FromMinutes(5));
+        var definition = scenario.Definition(registration);
+        var host = new AgentKernel(definition, Actor, directory.Open(), scenario.Clock);
+        var store = new AfterCommitStore(directory.Open(), async entry =>
+        {
+            if (entry.Kind == interruptAt)
+            {
+                await host.RecoverAsync(Id, entry.Version, entry.ExecutionId!.Value);
+            }
+        });
+        scenario.Send = request =>
+        {
+            scenario.Apply(request);
+            throw new TimeoutException();
+        };
+        var worker = new AgentKernel(definition, Actor, store, scenario.Clock);
+        var start = await worker.StartAsync(Id, "save", "1");
+        var run = await worker.RunAsync(Id, start.Version);
+        if (interruptAt != RunEventKind.Reserved)
+        {
+            var preview = await host.GetApprovalAsync(Id, Reviewer);
+            var approved = await host.DecideAsync(Id, Reviewer, preview, ApprovalChoice.Approve);
+            run = await worker.RunAsync(Id, approved.Version);
+            if (interruptAt == RunEventKind.LookupReserved)
+            {
+                run = await worker.ReconcileAsync(Id, run.Version, preview.Request.OperationId);
+            }
+        }
+
+        var replay = await host.ReplayAsync(Id);
+        Assert.Null(run.ExecutionId);
+        Assert.Equal(replay.Snapshot.Version, run.Version);
+        Assert.Equal(RunEventKind.Interrupted, replay.Events[^1].Kind);
+        Assert.Equal(interruptAt, replay.Events[^2].Kind);
+        Assert.Equal(replay.Events[^2].ExecutionId, replay.Events[^1].ExecutionId);
+        Assert.Equal(interruptAt == RunEventKind.Reserved ? 0 : 1, scenario.Decisions.Count);
+        Assert.Equal(interruptAt is RunEventKind.Reserved or RunEventKind.TargetReserved ? 0 : 1, gate.Checks);
+        Assert.Equal(interruptAt == RunEventKind.LookupReserved ? 1 : 0, scenario.Sends.Count);
+        Assert.Equal(scenario.Sends.Count, scenario.Records.Count);
+        Assert.Empty(scenario.Checks);
+    }
+
     private sealed class Gate : IApprovalGate
     {
+        internal int Checks
+        {
+            get; private set;
+        }
+
         public bool CanApprove(AgentIdentity reviewer, WriteRequest request) => reviewer == Reviewer;
-        public ValueTask<TargetVerdict> CheckTargetAsync(WriteRequest request, CancellationToken token) =>
-            ValueTask.FromResult(TargetVerdict.Current);
+        public ValueTask<TargetVerdict> CheckTargetAsync(WriteRequest request, CancellationToken token)
+        {
+            Checks++;
+            return ValueTask.FromResult(TargetVerdict.Current);
+        }
     }
 }
 

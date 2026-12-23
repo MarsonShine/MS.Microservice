@@ -58,6 +58,7 @@ public sealed class SimulatedSupplier
     public void DisableBuyer() => File.WriteAllText(disabled, "disabled");
     public void Revoke() => File.WriteAllText(revocation, "revoked");
 
+    // 报价或草稿变化后可以重新准备。超出采购限制、已下单或撤权时直接阻止提交。
     internal TargetVerdict Check(WriteRequest request) => Check(Read(), request);
 
     private TargetVerdict Check(Ledger state, WriteRequest request)
@@ -72,6 +73,7 @@ public sealed class SimulatedSupplier
             draft.Number == request.Plan.Target ? TargetVerdict.Current : TargetVerdict.Changed;
     }
 
+    // 同一操作键和请求只产生一份业务结果。首次提交订单时，须在写账本的锁内再次复核报价。
     internal WriteReceipt Execute(WriteRequest request) => Commit(state =>
     {
         var submitting = request.Tool == "submit-order";
@@ -95,7 +97,6 @@ public sealed class SimulatedSupplier
         WriteReceipt result;
         if (submitting)
         {
-            // 审批后的复核和本次提交之间仍可能变价。版本比较与写订单共用一次文件提交。
             var verdict = Check(state, request);
             if (verdict != TargetVerdict.Current)
             {
@@ -126,6 +127,7 @@ public sealed class SimulatedSupplier
         return result;
     });
 
+    // 查证只读供应商账本。查不到回执时返回未知，调用方不能据此推断订单未生效。
     internal WriteReceipt Lookup(WriteRequest request)
     {
         var ledger = Read();
@@ -144,6 +146,7 @@ public sealed class SimulatedSupplier
         return JsonSerializer.Deserialize<Ledger>(input) ?? throw new InvalidDataException("供应商记录损坏。");
     }
 
+    // 业务记录和回执写进同一个文件，独立于内核的运行快照。宿主随后退出也不会撤销这次提交。
     private T Commit<T>(Func<Ledger, T> apply)
     {
         using var lease = new FileStream(file + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);

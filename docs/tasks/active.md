@@ -2,7 +2,7 @@
 Status: in_progress
 Task: T-20261223-AGENT-HARNESS-FOLLOWUP
 
-2026-12-23 [阶段验收](../validation/T-20261223-AGENT-HARNESS-FOLLOWUP/summary.md) 第四阶段含本地锁修复共 245 项通过，原 194 项无缺失。下一步固定轨迹并整理内核。
+2026-12-23 [阶段验收](../validation/T-20261223-AGENT-HARNESS-FOLLOWUP/summary.md) 第五阶段 22 条重构轨迹一致，250 项测试全部通过。下一步接入真实数据库检查，复验兼容性和全仓测试。
 
 2026-12-23 [Agent Harness V1.1 P4](../validation/T-20261223-AGENT-HARNESS-V11-P4/summary.md) 已用合同审核验证三领域复用，共享代码与 519aeef 一致。194 项 Harness 测试全部通过，全仓 4,167 项通过、160 项按原有条件跳过，0 项失败。
 

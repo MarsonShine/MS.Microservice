@@ -17,6 +17,7 @@ internal sealed record RunProfile(
     bool HasSelection = false,
     int? MaxContextCharacters = null)
 {
+    // 记录预算、模型路由、工具版本及策略等可比较的配置。按名称排序，避免注册顺序影响恢复。
     internal static RunProfile Capture(AgentDefinition definition) => new(
         definition.Version, definition.Model?.Route, definition.Model?.MaxRequestCost, definition.Required is not null,
         definition.Limits,
@@ -25,6 +26,7 @@ internal sealed record RunProfile(
                 (t as MutationTool)?.Policy, (t as ApprovalTool)?.ValidFor, (t as QueryTool)?.Timeout))],
         definition.LoadInput is not null, definition.SelectEvidence is not null, definition.MaxContextCharacters);
 
+    // 配置可逐项比较，委托只能检查是否存在。验收规则、提示词或回调语义变化时，宿主须主动升级领域版本。
     internal bool Matches(RunProfile other) => Version == other.Version && Route == other.Route &&
         RequestCost == other.RequestCost && HasRequiredStep == other.HasRequiredStep &&
         HasInput == other.HasInput && HasSelection == other.HasSelection &&
@@ -51,9 +53,11 @@ internal sealed record RunState(
 
     public ImmutableList<WriteAction> Actions { get; init; } = [];
 
+    // 同一运行串行写入。上一笔有了最终结果才会追加下一笔，所以只有末项可能未决。
     internal WriteAction? Pending => Actions.LastOrDefault() is
     { Status: not (WriteStatus.Confirmed or WriteStatus.Rejected or WriteStatus.Superseded) } action ? action : null;
 
+    // 一旦可能已发送，暂停和取消都不能代替下游回执或人工核对。
     internal bool NeedsEvidence => Pending?.Status is WriteStatus.Sending or WriteStatus.Uncertain or WriteStatus.Pending;
 
     internal RunState Replace(WriteAction action) => this with { Actions = Actions.SetItem(Actions.Count - 1, action) };
@@ -72,6 +76,7 @@ internal sealed record RunState(
         _ => RunStatus.Running
     };
 
+    // 释放本次执行权。已请求取消时，只有确认没有待核对的写入才能结束运行。
     internal RunState Finish(LoopState result) => this with
     {
         Owner = null,
@@ -117,6 +122,85 @@ internal sealed record RunState(
         return Finish(Loop);
     }
 
+    // 记录审批决定。批准后还要复核目标，拒绝则终止本次运行。
+    internal RunState RecordApproval(WriteAction action, AgentIdentity reviewer, ApprovalChoice choice, DateTimeOffset now)
+    {
+        var approved = choice == ApprovalChoice.Approve;
+        var next = Replace(action with
+        {
+            Status = approved ? WriteStatus.Approved : WriteStatus.Rejected,
+            Approval = action.Approval! with
+            {
+                Reviewer = reviewer,
+                Choice = choice,
+                DecidedAt = now
+            }
+        });
+        return approved ? next : next.Finish(Loop.Stop(AgentStopReason.ApprovalDeclined));
+    }
+
+    // 提交复核结果时，批准可能已过期或被撤销。此时即使目标未变也不能进入待发送状态。
+    internal RunState RecordTarget(WriteAction action, TargetVerdict verdict, AgentStopReason? failure)
+    {
+        if (failure.HasValue)
+        {
+            return Finish(Loop.Stop(failure.Value));
+        }
+
+        return verdict switch
+        {
+            TargetVerdict.Current => Replace(action with { Status = WriteStatus.Ready }).Finish(Loop),
+            TargetVerdict.Changed => Supersede(action),
+            _ => Replace(action with { Status = WriteStatus.Rejected }).Finish(Loop.Stop(AgentStopReason.TargetBlocked))
+        };
+    }
+
+    // 发送意图、工具额度和批准消费必须一起提交。按原键重试不能延长首次发送确定的查证窗口。
+    internal RunState ReserveWrite(WriteAction action, TimeSpan lookupWindow, DateTimeOffset now, Execution owner)
+    {
+        var sending = action with
+        {
+            Status = WriteStatus.Sending,
+            Attempts = action.Attempts + 1,
+            LookupUntil = action.Attempts == 0 ? now + lookupWindow : action.LookupUntil,
+            Approval = action.Approval is { } grant ? grant with
+            {
+                ConsumedAt = now
+            } : null
+        };
+        return Replace(sending) with
+        {
+            Owner = owner,
+            Loop = AgentBudget.ReserveTool(Loop)
+        };
+    }
+
+    // 未派发的查证只退本次查证额度，原写入的结果依然未知。
+    internal RunState SkipLookup()
+    {
+        var action = Pending!;
+        return Replace(action with
+        {
+            Status = WriteStatus.Uncertain,
+            Lookups = action.Lookups - 1
+        }).Finish(Loop);
+    }
+
+    // 仅本次执行者能确认未发出。退回尝试和工具额度，保留操作键及已冻结的写入内容。
+    internal RunState SkipWrite(AgentStopReason? reason, ApprovalRecord? replacement)
+    {
+        var action = Pending!;
+        var loop = AgentBudget.ReleaseTool(Loop);
+        var next = Replace(action with
+        {
+            Status = replacement is null ? WriteStatus.Ready : WriteStatus.WaitingApproval,
+            Attempts = action.Attempts - 1,
+            Approval = replacement ?? action.Approval
+        });
+        return next.Finish(reason.HasValue ? loop.Stop(reason.Value) : loop);
+    }
+
+    // 只有查证明确未生效，且无审批、无人工核对、未取消、仍在幂等期内，才允许用原键重试。
     internal RunState ApplyReceipt(WriteReceipt? receipt, bool lookup, DateTimeOffset now)
     {
         var action = Pending! with
@@ -179,7 +263,8 @@ internal sealed record RunState(
         }
     }
 
-    internal RunState Supersede(WriteAction action)
+    // 旧批准只覆盖原目标版本。保留旧动作供审计，后续须重新查询并申请批准。
+    private RunState Supersede(WriteAction action)
     {
         var changed = new TargetChangedStep(Loop.Steps.Count + 1, action.Request.OperationId);
         var loop = Loop.Append(changed, feedback: "目标版本已变化，请重新查询并按最新资料申请审批。");

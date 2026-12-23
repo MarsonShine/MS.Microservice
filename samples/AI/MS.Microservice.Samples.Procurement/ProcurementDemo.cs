@@ -38,14 +38,14 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
             {
                 ModelValue = DraftSummary
             },
-            new PurchaseWriter(supplier, false, fault, null), policy);
+            new PurchaseWriter(supplier, submitting: false, fault, null), policy);
         var submit = new ApprovalTool(
             new ToolContract("submit-order", "2", "申请批准并提交与草稿一致的订单", KnownSupplier,
                 value => Order.FromJson(value) is { Number.Length: > 0 })
             {
                 ModelValue = OrderSummary
             },
-            new PurchaseWriter(supplier, true, fault, afterSubmit), policy,
+            new PurchaseWriter(supplier, submitting: true, fault, afterSubmit), policy,
             new OrderApproval(supplier, Manager), TimeSpan.FromHours(1));
         var limits = new AgentLimits(40, 18, 20, 16, TimeSpan.FromHours(4));
         var definition = new AgentDefinition(DomainName, "v1.2", limits, this, new PurchaseRules(),

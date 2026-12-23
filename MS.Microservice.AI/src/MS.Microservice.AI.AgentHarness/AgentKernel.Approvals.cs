@@ -4,7 +4,8 @@ namespace MS.Microservice.AI.AgentHarness;
 
 public sealed partial class AgentKernel
 {
-    /// <summary>只返回当前待批的请求。运行发起人和审批人均由宿主从可信身份取得。</summary>
+    /// <summary>为同租户内有权审批的人员读取待批请求。审批人身份须来自宿主认证。</summary>
+    /// <remarks>预览包含完整写入请求、业务参数和原始载荷，仅供审批使用。没有可见申请时抛出 <see cref="UnauthorizedAccessException"/>。</remarks>
     public async Task<ApprovalPreview> GetApprovalAsync(string requestId, AgentIdentity reviewer,
         CancellationToken token = default)
     {
@@ -19,7 +20,7 @@ public sealed partial class AgentKernel
             approval.RequestDigest, approval.ExpiresAt);
     }
 
-    /// <summary>保存一次决定，不执行工具。重复通知只返回已经保存的决定，不会恢复原审批的执行权。</summary>
+    /// <summary>按原预览保存一次决定，不执行工具。版本落后时返回当前决定，重复通知不能让已消费的批准再次生效。</summary>
     public async Task<ApprovalResult> DecideAsync(string requestId, AgentIdentity reviewer,
         ApprovalPreview preview, ApprovalChoice choice, CancellationToken token = default)
     {
@@ -62,23 +63,7 @@ public sealed partial class AgentKernel
         }
         else
         {
-            var accepted = choice == ApprovalChoice.Approve;
-            var decided = action with
-            {
-                Status = accepted ? WriteStatus.Approved : WriteStatus.Rejected,
-                Approval = approval with
-                {
-                    Reviewer = reviewer,
-                    Choice = choice,
-                    DecidedAt = now
-                }
-            };
-            var next = state.Replace(decided);
-            if (!accepted)
-            {
-                next = next.Finish(next.Loop.Stop(AgentStopReason.ApprovalDeclined));
-            }
-
+            var next = state.RecordApproval(action, reviewer, choice, now);
             saved = await journal.TrySaveAsync(next, RunEventKind.ApprovalDecided, token).ConfigureAwait(false);
         }
 
@@ -103,6 +88,7 @@ public sealed partial class AgentKernel
         !string.IsNullOrWhiteSpace(reviewer.AgentId) &&
         definition.Tools[request.Tool] is ApprovalTool tool && tool.Gate.CanApprove(reviewer, request);
 
+    // 复核和领取前只接受未消费的批准。派发前则须确认本次领取已消费同一批准，且审批人仍有权限。
     private AgentStopReason? CheckApproval(RunState state, WriteAction action, bool consumed)
     {
         var request = action.Request;
@@ -122,6 +108,7 @@ public sealed partial class AgentKernel
         return AgentDefinition.CheckAccess(() => CanApprove(reviewer, request));
     }
 
+    // 目标复核单独占一次工具调用。复核通过后先提交结果，下一步才允许领取写入。
     private async Task<RunState?> ValidateTargetAsync(RunState state, WriteAction action,
         ApprovalTool tool, CancellationToken token)
     {
@@ -131,13 +118,8 @@ public sealed partial class AgentKernel
             Owner = new Execution(Guid.NewGuid(), start, action.Request.Tool),
             Loop = AgentBudget.ReserveTool(state.Loop)
         };
-        if (await journal.TrySaveAsync(reserved, RunEventKind.TargetReserved, token).ConfigureAwait(false) is null)
-        {
-            return null;
-        }
-
-        var current = await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
-        if (current.Owner != reserved.Owner)
+        var current = await journal.TryClaimAsync(reserved, RunEventKind.TargetReserved, token).ConfigureAwait(false);
+        if (current is null)
         {
             return null;
         }
@@ -150,7 +132,7 @@ public sealed partial class AgentKernel
 
         var request = action.Request;
         var failure = CheckEvidence(current) ?? definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument))
-            ?? CheckApproval(current, action, false);
+            ?? CheckApproval(current, action, consumed: false);
         if (failure is { } reason)
         {
             return await CompleteAsync(current, s => s.Finish(state.Loop.Stop(reason)), RunEventKind.TargetRecorded, token)
@@ -160,10 +142,12 @@ public sealed partial class AgentKernel
         var remaining = action.Approval!.ExpiresAt - clock.GetUtcNow();
         var verdict = await ReadTargetAsync(tool, action.Request, remaining, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        return await CompleteAsync(current, s => RecordTarget(s, action, verdict), RunEventKind.TargetRecorded, token)
-            .ConfigureAwait(false);
+        return await CompleteAsync(current,
+            s => s.RecordTarget(action, verdict, CheckApproval(s, action, consumed: false)),
+            RunEventKind.TargetRecorded, token).ConfigureAwait(false);
     }
 
+    // 复核时间受工具超时和批准剩余期限共同限制。超时或异常都不能当作目标未变。
     private async ValueTask<TargetVerdict> ReadTargetAsync(ApprovalTool tool, WriteRequest request,
         TimeSpan remaining, CancellationToken token)
     {
@@ -184,31 +168,6 @@ public sealed partial class AgentKernel
         catch (Exception) when (!token.IsCancellationRequested)
         {
             return TargetVerdict.Blocked;
-        }
-    }
-
-    private RunState RecordTarget(RunState state, WriteAction action, TargetVerdict verdict)
-    {
-        if (CheckApproval(state, action, false) is { } failure)
-        {
-            return state.Finish(state.Loop.Stop(failure));
-        }
-
-        switch (verdict)
-        {
-            case TargetVerdict.Current:
-                return state.Replace(action with
-                {
-                    Status = WriteStatus.Ready
-                }).Finish(state.Loop);
-            case TargetVerdict.Changed:
-                return state.Supersede(action);
-            default:
-                return state.Replace(action with
-                {
-                    Status = WriteStatus.Rejected
-                })
-                    .Finish(state.Loop.Stop(AgentStopReason.TargetBlocked));
         }
     }
 }

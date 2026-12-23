@@ -58,6 +58,7 @@ public sealed class ContractDemo : IAgentAuthorization
 
     public bool CanRun(AgentIdentity actor, string domain) => actor == Reviewer && domain == Domain;
 
+    /// <summary>参数为空时只判断是否向审核人展示查询工具。执行查询时仅允许读取付款天数。</summary>
     public bool CanUse(AgentIdentity actor, string domain, string tool, string? argument) =>
         CanRun(actor, domain) && tool == ClauseQuery.Tool &&
         (argument is null || ClauseQuery.FromJson(argument).Field == ClauseQuery.Payment);

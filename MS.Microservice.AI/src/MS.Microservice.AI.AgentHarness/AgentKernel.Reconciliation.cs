@@ -192,7 +192,7 @@ public sealed partial class AgentKernel
         {
             Review = new ManualReview(reviewer, evidenceReference, clock.GetUtcNow())
         };
-        var next = state.Replace(reviewed).ApplyReceipt(receipt, true, clock.GetUtcNow());
+        var next = state.Replace(reviewed).ApplyReceipt(receipt, lookup: true, clock.GetUtcNow());
         var saved = await journal.TrySaveAsync(next, RunEventKind.Reviewed, token).ConfigureAwait(false);
         return saved ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
     }
