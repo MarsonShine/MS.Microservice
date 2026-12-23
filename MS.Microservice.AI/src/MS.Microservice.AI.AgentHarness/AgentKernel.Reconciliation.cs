@@ -96,7 +96,7 @@ public sealed partial class AgentKernel
         // 旧策略只保留原发起人在原权限范围内的查询能力，不会因此获得跨身份访问权。
         return definition.Authorization is IReconciliationAccess access
             ? access.CanReconcile(inspector, request)
-            : inspector == actor && CanSeeEvidence(state) &&
+            : inspector == actor && CheckEvidence(state) is null &&
                 definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) is null;
     }
 

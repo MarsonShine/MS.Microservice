@@ -37,6 +37,7 @@ public sealed record RequestHelp(string Reason) : AgentProposal;
 
 public interface IDecisionSource
 {
+    /// <summary>根据原始资料和已验证的事实提出下一步。可信脚本也必须通过提案申请工具调用，不能自行外调。</summary>
     ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken);
 }
 
@@ -55,6 +56,8 @@ public interface IReadOnlyTool
 /// <summary>依据目标和已有观察独立验收答案。需要补查时返回修改意见，由循环统一调度工具。</summary>
 public interface IGoalVerifier
 {
+    /// <summary>用原始资料核实候选答案。引用存在只说明取到了证据，仍需检查归属、版本和业务约束。</summary>
+    /// <remarks>可修正时返回 Revise，证据不足且需人工介入时返回 NeedsHelp，确定无法完成时返回 Rejected。</remarks>
     GoalVerification Verify(AgentContext context, SubmitAnswer candidate);
 }
 

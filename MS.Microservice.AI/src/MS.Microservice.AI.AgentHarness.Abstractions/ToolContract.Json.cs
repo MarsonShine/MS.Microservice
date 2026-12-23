@@ -27,7 +27,8 @@ public sealed partial record ToolContract
         get; private init;
     }
 
-    /// <summary>为参数声明专用 DTO。只把允许提交的字段放进 DTO，通过结构检查后再判断业务约束。</summary>
+    /// <summary>从专用 DTO 生成工具参数说明，先按同一类型绑定参数，再检查领域约束。</summary>
+    /// <remarks>只声明允许提交的字段。用必填属性或非可选构造参数约束缺失值，重复和未知字段会被拒绝。</remarks>
     public static ToolContract ForJson<T>(string name, string version, string description,
         Func<T, bool> acceptsInput, Func<string, bool> acceptsOutput) where T : class
     {
@@ -51,6 +52,7 @@ public sealed partial record ToolContract
             ?? throw new JsonException("工具参数不能为空。");
     }
 
-    /// <summary>结构化参数按 DTO 声明顺序重新序列化，避免相同请求因字段顺序不同而产生不同的写入内容。</summary>
+    /// <summary>按 DTO 声明顺序重新序列化参数，字符串工具原样返回。无法绑定的 JSON 会抛出 JsonException。</summary>
+    /// <remarks>字段顺序统一后，领域仍需用 WritePlan.Intent 标识同一笔业务。</remarks>
     public string NormalizeArgument(string argument) => Normalize is null ? argument : Normalize(argument);
 }

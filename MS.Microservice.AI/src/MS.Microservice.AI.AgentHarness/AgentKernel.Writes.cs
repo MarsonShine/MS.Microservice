@@ -12,11 +12,16 @@ public sealed partial class AgentKernel
             return await StopAsync(state, reason, token).ConfigureAwait(false);
         }
 
+        if (runtime.Context(state.Loop, original) is not { } context)
+        {
+            return await StopAsync(state, AgentStopReason.AuthorizationFailed, token).ConfigureAwait(false);
+        }
+
         var tool = (MutationTool)definition.Tools[proposal.ToolName];
         WritePlan? plan;
         try
         {
-            plan = tool.Handler.Prepare(runtime.Context(state.Loop, original), proposal.Argument);
+            plan = tool.Handler.Prepare(context, proposal.Argument);
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
         {
@@ -149,17 +154,18 @@ public sealed partial class AgentKernel
             {
                 Status = WriteStatus.Rejected
             })
-                .Finish(s.Loop.Stop(failure)), recorded, token).ConfigureAwait(false);
+                .Finish(AgentBudget.ReleaseTool(s.Loop).Stop(failure)), recorded, token).ConfigureAwait(false);
         }
 
-        var allowed = inspector is not null
-            ? CanLookup(current, inspector) && now < action.LookupUntil
-            : CanSeeEvidence(current) && definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) is null
-                && !current.CancelRequested && !current.Paused && now < current.Loop.Deadline && now < action.RetryUntil;
-        if (!allowed)
+        var denied = inspector is not null
+            ? AgentDefinition.CheckAccess(() => CanLookup(current, inspector))
+            : CheckEvidence(current) ?? definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument));
+        var blocked = lookup ? now >= action.LookupUntil :
+            current.CancelRequested || current.Paused || now >= current.Loop.Deadline || now >= action.RetryUntil;
+        if (denied.HasValue || blocked)
         {
             // 领取后条件发生变化，尚未外调，可以确定本次没有写入。
-            return await CompleteAsync(current, s => SkipCall(s, lookup), recorded, token).ConfigureAwait(false);
+            return await CompleteAsync(current, s => SkipCall(s, lookup, denied), recorded, token).ConfigureAwait(false);
         }
 
         var deadline = lookup ? action.LookupUntil : current.Loop.Deadline;
@@ -172,7 +178,7 @@ public sealed partial class AgentKernel
             .ConfigureAwait(false);
     }
 
-    private RunState SkipCall(RunState state, bool lookup)
+    private RunState SkipCall(RunState state, bool lookup, AgentStopReason? denied)
     {
         var action = state.Pending!;
         if (lookup)
@@ -206,7 +212,7 @@ public sealed partial class AgentKernel
         }
 
         var reason = clock.GetUtcNow() >= state.Loop.Deadline ? AgentStopReason.DeadlineReached :
-            clock.GetUtcNow() >= action.RetryUntil ? AgentStopReason.IdempotencyExpired : AgentStopReason.AccessDenied;
+            clock.GetUtcNow() >= action.RetryUntil ? AgentStopReason.IdempotencyExpired : denied ?? AgentStopReason.AccessDenied;
         return state.Replace(unsent).Finish(loop.Stop(reason));
     }
 

@@ -30,7 +30,10 @@ public enum AgentStopReason
     ToolFailed,
     VerifierFailed,
     ContextUnavailable,
-    ContextTooLarge
+    ContextTooLarge,
+
+    /// <summary>授权服务未能给出可靠结论。内核停止普通调度，不将服务故障记为拒绝授权。</summary>
+    AuthorizationFailed
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]

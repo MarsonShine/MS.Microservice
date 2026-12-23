@@ -68,6 +68,9 @@ public sealed class AgentDefinition
         get;
     }
 
+    /// <summary>注册领域规则、工具和运行预算，供同一版本的任务共用。</summary>
+    /// <remarks>脚本和网关必须二选一。设置费用上限时，网关须提供可信的单次上界。
+    /// 工具名在领域内唯一。更改委托的业务含义时，宿主须更新版本，避免旧任务按新规则执行。</remarks>
     public AgentDefinition(
         string domain,
         string version,
@@ -152,8 +155,31 @@ public sealed class AgentDefinition
 
     private readonly ImmutableArray<string> toolNames;
 
-    internal ImmutableArray<string> VisibleTools(AgentIdentity actor) =>
-        [.. toolNames.Where(name => Authorization.CanUse(actor, Domain, name, null))];
+    // 空集合表示没有可展示的工具，default 表示无法取得授权结论，后者必须阻止决策。
+    internal ImmutableArray<string> VisibleTools(AgentIdentity actor)
+    {
+        try
+        {
+            return [.. toolNames.Where(name => Authorization.CanUse(actor, Domain, name, null))];
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return default;
+        }
+    }
+
+    // 仅包裹授权回调。存储失败和业务调用异常由各自的调用方处理。
+    internal static AgentStopReason? CheckAccess(Func<bool> authorize)
+    {
+        try
+        {
+            return authorize() ? null : AgentStopReason.AccessDenied;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return AgentStopReason.AuthorizationFailed;
+        }
+    }
 
     internal bool CanReadEvidence(AgentIdentity actor, string tool, string argument) =>
         Authorization is IEvidenceAccess access
@@ -173,6 +199,15 @@ public sealed class AgentDefinition
         }
     }
 
+    // 必做步骤会随预留先落盘。所有来源都只允许已注册的提案类型，未初始化的引用按空引用纠错。
+    internal static AgentProposal? ForStorage(AgentProposal? proposal) => proposal switch
+    {
+        SubmitAnswer { EvidenceSteps.IsDefault: true } answer => new SubmitAnswer(answer.Answer, []),
+        SubmitAnswer or ReadTool or WriteTool or RequestHelp => proposal,
+        _ => null
+    };
+
+    // 冻结请求和判断重复意图前统一参数表示。后续授权与处理器都使用同一个值。
     internal AgentProposal Normalize(AgentProposal proposal) => proposal switch
     {
         ReadTool read => new ReadTool(read.ToolName, NormalizeArgument(read.ToolName, read.Query)),
@@ -190,6 +225,7 @@ public sealed class AgentDefinition
     internal AgentStopReason? CheckWrite(AgentIdentity actor, WriteTool request) =>
         CheckTool<MutationTool>(actor, request.ToolName, request.Argument);
 
+    // 先检查工具类型和参数契约，再分别检查可见性和具体资源权限，禁止拿展示资格执行动作。
     private AgentStopReason? CheckTool<TTool>(AgentIdentity actor, string name, string argument)
         where TTool : AgentTool
     {
@@ -199,8 +235,7 @@ public sealed class AgentDefinition
             return AgentStopReason.InvalidProposal;
         }
 
-        return Authorization.CanUse(actor, Domain, name, null) && Authorization.CanUse(actor, Domain, name, argument)
-            ? null
-            : AgentStopReason.AccessDenied;
+        return CheckAccess(() => Authorization.CanUse(actor, Domain, name, null) &&
+            Authorization.CanUse(actor, Domain, name, argument));
     }
 }

@@ -150,9 +150,9 @@ public sealed partial class AgentKernel
 
     private async Task<RunState?> AdvanceOnceAsync(RunState state, AgentInput? original, CancellationToken token)
     {
-        if (!CanSeeEvidence(state))
+        if (CheckEvidence(state) is { } unavailable)
         {
-            return await StopAsync(state, AgentStopReason.AccessDenied, token).ConfigureAwait(false);
+            return await StopAsync(state, unavailable, token).ConfigureAwait(false);
         }
 
         if (state.Pending is { } action)
@@ -194,9 +194,9 @@ public sealed partial class AgentKernel
             return await SaveResultAsync(current, state.Loop, token).ConfigureAwait(false);
         }
 
-        if (!CanSeeEvidence(current))
+        if (CheckEvidence(current) is { } failure)
         {
-            var denied = runtime.Budget.StopBeforeCall(reserved, AgentStopReason.AccessDenied);
+            var denied = runtime.Budget.StopBeforeCall(reserved, failure);
             return await SaveResultAsync(current, denied, token).ConfigureAwait(false);
         }
 
@@ -245,13 +245,13 @@ public sealed partial class AgentKernel
         return new RunKey(definition.Domain, actor, requestId);
     }
 
-    private bool CanSeeEvidence(RunState state) => runtime.CanSeeEvidence(state.Loop, state.Actions);
+    private AgentStopReason? CheckEvidence(RunState state) => runtime.CheckEvidence(state.Loop, state.Actions);
 
     private RunSnapshot Snapshot(RunState state)
     {
         var compatible = profile.Matches(state.Profile);
         var status = compatible || state.Loop.StopReason.HasValue ? state.Status : RunStatus.Incompatible;
-        var visible = CanSeeEvidence(state);
+        var visible = CheckEvidence(state) is null;
         if (!visible && state.Status == RunStatus.Succeeded)
         {
             throw new UnauthorizedAccessException("当前身份无权读取该结果所依据的证据。");

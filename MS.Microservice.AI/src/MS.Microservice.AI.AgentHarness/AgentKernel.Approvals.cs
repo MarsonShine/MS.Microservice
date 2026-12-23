@@ -119,7 +119,7 @@ public sealed partial class AgentKernel
             return AgentStopReason.ApprovalExpired;
         }
 
-        return CanApprove(reviewer, request) ? null : AgentStopReason.AccessDenied;
+        return AgentDefinition.CheckAccess(() => CanApprove(reviewer, request));
     }
 
     private async Task<RunState?> ValidateTargetAsync(RunState state, WriteAction action,
@@ -149,12 +149,11 @@ public sealed partial class AgentKernel
         }
 
         var request = action.Request;
-        var failure = CanSeeEvidence(current)
-            ? definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) ?? CheckApproval(current, action, false)
-            : AgentStopReason.AccessDenied;
+        var failure = CheckEvidence(current) ?? definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument))
+            ?? CheckApproval(current, action, false);
         if (failure is { } reason)
         {
-            return await CompleteAsync(current, s => s.Finish(s.Loop.Stop(reason)), RunEventKind.TargetRecorded, token)
+            return await CompleteAsync(current, s => s.Finish(state.Loop.Stop(reason)), RunEventKind.TargetRecorded, token)
                 .ConfigureAwait(false);
         }
 

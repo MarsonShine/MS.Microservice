@@ -50,9 +50,9 @@ public sealed class AgentLoop
     {
         AgentRuntime.RequireIndependentExecution();
         var state = runtime.Start(goal);
-        if (!runtime.CanSeeEvidence(state, []))
+        if (runtime.CheckEvidence(state, []) is { } denied)
         {
-            return new AgentRunResult(AgentStopReason.AccessDenied, []);
+            return new AgentRunResult(denied, []);
         }
 
         var original = await runtime.LoadInputAsync(requestId, input, cancellationToken).ConfigureAwait(false);
@@ -67,9 +67,8 @@ public sealed class AgentLoop
             }
         }
 
-        var visible = runtime.CanSeeEvidence(state, []);
-        return new AgentRunResult(visible ? state.StopReason.Value : AgentStopReason.AccessDenied,
-            visible ? [.. state.Steps] : [])
+        var failure = runtime.CheckEvidence(state, []);
+        return new AgentRunResult(failure ?? state.StopReason.Value, failure is null ? [.. state.Steps] : [])
         {
             Usage = state.Usage
         };
