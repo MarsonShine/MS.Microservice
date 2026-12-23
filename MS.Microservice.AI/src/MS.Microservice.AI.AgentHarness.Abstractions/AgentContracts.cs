@@ -10,6 +10,13 @@ public sealed record AgentContext(
     ImmutableList<ToolObservation> Observations,
     string? Feedback)
 {
+    /// <summary>只有受信脚本、写入准备和验收器可使用原文。模型上下文不保留该字段。</summary>
+    [JsonIgnore]
+    public AgentInput? Input
+    {
+        get; init;
+    }
+
     public ImmutableList<WriteObservation> Writes { get; init; } = [];
 }
 

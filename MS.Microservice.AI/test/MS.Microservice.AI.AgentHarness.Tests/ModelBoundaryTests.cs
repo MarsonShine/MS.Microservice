@@ -19,6 +19,75 @@ public sealed class ModelBoundaryTests
     private static readonly AgentIdentity Actor = new("test", "reader", "assistant");
     private static readonly AgentLimits Limits = new(12, 5, 6, 3, TimeSpan.FromSeconds(30));
 
+    private sealed record StockQuery(string Item, int Count);
+
+    [Fact]
+    public async Task TheProviderSeesTheSchemaUsedForLocalBinding()
+    {
+        var value = """{"Count":1,"Item":"A"}""";
+        var canonical = """{"Item":"A","Count":1}""";
+        using var transport = new Transport(Read.Replace("\"item\"", JsonSerializer.Serialize(value)), Answer);
+        using var services = CreateServices(transport);
+        var tool = new LookupTool("stock", _ => "12");
+        var contract = ToolContract.ForJson<StockQuery>("stock", "2", "按编号查库存",
+            item => item.Count == 1, _ => true) with
+        {
+            ModelValue = text => text
+        };
+        var definition = new AgentDefinition("stock", "2", Limits, new TestAccess(), new StockVerifier(),
+            [new QueryTool(contract, tool)], model: Gateway(services));
+        var result = await new AgentLoop(definition, Actor).RunAsync(canonical);
+        Assert.Equal(AgentStopReason.Accepted, result.StopReason);
+        Assert.Equal(canonical, Assert.Single(tool.Queries));
+        var first = Messages(transport.Bodies[0])[1].GetProperty("content").GetString()!;
+        var data = JsonSerializer.Deserialize<JsonElement>(first);
+        var schema = data.GetProperty("Tools")[0].GetProperty("ArgumentSchema");
+        Assert.Equal(contract.ArgumentSchema!.Value.GetRawText(), schema.GetRawText());
+    }
+
+    [Fact]
+    public async Task RevocationAfterReservationButBeforeSendReleasesOnlyTheCurrentReservation()
+    {
+        using var directory = new TestDirectory();
+        var access = new TestAccess();
+        var store = new AfterCommitStore(directory.Open(), entry =>
+        {
+            if (entry.Kind == RunEventKind.Reserved)
+            {
+                access.Enabled = false;
+            }
+
+            return Task.CompletedTask;
+        });
+        var model = new RecordingGateway(_ => new RequestHelp("请核对库存。"));
+        var definition = new AgentDefinition("stock", "2", Limits, access, new StockVerifier(), [], model: model);
+        var host = new AgentKernel(definition, Actor, store);
+        var start = await host.StartAsync("id", "item", "1");
+        var stopped = await host.RunAsync("id", start.Version);
+        Assert.Equal(AgentStopReason.AccessDenied, stopped.Reason);
+        Assert.Empty(model.Inputs);
+        Assert.Equal(0, stopped.Usage.Requests);
+        Assert.Equal(0, stopped.Usage.UnreportedRequests);
+        Assert.Equal(0, stopped.Usage.Cost);
+    }
+
+    [Fact]
+    public async Task OversizedInputDoesNotCountAsASend()
+    {
+        using var transport = new Transport();
+        using var services = CreateServices(transport);
+        var result = await new Scenario().Create(services, Limits, new ModelPricing(1m, .01m, .02m))
+            .RunAsync(new string('X', 70_000));
+
+        Assert.Empty(transport.Bodies);
+        Assert.Equal(0, result.Usage.Requests);
+        Assert.Equal(0, result.Usage.UnreportedRequests);
+        Assert.Equal(0, result.Usage.Cost);
+        Assert.Equal(0, result.Usage.SentRequests);
+        Assert.Equal(0, result.Usage.ReservedRequests);
+        Assert.Equal(AgentStopReason.ContextTooLarge, result.StopReason);
+    }
+
     [Fact]
     public async Task TrustedInstructionsStaySeparateAcrossReadsAndCorrection()
     {
@@ -112,6 +181,9 @@ public sealed class ModelBoundaryTests
 
         Assert.Equal(AgentStopReason.Accepted, result.StopReason);
         Assert.Equal(0.08m, result.Usage.Cost);
+        Assert.Equal(2, result.Usage.SentRequests);
+        Assert.Equal(0, result.Usage.ReservedRequests);
+        Assert.Equal(0, result.Usage.UnreportedRequests);
     }
 
     [Theory]
@@ -272,6 +344,8 @@ public sealed class ModelBoundaryTests
             [new QueryTool(contract, query)], model: Gateway(services));
         var result = await new AgentLoop(definition, Actor).RunAsync("item");
         Assert.Equal(AgentStopReason.ContextUnavailable, result.StopReason);
+        Assert.Equal(1, result.Usage.SentRequests);
+        Assert.Equal(1, result.Usage.Requests);
         Assert.Single(transport.Bodies);
         Assert.Single(query.Queries);
     }

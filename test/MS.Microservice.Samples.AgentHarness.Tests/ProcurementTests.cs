@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 using MS.Microservice.Samples.Procurement;
 using MS.Microservice.Samples.Procurement.Domain;
@@ -17,6 +18,38 @@ public sealed class ProcurementTests : IDisposable
         var preview = await env.Open().Kernel.GetApprovalAsync(RequestId, Manager);
         await env.Open().DecideAsync(preview.ApprovalId, ApprovalChoice.Approve);
         return preview;
+    }
+
+    [Fact]
+    public async Task AQuoteAfterPurchaseDoesNotReplaceTheAgreedPrice()
+    {
+        await ApprovedAsync();
+        var done = await env.Open().ContinueAsync();
+        env.Supplier().Reprice(490);
+        var updated = env.Supplier().GetQuote("B");
+        var late = new ToolObservation(done.Steps.Length + 1, new ReadTool("quote", "B"),
+            JsonSerializer.Serialize(updated));
+        var previous = done.Steps.OfType<ToolObservation>().ToList();
+        var writes = done.Steps.OfType<WriteObservation>().ToList();
+        var context = new AgentContext(PurchaseRules.Goal, [], [.. previous, late], null)
+        {
+            Writes = [.. writes]
+        };
+        var rules = new PurchaseRules();
+        Assert.Equal(480m, env.Supplier().Inspect().OrderedTotal);
+        Assert.Equal(490m, updated.TaxIncludedTotal);
+        Assert.Equal(GoalVerdict.Accepted, rules.Verify(context, done.Answer!).Verdict);
+        var substituted = new SubmitAnswer(PurchaseRules.Answer, [late.Number, writes[0].Number, writes[1].Number]);
+        Assert.Equal(GoalVerdict.Revise, rules.Verify(context, substituted).Verdict);
+        var identical = late with
+        {
+            Value = previous.Last().Value
+        };
+        var duplicate = context with
+        {
+            Observations = [.. previous, identical]
+        };
+        Assert.Equal(GoalVerdict.Revise, rules.Verify(duplicate, substituted).Verdict);
     }
 
     [Fact]

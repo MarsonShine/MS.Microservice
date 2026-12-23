@@ -108,14 +108,17 @@ public sealed class SimulatedSupplier
         }
         else
         {
-            var quote = JsonSerializer.Deserialize<Quote>(request.Plan.Payload);
-            if (request.Tool != "save-draft" || quote is null || quote != state.Current ||
-                !PurchaseRules.Eligible(quote) || state.Order is not null)
+            var draft = JsonSerializer.Deserialize<DraftRequest>(request.Plan.Payload);
+            if (request.Tool != "save-draft" || draft is not { QuoteStep: > 0 } || draft.Quote != state.Current ||
+                !PurchaseRules.Eligible(draft.Quote) || state.Order is not null)
             {
                 return new WriteReceipt(request.OperationId, digest, WriteOutcome.Rejected);
             }
 
-            state.Draft = new Draft("D-1", quote);
+            state.Draft = new Draft("D-1", draft.Quote)
+            {
+                QuoteStep = draft.QuoteStep
+            };
             result = new WriteReceipt(request.OperationId, digest, WriteOutcome.Confirmed, JsonSerializer.Serialize(state.Draft));
         }
 

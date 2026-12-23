@@ -55,7 +55,7 @@ public sealed class ChatModelGateway : IModelGateway
         });
         if (data.Length + instructions.Length > 65_536)
         {
-            return new ModelReply(null, ModelFailure.Permanent);
+            return new ModelReply(null, ModelFailure.InputTooLarge);
         }
 
         var request = new AIChatRequest

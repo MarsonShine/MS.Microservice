@@ -10,6 +10,80 @@ public sealed class WriteRecoveryTests
     private static readonly AgentIdentity Actor = new("tenant", "buyer", "agent");
 
     [DatabaseFact]
+    public async Task ApprovalAndManualReviewRemainAuditableAfterThePayloadExpires()
+    {
+        await using var db = DatabaseFactAttribute.Open();
+        var store = new PostgresRunStore(db);
+        var id = Guid.NewGuid().ToString("N");
+        var provider = new Provider(id)
+        {
+            Clock = new OldClock(),
+            LoseReceipt = true
+        };
+        var manager = new AgentIdentity("tenant", "reviewer", "approval");
+        var reviewer = new AgentIdentity("tenant", "accountant", "desk");
+        var host = provider.Open(store, true);
+        try
+        {
+            var start = await host.StartAsync(id, "private-goal", "1");
+            await host.RunAsync(id, start.Version);
+            var preview = await host.GetApprovalAsync(id, manager);
+            var approved = await host.DecideAsync(id, manager, preview, ApprovalChoice.Approve);
+            var lost = await host.RunAsync(id, approved.Version);
+            Assert.Equal(RunStatus.NeedsReconciliation, lost.Status);
+            var receipt = new WriteReceipt(preview.Request.OperationId, preview.RequestDigest, WriteOutcome.Confirmed, "ok");
+            var reviewed = await host.ResolveAsync(id, lost.Version, reviewer, receipt, "private-evidence");
+            var done = await host.RunAsync(id, reviewed.Version);
+            Assert.Equal(RunStatus.Succeeded, done.Status);
+            var replay = await host.ReplayAsync(id);
+            Assert.Equal(done.Version, replay.Snapshot.Version);
+            Assert.All(replay.Events, entry => Assert.Null(entry.Audit));
+            Assert.Equal(1, provider.Calls());
+
+            var key = new RunKey("crash", Actor, id);
+            Assert.NotNull(await store.ReadAsync(key, default));
+            await new AgentDatabaseMigrator(db).PurgeExpiredAsync();
+            Assert.Null(await store.ReadAsync(key, default));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => host.StartAsync(id, "private-goal", "1"));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => host.ReplayAsync(id));
+            var auditor = new AgentIdentity("tenant", "audit", "audit-app");
+            var foreign = auditor with
+            {
+                TenantId = "other"
+            };
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.ReadAuditAsync(id, manager));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.ReadAuditAsync(id, foreign));
+            var events = await host.ReadAuditAsync(id, auditor);
+            var approval = Assert.Single(events, e => e.Kind == RunEventKind.ApprovalDecided);
+            var manual = Assert.Single(events, e => e.Kind == RunEventKind.Reviewed);
+            Assert.Equal(DecisionAudit.Create("crash", manager, true), approval.Audit);
+            Assert.Equal(DecisionAudit.Create("crash", reviewer, true, "private-evidence"), manual.Audit);
+            Assert.Equal(ApprovalChoice.Approve, approval.ApprovalChoice);
+            Assert.Equal(preview.Request.OperationId, manual.OperationId);
+            Assert.Equal(approval.OperationId, manual.OperationId);
+            Assert.Equal("1", manual.DefinitionVersion);
+            Assert.True(approval.At <= manual.At);
+            Assert.Equal(done.Version, events[^1].Version);
+            var summary = System.Text.Json.JsonSerializer.Serialize(events);
+            Assert.DoesNotContain("private-", summary);
+            Assert.DoesNotContain(manager.SubjectId, summary);
+            Assert.DoesNotContain(reviewer.SubjectId, summary);
+            Assert.DoesNotContain("Payload", summary);
+            Assert.Equal(0, provider.Lookups);
+            Assert.Equal(1, provider.Calls());
+        }
+        finally
+        {
+            File.Delete(provider.FilePath);
+        }
+    }
+
+    private sealed class OldClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddDays(-40);
+    }
+
+    [DatabaseFact]
     public async Task ACallerRollbackCannotEraseTheIntentOfAnExternalWrite()
     {
         var id = Guid.NewGuid().ToString("N");
@@ -223,8 +297,16 @@ public sealed class WriteRecoveryTests
         }
     }
 
-    private sealed class Provider(string id) : IAgentAuthorization, IGoalVerifier, IDecisionSource, IWriteHandler, IApprovalGate
+    private sealed class Provider(string id) : IAgentAuthorization, IGoalVerifier, IDecisionSource, IWriteHandler, IApprovalGate, IResultReview, IAuditAccess
     {
+        internal TimeProvider? Clock
+        {
+            get; init;
+        }
+        internal bool LoseReceipt
+        {
+            get; init;
+        }
         internal Func<WriteRequest, Task>? BeforeSend
         {
             get; set;
@@ -236,6 +318,11 @@ public sealed class WriteRecoveryTests
             get; private set;
         }
         internal int Calls() => File.Exists(FilePath) ? File.ReadAllLines(FilePath).Length : 0;
+
+        public bool CanReadAudit(AgentIdentity auditor, RunKey scope) =>
+            auditor.SubjectId == "audit" && scope == new RunKey("crash", Actor, id);
+
+        public bool CanReview(AgentIdentity reviewer, WriteRequest request) => reviewer.SubjectId == "accountant";
 
         public bool CanApprove(AgentIdentity reviewer, WriteRequest request) => reviewer.SubjectId == "reviewer";
 
@@ -250,7 +337,8 @@ public sealed class WriteRecoveryTests
                 ? new ApprovalTool(contract, this, policy, this, TimeSpan.FromMinutes(4))
                 : new SafeWriteTool(contract, this, policy);
             var limits = new AgentLimits(5, 3, 0, 2, TimeSpan.FromMinutes(5));
-            return new AgentKernel(new AgentDefinition("crash", "1", limits, this, this, [tool], this), Actor, store);
+            return new AgentKernel(new AgentDefinition("crash", "1", limits, this, this, [tool], this, resultReview: this),
+                Actor, store, Clock);
         }
 
         public ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken) =>
@@ -268,6 +356,11 @@ public sealed class WriteRecoveryTests
 
             // 每次调用都追加一行。即使键相同，也能直接看出内核有没有多发一次请求。
             await File.AppendAllTextAsync(FilePath, request.Digest() + Environment.NewLine, token);
+            if (LoseReceipt)
+            {
+                throw new TimeoutException();
+            }
+
             return new WriteReceipt(request.OperationId, request.Digest(), WriteOutcome.Confirmed, "ok");
         }
 

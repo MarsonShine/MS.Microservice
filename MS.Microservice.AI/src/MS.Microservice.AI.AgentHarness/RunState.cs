@@ -13,21 +13,26 @@ internal sealed record RunProfile(
     decimal? RequestCost,
     bool HasRequiredStep,
     AgentLimits Limits,
-    ImmutableArray<ToolVersion> Tools)
+    ImmutableArray<ToolVersion> Tools,
+    bool HasInput = false,
+    bool HasSelection = false,
+    int? MaxContextCharacters = null)
 {
     internal static RunProfile Capture(AgentDefinition definition) => new(
         definition.Version, definition.Model?.Route, definition.Model?.MaxRequestCost, definition.Required is not null,
         definition.Limits,
         [.. definition.Tools.Values.OrderBy(t => t.Contract.Name, StringComparer.Ordinal)
             .Select(t => new ToolVersion(t.Contract.Name, t.Contract.Version, t.GetType().Name,
-                (t as MutationTool)?.Policy, (t as ApprovalTool)?.ValidFor, (t as QueryTool)?.Timeout))]);
+                (t as MutationTool)?.Policy, (t as ApprovalTool)?.ValidFor, (t as QueryTool)?.Timeout))],
+        definition.LoadInput is not null, definition.SelectEvidence is not null, definition.MaxContextCharacters);
 
     internal bool Matches(RunProfile other) => Version == other.Version && Route == other.Route &&
         RequestCost == other.RequestCost && HasRequiredStep == other.HasRequiredStep &&
-        Limits == other.Limits && Tools.SequenceEqual(other.Tools);
+        HasInput == other.HasInput && HasSelection == other.HasSelection &&
+        MaxContextCharacters == other.MaxContextCharacters && Limits == other.Limits && Tools.SequenceEqual(other.Tools);
 }
 
-internal sealed record Execution(Guid Id, DateTimeOffset StartedAt, string? Tool);
+internal sealed record Execution(Guid Id, DateTimeOffset StartedAt, string? Tool, AgentIdentity? Inspector = null);
 
 internal sealed record RunState(
     RunKey Key,
@@ -40,6 +45,11 @@ internal sealed record RunState(
     bool Paused = false,
     bool CancelRequested = false)
 {
+    public AgentInputReference? Input
+    {
+        get; init;
+    }
+
     public ImmutableList<WriteAction> Actions { get; init; } = [];
 
     internal WriteAction? Pending => Actions.LastOrDefault() is
@@ -96,7 +106,21 @@ internal sealed record RunState(
             execution?.Id, tool?.Name, tool?.Version, Loop.Usage, Loop.StopReason,
             execution is null ? null : now - execution.StartedAt, evidence,
             action?.Request.OperationId, action?.Status, action?.Attempts ?? 0, action?.Lookups ?? 0,
-            action?.Approval?.ApprovalId, action?.Approval?.Choice);
+            action?.Approval?.ApprovalId, action?.Approval?.Choice)
+        {
+            Audit = kind switch
+            {
+                RunEventKind.ApprovalDecided when action?.Approval?.Reviewer is { } reviewer =>
+                    DecisionAudit.Create(Key.Domain, reviewer, true),
+                RunEventKind.Reviewed when action?.Review is { } review =>
+                    DecisionAudit.Create(Key.Domain, review.Reviewer, true, review.EvidenceReference),
+                RunEventKind.LookupReserved when execution?.Inspector is { } inspector =>
+                    DecisionAudit.Create(Key.Domain, inspector, true),
+                _ when Loop.StopReason == AgentStopReason.AccessDenied =>
+                    DecisionAudit.Create(Key.Domain, Key.Actor, false),
+                _ => null
+            }
+        };
     }
 }
 
@@ -112,7 +136,8 @@ internal sealed class RunJournal(IRunStore store, TimeProvider clock, TimeSpan r
         }
 
         var state = JsonSerializer.Deserialize<RunState>(row.Payload);
-        if (state is null || state.Key != key || state.Version != row.Version)
+        if (state is null || state.Key != key || state.Version != row.Version ||
+            state.Input is { } input && input.Version != state.InputVersion)
         {
             throw new InvalidDataException("运行快照与请求范围或版本不一致。");
         }

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
@@ -35,16 +36,31 @@ public sealed partial class AgentKernel
     }
 
     /// <summary>同一请求键只能用于同一目标和输入版本。重复启动不会延长截止时间或重置预算。</summary>
-    public async Task<RunSnapshot> StartAsync(string requestId, string goal, string inputVersion,
+    public Task<RunSnapshot> StartAsync(string requestId, string goal, string inputVersion,
+        CancellationToken token = default) => StartCoreAsync(requestId, goal, inputVersion, null, token);
+
+    /// <summary>把请求键绑定到指定版本和内容标识。重复启动不能换资料或延长截止时间。</summary>
+    public Task<RunSnapshot> StartWithInputAsync(string requestId, string goal, AgentInputReference input,
         CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return StartCoreAsync(requestId, goal, input.Version, input, token);
+    }
+
+    private async Task<RunSnapshot> StartCoreAsync(string requestId, string goal, string inputVersion,
+        AgentInputReference? input, CancellationToken token)
     {
         AgentRuntime.RequireIndependentExecution();
         ArgumentException.ThrowIfNullOrWhiteSpace(inputVersion);
         var key = Authorize(requestId);
-        var initial = new RunState(key, Guid.NewGuid(), inputVersion, profile, runtime.Start(goal));
+        var initial = new RunState(key, Guid.NewGuid(), inputVersion, profile, runtime.Start(goal))
+        {
+            Input = input
+        };
+        await runtime.LoadInputAsync(requestId, input, token).ConfigureAwait(false);
         var state = await journal.TrySaveAsync(initial, RunEventKind.Started, token).ConfigureAwait(false)
             ?? await journal.LoadAsync(key, token).ConfigureAwait(false);
-        if (state.Loop.Goal != goal || state.InputVersion != inputVersion)
+        if (state.Loop.Goal != goal || state.InputVersion != inputVersion || state.Input != input)
         {
             throw new InvalidOperationException("此请求键已绑定其他输入。新任务请使用新的请求键。");
         }
@@ -60,7 +76,31 @@ public sealed partial class AgentKernel
     {
         var state = await LoadAsync(requestId, token).ConfigureAwait(false);
         var events = await store.ReadEventsAsync(state.Key, state.Version, token).ConfigureAwait(false);
-        return new RunReplay(Snapshot(state), events);
+        return new RunReplay(Snapshot(state), [.. events.Select(entry => entry with
+        {
+            Audit = null
+        })]);
+    }
+
+    /// <summary>读取独立保存的脱敏事件。私有快照被清理后仍可使用，不会恢复运行或调用业务工具。</summary>
+    public async Task<ImmutableArray<RunEvent>> ReadAuditAsync(string requestId, AgentIdentity auditor,
+        CancellationToken token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
+        var key = new RunKey(definition.Domain, actor, requestId);
+        if (!SameTenant(auditor) || definition.Authorization is not IAuditAccess access ||
+            !access.CanReadAudit(auditor, key))
+        {
+            throw new UnauthorizedAccessException("当前身份无权查看该运行的审计摘要。");
+        }
+
+        var events = await store.ReadEventsAsync(key, long.MaxValue, token).ConfigureAwait(false);
+        if (!access.CanReadAudit(auditor, key))
+        {
+            throw new UnauthorizedAccessException("当前身份无权查看该运行的审计摘要。");
+        }
+
+        return events;
     }
 
     /// <summary>推进一次决策或工具尝试。版本过期或执行权已被领取时，只返回最新状态。</summary>
@@ -86,10 +126,12 @@ public sealed partial class AgentKernel
             return Snapshot(expired ?? await LoadAsync(requestId, token).ConfigureAwait(false));
         }
 
+        var original = state.Status == RunStatus.Running
+            ? await runtime.LoadInputAsync(requestId, state.Input, token).ConfigureAwait(false) : null;
         while (state.Status == RunStatus.Running)
         {
             token.ThrowIfCancellationRequested();
-            var advanced = await AdvanceOnceAsync(state, token).ConfigureAwait(false);
+            var advanced = await AdvanceOnceAsync(state, original, token).ConfigureAwait(false);
             if (advanced is null)
             {
                 return await GetAsync(requestId, token).ConfigureAwait(false);
@@ -105,7 +147,7 @@ public sealed partial class AgentKernel
         return Snapshot(state);
     }
 
-    private async Task<RunState?> AdvanceOnceAsync(RunState state, CancellationToken token)
+    private async Task<RunState?> AdvanceOnceAsync(RunState state, AgentInput? original, CancellationToken token)
     {
         if (!CanSeeEvidence(state))
         {
@@ -119,10 +161,10 @@ public sealed partial class AgentKernel
 
         if (state.Loop.PendingWrite is { } write)
         {
-            return await PrepareAsync(state, write, token).ConfigureAwait(false);
+            return await PrepareAsync(state, write, original, token).ConfigureAwait(false);
         }
 
-        var reserved = runtime.Reserve(state.Loop, state.Actions);
+        var reserved = runtime.Reserve(state.Loop, state.Actions, original);
         if (reserved.StopReason.HasValue)
         {
             return await journal.TrySaveAsync(state.Finish(reserved), RunEventKind.Stopped, token).ConfigureAwait(false);
@@ -153,11 +195,12 @@ public sealed partial class AgentKernel
 
         if (!CanSeeEvidence(current))
         {
-            return await SaveResultAsync(current, reserved.Stop(AgentStopReason.AccessDenied), token).ConfigureAwait(false);
+            var denied = runtime.StopBeforeCall(reserved, AgentStopReason.AccessDenied);
+            return await SaveResultAsync(current, denied, token).ConfigureAwait(false);
         }
 
         var progress = ProgressTracker.Restore(reserved.Steps);
-        var result = await runtime.ExecuteAsync(reserved, progress, current.Actions, token).ConfigureAwait(false);
+        var result = await runtime.ExecuteAsync(reserved, progress, current.Actions, original, token).ConfigureAwait(false);
         return await SaveResultAsync(current, result, token).ConfigureAwait(false);
     }
 

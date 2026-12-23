@@ -64,7 +64,10 @@ internal sealed class PurchaseWriter(
                 order.Draft == JsonSerializer.Deserialize<Draft>(request.Plan.Payload);
         }
 
-        return JsonSerializer.Deserialize<Draft>(value)?.Quote == JsonSerializer.Deserialize<Quote>(request.Plan.Payload);
+        var draft = JsonSerializer.Deserialize<Draft>(value);
+        var expected = JsonSerializer.Deserialize<DraftRequest>(request.Plan.Payload);
+        return draft is not null && expected is not null && draft.QuoteStep == expected.QuoteStep &&
+            draft.Quote == expected.Quote;
     }
 }
 

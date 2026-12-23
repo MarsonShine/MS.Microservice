@@ -70,7 +70,32 @@ public sealed record RunEvent(
     int Attempt = 0,
     int Lookup = 0,
     Guid? ApprovalId = null,
-    ApprovalChoice? ApprovalChoice = null);
+    ApprovalChoice? ApprovalChoice = null)
+{
+    /// <summary>只有专用审计入口会返回此项。旧事件没有保存决定人的信息，空值表示未知。</summary>
+    public DecisionAudit? Audit
+    {
+        get; init;
+    }
+}
+
+/// <summary>责任人和凭据只保留可比对的指纹。时间、规则版本和操作编号沿用所在事件的字段。</summary>
+public sealed record DecisionAudit(string SubjectReference, bool Authorized, string? EvidenceReference)
+{
+    /// <summary>审计员可用可信身份和原凭据编号重新计算引用，核对是否为同一项决定。</summary>
+    public static DecisionAudit Create(string domain, AgentIdentity subject, bool authorized, string? evidence = null)
+    {
+        var person = new RunKey(domain, subject, "subject").StorageId();
+        var reference = evidence is null ? null : new RunKey(domain, subject, "evidence/" + evidence).StorageId();
+        return new DecisionAudit(person, authorized, reference);
+    }
+}
+
+/// <summary>查看脱敏审计事件需要独立授权。快照过期后仍按原发起人的运行范围判断。</summary>
+public interface IAuditAccess
+{
+    bool CanReadAudit(AgentIdentity auditor, RunKey scope);
+}
 
 /// <summary>存储层原样保存内核生成的私有数据。业务接口只应返回经过授权的 RunSnapshot。</summary>
 public sealed record StoredRun(long Version, string Payload, DateTimeOffset? ExpiresAt);

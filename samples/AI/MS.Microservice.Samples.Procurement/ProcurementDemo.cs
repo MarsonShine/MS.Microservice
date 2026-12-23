@@ -33,14 +33,14 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
             new QuoteTool(supplier), TimeSpan.FromSeconds(5));
         var policy = new WritePolicy(TimeSpan.FromDays(1), TimeSpan.FromDays(2), TimeSpan.FromSeconds(10));
         var save = new SafeWriteTool(
-            new ToolContract("save-draft", "1", "按已核实的报价保存草稿", KnownSupplier,
+            new ToolContract("save-draft", "2", "按已核实的报价保存草稿", KnownSupplier,
                 value => JsonSerializer.Deserialize<Draft>(value) is { Number.Length: > 0 })
             {
                 ModelValue = DraftSummary
             },
             new PurchaseWriter(supplier, false, fault, null), policy);
         var submit = new ApprovalTool(
-            new ToolContract("submit-order", "1", "申请批准并提交与草稿一致的订单", KnownSupplier,
+            new ToolContract("submit-order", "2", "申请批准并提交与草稿一致的订单", KnownSupplier,
                 value => JsonSerializer.Deserialize<Order>(value) is { Number.Length: > 0 })
             {
                 ModelValue = OrderSummary
@@ -48,7 +48,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
             new PurchaseWriter(supplier, true, fault, afterSubmit), policy,
             new OrderApproval(supplier, Manager), TimeSpan.FromHours(1));
         var limits = new AgentLimits(40, 18, 20, 16, TimeSpan.FromHours(4));
-        var definition = new AgentDefinition(DomainName, "v1.1", limits, this, new PurchaseRules(),
+        var definition = new AgentDefinition(DomainName, "v1.2", limits, this, new PurchaseRules(),
             [quote, save, submit], model is null ? new PurchaseScript() : null, model);
         Kernel = new AgentKernel(definition, Buyer, store);
     }
@@ -69,6 +69,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IReconciliationAccess
         return JsonSerializer.Serialize(new
         {
             draft.Number,
+            draft.QuoteStep,
             Quote = QuoteFields(draft.Quote)
         });
     }

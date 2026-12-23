@@ -14,5 +14,7 @@ using var model = new DemoModel(args.Length == 3, "Warranty", WarrantyRules.Inst
 var store = new LocalRunStore(Path.Combine(args[1], "warranty"));
 var demo = new WarrantyDemo(store, example, model.Gateway);
 var replay = await demo.RunAsync(example + "-" + Guid.NewGuid().ToString("N"));
-Console.WriteLine(Diagnostics.Describe(replay, new { Queries = demo.Calls }));
+var business = new { Queries = demo.Calls };
+Console.WriteLine(Diagnostics.Describe(replay, business, null,
+    [WarrantyScript.MissingProof, WarrantyScript.MissingTerms, WarrantyRules.CheckOwnership]));
 return 0;

@@ -29,7 +29,8 @@ public enum AgentStopReason
     TargetBlocked,
     ToolFailed,
     VerifierFailed,
-    ContextUnavailable
+    ContextUnavailable,
+    ContextTooLarge
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
@@ -42,7 +43,14 @@ public enum AgentStopReason
 public abstract record AgentStep(int Number);
 
 public sealed record DecisionStep(int Number, AgentProposal Proposal, GoalVerification? Verification = null)
-    : AgentStep(Number);
+    : AgentStep(Number)
+{
+    /// <summary>参数无效时只提示可修正的范围，不转发输入内容或解析异常。</summary>
+    public string? ValidationMessage
+    {
+        get; init;
+    }
+}
 
 public sealed record ToolObservation(int Number, ReadTool Request, string? Value, string ToolVersion = "1") : AgentStep(Number);
 

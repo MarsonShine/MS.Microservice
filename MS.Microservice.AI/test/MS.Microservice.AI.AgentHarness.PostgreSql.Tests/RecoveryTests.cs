@@ -51,6 +51,8 @@ public sealed class RecoveryTests
         Assert.Equal(RunStatus.Executing, claimed.Status);
         Assert.Equal(initial.Deadline, claimed.Deadline);
         Assert.Equal(1, claimed.Usage.Requests);
+        Assert.Equal(0, claimed.Usage.SentRequests);
+        Assert.Equal(1, claimed.Usage.ReservedRequests);
         Assert.Equal(1, claimed.Usage.UnreportedRequests);
         Assert.Equal(1m, claimed.Usage.Cost);
         var recovered = await restarted.RecoverAsync(id, claimed.Version, claimed.ExecutionId!.Value);

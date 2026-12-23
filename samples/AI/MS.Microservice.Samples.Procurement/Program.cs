@@ -99,7 +99,7 @@ try
         };
     }
 
-    Console.WriteLine(Diagnostics.Describe(replay, business, approval));
+    Console.WriteLine(Diagnostics.Describe(replay, business, approval, [PurchaseScript.NoOffer]));
     return 0;
 }
 catch (Exception error) when (error is ArgumentException or FormatException or KeyNotFoundException or UnauthorizedAccessException)

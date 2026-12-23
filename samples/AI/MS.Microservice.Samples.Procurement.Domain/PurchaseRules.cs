@@ -4,7 +4,15 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 namespace MS.Microservice.Samples.Procurement.Domain;
 
 public sealed record Quote(string Supplier, string Product, int Quantity, int Available, decimal TaxIncludedTotal, int Version);
-public sealed record Draft(string Number, Quote Quote);
+public sealed record DraftRequest(int QuoteStep, Quote Quote);
+public sealed record Draft(string Number, Quote Quote)
+{
+    /// <summary>保存草稿时实际采用的报价步号。成交后再询价，不能用新报价替代原始成交依据。</summary>
+    public int QuoteStep
+    {
+        get; init;
+    }
+}
 public sealed record Order(string Number, Guid OperationId, Draft Draft);
 
 public sealed class PurchaseRules : IGoalVerifier
@@ -45,7 +53,8 @@ public sealed class PurchaseRules : IGoalVerifier
         var preview = $"供应商 {supplier}，{quote.Quantity} 把 {quote.Product}，含税总价 {quote.TaxIncludedTotal:0.00} 元，报价 {version}";
         if (!submitting)
         {
-            return new WritePlan($"draft/{supplier}/{version}", supplier, version, JsonSerializer.Serialize(quote), preview);
+            var request = new DraftRequest(step.Number, quote);
+            return new WritePlan($"draft/{supplier}/{version}", supplier, version, JsonSerializer.Serialize(request), preview);
         }
 
         var saved = LatestDraft(context);
@@ -69,13 +78,15 @@ public sealed class PurchaseRules : IGoalVerifier
         var order = JsonSerializer.Deserialize<Order>(submitted.Value);
         var draft = JsonSerializer.Deserialize<Draft>(saved.Value);
         if (order is null || draft is null || string.IsNullOrWhiteSpace(order.Number) ||
+            string.IsNullOrWhiteSpace(draft.Number) || submitted.ApprovalId == Guid.Empty || submitted.OperationId == Guid.Empty ||
             order.OperationId != submitted.OperationId || order.Draft != draft || !Eligible(draft.Quote))
         {
             return new(GoalVerdict.Rejected, "订单与已保存的草稿不一致或超出采购限制。");
         }
 
-        var step = Latest(context, draft.Quote.Supplier);
-        if (step?.Value is null || JsonSerializer.Deserialize<Quote>(step.Value) != draft.Quote ||
+        var step = context.Observations.FirstOrDefault(item => item.Number == draft.QuoteStep);
+        if (step?.Value is null || step.Request != new ReadTool("quote", draft.Quote.Supplier) ||
+            JsonSerializer.Deserialize<Quote>(step.Value) != draft.Quote || step.Number >= saved.Number ||
             saved.Number >= submitted.Number || candidate.EvidenceSteps.Length != 3 ||
             !candidate.EvidenceSteps.Contains(step.Number) || !candidate.EvidenceSteps.Contains(saved.Number) ||
             !candidate.EvidenceSteps.Contains(submitted.Number))

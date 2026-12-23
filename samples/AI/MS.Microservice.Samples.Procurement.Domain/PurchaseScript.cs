@@ -5,6 +5,8 @@ namespace MS.Microservice.Samples.Procurement.Domain;
 
 public sealed class PurchaseScript : IDecisionSource
 {
+    public const string NoOffer = "库存或含税总价不符合采购条件，请人工选择其他供应商。";
+
     public ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken) =>
         ValueTask.FromResult(Next(context));
 
@@ -14,9 +16,8 @@ public sealed class PurchaseScript : IDecisionSource
         var order = context.Writes.LastOrDefault(w => w.Tool == "submit-order");
         if (draft is not null && order is not null)
         {
-            var vendor = JsonSerializer.Deserialize<Draft>(draft.Value)!.Quote.Supplier;
-            var source = PurchaseRules.Latest(context, vendor)!;
-            return new SubmitAnswer(PurchaseRules.Answer, [source.Number, draft.Number, order.Number]);
+            var quoted = JsonSerializer.Deserialize<Draft>(draft.Value)!.QuoteStep;
+            return new SubmitAnswer(PurchaseRules.Answer, [quoted, draft.Number, order.Number]);
         }
 
         if (draft is not null && context.Feedback is not null)
@@ -42,6 +43,6 @@ public sealed class PurchaseScript : IDecisionSource
             return new WriteTool(current ? "submit-order" : "save-draft", supplier);
         }
 
-        return new RequestHelp("库存或含税总价不符合采购条件，请人工选择其他供应商。");
+        return new RequestHelp(NoOffer);
     }
 }

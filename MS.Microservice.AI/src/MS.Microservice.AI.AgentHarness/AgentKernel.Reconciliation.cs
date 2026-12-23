@@ -105,6 +105,7 @@ public sealed partial class AgentKernel
             throw new UnauthorizedAccessException("当前身份无权核对这次写入。");
         }
 
+        await runtime.LoadInputAsync(state.Key.RequestId, state.Input, token).ConfigureAwait(false);
         var action = state.Pending!;
         var tool = (MutationTool)definition.Tools[action.Request.Tool];
         var now = clock.GetUtcNow();
@@ -134,7 +135,7 @@ public sealed partial class AgentKernel
             Lookups = action.Lookups + 1
         }) with
         {
-            Owner = new Execution(Guid.NewGuid(), now, action.Request.Tool)
+            Owner = new Execution(Guid.NewGuid(), now, action.Request.Tool, inspector)
         };
         var result = await IssueAsync(reserved, inspector, token).ConfigureAwait(false);
         return result ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
@@ -165,6 +166,7 @@ public sealed partial class AgentKernel
             throw new UnauthorizedAccessException("当前处理人无权确认这笔业务的结果。");
         }
 
+        await runtime.LoadInputAsync(state.Key.RequestId, state.Input, token).ConfigureAwait(false);
         if (receipt.Outcome is not (WriteOutcome.Confirmed or WriteOutcome.NotApplied) || !ValidReceipt(action, receipt))
         {
             throw new ArgumentException("核实结果必须与原请求和业务记录相符。", nameof(receipt));

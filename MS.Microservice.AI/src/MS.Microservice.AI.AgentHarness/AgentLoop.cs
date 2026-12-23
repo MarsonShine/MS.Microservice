@@ -34,18 +34,36 @@ public sealed class AgentLoop
     }
 
     /// <summary>每次调用使用独立的观察记录和预算。调用方取消时，未执行的提案不会继续调度。</summary>
-    public async Task<AgentRunResult> RunAsync(string goal, CancellationToken cancellationToken = default)
+    public Task<AgentRunResult> RunAsync(string goal, CancellationToken cancellationToken = default) =>
+        RunCoreAsync(string.Empty, goal, null, cancellationToken);
+
+    /// <summary>供只读任务按版本加载资料。内存入口不会跨调用保存请求键或运行进度。</summary>
+    public Task<AgentRunResult> RunWithInputAsync(string requestId, string goal, AgentInputReference input,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return RunCoreAsync(requestId, goal, input, cancellationToken);
+    }
+
+    private async Task<AgentRunResult> RunCoreAsync(string requestId, string goal, AgentInputReference? input,
+        CancellationToken cancellationToken)
     {
         AgentRuntime.RequireIndependentExecution();
         var state = runtime.Start(goal);
+        if (!runtime.CanSeeEvidence(state, []))
+        {
+            return new AgentRunResult(AgentStopReason.AccessDenied, []);
+        }
+
+        var original = await runtime.LoadInputAsync(requestId, input, cancellationToken).ConfigureAwait(false);
         var progress = new ProgressTracker();
         while (state.StopReason is null)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            state = runtime.Reserve(state, []);
+            state = runtime.Reserve(state, [], original);
             if (state.StopReason is null)
             {
-                state = await runtime.ExecuteAsync(state, progress, [], cancellationToken).ConfigureAwait(false);
+                state = await runtime.ExecuteAsync(state, progress, [], original, cancellationToken).ConfigureAwait(false);
             }
         }
 

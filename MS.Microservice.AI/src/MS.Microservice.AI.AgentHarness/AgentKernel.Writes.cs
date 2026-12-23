@@ -4,7 +4,8 @@ namespace MS.Microservice.AI.AgentHarness;
 
 public sealed partial class AgentKernel
 {
-    private async Task<RunState?> PrepareAsync(RunState state, WriteTool proposal, CancellationToken token)
+    private async Task<RunState?> PrepareAsync(RunState state, WriteTool proposal, AgentInput? original,
+        CancellationToken token)
     {
         if (CheckWrite(state, proposal) is { } reason)
         {
@@ -15,7 +16,7 @@ public sealed partial class AgentKernel
         WritePlan? plan;
         try
         {
-            plan = tool.Handler.Prepare(runtime.Context(state.Loop), proposal.Argument);
+            plan = tool.Handler.Prepare(runtime.Context(state.Loop, original), proposal.Argument);
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
         {

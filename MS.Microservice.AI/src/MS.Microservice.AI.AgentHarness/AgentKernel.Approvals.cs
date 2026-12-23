@@ -48,6 +48,12 @@ public sealed partial class AgentKernel
             return DecisionResult(state, preview.ApprovalId);
         }
 
+        await runtime.LoadInputAsync(requestId, state.Input, token).ConfigureAwait(false);
+        if (!CanApprove(reviewer, action.Request))
+        {
+            throw new UnauthorizedAccessException("当前身份无权决定这份申请。");
+        }
+
         var now = clock.GetUtcNow();
         RunState? saved;
         if (now >= approval.ExpiresAt)

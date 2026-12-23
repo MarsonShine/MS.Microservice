@@ -8,6 +8,7 @@ public sealed record Terms(string Model, DateOnly EffectiveFrom, DateOnly Effect
 
 public sealed class WarrantyRules(AgentIdentity owner, DateOnly today) : IGoalVerifier
 {
+    public const string CheckOwnership = "请人工核实凭证归属和当前有效的型号条款。";
     public const string Device = "D-42";
     public const string Goal = "设备 D-42 还能免费维修吗？";
     public const string Covered = "符合免费维修条件";
@@ -47,7 +48,7 @@ public sealed class WarrantyRules(AgentIdentity owner, DateOnly today) : IGoalVe
         var terms = JsonSerializer.Deserialize<Terms>(policy.Value);
         if (proof is null || terms is null || !OwnPurchase(proof) || !Applies(terms, proof))
         {
-            return new(GoalVerdict.NeedsHelp, "请人工核实凭证归属和当前有效的型号条款。");
+            return new(GoalVerdict.NeedsHelp, CheckOwnership);
         }
 
         // 条款本身过期时无法判断能否免费维修。只有条款适用，才能从购买日期重算保修期。

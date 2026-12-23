@@ -9,14 +9,21 @@ internal static class ModelContext
     {
         try
         {
-            var reads = context.Observations.Select(item =>
+            var selected = definition.SelectEvidence?.Invoke(context)?.ToHashSet();
+            if (definition.SelectEvidence is not null && (selected is null || !selected.IsSubsetOf(
+                context.Observations.Select(item => item.Number).Concat(context.Writes.Select(item => item.Number)))))
+            {
+                return null;
+            }
+
+            var reads = context.Observations.Where(Include).Select(item =>
             {
                 var contract = definition.Tools[item.Request.ToolName].Contract;
                 var argument = contract.ModelArgument?.Invoke(item.Request.Query) ?? string.Empty;
                 return new ToolObservation(item.Number, new ReadTool(contract.Name, argument),
                     VisibleValue(contract, item.Value), item.ToolVersion);
             });
-            var writes = context.Writes.Select(item => new WriteObservation(item.Number, Guid.Empty,
+            var writes = context.Writes.Where(Include).Select(item => new WriteObservation(item.Number, Guid.Empty,
                 item.Tool, item.ToolVersion, VisibleValue(definition.Tools[item.Tool].Contract, item.Value)!));
 
             // 反馈可能引用私有原文。只提示需要修正，不直接转发验收器的说明。
@@ -25,6 +32,8 @@ internal static class ModelContext
             {
                 Writes = [.. writes]
             };
+
+            bool Include(AgentStep step) => selected is null || selected.Contains(step.Number);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

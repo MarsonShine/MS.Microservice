@@ -29,7 +29,7 @@ public interface IReconciliationAccess
 public sealed record ReconciliationTicket(Guid RunId, Guid OperationId, long Version, RunStatus Status);
 
 /// <summary>校验器只检查已有数据。需要查询外部系统时，请注册独立工具。</summary>
-public sealed record ToolContract(
+public sealed partial record ToolContract(
     string Name,
     string Version,
     string Description,
@@ -73,14 +73,27 @@ public sealed record AgentUsage(
     int ToolCalls = 0,
     long Tokens = 0,
     decimal Cost = 0,
-    int UnreportedRequests = 0);
+    int UnreportedRequests = 0)
+{
+    /// <summary>有发送确认的次数。旧快照未区分发送与预留时保留空值。</summary>
+    public int? SentRequests
+    {
+        get; init;
+    }
+
+    /// <summary>尚不能确认是否已发送的次数。调用方退出时，这部分仍占用请求额度和费用上界。</summary>
+    public int? ReservedRequests => Requests - SentRequests;
+}
 
 public enum ModelFailure
 {
     UnsupportedFormat = 1,
     Transient,
     InvalidOutput,
-    Permanent
+    Permanent,
+
+    /// <summary>仅用于本地确定尚未发送的长度错误。提供商返回的超限错误仍算一次发送。</summary>
+    InputTooLarge
 }
 
 public enum ModelFormat
@@ -94,7 +107,14 @@ public sealed record ModelAttemptStep(int Number, ModelFailure Failure, ModelFor
 
 public sealed record ModelInput(AgentContext Context, ImmutableArray<ToolDescription> Tools, ModelFormat Format);
 
-public sealed record ToolDescription(string Name, string Description, string Action = "read");
+public sealed record ToolDescription(string Name, string Description, string Action = "read")
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public System.Text.Json.JsonElement? ArgumentSchema
+    {
+        get; init;
+    }
+}
 
 public sealed record ModelReply(
     AgentProposal? Proposal,

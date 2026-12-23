@@ -19,6 +19,25 @@ public sealed class AgentDefinition
     {
         get;
     }
+    /// <summary>配置后必须提供冻结输入。读不到指定版本时暂停推进，宿主修复资料后可按原版本重试。</summary>
+    public InputLoader? LoadInput
+    {
+        get; init;
+    }
+
+    /// <summary>从当前有权使用的证据中选出本轮模型所需的步号。只能选择原步骤，不能替换内容或重编号。</summary>
+    public Func<AgentContext, IEnumerable<int>>? SelectEvidence
+    {
+        get; init;
+    }
+
+    /// <summary>限制序列化后的模型输入字符数。超限时保留完整证据并停止发送，网关仍需检查最后的请求长度。</summary>
+    public int? MaxContextCharacters
+    {
+        get;
+        init => field = value is <= 0 ? throw new ArgumentOutOfRangeException(nameof(value)) : value;
+    }
+
     internal IGoalVerifier Verifier
     {
         get;
@@ -152,6 +171,17 @@ public sealed class AgentDefinition
             return false;
         }
     }
+
+    internal AgentProposal Normalize(AgentProposal proposal) => proposal switch
+    {
+        ReadTool read => new ReadTool(read.ToolName, NormalizeArgument(read.ToolName, read.Query)),
+        WriteTool write => new WriteTool(write.ToolName, NormalizeArgument(write.ToolName, write.Argument)),
+        _ => proposal
+    };
+
+    private string NormalizeArgument(string name, string value) =>
+        !string.IsNullOrWhiteSpace(name) && Tools.TryGetValue(name, out var tool)
+            ? tool.Contract.NormalizeArgument(value) : value;
 
     internal AgentStopReason? CheckRead(AgentIdentity actor, ReadTool request) =>
         CheckTool<QueryTool>(actor, request.ToolName, request.Query);

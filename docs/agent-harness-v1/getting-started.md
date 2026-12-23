@@ -130,6 +130,52 @@ dotnet $procurement inspect $left
 - 如果在高风险批准已消费、处理器尚未调用时暂停，恢复后需重新批准同一请求。若已经发出，先按原键核对。取消会阻止新动作，仍须记录已经发生的业务效果。
 - 受信脚本和验收器可以读取原始证据。把模型接到 `IModelGateway`，为每个 `ToolContract` 指定 `ModelValue`，按需指定 `ModelArgument`。未声明可见值或转换失败会停止发送。目标和工具说明也会发给提供商，不能包含私有原文。
 
+## 从 V1 升级到 V1.1
+
+旧调用方可以继续用 `StartAsync(requestId, goal, inputVersion)` 和字符串参数。下面四项只在需要时配置。每次修改输入语义、工具可见字段、提示词、脚本、验收或授权规则，都要更新领域版本。调整工具参数和结果含义时也要更新工具版本。内核还会比较工具、预算、模型路由和上下文限制，无法靠版本比较识别委托内部的改动。
+
+### 按原版本读取材料
+
+在资料入库时用 `AgentInputReference.Create(id, version, content)` 计算内容标识。在 `AgentDefinition.LoadInput` 中按传入的 `RunKey` 校验租户、领域、原发起人和请求键，再读取该引用指定的版本。身份和引用都来自可信宿主。加载器不应以“最新”替代旧版本。目标里只写允许传给模型的任务描述。
+
+```csharp
+var reference = AgentInputReference.Create(fileId, revision, original);
+var started = await kernel.StartWithInputAsync(requestId, publicGoal, reference, token);
+var result = await kernel.RunAsync(requestId, started.Version, token);
+```
+
+内存入口可用 `RunWithInputAsync`。配置加载器后使用带引用的入口。持久化快照只保存输入引用，领域从 `AgentContext.Input` 读取已核对的原文。推进、批准或核对前若旧版本不可用，操作会抛出 `InvalidOperationException`，不会分配新操作键。修复资料后用原请求和当前版本继续。加载器是受控的输入存储访问，额外的业务查询仍须走工具。
+
+### 声明模型可以看到什么
+
+`SelectEvidence` 接收授权后的上下文，只返回需要保留的步号。可以排除旧报价、内部资料和无关长文。内核保留目标和安全纠错提示，再用工具声明的 `ModelValue`、`ModelArgument` 选字段。模型只能引用本轮展示的原始步号。验收器仍用授权原文独立判断。领域选择器不能恢复已经撤销的权限，失去必要读权时以 `AccessDenied` 停止。
+
+`MaxContextCharacters` 限制序列化后的模型输入，聊天适配器还会检查加上系统指令后的实际长度。缺少投影或选择了不存在的步骤得到 `ContextUnavailable`，关键内容仍超限得到 `ContextTooLarge`。两者都不会把私有原文当作替代内容发出。
+
+### 用专用 DTO 声明参数
+
+```csharp
+var contract = ToolContract.ForJson<StockQuery>("stock", "2", "查询指定零件的库存",
+    request => request.Count is > 0 and <= 5, value => int.TryParse(value, out _)) with
+{
+    ModelValue = value => value
+};
+
+public sealed record StockQuery(string Item, int Count);
+```
+
+模型动作仍有六个字段，`argument` 仍为字符串。结构化工具在该字符串里填写 JSON 对象。参数说明 `ArgumentSchema` 和本地检查由同一个 DTO 生成。将非可选构造参数或 `required` 属性用于必填字段。审批人、租户和权限等受保护字段不应出现在 DTO 中。重复、未知、缺失或类型错误的字段无法通过绑定。处理器收到按 DTO 声明顺序序列化的参数，领域仍需自己定义业务意图。工具提供方应保持契约版本内的字段含义稳定。
+
+### 读懂用量和审计
+
+`Requests` 是已占用的请求额度，`SentRequests` 记录已确认发送的次数，`ReservedRequests` 是未确认是否发出的次数，`UnreportedRequests` 表示仍缺少可信用量的次数。后两项可以重叠。旧记录无法区分预留与发送时，相应字段为空。只有能证明未发送时才退回本次额度。网络结果不明时保留上界。自定义网关也必须关闭隐式重试和重定向。
+
+以原运行范围创建内核，由 `IAuditAccess` 单独授予审计资格。使用 `ReadAuditAsync(requestId, auditor)` 查脱敏事件。审批决定和人工核实通过操作编号关联，凭据只保存可比对的指纹。可用 `DecisionAudit.Create` 和已核实的身份及凭据编号核对，旧事件缺失此项表示未知。普通回放不返回审计扩展。原始运行快照和底层存储仍属私有数据，只能在可信宿主内访问。
+
+PostgreSQL 私有快照默认在终态后保留 30 天，可在创建内核时指定期限。由维护任务调用显式迁移工具的 `purge-expired` 命令，未完成运行不清理。去重键和脱敏事件默认长期保留，业务方另行制定审计归档期限和访问控制，不得随快照一起删除。V1.1 新数据保存在已有 JSON 中，未增加表或启动建表逻辑。上线前按[AI 模块运行说明](../../MS.Microservice.AI/README.md#保存和恢复运行)执行两次 `migrate`，确认迁移可重入。
+
+发现不兼容时先停止新调度，保留全部原键、事件、业务账本和冻结版本。使用与该运行匹配的宿主查证未决操作。只有验证目标旧版本能读取相关记录并保持权限限制后才能回退。不得清库或换键重跑。
+
 ## 把骨架用于自己的领域
 
 1. **写出验收条件。** 列清结果、证据、有效期和无法继续时的处理方式。领域项目只引用 `AgentHarness.Abstractions`，将能由代码判断的条件放进 `IGoalVerifier`。先测伪造结论、过期证据和引用错位。

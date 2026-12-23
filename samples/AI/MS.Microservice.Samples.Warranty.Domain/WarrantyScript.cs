@@ -6,6 +6,9 @@ namespace MS.Microservice.Samples.Warranty.Domain;
 /// <summary>离线脚本只读取本次运行收集到的资料，不知道宿主选中了哪组测试数据。</summary>
 public sealed class WarrantyScript(DateOnly today) : IDecisionSource
 {
+    public const string MissingProof = "未查到购买凭证或补充凭证，请人工核实购买日期。";
+    public const string MissingTerms = "缺少与该型号匹配且仍有效的保修条款，请人工核实。";
+
     public ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken) =>
         ValueTask.FromResult(Next(context));
 
@@ -26,7 +29,7 @@ public sealed class WarrantyScript(DateOnly today) : IDecisionSource
 
         if (receipt.Value is null)
         {
-            return new RequestHelp("未查到购买凭证或补充凭证，请人工核实购买日期。");
+            return new RequestHelp(MissingProof);
         }
 
         var policy = context.Observations.LastOrDefault(o => o.Request.ToolName == "terms");
@@ -39,7 +42,7 @@ public sealed class WarrantyScript(DateOnly today) : IDecisionSource
         var terms = policy.Value is null ? null : JsonSerializer.Deserialize<Terms>(policy.Value);
         if (terms is null || terms.Model != proof.Model || today < terms.EffectiveFrom || today > terms.EffectiveTo)
         {
-            return new RequestHelp("缺少与该型号匹配且仍有效的保修条款，请人工核实。");
+            return new RequestHelp(MissingTerms);
         }
 
         if (terms.Note is not null)

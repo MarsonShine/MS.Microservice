@@ -16,7 +16,12 @@ public static class Diagnostics
     };
 
     /// <summary>只打印模拟业务的结论、凭据编号、调用轨迹和计数，不把整份私有快照写到控制台。</summary>
-    public static string Describe(RunReplay replay, object? business = null, ApprovalPreview? preview = null)
+    public static string Describe(RunReplay replay, object? business = null, ApprovalPreview? preview = null) =>
+        Describe(replay, business, preview, []);
+
+    /// <summary>只允许输出领域预先声明的移交说明。模型可能在自由文本中复述私有资料。</summary>
+    public static string Describe(RunReplay replay, object? business, ApprovalPreview? preview,
+        IReadOnlyCollection<string> publicHelp)
     {
         var run = replay.Snapshot;
         return JsonSerializer.Serialize(new
@@ -28,7 +33,7 @@ public static class Diagnostics
             run.Usage,
             Answer = run.Answer?.Answer,
             Evidence = run.Answer?.EvidenceSteps,
-            Help = (run.Steps.LastOrDefault() as DecisionStep)?.Proposal is RequestHelp help ? help.Reason : null,
+            Help = Handoff(run, publicHelp),
             Steps = run.Steps.Select(step => new { step.Number, Action = DescribeStep(step) }),
             Events = replay.Events.Select(entry => new { entry.Version, entry.Kind, entry.Step, entry.Tool }),
             Writes = run.Actions.Select(a => new
@@ -51,6 +56,27 @@ public static class Diagnostics
             },
             Business = business
         }, Options);
+    }
+
+    private static string? Handoff(RunSnapshot run, IReadOnlyCollection<string> publicHelp)
+    {
+        if (run.Reason != AgentStopReason.HelpRequested)
+        {
+            return null;
+        }
+
+        var message = run.Steps.LastOrDefault() switch
+        {
+            DecisionStep { Proposal: RequestHelp request } => request.Reason,
+            DecisionStep { Verification: { Verdict: GoalVerdict.NeedsHelp } check } => check.Feedback,
+            _ => null
+        };
+        if (message is not null && publicHelp.Contains(message, StringComparer.Ordinal))
+        {
+            return message;
+        }
+
+        return "现有证据不足，请转交人工核实原始资料后再处理。";
     }
 
     private static string DescribeStep(AgentStep step) => step switch
