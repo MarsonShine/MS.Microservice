@@ -23,7 +23,7 @@
 
 第一次接入时，可以先跑[客服、采购和合同审核示例](../docs/agent-harness-v1/getting-started.md)，比较不同证据下的决策、审批和中断恢复。示例默认离线运行。旧宿主升级前请核对 [V1.1 的权限、数据可见性和回退步骤](../docs/agent-harness-v1/getting-started.md#从-v1-升级到-v11)。
 
-先在宿主进程的环境中设置 `AGENT_HARNESS_POSTGRES`，使用有建表权限的连接。以下命令从本目录执行。部署时单独运行迁移，应用启动不会改动数据库结构。
+部署时只在迁移进程的环境中设置 `AGENT_HARNESS_POSTGRES`，使用有建表权限的连接。从本目录执行下列命令。迁移可重复执行，应用启动不会改动数据库结构。
 
 ```powershell
 dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Release -- migrate
@@ -32,11 +32,22 @@ dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Rel
 宿主提供 `NpgsqlDataSource`、`PostgresRunStore`、已认证的 `AgentIdentity` 和 `AgentDefinition`，用它们创建 [AgentKernel](src/MS.Microservice.AI.AgentHarness/AgentKernel.cs)。应用账号需要读取和更新运行表、插入新运行及读写追加日志的权限。禁止业务调用方直连存储。快照包含目标、观察结果和冻结的写入请求，需限制数据库和备份的访问范围。按版本加载的输入只保存引用，原文由宿主管理。终态快照默认保留 30 天，使用迁移命令的 `purge-expired` 参数清除过期内容，保留请求键与审计摘要。离线示例可以用 `LocalRunStore`，仅限单机、受限目录和模拟数据，文件需由宿主管理清理。
 
 1. 用 `StartAsync(requestId, goal, inputVersion)` 启动。同一请求键只对应一份输入。需要核对原件时配置 `LoadInput`，使用 `StartWithInputAsync` 绑定版本和内容标识。提示词、策略、脚本或验收器变化时必须更新领域版本。路由、工具版本或预算不兼容时，恢复会返回 `Incompatible`，请使用原配置处理。
-2. 传回最新快照的 `Version` 调用 `StepAsync` 或 `RunAsync`。前者最多发起一次外调，后者循环到等待或终态。遇到冲突先检查返回的快照。调用会改变运行状态的入口前，先结束外层事务。模型和工具在数据库事务外执行。
+2. 传回最新快照的 `Version` 调用 `StepAsync` 或 `RunAsync`。前者最多调用一次模型或工具，也可能只改变状态。后者连续推进到等待、暂停、冲突或终态。遇到冲突先检查返回的快照。调用会改变运行状态的入口前，先结束外层事务。模型和工具在数据库事务外执行。
 3. 普通暂停使用 `PauseAsync` 和 `ResumeAsync`。业务放弃使用 `CancelAsync`。宿主退出时取消本地令牌。确认旧执行者已退出后，用 `RecoverAsync` 传入原版本和执行标识，保留已预留的额度。不要按超时自动抢占。
 4. `GetAsync` 查看状态，`ReplayAsync` 读取本次运行的观察和事件。回放不触发外调。另一次业务请求需要单独授权。未核实的写入须按原键查证，不能换键重跑。
 
-验证持久化时请使用专用空库。先执行上述迁移，将 `AGENT_HARNESS_TEST_POSTGRES` 指向该库，再运行 `dotnet test test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests -c Release`。未配置时数据库测试会跳过。测试会启动独立测试宿主模拟突然退出，并在随机请求键下写入故障数据。
+### 验证数据库恢复
+
+准备一个可丢弃的 PostgreSQL 空库，只把测试连接放进环境变量 `AGENT_HARNESS_TEST_POSTGRES`。测试会写入故障数据、清理过期快照，并让子进程强制退出。请勿使用业务库。安装 .NET 11 SDK 后，在当前目录运行以下命令。
+
+```powershell
+dotnet build MS.Microservice.AI.slnx -c Release
+pwsh -NoProfile -File ../build/test-agent-harness-postgres.ps1
+```
+
+[验收脚本](../build/test-agent-harness-postgres.ps1)临时将 `AGENT_HARNESS_POSTGRES` 指向该测试库，显式迁移两次，再用同一库运行 Release 测试。它只读取本轮生成的 TRX，核对每个必测场景和全部结果。缺少连接、迁移失败、未发现测试、跳过、失败或缺少结果都会使检查失败。新增关键场景时同步更新脚本中的用例名。
+
+直接执行 `dotnet test` 时，缺少连接会跳过数据库测试。[CI](../.github/workflows/dotnet-ci.yml) 为上述脚本单独启动 PostgreSQL 16，使用临时凭据和本机动态端口。结果位于仓库根目录下的 `artifacts/agent-harness-postgres/`，工作流按 `agent-harness-postgres` 单独归档。
 
 ## 安全写入和结果核对
 
@@ -46,6 +57,8 @@ dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Rel
 
 - 遇到 `WaitingExternal` 时，按 `CheckAfter` 唤醒。遇到 `NeedsReconciliation` 时，用原版本和操作标识调用 `ReconcileAsync`。每次只查询一次，查不到记录时返回 `Unknown`。仅当下游能排除稍后提交才可返回 `NotApplied`，之后仍需重新检查幂等窗口、授权和预算。
 - 结果未明时，取消只能冻结新动作。若次数或期限用尽，应由授权人员核实业务凭据，再通过 `ResolveAsync` 给出结果和凭据引用。人工确认未生效会终止原请求，不能直接重发。
+
+若发起人已失去运行权限，改由独立身份查证。仅当写入或查证仍被原执行者占用时，才需要 `IWriteRecoveryAccess` 和可信的退出记录。详见[发起人离职后的核对和接管](../docs/agent-harness-v1/getting-started.md#订单已生效采购人已离职)。
 
 参见[丢失回执、取消和人工核实](test/MS.Microservice.AI.AgentHarness.Tests/SafeWriteTests.cs)及[进程退出测试](test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests/WriteRecoveryTests.cs)。
 
@@ -65,7 +78,7 @@ dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Rel
 dotnet test test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentHarness.Tests.csproj -c Release
 ```
 
-向 [AgentLoop](src/MS.Microservice.AI.AgentHarness/AgentLoop.cs) 提供决策源、只读工具、领域验收器和步数上限，再调用 `RunAsync(goal, cancellationToken)`。一次决策和一次查询各占一步。例如，提出查询、读取库存、提交答案共需三步。首次查询没有结果时，补查一次需要再预留两步。
+向 [AgentLoop](src/MS.Microservice.AI.AgentHarness/AgentLoop.cs) 提供决策源、只读工具、领域验收器和步数上限，再调用 `RunAsync(goal, cancellationToken)`。脚本的一次决策和一次查询各占一步。例如，提出查询、读取库存、提交答案共需三步。首次查询没有结果时，补查一次需要再预留两步。
 
 候选答案引用本次运行中有内容的读取步骤。内核核实引用，领域验收器判断证据是否支持结论。调用方通过 `StopReason` 和 `Steps` 查看停止原因及过程，只有验收通过时 `Answer` 才有值。轨迹可能含业务数据，应按需查看。
 
@@ -73,7 +86,7 @@ dotnet test test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentH
 
 领域可以用 `requiredStep` 根据现有事实提出必做动作，返回空值时再让脚本或模型选择。必做动作同样需要授权，每次决策都要记账。只读查询可以设置单次超时，超时重试前会重新检查工具、步数与截止时间。验收器发现证据互相冲突时可以用 `GoalVerdict.NeedsHelp` 转交人工核实。
 
-一次逻辑决策可能发送多次请求。适配器将提供商的重试次数设为零，内核逐次预留请求额度。宿主也要关闭传输层的自动重发和重定向。设置费用上限时，请用 `ModelPricing` 给出可信的单次费用上界和输入输出单价。缺少用量回执时，已预留的费用仍计入预算。可用[受控传输测试](test/MS.Microservice.AI.AgentHarness.Tests/ModelBoundaryTests.cs)核对请求和消息内容。阶段边界见[设计与实现计划](../docs/agent-harness-v1/README.md)。
+一次逻辑决策可能发送多次请求。适配器将提供商的重试次数设为零，内核逐次预留请求额度。宿主也要关闭传输层的自动重发和重定向。设置费用上限时，请用 `ModelPricing` 给出可信的单次费用上界和输入输出单价。调用后缺少响应依据时，保留请求额度和费用预留。收到可信的超价回执时，内核记录实际费用，以 `ModelUsageInvalid` 停止。详见[用量和审计](../docs/agent-harness-v1/getting-started.md#读懂用量和审计)。可用[受控传输测试](test/MS.Microservice.AI.AgentHarness.Tests/ModelBoundaryTests.cs)核对请求和消息内容。阶段边界见[设计与实现计划](../docs/agent-harness-v1/README.md)。
 
 ---
 教育图像场景已迁至 samples/AI/MS.Microservice.Samples.EducationalImages。使用该场景时引用场景类库，调用 services.AddImagePromptPipeline()；Qwen 参考图适配还需 services.AddQwenEducationalImages()。通用 AddQwen() 不注册场景适配器。

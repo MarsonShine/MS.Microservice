@@ -124,7 +124,15 @@ dotnet $procurement disable $left
 dotnet $procurement inspect $left
 ```
 
-使用原发起人的可信范围创建 `AgentKernel`。由宿主认证核对人，再依次调用 `GetReconciliationAsync` 和 `ReconcileAsAsync`。两次都检查 `IReconciliationAccess`，后一次还会核对运行、操作和版本。提交人工结论用 `ResolveAsAsync`，并额外配置 `IResultReview`。不要把命令行里模拟身份切换的做法搬到生产接口。
+使用原发起人的范围创建 `AgentKernel`，由宿主认证同租户的核对人。不要接受模型或客户端指定的处理人身份。按运行状态选择入口。
+
+| 状态 | 宿主操作 |
+| --- | --- |
+| `NeedsReconciliation` 或 `WaitingExternal` | 用 `GetReconciliationAsync` 取得票据，交给 `ReconcileAsAsync` 按原键查证。两次都检查 `IReconciliationAccess.CanReconcile`。 |
+| `Executing`，原进程在写入或查证期间退出 | 配置 [IWriteRecoveryAccess](../../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.Abstractions/RuntimeContracts.cs)。核对人须同时具备查证权和接管权。用 `GetWriteRecoveryAsync` 取得票据，确认旧执行者已停止后调用 `RecoverWriteAsync`，再将返回的票据交给 `ReconcileAsAsync`。 |
+| 需要人工核实外部结果 | 额外配置 `AgentDefinition.ResultReview`。由宿主核验原始凭据，使用 `ResolveAsAsync` 提交回执和凭据引用。加载资料后会复查核对权和核实资格。 |
+
+`HasStopped` 必须依据可信的退出记录核对具体执行标识。只有超时或失联时，保留原占用。若版本或执行者变化，重新取得票据并核实。接管本身不会下单、查单或继续决策，也不能解除模型、普通查询或审批复核的占用。参见[独立进程退出后的撤权测试](../../MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests/WriteRecoveryTests.cs)。
 
 ### 合同审核
 
@@ -171,7 +179,7 @@ foreach ($case in 'v1','v2','reverse','revise','conflict','missing') {
 
 ## 从 V1 升级到 V1.1
 
-旧调用方可以继续用 `StartAsync(requestId, goal, inputVersion)` 和字符串参数。下面四项只在需要时配置。每次修改输入语义、工具可见字段、提示词、脚本、验收或授权规则，都要更新领域版本。调整工具参数和结果含义时也要更新工具版本。内核还会比较工具、预算、模型路由和上下文限制，无法靠版本比较识别委托内部的改动。
+旧调用方可以继续用 `StartAsync(requestId, goal, inputVersion)` 和字符串参数。按领域需要配置输入、可见字段和参数契约。每次修改输入语义、工具可见字段、提示词、脚本、验收或授权规则，都要更新领域版本。调整工具参数和结果含义时也要更新工具版本。内核还会比较工具、预算、模型路由和上下文限制，无法靠版本比较识别委托内部的改动。
 
 ### 按原版本读取材料
 
@@ -187,7 +195,7 @@ var result = await kernel.RunAsync(requestId, started.Version, token);
 
 ### 声明模型可以看到什么
 
-`SelectEvidence` 接收授权后的上下文，只返回需要保留的步号。可以排除旧报价、内部资料和无关长文。内核保留目标和安全纠错提示，再用工具声明的 `ModelValue`、`ModelArgument` 选字段。模型只能引用本轮展示的原始步号。验收器仍用授权原文独立判断。领域选择器不能恢复已经撤销的权限，失去必要读权时以 `AccessDenied` 停止。
+`SelectEvidence` 接收授权后的上下文，只返回需要保留的步号。可以排除旧报价、内部资料和无关长文。内核保留目标和安全纠错提示，再用工具声明的 `ModelValue`、`ModelArgument` 选字段。模型只能引用本轮展示的原始步号。验收器仍用授权原文独立判断。领域选择器不能恢复已经撤销的权限。任一历史证据失去读权，内核会在调用选择器前停止普通推进。
 
 `MaxContextCharacters` 限制序列化后的模型输入，聊天适配器还会检查加上系统指令后的实际长度。缺少投影或选择了不存在的步骤得到 `ContextUnavailable`，关键内容仍超限得到 `ContextTooLarge`。两者都不会把私有原文当作替代内容发出。
 
@@ -209,19 +217,27 @@ public sealed record StockQuery(string Item, int Count);
 
 `Requests` 是已占用的请求额度，`SentRequests` 记录已确认发送的次数，`ReservedRequests` 是未确认是否发出的次数，`UnreportedRequests` 表示仍缺少可信用量的次数。后两项可以重叠。旧记录无法区分预留与发送时，相应字段为空。只有能证明未发送时才退回本次额度。网络结果不明时保留上界。自定义网关也必须关闭隐式重试和重定向。
 
+接入自定义网关时，只有明确未发出请求才能把 `ModelReply.WasSent` 设为 false。收到服务端响应即使无法解析，也可确认这次发送。断连且没有响应依据时保留空值。旧网关返回的提案、用量或费用也能作为发送依据。旧记录缺少计数时保持未知，已有计数按原值保留。
+
+遇到 `ModelUsageInvalid` 时，先复核计价配置和提供商回执。可信费用超过声明上界时会记录实际金额并停止，不能再按预留上界估算这次账单。回执互相矛盾或金额无法表示时也会停止，不执行候选动作。
+
 以原运行范围创建内核，由 `IAuditAccess` 单独授予审计资格。使用 `ReadAuditAsync(requestId, auditor)` 查脱敏事件。审批决定和人工核实通过操作编号关联，凭据只保存可比对的指纹。可用 `DecisionAudit.Create` 和已核实的身份及凭据编号核对，旧事件缺失此项表示未知。普通回放不返回审计扩展。原始运行快照和底层存储仍属私有数据，只能在可信宿主内访问。
 
 只把 `EvidenceAccepted == true` 的 `Evidence` 当作最终采纳的步号。按步号找到查询或写入回执，再用 `OperationId` 核对批准和人工结论。旧记录中该标记为空，候选步号可能无效。查证时按 `ExecutionId` 对照领取与完成事件。`LookupReserved` 只证明领取时有权查证。`LookupDispatched` 为 true 表示已调用查证处理器，false 表示确定未调用，空值不能证明已派发。是否成交仍需核实业务回执。
 
 PostgreSQL 私有快照默认在终态后保留 30 天，可在创建内核时指定期限。由维护任务调用显式迁移工具的 `purge-expired` 命令，未完成运行不清理。去重键和脱敏事件默认长期保留，业务方另行制定审计归档期限和访问控制，不得随快照一起删除。V1.1 新数据保存在已有 JSON 中，未增加表或启动建表逻辑。上线前按[AI 模块运行说明](../../MS.Microservice.AI/README.md#保存和恢复运行)执行两次 `migrate`，确认迁移可重入。
 
-发现不兼容时先停止新调度，保留全部原键、事件、业务账本和冻结版本。使用与该运行匹配的宿主查证未决操作。只有验证目标旧版本能读取相关记录并保持权限限制后才能回退。不得清库或换键重跑。
+### 回退前检查
+
+停止新调度，备份快照、事件、原始输入版本和独立业务账本。未决订单保留原操作键、请求摘要和批准消费记录，用匹配版本的宿主查证，不能清库或换键再发。
+
+先在副本上用目标旧宿主读取，再试一次推进，比较权限、计量和审计字段。实测 V1 和本轮起点的旧宿主都能读取兼容定义下的四类新快照。但旧版 `LocalRunStore` 推进时会重写整个文件，丢失 `EvidenceAccepted` 和 `LookupDispatched`。V1 还会丢失发送计数和旧审批的审计扩展。保留能理解这些字段的宿主处理存量任务，避免新旧进程混写。PostgreSQL 事件按版本追加，仍需另行验证旧宿主的权限判断和快照写回。
 
 ### 怎样验证升级
 
 [决策契约测试](../../MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests/DecisionContractTests.cs)用相同查询和故障顺序分别运行内存与持久化入口，比较停止原因、答案、可见步骤和用量。新增领域可以复用测试项目中的 [ReadOnlyContract](../../test/MS.Microservice.Samples.AgentHarness.Tests/ReadOnlyContract.cs)。按[领域边界测试](../../test/MS.Microservice.Samples.AgentHarness.Tests/DomainBoundaryTests.cs)装配真实宿主，给出一条合法查询和一项应当对模型可见的事实。测试会检查逐步调用、纠错、移交和回放，不需要在业务项目引入测试接口。
 
-升级已部署的宿主前，另存一份旧运行和对应的业务账本。先用旧代码重新编译，再用原来编译好的程序直接加载新库。分别检查待批、已发未确认、暂停和已完成的记录。已发未确认的操作只能按原键核实。已完成记录应保持原版本，不能再发起调用。可按[兼容性验收记录](../validation/T-20261223-AGENT-HARNESS-V11-P3/summary.md)比较结果。新版本能读旧数据，不能据此推断旧版本也能安全读回新数据。
+升级已部署的宿主前，另存一份旧运行和对应的业务账本。先用旧代码重新编译，再用原来编译好的程序直接加载新库。分别检查待批、已发未确认、暂停和已完成的记录。已发未确认的操作只能按原键核实。已完成记录应保持原版本，不能再发起调用。按[本轮验收记录](../validation/T-20261223-AGENT-HARNESS-FOLLOWUP/summary.md)比较结果。数据库恢复另按[专用空库验收步骤](../../MS.Microservice.AI/README.md#验证数据库恢复)复验迁移和故障恢复。
 
 ## 把骨架用于自己的领域
 
