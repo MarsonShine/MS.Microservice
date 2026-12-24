@@ -3,21 +3,23 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.OpenAI;
 
-// 在 SDK 合并 SSE 事件之前限制每一行。单行 data 在 CR、LF 或 EOF 处就可交付，不等待下一帧。
+// 在 SDK 读取 SSE 前限制行长。Chat Completions 以单行交付，Responses 按事件累计 data 长度。
 internal sealed class OpenAIChatStream : Stream
 {
     private const string DataPrefix = "data:";
     private const string EventEnd = "\n\n";
     private readonly StreamReader _reader;
     private readonly AIResponseReader.BoundedLineReader _lines;
-    private readonly OpenAIChatTransport _transport;
+    private readonly OpenAITransport _transport;
+    private readonly int _limit;
     private ReadOnlyMemory<byte> _pending;
 
-    internal OpenAIChatStream(Stream stream, int maximumLineCharacters, OpenAIChatTransport transport)
+    internal OpenAIChatStream(Stream stream, int maximumLineCharacters, OpenAITransport transport)
     {
         _reader = new StreamReader(stream, leaveOpen: true);
         _lines = new AIResponseReader.BoundedLineReader(_reader, maximumLineCharacters);
         _transport = transport;
+        _limit = maximumLineCharacters;
     }
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
@@ -36,7 +38,7 @@ internal sealed class OpenAIChatStream : Stream
             string? line;
             try
             {
-                line = await _lines.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                line = await ReadDataAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (HttpRequestException error) when (error.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
             {
@@ -46,14 +48,12 @@ internal sealed class OpenAIChatStream : Stream
             {
                 return 0;
             }
-            if (!line.StartsWith(DataPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var payload = line.AsSpan(DataPrefix.Length).Trim();
-            var frame = Encoding.UTF8.GetBytes($"{DataPrefix}{payload}{EventEnd}");
+            var frame = Encoding.UTF8.GetBytes($"{DataPrefix}{line}{EventEnd}");
             _transport.Inspect(frame.AsMemory()[DataPrefix.Length..^EventEnd.Length]);
+            if (line.Contains('\n'))
+            {
+                frame = Encoding.UTF8.GetBytes($"{DataPrefix}{line.Replace("\n", "\ndata:")}{EventEnd}");
+            }
             _pending = frame;
         }
 
@@ -61,6 +61,42 @@ internal sealed class OpenAIChatStream : Stream
         _pending[..count].CopyTo(buffer);
         _pending = _pending[count..];
         return count;
+    }
+
+    private async ValueTask<string?> ReadDataAsync(CancellationToken token)
+    {
+        StringBuilder? data = null;
+        while (await _lines.ReadLineAsync(token).ConfigureAwait(false) is { } line)
+        {
+            if (line.Length == 0 && data is not null)
+            {
+                break;
+            }
+            if (!line.StartsWith(DataPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (!_transport.MultilineEvents)
+            {
+                return line[DataPrefix.Length..].Trim();
+            }
+
+            var start = line.Length > DataPrefix.Length && line[DataPrefix.Length] == ' ' ? DataPrefix.Length + 1 : DataPrefix.Length;
+            if (data is null)
+            {
+                data = new StringBuilder();
+            }
+            else
+            {
+                if (data.Length >= _limit - (line.Length - start))
+                {
+                    throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded, "Streaming event exceeds the character limit.");
+                }
+                data.Append('\n');
+            }
+            data.Append(line, start, line.Length - start);
+        }
+        return data?.ToString();
     }
 
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)

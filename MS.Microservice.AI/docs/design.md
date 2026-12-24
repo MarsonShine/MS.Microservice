@@ -37,7 +37,7 @@ Chat 与 Media 遇到超时、限流、网络故障时需要一致的重试规�
 
 ## OpenAI 和 Azure 如何调用 Chat Completions
 
-[OpenAIChatProvider](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs) 使用配置中的端点和模型。[AzureChatProvider](../src/MS.Microservice.AI.Azure/AzureChatProvider.cs) 只选择一次部署。它把 Responses 交给原有适配器，把 Chat Completions 的资源地址、部署名、资源密钥和输出上限字段交给 [OpenAIChatCompletions](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)。同一次请求的重试不会重新选部署。
+[OpenAIChatProvider](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs) 使用配置中的端点和模型。[AzureChatProvider](../src/MS.Microservice.AI.Azure/AzureChatProvider.cs) 只选择一次部署。它通过 [AzureResponses](../src/MS.Microservice.AI.Azure/AzureResponses.cs) 将 Responses 请求交给 `ResponsesClient.AsIChatClient()`，把 Chat Completions 的资源地址、部署名、资源密钥和输出上限字段交给 [OpenAIChatCompletions](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)。两个协议共用 [SDK 传输层](../src/Shared/OpenAIChat/OpenAITransport.cs)，同一次请求的重试不会重新选部署。Responses 必须检查原生终态，避免将断流当作成功或重复交付完整文本。
 
 两个 Provider 项目编译同一份内部源码，各自引用 OpenAI SDK 和 MEAI 适配包。宿主只需安装所用的 Provider。Core 负责执行策略，无需引用供应商 SDK。每次调用通过官方 `ChatClient.AsIChatClient()` 读取普通或流式响应。MEAI 处理消息、文本、增量和用量映射。
 

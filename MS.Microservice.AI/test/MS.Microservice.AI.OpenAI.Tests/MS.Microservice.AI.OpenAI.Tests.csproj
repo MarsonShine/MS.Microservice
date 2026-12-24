@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/ChatProtocolTests.cs" Link="ChatProtocolTests.cs" />
+    <Compile Include="../Shared/ChatTransportTests.cs" Link="ChatTransportTests.cs" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <PackageReference Include="OpenAI" />
     <PackageReference Include="FluentAssertions" />

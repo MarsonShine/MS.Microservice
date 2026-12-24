@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/ChatProtocolTests.cs" Link="ChatProtocolTests.cs" />
+    <Compile Include="../Shared/ChatTransportTests.cs" Link="ChatTransportTests.cs" />
     <PackageReference Include="OpenAI" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

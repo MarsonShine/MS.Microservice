@@ -152,12 +152,18 @@ public sealed class ModelBoundaryTests
     }
 
     [Theory]
-    [InlineData("disconnect", 0)]
-    [InlineData("redirect", 1)]
-    [InlineData("transient", 1)]
-    [InlineData("no-usage", 1)]
-    [InlineData("refused", 1)]
-    public async Task T06_AzureAgentKeepsItsOwnRouteAndChargesOnlyOneAttempt(string reply, int sent)
+    [InlineData("disconnect", 0, "ChatCompletions")]
+    [InlineData("redirect", 1, "ChatCompletions")]
+    [InlineData("transient", 1, "ChatCompletions")]
+    [InlineData("no-usage", 1, "ChatCompletions")]
+    [InlineData("refused", 1, "ChatCompletions")]
+    [InlineData("disconnect", 0, "Responses")]
+    [InlineData("redirect", 1, "Responses")]
+    [InlineData("transient", 1, "Responses")]
+    [InlineData("responses-no-usage", 1, "Responses")]
+    [InlineData("responses-refused", 1, "Responses")]
+    [InlineData("truncated", 1, "Responses")]
+    public async Task T06_AzureAgentKeepsItsOwnRouteAndChargesOnlyOneAttempt(string reply, int sent, string api)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -165,6 +171,7 @@ public sealed class ModelBoundaryTests
             ["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/v1/",
             ["AzureCloud:CHAT:Resources:main:Endpoint"] = "https://main.azure.invalid",
             ["AzureCloud:CHAT:Resources:main:Secret"] = "azure-key",
+            ["AzureCloud:CHAT:Models:offline:Api"] = api,
             ["AzureCloud:CHAT:Models:offline:Resource"] = "main",
             ["AzureCloud:CHAT:Models:offline:Deployment"] = "stock-deployment"
         }).Build();
@@ -187,6 +194,13 @@ public sealed class ModelBoundaryTests
 
         Assert.Equal("offline", Assert.Single(ordinary.Bodies).GetProperty("model").GetString());
         var body = Assert.Single(agent.Bodies);
+        if (api == "Responses")
+        {
+            Assert.False(body.GetProperty("store").GetBoolean());
+            Assert.False(body.TryGetProperty("previous_response_id", out _));
+            Assert.False(body.TryGetProperty("conversation", out _));
+            Assert.False(body.TryGetProperty("messages", out _));
+        }
         Assert.Equal("stock-deployment", body.GetProperty("model").GetString());
         Assert.DoesNotContain("ordinary-prompt", body.GetRawText());
         Assert.Empty(scenario.Tool.Queries);
@@ -738,6 +752,11 @@ public sealed class ModelBoundaryTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            if (request.RequestUri!.Host == "main.azure.invalid")
+            {
+                Assert.Equal("azure-key", Assert.Single(request.Headers.GetValues("api-key")));
+                Assert.Null(request.Headers.Authorization);
+            }
             var reply = replies[Bodies.Count];
             Bodies.Add(await request.Content!.ReadFromJsonAsync<JsonElement>(token));
             return reply switch
@@ -749,6 +768,24 @@ public sealed class ModelBoundaryTests
                 {
                     Headers = { Location = new Uri("https://offline.invalid/redirect") },
                     Content = new StringContent("{}")
+                },
+                "responses-no-usage" or "responses-refused" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        status = "completed",
+                        output = new[]
+                        {
+                            new
+                            {
+                                type = "message",
+                                role = "assistant",
+                                content = reply == "responses-refused"
+                                    ? new object[] { new { type = "output_text", text = Read }, new { type = "refusal", refusal = "blocked" } }
+                                    : new object[] { new { type = "output_text", text = Help } }
+                            }
+                        }
+                    })
                 },
                 "no-choice" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") },
                 "no-usage" => new HttpResponseMessage(HttpStatusCode.OK)

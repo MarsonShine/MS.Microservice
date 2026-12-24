@@ -15,13 +15,15 @@ builder.Services.AddMicroserviceAI(builder.Configuration)
 
 ## 选择聊天接口
 
-`AzureCloud:CHAT:Models:<模型键>:Api` 省略时使用 `ChatCompletions`。显式设置 `Responses` 的部署仍走独立的 Responses 接口。两者都通过 `IChatClient` 调用，支持普通响应和流式输出。下方 Lab 示例使用 Responses。
+`AzureCloud:CHAT:Models:<模型键>:Api` 省略时使用 `ChatCompletions`。显式设置 `Responses` 时，SDK 向所选资源的 `/openai/v1/responses` 发送请求。两者都通过 `IChatClient` 调用，支持普通响应和流式输出。下方 Lab 示例使用 Responses。
 
-Chat Completions 使用 [Azure v1 支持的 OpenAI .NET SDK](https://learn.microsoft.com/en-us/azure/foundry/openai/supported-languages) 和 `Microsoft.Extensions.AI.OpenAI`。只需安装 `MS.Microservice.AI.Azure` 并调用 `AddAzure()`。请求发送到所选资源的 `/openai/v1/chat/completions`，`model` 使用部署名，`api-key` 只使用该资源的密钥。启用 `AzureCloud:CHAT` 后，找不到模型会在发送前报错。重试不会换资源、密钥或部署。
+Chat Completions 和 Responses 均使用 [Azure v1 支持的 OpenAI .NET SDK](https://learn.microsoft.com/en-us/azure/foundry/openai/supported-languages) 和 `Microsoft.Extensions.AI.OpenAI`。只需安装 `MS.Microservice.AI.Azure` 并调用 `AddAzure()`。Chat Completions 请求发送到所选资源的 `/openai/v1/chat/completions`，`model` 使用部署名，`api-key` 只使用该资源的密钥。启用 `AzureCloud:CHAT` 后，找不到模型会在发送前报错。重试不会换资源、密钥或部署。
 
-设置输出上限时，默认发送 `max_completion_tokens`。只有部署要求 `max_tokens` 时，才将 [MaxTokenParameter](azure-configuration.md) 设为 `max_tokens`。未设置上限时两个字段都省略。[Azure v1 参数参考](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/chat?view=rest-microsoft-foundry-2024-10-21)
+Chat Completions 设置输出上限时，默认发送 `max_completion_tokens`。只有部署要求 `max_tokens` 时，才将 [MaxTokenParameter](azure-configuration.md) 设为 `max_tokens`。未设置上限时两个字段都省略。[Azure v1 参数参考](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/chat?view=rest-microsoft-foundry-2024-10-21)
 
-Chat Completions 只接受 `system`、`developer`、`user`、`assistant` 文本消息。上游明确拒答或以 `content_filter` 结束时抛出 `AIContentSafetyException`。流式消费应读到枚举结束，才能确认尾部用量和最终状态。收到的文字不会重发。若没有结束原因也没有 `[DONE]`，或结束原因、累计用量前后冲突，调用会以 `ResponseInvalid` 失败。
+Responses 使用 `ResponsesClient.AsIChatClient(部署名)`。每次发送完整的 `input`，显式设置 `store: false`，不自动续接上次会话。结构化输出通过 `text.format` 指定，输出上限使用 `max_output_tokens`。流式请求必须收到终态。没有增量时从终态提取全文，已交付过增量时不再重复全文。达到 Token 上限时结束原因为 `length`，拒答或内容过滤抛出 `AIContentSafetyException`。仅有 `[DONE]` 或流提前结束时抛出错误码为 `ResponseInvalid` 的异常。此版本的 Responses 客户端和 MEAI 入口仍标有 `OPENAI001`。
+
+两种聊天接口都只接受 `system`、`developer`、`user`、`assistant` 文本消息。上游明确拒答或以 `content_filter` 结束时抛出 `AIContentSafetyException`。流式消费应读到枚举结束，才能确认尾部用量和最终状态。收到的文字不会重发。Chat Completions 若没有结束原因也没有 `[DONE]`，或结束原因、累计用量前后冲突，调用会以 `ResponseInvalid` 失败。
 
 ## 完整配置
 

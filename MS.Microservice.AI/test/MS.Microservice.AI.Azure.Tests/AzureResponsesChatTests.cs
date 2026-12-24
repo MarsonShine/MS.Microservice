@@ -28,8 +28,8 @@ public sealed class AzureResponsesChatTests
             var request = body.RootElement;
             Assert.Equal("responses-deployment", request.GetProperty("model").GetString());
             Assert.Equal("system", request.GetProperty("input")[0].GetProperty("role").GetString());
-            Assert.Equal("Give a short answer", request.GetProperty("input")[0].GetProperty("content").GetString());
-            Assert.Equal("Hello", request.GetProperty("input")[1].GetProperty("content").GetString());
+            Assert.Equal("Give a short answer", request.GetProperty("input")[0].GetProperty("content")[0].GetProperty("text").GetString());
+            Assert.Equal("Hello", request.GetProperty("input")[1].GetProperty("content")[0].GetProperty("text").GetString());
             Assert.Equal(128, request.GetProperty("max_output_tokens").GetInt32());
             Assert.False(request.GetProperty("store").GetBoolean());
             Assert.False(request.TryGetProperty("messages", out _));
@@ -44,7 +44,7 @@ public sealed class AzureResponsesChatTests
                   "id": "response-1", "model": "actual-model", "status": "completed",
                   "output": [
                     {"type":"reasoning"},
-                    {"type":"message","content":[{"type":"output_text","text":"{\"answer\":"},{"type":"output_text","text":"\"ok\"}"}]}
+                    {"type":"message","role":"assistant","content":[{"type":"output_text","text":"{\"answer\":"},{"type":"output_text","text":"\"ok\"}"}]}
                   ],
                   "usage": {"input_tokens": 8, "output_tokens": 4, "total_tokens": 12}
                 }
@@ -64,6 +64,9 @@ public sealed class AzureResponsesChatTests
             });
 
         Assert.Equal("{\"answer\":\"ok\"}", response.Text);
+#pragma warning disable OPENAI001
+        Assert.IsType<global::OpenAI.Responses.ResponseResult>(response.RawRepresentation);
+#pragma warning restore OPENAI001
         Assert.Equal("actual-model", response.ModelId);
         Assert.Equal("apim-1", response.AdditionalProperties![AIChatMetadata.ProviderRequestId]);
         Assert.Equal("stop", response.FinishReason?.Value);
@@ -79,7 +82,13 @@ public sealed class AzureResponsesChatTests
         {
             Assert.Equal("text/event-stream", Assert.Single(message.Headers.Accept).MediaType);
             using var body = JsonDocument.Parse(await message.Content!.ReadAsStringAsync(token));
-            Assert.True(body.RootElement.GetProperty("stream").GetBoolean());
+            var request = body.RootElement;
+            Assert.True(request.GetProperty("stream").GetBoolean());
+            Assert.False(request.GetProperty("store").GetBoolean());
+            Assert.False(request.TryGetProperty("previous_response_id", out _));
+            Assert.False(request.TryGetProperty("conversation", out _));
+            Assert.Equal("responses-deployment", request.GetProperty("model").GetString());
+            Assert.Equal("Hello", request.GetProperty("input")[0].GetProperty("content")[0].GetProperty("text").GetString());
             return SseResponse(
                 Event("""{"type":"response.created","response":{"id":"response-stream","model":"actual-model"}}""") +
                 ": heartbeat\r\n\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\r\ndata: \"delta\":\"partial\"}\r\n\r\n" +
@@ -97,6 +106,9 @@ public sealed class AzureResponsesChatTests
         }
 
         Assert.Equal(2, chunks.Count);
+#pragma warning disable OPENAI001
+        Assert.IsType<global::OpenAI.Responses.StreamingResponseOutputTextDeltaUpdate>(chunks[0].RawRepresentation);
+#pragma warning restore OPENAI001
         Assert.Equal("partial", chunks[0].Text);
         Assert.False(chunks[0].FinishReason.HasValue);
         Assert.True(chunks[1].FinishReason.HasValue);
@@ -142,7 +154,7 @@ public sealed class AzureResponsesChatTests
     public async Task ExplicitRefusalIsAContentSafetyFailure()
     {
         using var handler = new RecordingHandler((_, _) => Task.FromResult(JsonResponse("""
-            {"id":"refusal-1","status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"No."}]}]}
+            {"id":"refusal-1","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"No."}]}]}
             """)));
         using var services = BuildServices(handler);
 
@@ -197,7 +209,7 @@ public sealed class AzureResponsesChatTests
     {
         var delta = hasDelta ? Event("""{"type":"response.output_text.delta","delta":"你好"}""") : "";
         var completed = Event("""
-            {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"你"},{"type":"output_text","text":"好"}]}],"usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3}}}
+            {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"你"},{"type":"output_text","text":"好"}]}],"usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3}}}
             """);
         using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(delta + completed)));
         using var services = BuildServices(handler);
@@ -213,6 +225,12 @@ public sealed class AzureResponsesChatTests
     }
 
     [Theory]
+    [InlineData("""{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"unsafe"},{"type":"refusal","refusal":"blocked"}]}]}}""", AIErrorCodes.ContentFiltered)]
+    [InlineData("""{"type":"response.completed","response":{"status":"completed"}}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"missing role"}]}]}}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"type":"response.completed","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[]}}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"type":"response.output_text.delta","delta":null}""", AIErrorCodes.ResponseInvalid)]
     [InlineData("[DONE]", AIErrorCodes.ResponseInvalid)]
     [InlineData("{", AIErrorCodes.ResponseInvalid)]
     [InlineData("""{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}}""", AIErrorCodes.ContentFiltered)]
@@ -231,6 +249,7 @@ public sealed class AzureResponsesChatTests
             await stream.MoveNextAsync();
         });
         Assert.Equal(code, error.ErrorCode);
+        Assert.Equal(200, error.StatusCode);
         Assert.Equal(1, handler.Calls);
     }
 
@@ -247,6 +266,89 @@ public sealed class AzureResponsesChatTests
         });
         Assert.Equal(AIErrorCodes.ResponseInvalid, error.ErrorCode);
         Assert.Equal(1, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData("""{"status":"failed","error":{"code":"rate_limit_exceeded"}}""", AIErrorCodes.RateLimited)]
+    [InlineData("""{"status":"failed","error":{"code":"invalid_prompt"}}""", AIErrorCodes.InvalidRequest)]
+    [InlineData("""{"status":"completed","error":{"code":"server_error"},"output":[]}""", AIErrorCodes.ProviderUnavailable)]
+    [InlineData("""{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}""", AIErrorCodes.ContentFiltered)]
+    [InlineData("""{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"unsafe"},{"type":"refusal","refusal":"blocked"}]}]}""", AIErrorCodes.ContentFiltered)]
+    [InlineData("""{"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"blocked"}]}]}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"status":"completed","output":[],"usage":{"total_tokens":2147483648}}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"status":"completed","output":[{"type":"message","role":"assistant"}]}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text"}]}]}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"status":"completed"}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"status":"unknown","output":[]}""", AIErrorCodes.ResponseInvalid)]
+    public async Task R05_InvalidOrRefusedResponsesPreserveSendEvidence(string payload, string code)
+    {
+        using var handler = new RecordingHandler((_, _) => Task.FromResult(JsonResponse(payload)));
+        using var services = BuildServices(handler);
+        var error = await Assert.ThrowsAnyAsync<AIProviderException>(() =>
+            services.GetRequiredService<IChatClient>().GetResponseAsync("Hello", CreateOptions()));
+        Assert.Equal(code, error.ErrorCode);
+        Assert.Equal(200, error.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task R01_R02_R03_PreserveHistoryOptionalSchemaAndOutputOrder()
+    {
+        using var schema = JsonDocument.Parse("""{"type":"object","properties":{"answer":{"type":"string"},"optional":{"type":"number"}},"required":["answer"]}""");
+        using var handler = new RecordingHandler(async (message, token) =>
+        {
+            using var doc = JsonDocument.Parse(await message.Content!.ReadAsStringAsync(token));
+            var request = doc.RootElement;
+            var input = request.GetProperty("input").EnumerateArray().ToArray();
+            Assert.Equal(["system", "user", "assistant", "user"], input.Select(x => x.GetProperty("role").GetString()));
+            Assert.Equal(["rule", "first", "reply", "next"], input.Select(x => x.GetProperty("content")[0].GetProperty("text").GetString()));
+            Assert.False(request.GetProperty("store").GetBoolean());
+            Assert.False(request.TryGetProperty("previous_response_id", out _));
+            Assert.False(request.TryGetProperty("conversation", out _));
+            var format = request.GetProperty("text").GetProperty("format");
+            Assert.False(format.GetProperty("strict").GetBoolean());
+            Assert.True(JsonElement.DeepEquals(schema.RootElement, format.GetProperty("schema")));
+            return JsonResponse("""
+                {"status":"completed","output":[
+                  {"type":"message","role":"assistant","content":[{"type":"output_text","text":"a"}]},
+                  {"type":"message","role":"assistant","content":[{"type":"output_text","text":"b"}]}]}
+                """);
+        });
+        using var services = BuildServices(handler);
+        var options = new AIChatOptions
+        {
+            Provider = "Azure",
+            ModelId = ModelName,
+            ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.RootElement, "result"),
+            Strict = false
+        };
+        var response = await services.GetRequiredService<IChatClient>().GetResponseAsync(
+            [new(ChatRole.System, "rule"), new(ChatRole.User, "first"), new(ChatRole.Assistant, "reply"), new(ChatRole.User, "next")], options);
+        Assert.Equal("ab", response.Text);
+        Assert.Null(response.Usage);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task R04_T03_MultilineBudgetCountsTheSeparator()
+    {
+        const string first = """{"type":"response.output_text.delta",""";
+        var second = "\"delta\":\"" + new string('好', 100) + "\"}";
+        var limit = first.Length + 1 + second.Length;
+        var terminal = Event("""{"type":"response.completed","response":{"status":"completed","output":[]}}""");
+        var body = $"data: {first}\ndata: {second}\n\n" + terminal;
+        using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(body)));
+        using var exact = BuildServices(handler, limit);
+        var chunks = await exact.GetRequiredService<IChatClient>().GetStreamingResponseAsync("Hello", CreateOptions()).ToListAsync();
+        Assert.Equal(new string('好', 100), chunks[0].Text);
+        Assert.Equal(ChatFinishReason.Stop, chunks[^1].FinishReason);
+
+        using var over = BuildServices(handler, limit - 1);
+        var error = await Assert.ThrowsAsync<AIProviderException>(() =>
+            over.GetRequiredService<IChatClient>().GetStreamingResponseAsync("Hello", CreateOptions()).ToListAsync().AsTask());
+        Assert.Equal(AIErrorCodes.ResponseInvalid, error.ErrorCode);
+        Assert.Equal(2, handler.Calls);
     }
 
     private static AIChatOptions CreateOptions(ChatResponseFormat? format = null) => new()

@@ -39,7 +39,6 @@ public static class AzureBuilderExtensions
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<AIOptions>, AzureCloudRegistration>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AIOptions>, AzureOptionsValidator>());
         builder.Services.TryAddSingleton<AzureDeploymentRouter>();
-        builder.Services.TryAddSingleton<AzureResponsesChatAdapter>();
         builder.Services.TryAddSingleton<AzureOpenAITtsAdapter>();
         builder.Services.TryAddSingleton<AzureSpeechTtsAdapter>();
         // 各操作按已解析的模型计时，避免 HttpClient 的默认时限提前取消请求。

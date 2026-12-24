@@ -76,7 +76,7 @@
 
 建议只启动 **Azure Chat Completions 的独立验证**。P2.2 证明了 SDK 与 MEAI 可以一起处理普通和流式请求，但仍需要对受限正文和每个数据帧额外做一次检查。先验证 [Azure 的部署选择](../../../MS.Microservice.AI/src/MS.Microservice.AI.Azure/AzureDeploymentRouter.cs)、`api-key`、路径和两种 Token 上限能否保持一致，并确认新路径能直接使用公共执行层。若需要复制整个传输或解析流程，保留 Azure 当前单一实现并记录失败样本。
 
-[Azure Responses](../../../MS.Microservice.AI/src/MS.Microservice.AI.Azure/AzureResponsesChatAdapter.cs) 的完成条件与 Chat Completions 不同，不能继承仅 DONE 成功的规则。DeepSeek 和 Qwen 需分别核实端点、模型、上限字段与错误格式。自定义 OpenAI 地址必须能接受 `max_completion_tokens`。P2.2 没有验证真实云端，当时尚未实施 P3。
+[Azure Responses](../../../MS.Microservice.AI/src/MS.Microservice.AI.Azure/AzureResponses.cs) 的完成条件与 Chat Completions 不同，不能继承仅 DONE 成功的规则。DeepSeek 和 Qwen 需分别核实端点、模型、上限字段与错误格式。自定义 OpenAI 地址必须能接受 `max_completion_tokens`。P2.2 没有验证真实云端，当时尚未实施 P3。
 
 ## P3　Azure Chat Completions
 
@@ -115,3 +115,43 @@
 **阶段结论**　Azure Chat Completions 通过 P3 离线验收。Azure Responses 的 21 项回归验证的是原有实现，SDK 迁移须另验 R01～R05 和 T 组。历史 API、全仓失败项、未运行的检查和依赖告警仍需在 P5 发布前处理。
 
 单独复验 Azure 协议、部署、Responses 和媒体时，在仓库根目录运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests -c Release`。复验 Agent 模型边界时运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests -c Release --filter FullyQualifiedName~ModelBoundaryTests`。
+
+## P3　Azure Responses
+
+2026-12-24。基线 `8498d5c`，候选为本记录所在提交。Windows、.NET SDK 11.0.101、Release、net11.0。证据在 `artifacts/meai-20261224/p3-responses/`。测试使用合成消息、假凭据、受控 HTTP 传输及独立 PostgreSQL。没有向 Azure 发送请求。
+
+### 实现与契约
+
+普通和流式调用都经 [AzureResponses](../../../MS.Microservice.AI/src/MS.Microservice.AI.Azure/AzureResponses.cs) 调用 `OpenAI 2.15.0` 的 `ResponsesClient` 和 `Microsoft.Extensions.AI.OpenAI 11.0.1` 的 `AsIChatClient(部署名)`。已删除旧适配器和注册。两种聊天协议共用请求执行、SDK 传输和选项处理。SDK 内部重试关闭。Responses 客户端及 MEAI 入口仍标有 `OPENAI001`，采样精度补丁使用 `SCME0001`。升级时复查[失败样本和扩展说明](../../../MS.Microservice.AI/docs/azure-configuration.md)。
+
+[Azure 协议](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/responses?view=rest-microsoft-foundry-v1)允许使用内容数组表示输入文本，输出消息必须有 `role: "assistant"`。旧测试直接把输入内容当作字符串，有些输出样本省略了角色。实测 SDK 会把无角色的输出当作未知消息，可能丢掉拒答。正常样本按协议补齐角色，另测缺失角色必须失败。响应字段检查只补足 SDK 映射后无法辨别的缺失、冲突与错误证据。
+
+### 验收矩阵
+
+[普通与流式协议测试](../../../MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests/AzureResponsesChatTests.cs)、[Responses 传输测试](../../../MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests/AzureResponsesTransportTests.cs) 和[共享传输测试](../../../MS.Microservice.AI/test/Shared/ChatTransportTests.cs)通过生产注册进入真实 SDK，在 HTTP 处理器处替换网络。
+
+| 编号 | 结果 | 预期与实测 |
+|---|---|---|
+| R01 | PASS | 普通与流式均返回原生 SDK 对象，发送到所选部署的 `/openai/v1/responses`，仅用资源的 `api-key`。保留完整历史、角色和顺序，`store=false`，使用 `max_output_tokens`，无隐式会话。未知角色零发送 |
+| R02 | PASS | 纯文本省略格式。JSON Object 与具名 Schema 使用 `text.format`，保留原始约束、可选字段和两种 strict 取值。上游不支持格式时报告标准异常 |
+| R03 | PASS | 多条消息按输出顺序拼接。已有增量时不重播，无增量时从终态补发。回复“你好”只出现一次，结束原因为 stop，用量 2/1/3，物理发送一次 |
+| R04 | PASS | `max_output_tokens` 结束为 length，终态用量合计 5。过滤返回内容安全错误。无终态 EOF、仅 DONE、状态冲突、未知状态或超限均失败。多行事件连同分隔符计入预算 |
+| R05 | PASS | 识别失败事件、错误码、拒答增量和终态拒答，区分限流、非法请求、内容过滤及上游故障。200 响应即使没有请求号也保留状态码。损坏正文、缺失字段和计数溢出不能成功。已交付文字后不重发 |
+| T01 | PASS | 持续 503 发送 3 次，429 后成功 2 次，普通请求及流式握手重试正文和目标相同。验证 Retry-After 秒数及日期。401 只发一次，主动取消不重试 |
+| T02 | PASS | 成功和错误正文按实际字节限额，涵盖虚假的长度头、预缓冲内容和流式握手失败。精确边界通过，超出 1 字节时一次发送后返回不可重试错误 |
+| T03 | PASS | 数据、注释、空白都在忽略或解析前限长，行与合并事件分别验证边界。分片读取可在上游结束前交付首段 |
+| T04 | PASS | [部署与并发测试](../../../MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests/AzureChatRoutingTests.cs)以并发上限 1 运行。取消等待 TTS 不会释放聊天流名额。流式取消、超时和提前释放后可继续调用 |
+| T05 | PASS | 限流或熔断后零发送。重试只报告一次，报告器抛错不改变结果。关闭报告后零上报，主动取消不计熔断失败 |
+| T06 | PASS | [Agent 模型边界](../../../MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests/ModelBoundaryTests.cs)同容器运行普通与 Agent 客户端。Responses 的断连、重定向、503、未报用量、拒答和损坏正文均只发一次，工具调用为零。断连保留预留，其余确认已发，均记录一笔未报告用量的费用。请求体不含普通调用的提示词 |
+
+### 对照与回归
+
+- 旧 Azure 测试 149/149。扩展后的 36 项定向测试在旧版失败 23 项，包括 SDK 类型和输入形态变化，以及 HTTP 状态丢失等行为差异。新路径初次扩展测试暴露了测试宿主缺少场景映射，修正后仍有 6 项失败。原因包括浮点舍入、未知角色和缺失输出字段。见 `baseline/`、`red/`、`expanded/` 和 `transport3/`。
+- 初次故障试验在首段重复发出增量，遮蔽断流检测。修正注入位置后，基线与候选的正常副本均通过 8/8。分别注入终态重复文本、漏报用量、截断误判、忽略拒答和放宽事件限额，两版均准确检出 5 项，另 3 项通过。见 `mutations-d0e71315af6c43928115d73ab699a773/`。
+- 七个 AI 包对照上一阶段的本地包执行 ApiCompat，通过 7/7。逐一核对上阶段包哈希，以及候选包、Release 输出与测试目录中的程序集哈希。独立应用仅引用 Azure 包，重复注册仍各有一个服务，重定向关闭，两个资源分别完成普通和流式调用，各发一次。见 `packages-*/`、`package-api.json` 和 `consume-azure-host.log`。
+- AI 解决方案 Release 构建零警告、零错误，8 个项目 706/706，无跳过。相对 649 项的上一阶段，按测试方法统计没有减少，净增 57 项。Azure 199/199，其中 Responses 协议 41 项、传输 28 项。OpenAI 122/122。Agent 模型边界 54/54。独立 PostgreSQL 17 连续迁移两次，恢复 9/9，已关闭实例。见 `ai-build.log`、`run-ecadfd94c539429ea13667132ed1c0a0/`。
+- Agent 示例 58/58、教育图像示例 290/290、架构 46/46。Azure Lab、AI Benchmarks 编译通过，没有调用真实服务或测量性能。变动源码格式、输入哈希、文档链接和 Git 空白检查通过。见 `samples/`、`format.log`、`verified-inputs.txt`。
+
+**阶段结论**　R01～R05、T01～T06 离线通过。没有实施 DeepSeek 或 Qwen 迁移。本阶段未重跑全仓、固定历史 API 基线和发布检查，上一阶段记录的发布问题仍待处理。
+
+在仓库根目录运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests -c Release` 复验两个协议、云路由、媒体和共享传输用例。运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests -c Release --filter FullyQualifiedName~T06_Azure` 复验两个协议的 Agent 请求边界。

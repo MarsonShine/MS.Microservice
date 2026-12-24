@@ -14,8 +14,7 @@ internal sealed class AzureChatProvider(
     AIProviderConcurrency concurrency,
     TimeProvider timeProvider,
     ILogger<AzureChatProvider> logger,
-    AzureDeploymentRouter deployments,
-    AzureResponsesChatAdapter responses)
+    AzureDeploymentRouter deployments)
     : ChatCompletionsProviderBase(httpClientFactory, options, concurrency, timeProvider, logger), IAIChatProvider
 {
     public override string Name => AzureOptions.ProviderName;
@@ -25,18 +24,18 @@ internal sealed class AzureChatProvider(
         AIChatOptions request, CancellationToken cancellationToken = default)
     {
         var target = deployments.ResolveDeployment(model);
-        return target.Api is AzureDeploymentApi.Responses
-            ? responses.GetResponseAsync(target.CreateRequestTarget("responses"), model, messages, request, cancellationToken)
-            : ExecuteAsync(model, messages, request, CreateChatCompletions(target).CompleteAsync, cancellationToken);
+        return ExecuteAsync(model, messages, request, target.Api is AzureDeploymentApi.Responses
+            ? new AzureResponses(target).CompleteAsync
+            : CreateChatCompletions(target).CompleteAsync, cancellationToken);
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
         AIChatOptions request, CancellationToken cancellationToken = default)
     {
         var target = deployments.ResolveDeployment(model);
-        return target.Api is AzureDeploymentApi.Responses
-            ? responses.GetStreamingResponseAsync(target.CreateRequestTarget("responses"), model, messages, request, cancellationToken)
-            : ExecuteStreamingAsync(model, messages, request, CreateChatCompletions(target).StreamAsync, cancellationToken);
+        return ExecuteStreamingAsync(model, messages, request, target.Api is AzureDeploymentApi.Responses
+            ? new AzureResponses(target).StreamAsync
+            : CreateChatCompletions(target).StreamAsync, cancellationToken);
     }
 
     private static OpenAIChatCompletions CreateChatCompletions(AzureDeploymentTarget target)

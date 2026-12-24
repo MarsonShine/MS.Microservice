@@ -159,10 +159,13 @@ public sealed class AzureChatRoutingTests
         Assert.False(next.Body.TryGetProperty("max_tokens", out _));
     }
 
-    [Fact]
-    public async Task T04_StreamingChatKeepsTheAzureSlotAfterATtsWaiterCancels()
+    [Theory]
+    [InlineData("ChatCompletions", """{"choices":[{"delta":{"content":"hello"}}]}""")]
+    [InlineData("Responses", """{"type":"response.output_text.delta","delta":"hello"}""")]
+    public async Task T04_StreamingChatKeepsTheAzureSlotAfterATtsWaiterCancels(string api, string delta)
     {
         var settings = CreateSettings();
+        settings[Chat + ":assistant:0:Api"] = api;
         settings[ProviderPath + ":ConcurrencyLimit"] = "1";
         settings[ProviderPath + ":Deployments:Tts:voice:0:Resource"] = "secondary";
         settings[ProviderPath + ":Deployments:Tts:voice:0:Deployment"] = "speech";
@@ -174,7 +177,7 @@ public sealed class AzureChatRoutingTests
         var responses = new Queue<HttpResponseMessage>();
         responses.Enqueue(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("""data: {"choices":[{"delta":{"content":"hello"}}]}""" + "\n\n", Encoding.UTF8, "text/event-stream")
+            Content = new StringContent("data: " + delta + "\n\n", Encoding.UTF8, "text/event-stream")
         });
         responses.Enqueue(new HttpResponseMessage(HttpStatusCode.OK)
         {

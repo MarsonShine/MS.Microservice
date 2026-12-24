@@ -1,76 +1,19 @@
-using System.Net.Http.Headers;
 using System.Text.Json;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.OpenAI;
 
-// 每次调用独享响应标识和流状态。实际连接由命名客户端管理，所有物理重试都经过 ChatCall。
-internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall call)
-    : HttpMessageHandler
+internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall call) : OpenAITransport(call)
 {
-    private string? _headerRequestId;
     private string? _finish;
-
-    internal string? ResponseId
-    {
-        get; private set;
-    }
-    internal string? ProviderRequestId => _headerRequestId ?? ResponseId;
     internal bool HasFinishReason => _finish is not null;
-    internal bool SawDone
-    {
-        get; private set;
-    }
-
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        var response = await call.SendAsync(() => CreateAttempt(request, body), cancellationToken).ConfigureAwait(false);
-        _headerRequestId = AIProviderErrors.GetProviderRequestId(response);
-
-        // SDK 会单独释放内容流。原始响应仍由 ChatCall 持有，确保清理失败不会覆盖读取错误。
-        HttpContent content;
-        if (call.IsStreaming)
-        {
-            var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            content = new StreamContent(new OpenAIChatStream(stream, call.ProviderOptions.MaxStreamLineCharacters, this));
-        }
-        else
-        {
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-            Inspect(bytes);
-            content = new ByteArrayContent(bytes);
-        }
-        content.Headers.ContentType = response.Content.Headers.ContentType;
-        return new HttpResponseMessage(response.StatusCode) { Content = content };
-    }
-
-    private HttpRequestMessage CreateAttempt(HttpRequestMessage request, byte[] body)
-    {
-        var attempt = new HttpRequestMessage(request.Method, request.RequestUri)
-        {
-            Content = new ByteArrayContent(body)
-        };
-        attempt.Content.Headers.ContentType = request.Content!.Headers.ContentType;
-        foreach (var header in request.Headers)
-        {
-            attempt.Headers.TryAddWithoutValidation(header.Key, header.Value);
-        }
-        attempt.Headers.Accept.Clear();
-        attempt.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(call.IsStreaming ? "text/event-stream" : "application/json"));
-        foreach (var header in call.ProviderOptions.Headers)
-        {
-            attempt.Headers.TryAddWithoutValidation(header.Key, header.Value);
-        }
-        return attempt;
-    }
 
     // SDK 在映射时会丢弃正文中的 error，MEAI 则会沿用第一次收到的结束原因。
     // 只在映射前检查这些证据。文本、用量和消息的转换仍由 SDK 与 MEAI 负责。
-    internal void Inspect(ReadOnlyMemory<byte> payload)
+    internal override void Inspect(ReadOnlyMemory<byte> payload)
     {
-        if (call.IsStreaming && payload.Span.SequenceEqual("[DONE]"u8))
+        if (Call.IsStreaming && payload.Span.SequenceEqual("[DONE]"u8))
         {
             SawDone = true;
             return;
@@ -93,16 +36,16 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
 
         if (HasError(root) || HasError(choice) || finish == "error")
         {
-            throw new AIProviderException($"{call.ProviderName} reported a chat generation failure.", AIErrorCodes.ProviderUnavailable,
-                provider: call.ProviderName, model: call.Model.Model, scenario: call.Model.Scenario, requestId: call.Request.RequestId,
-                providerRequestId: ProviderRequestId, statusCode: (int)call.Response!.StatusCode);
+            throw new AIProviderException($"{Call.ProviderName} reported a chat generation failure.", AIErrorCodes.ProviderUnavailable,
+                provider: Call.ProviderName, model: Call.Model.Model, scenario: Call.Model.Scenario, requestId: Call.Request.RequestId,
+                providerRequestId: ProviderRequestId, statusCode: (int)Call.Response!.StatusCode);
         }
         ValidateUsage(root);
-        if (call.IsStreaming && hasChoices && choices.GetArrayLength() == 0)
+        if (Call.IsStreaming && hasChoices && choices.GetArrayLength() == 0)
         {
             return;
         }
-        if (choice.ValueKind != JsonValueKind.Object || (!call.IsStreaming &&
+        if (choice.ValueKind != JsonValueKind.Object || (!Call.IsStreaming &&
             (!choice.TryGetProperty("message"u8, out var message) || message.ValueKind != JsonValueKind.Object)))
         {
             throw InvalidResponse("invalid chat choice");
@@ -139,13 +82,4 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
     private static bool HasError(JsonElement value)
         => value.ValueKind == JsonValueKind.Object && value.TryGetProperty("error"u8, out var error) &&
             error.ValueKind == JsonValueKind.Object;
-
-    internal AIProviderException InvalidResponse(string reason)
-        => new($"{call.ProviderName} returned an invalid chat response ({reason}).", AIErrorCodes.ResponseInvalid,
-            provider: call.ProviderName, model: call.Model.Model, scenario: call.Model.Scenario, requestId: call.Request.RequestId,
-            providerRequestId: ProviderRequestId, statusCode: (int)call.Response!.StatusCode);
-
-    internal AIProviderException LineLimitExceeded(HttpRequestException error)
-        => AIResponseReader.LimitExceeded(call.ProviderName, AICapability.Chat, call.Model, call.Request.RequestId,
-            call.Response!, ProviderRequestId, "streaming line character", error);
 }

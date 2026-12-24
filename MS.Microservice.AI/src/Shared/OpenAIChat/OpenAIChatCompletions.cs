@@ -120,26 +120,6 @@ internal sealed class OpenAIChatCompletions(Uri endpoint, string modelId, ApiKey
 
     private ChatOptions CreateOptions(ChatCall call)
     {
-        if (call.Messages.Any(message => message.Role != ChatRole.System && message.Role != ChatRole.User &&
-            message.Role != ChatRole.Assistant && message.Role.Value != "developer"))
-        {
-            throw new AIConfigurationException($"{call.ProviderName} chat only supports system, developer, user and assistant text messages.");
-        }
-
-        var model = call.Model;
-        return new ChatOptions
-        {
-            Temperature = (float?)model.Temperature,
-            TopP = (float?)model.TopP,
-            MaxOutputTokens = useMaxTokens ? null : model.MaxOutputTokens,
-            // 当端点拒绝 response_format 时，降级到文本必须完全省略该字段。
-            ResponseFormat = call.Request.ResponseFormat is ChatResponseFormatText ? null : call.Request.ResponseFormat,
-            RawRepresentationFactory = _ => CreateNativeOptions(call)
-        };
-    }
-
-    private ChatCompletionOptions CreateNativeOptions(ChatCall call)
-    {
         var options = new ChatCompletionOptions();
         // MEAI 会按严格模式改写 Schema。将调用方已校验的原始约束交给 SDK，保留可选字段和 strict 的取值。
         if (call.Request.ResponseFormat is ChatResponseFormatJson { Schema: { } schema } json)
@@ -149,22 +129,14 @@ internal sealed class OpenAIChatCompletions(Uri endpoint, string modelId, ApiKey
         }
 
 #pragma warning disable SCME0001
+        var chat = OpenAIChatOptions.Create(call, options, ref options.Patch);
         // SDK 公开的上限属性只写 max_completion_tokens。部分 Azure 部署要求 max_tokens。
         if (useMaxTokens && call.Model.MaxOutputTokens is { } limit)
         {
+            chat.MaxOutputTokens = null;
             options.Patch.Set("$.max_tokens"u8, limit);
         }
-
-        // SDK 采样属性只接受 float。配置中的 double 可能在转换时越过边界，例如 1.99999999 会变为 2。
-        if (call.Model.Temperature is { } temperature && (float)temperature != temperature)
-        {
-            options.Patch.Set("$.temperature"u8, temperature);
-        }
-        if (call.Model.TopP is { } topP && (float)topP != topP)
-        {
-            options.Patch.Set("$.top_p"u8, topP);
-        }
 #pragma warning restore SCME0001
-        return options;
+        return chat;
     }
 }

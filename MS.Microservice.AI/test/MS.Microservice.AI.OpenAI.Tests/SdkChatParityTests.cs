@@ -48,7 +48,7 @@ public sealed class ChatProtocolTests() : ChatProtocolTestsBase("OpenAI")
     [InlineData(false)]
     public async Task SdkParity_C03_C05_BothClientsHonorSchemaAndOutputLimit(bool strict)
     {
-        var transport = new Transport();
+        var transport = new Transport(_ => Json(200, Success));
         using var host = Host(transport, custom: true);
         using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient(OpenAIProviderDefaults.HttpClientName);
         using var sdk = SdkClient(http).AsIChatClient();
