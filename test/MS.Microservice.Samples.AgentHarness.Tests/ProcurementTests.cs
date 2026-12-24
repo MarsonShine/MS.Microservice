@@ -21,6 +21,28 @@ public sealed class ProcurementTests : IDisposable
     }
 
     [Fact]
+    public async Task ConcurrentBuyersUseOneApprovalAndOneOrderAfterRestart()
+    {
+        var preview = await ApprovedAsync();
+        var first = env.Open();
+        var second = env.Open();
+        var version = (await first.Kernel.GetAsync(RequestId)).Version;
+        await Task.WhenAll(first.Kernel.RunAsync(RequestId, version), second.Kernel.RunAsync(RequestId, version));
+
+        var replay = await env.Open().Kernel.ReplayAsync(RequestId);
+        Assert.Equal(RunStatus.Succeeded, replay.Snapshot.Status);
+        Assert.Single(replay.Events, e => e.Kind == RunEventKind.ApprovalDecided);
+        Assert.Single(replay.Events, e => e.Kind == RunEventKind.WriteReserved &&
+            e.OperationId == preview.Request.OperationId);
+        var order = replay.Snapshot.Steps.OfType<WriteObservation>().Last();
+        Assert.Equal(preview.ApprovalId, order.ApprovalId);
+        Assert.Equal(preview.Request.OperationId, order.OperationId);
+        var supplier = env.Supplier().Inspect();
+        Assert.Equal(1, supplier.SubmitCalls);
+        Assert.Equal(1, supplier.OrderCount);
+    }
+
+    [Fact]
     public async Task AQuoteAfterPurchaseDoesNotReplaceTheAgreedPrice()
     {
         await ApprovedAsync();

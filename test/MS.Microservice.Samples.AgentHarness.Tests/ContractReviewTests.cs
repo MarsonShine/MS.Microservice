@@ -35,6 +35,34 @@ public sealed class ContractReviewTests
     }
 
     [Fact]
+    public async Task RestartAfterRevisionRequestReusesTheOriginalSignedClauses()
+    {
+        using var env = new DemoWorkspace();
+        var first = new ContractDemo(env.Store(), Id, ContractLibrary.Second, new Probe(revise: true));
+        var state = await first.StartAsync();
+        for (var step = 0; step < 7; step++)
+        {
+            state = await first.Kernel.StepAsync(Id, state.Version);
+        }
+
+        var revision = Assert.IsType<DecisionStep>(state.Steps[^1]);
+        Assert.Equal(GoalVerdict.Revise, revision.Verification!.Verdict);
+        Assert.Null(state.Answer);
+        var prior = Assert.IsType<SubmitAnswer>(revision.Proposal);
+        var probe = new Probe(revise: true);
+        var resumed = new ContractDemo(env.Store(), Id, ContractLibrary.Second, probe);
+        var final = await resumed.Kernel.RunAsync(Id, state.Version);
+
+        AssertSuggestion(final, "v2", 30);
+        Assert.Empty(resumed.Calls);
+        Assert.Equal(5, final.Usage.SentRequests);
+        var input = Assert.Single(probe.Inputs);
+        Assert.NotNull(input.Context.Feedback);
+        AssertNoPrivateValues(JsonSerializer.Serialize(input));
+        Assert.Equal(prior.EvidenceSteps.ToArray(), final.Answer!.EvidenceSteps.ToArray());
+    }
+
+    [Fact]
     public async Task ReplacingTheEvidenceChangesTheQuestionToAskAndTheAnswer()
     {
         using var env = new DemoWorkspace();

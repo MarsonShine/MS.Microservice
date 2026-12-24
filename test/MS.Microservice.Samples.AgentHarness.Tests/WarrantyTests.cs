@@ -61,6 +61,21 @@ public sealed class WarrantyTests
     }
 
     [Fact]
+    public async Task CompletedSupplementReplayDoesNotRepeatAnyLookup()
+    {
+        using var env = new DemoWorkspace();
+        var original = await new WarrantyDemo(env.Store(), WarrantyCase.Supplement).RunAsync("case");
+        var reopened = new WarrantyDemo(env.Store(), WarrantyCase.Supplement);
+        var replay = await reopened.RunAsync("case");
+
+        Assert.Empty(reopened.Calls);
+        Assert.Equal(original.Snapshot.Version, replay.Snapshot.Version);
+        Assert.Equal(original.Snapshot.Usage, replay.Snapshot.Usage);
+        Assert.Equal(WarrantyRules.Covered, replay.Snapshot.Answer!.Answer);
+        Assert.Equal(original.Snapshot.Answer!.EvidenceSteps.ToArray(), replay.Snapshot.Answer.EvidenceSteps.ToArray());
+    }
+
+    [Fact]
     public void VerifierRechecksDateOwnershipAndDeviceInsteadOfAcceptingTheSuggestedAnswer()
     {
         var on = new DateOnly(2026, 6, 15);
