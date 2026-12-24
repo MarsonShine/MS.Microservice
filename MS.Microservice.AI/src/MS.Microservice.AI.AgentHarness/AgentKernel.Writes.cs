@@ -5,7 +5,7 @@ namespace MS.Microservice.AI.AgentHarness;
 public sealed partial class AgentKernel
 {
     // 此时只保存准备写入的内容、目标版本和操作键。即使审批跨越多次重启，最终提交的也必须是同一份请求。
-    private async Task<RunState?> PrepareAsync(RunState state, WriteTool proposal, AgentInput? original,
+    internal async Task<RunState?> PrepareAsync(RunState state, WriteTool proposal, AgentInput? original,
         CancellationToken token)
     {
         if (CheckWrite(state, proposal) is { } reason)
@@ -78,7 +78,7 @@ public sealed partial class AgentKernel
             ?? definition.CheckWrite(actor, proposal);
 
     // 审批通过后，目标可能已经变了。例如，供应商可能在审批期间调价，下单前还要再查一次报价。
-    private async Task<RunState?> DispatchAsync(RunState state, WriteAction action, CancellationToken token)
+    internal async Task<RunState?> DispatchAsync(RunState state, WriteAction action, CancellationToken token)
     {
         var request = action.Request;
         var proposal = new WriteTool(request.Tool, request.Argument);

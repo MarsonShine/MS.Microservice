@@ -422,6 +422,36 @@ public sealed class ModelBoundaryTests
     }
 
     [Fact]
+    public async Task RevocationBetweenProposalAndReadPreventsDispatchAfterRestart()
+    {
+        using var directory = new TestDirectory();
+        using var transport = new Transport(Read);
+        using var services = CreateServices(transport);
+        var access = new TestAccess();
+        var tool = new LookupTool("stock", _ => "12");
+        var contract = new ToolContract("stock", "1", "查库存", x => x == "item", _ => true)
+        {
+            ModelValue = value => value
+        };
+        var definition = new AgentDefinition("stock", "1", Limits, access, new StockVerifier(),
+            [new QueryTool(contract, tool)], model: Gateway(services));
+        AgentKernel Open() => new(definition, Actor, directory.Open());
+
+        var start = await Open().StartAsync("read", "item", "1");
+        var proposed = await Open().StepAsync("read", start.Version);
+        Assert.IsType<ReadTool>(Assert.IsType<DecisionStep>(Assert.Single(proposed.Steps)).Proposal);
+        Assert.Single(transport.Bodies);
+        Assert.Empty(tool.Queries);
+
+        access.ToolsEnabled = false;
+        var stopped = await Open().RunAsync("read", proposed.Version);
+        Assert.Equal(AgentStopReason.AccessDenied, stopped.Reason);
+        Assert.Equal(0, stopped.Usage.ToolCalls);
+        Assert.Single(transport.Bodies);
+        Assert.Empty(tool.Queries);
+    }
+
+    [Fact]
     public async Task EachFallbackOrRetryRequiresAnotherStepEvenAfterReopening()
     {
         using var directory = new TestDirectory();

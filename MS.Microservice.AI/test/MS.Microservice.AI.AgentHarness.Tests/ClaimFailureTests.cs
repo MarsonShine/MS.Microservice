@@ -8,6 +8,34 @@ public sealed class ClaimFailureTests
 {
     private static readonly AgentLimits Limits = new(6, 3, 3, 2, TimeSpan.FromMinutes(1));
 
+    [Fact]
+    public async Task AReviewThatFinishesAfterTheDeadlineCannotAcceptAnAnswer()
+    {
+        var clock = new ManualClock();
+        var script = new ScriptedModel(context => context.Observations.IsEmpty
+            ? new ReadTool("get", "item")
+            : new SubmitAnswer("12", [2]));
+        var tool = new LookupTool("get", _ => "12");
+        var definition = new AgentDefinition("test", "1", Limits, new TestAccess(), new LateReview(clock),
+            [new QueryTool(new ToolContract("get", "1", "read", _ => true, _ => true), tool)], script);
+
+        var result = await new AgentLoop(definition, Actor, clock).RunAsync("item");
+
+        Assert.Equal(AgentStopReason.DeadlineReached, result.StopReason);
+        Assert.Null(result.Answer);
+        Assert.Equal(2, result.Steps.Length);
+        Assert.Single(tool.Queries);
+    }
+
+    private sealed class LateReview(ManualClock clock) : IGoalVerifier
+    {
+        public GoalVerification Verify(AgentContext context, SubmitAnswer candidate)
+        {
+            clock.Advance(Limits.Timeout);
+            return new GoalVerification(GoalVerdict.Accepted);
+        }
+    }
+
     [Theory]
     [InlineData("script", "default")]
     [InlineData("script", "empty")]

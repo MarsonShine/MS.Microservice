@@ -62,19 +62,13 @@ public sealed class AgentLoop
         }
 
         var original = await runtime.LoadInputAsync(requestId, input, cancellationToken).ConfigureAwait(false);
-        var progress = new ProgressTracker();
-        while (state.StopReason is null)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            state = runtime.Reserve(state, [], original);
-            if (state.StopReason is null)
-            {
-                state = await runtime.ExecuteAsync(state, progress, [], original, cancellationToken).ConfigureAwait(false);
-            }
-        }
+        var workflow = new AgentWorkflow(runtime, state, original);
+        await workflow.RunAsync(cancellationToken).ConfigureAwait(false);
+        state = workflow.State;
 
         var failure = runtime.CheckEvidence(state, []);
-        return new AgentRunResult(failure ?? state.StopReason.Value, failure is null ? [.. state.Steps] : [])
+        var reason = failure ?? state.StopReason ?? throw new InvalidOperationException("只读工作流缺少结束原因。");
+        return new AgentRunResult(reason, failure is null ? [.. state.Steps] : [])
         {
             Usage = state.Usage
         };

@@ -6,6 +6,47 @@ namespace MS.Microservice.AI.AgentHarness.Tests;
 
 public sealed class DecisionContractTests
 {
+    [Fact]
+    public async Task ConcurrentQueriesKeepTheirEvidenceAndBudgetSeparate()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new AgentLoop(new DelayedDecision(entered, release),
+            [new LookupTool("get", _ => "11")], new StockVerifier(), 3);
+        var second = new AgentLoop(new ScriptedModel(context => context.Observations.IsEmpty
+            ? new ReadTool("get", context.Goal)
+            : new SubmitAnswer(context.Observations[0].Value!, [2])),
+            [new LookupTool("get", _ => "22")], new StockVerifier(), 3);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var pending = first.RunAsync("A", timeout.Token);
+        await entered.Task.WaitAsync(timeout.Token);
+        var other = await second.RunAsync("B", timeout.Token);
+        release.SetResult();
+        var result = await pending;
+
+        Assert.Equal("11", result.Answer?.Answer);
+        Assert.Equal("22", other.Answer?.Answer);
+        Assert.Equal(1, result.Usage.ToolCalls);
+        Assert.Equal(2, result.Usage.Decisions);
+        Assert.Equal(result.Usage, other.Usage);
+    }
+
+    private sealed class DelayedDecision(TaskCompletionSource entered, TaskCompletionSource release) : IDecisionSource
+    {
+        public async ValueTask<AgentProposal> DecideAsync(AgentContext context, CancellationToken cancellationToken)
+        {
+            if (context.Observations.IsEmpty)
+            {
+                return new ReadTool("get", context.Goal);
+            }
+
+            entered.SetResult();
+            await release.Task.WaitAsync(cancellationToken);
+            return new SubmitAnswer(context.Observations[0].Value!, [2]);
+        }
+    }
+
     [Theory]
     [InlineData(1, AgentStopReason.ToolLimitReached)]
     [InlineData(2, AgentStopReason.Accepted)]

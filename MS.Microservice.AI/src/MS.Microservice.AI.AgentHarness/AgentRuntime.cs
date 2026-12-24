@@ -115,8 +115,8 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
     }
 
     // 调用方取消时，向上传递取消异常，宿主稍后仍可恢复任务。任务本身到期时，记录 DeadlineReached。
-    internal async ValueTask<LoopState> ExecuteAsync(LoopState state, ProgressTracker progress,
-        IReadOnlyList<WriteAction> actions, AgentInput? original, CancellationToken token)
+    internal async ValueTask<LoopState> WithDeadlineAsync(LoopState state,
+        Func<CancellationToken, ValueTask<LoopState>> action, CancellationToken token)
     {
         var remaining = state.Deadline == DateTimeOffset.MaxValue
             ? Timeout.InfiniteTimeSpan
@@ -131,9 +131,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         try
         {
             linked.Token.ThrowIfCancellationRequested();
-            var result = state.PendingRead is { } read
-                ? await ReadAsync(state, read, progress, linked.Token).ConfigureAwait(false)
-                : await DecideAsync(state, progress, actions, original, linked.Token).ConfigureAwait(false);
+            var result = await action(linked.Token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (timeout.IsCancellationRequested || clock.GetUtcNow() >= state.Deadline)
             {
@@ -157,7 +155,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
     }
 
     // 没查到记录也有用，例如可以改查补充凭证。查询失败或返回的数据不合要求时，不能当作“查无记录”处理。
-    private async ValueTask<LoopState> ReadAsync(LoopState state, ReadTool request, ProgressTracker progress, CancellationToken token)
+    internal async ValueTask<LoopState> ReadAsync(LoopState state, ReadTool request, ProgressTracker progress, CancellationToken token)
     {
         var denied = AgentDefinition.CheckAccess(() => definition.Authorization.CanRun(actor, definition.Domain))
             ?? definition.CheckRead(actor, request);
@@ -208,84 +206,52 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
         };
     }
 
-    // 有必做步骤时直接采用它，不再询问模型或脚本。模型只能引用本轮看到的证据，验收时仍要查原文。
-    private async ValueTask<LoopState> DecideAsync(LoopState state, ProgressTracker progress,
-        IReadOnlyList<WriteAction> actions, AgentInput? original, CancellationToken token)
+    internal bool UsesModel => definition.Model is not null;
+
+    internal async ValueTask<(LoopState State, AgentProposal? Proposal)> AskScriptAsync(
+        LoopState state, AgentContext context, CancellationToken token)
     {
-        if (CheckEvidence(state, actions) is { } denied)
+        try
         {
-            return Budget.StopBeforeCall(state, denied);
+            var proposal = await definition.Script!.DecideAsync(context, token).ConfigureAwait(false);
+            return proposal is null ? (state.Stop(AgentStopReason.InvalidProposal), null) : (state, proposal);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
+        {
+            return (state.Stop(AgentStopReason.ModelFailed), null);
+        }
+    }
+
+    internal async ValueTask<(LoopState State, AgentProposal? Proposal, AgentContext? Presented)> AskModelAsync(
+        LoopState state, AgentContext context, IReadOnlyList<WriteAction> actions, CancellationToken token)
+    {
+        var input = ModelContext.Build(definition, context, state.Format);
+        if (input is null)
+        {
+            return (Budget.StopBeforeCall(state, AgentStopReason.ContextUnavailable), null, null);
         }
 
-        if (Context(state, original) is not { } context)
+        if (definition.MaxContextCharacters is { } limit && System.Text.Json.JsonSerializer.Serialize(input).Length > limit)
         {
-            return Budget.StopBeforeCall(state, AgentStopReason.AuthorizationFailed);
+            return (Budget.StopBeforeCall(state, AgentStopReason.ContextTooLarge), null, null);
         }
 
-        var presented = context;
-        AgentProposal proposal;
-        if (state.Required is { } required)
+        if (CheckEvidence(state, actions) is { } revoked)
         {
-            proposal = required;
-        }
-        else if (definition.Model is { } model)
-        {
-            var input = ModelContext.Build(definition, context, state.Format);
-            if (input is null)
-            {
-                return Budget.StopBeforeCall(state, AgentStopReason.ContextUnavailable);
-            }
-
-            if (definition.MaxContextCharacters is { } limit && System.Text.Json.JsonSerializer.Serialize(input).Length > limit)
-            {
-                return Budget.StopBeforeCall(state, AgentStopReason.ContextTooLarge);
-            }
-
-            if (CheckEvidence(state, actions) is { } revoked)
-            {
-                return Budget.StopBeforeCall(state, revoked);
-            }
-
-            var attempt = await RequestModelAsync(state, model, input, token).ConfigureAwait(false);
-            if (attempt.Proposal is null)
-            {
-                return attempt.State;
-            }
-
-            state = attempt.State;
-            presented = input.Context;
-            proposal = attempt.Proposal;
-        }
-        else
-        {
-            try
-            {
-                proposal = await definition.Script!.DecideAsync(context, token).ConfigureAwait(false);
-            }
-            catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
-            {
-                return state.Stop(AgentStopReason.ModelFailed);
-            }
-
-            token.ThrowIfCancellationRequested();
+            return (Budget.StopBeforeCall(state, revoked), null, null);
         }
 
-        // 模型回复前，用户可能已失去查看某条证据的权限。
-        if (CheckEvidence(state, actions) is { } lost)
-        {
-            return state.Stop(lost);
-        }
+        var attempt = await RequestModelAsync(state, definition.Model!, input, token).ConfigureAwait(false);
+        return (attempt.State, attempt.Proposal, input.Context);
+    }
 
-        if (AgentDefinition.ForStorage(proposal) is not { } known)
-        {
-            return state.Stop(AgentStopReason.InvalidProposal);
-        }
+    // 提案校验和验收可能在模型返回后才超时。丢弃过期结论，保留本次调用已结算的用量。
+    internal LoopState CheckDeadline(LoopState before, LoopState result) =>
+        clock.GetUtcNow() >= before.Deadline ? before.Stop(AgentStopReason.DeadlineReached) : result;
 
-        if (known is not SubmitAnswer answer)
-        {
-            return RecordProposal(state, known, token);
-        }
-
+    internal LoopState Review(LoopState state, ProgressTracker progress, IReadOnlyList<WriteAction> actions,
+        AgentContext context, AgentContext presented, SubmitAnswer answer, CancellationToken token)
+    {
         var check = Verify(context, presented, answer, token);
         if (check is null)
         {
@@ -297,7 +263,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
             : RecordVerdict(state, progress, answer, check);
     }
 
-    // 这里每次只调用一次网关。即使只是换个格式再试，也得先回到主循环检查剩余预算。
+    // 这里每次只调用一次网关。即使只是换个格式再试，也得由工作流重新检查剩余预算。
     private async ValueTask<(LoopState State, AgentProposal? Proposal)> RequestModelAsync(
         LoopState state, IModelGateway model, ModelInput input, CancellationToken token)
     {
@@ -346,7 +312,7 @@ internal sealed class AgentRuntime(AgentDefinition definition, AgentIdentity act
     }
 
     // 这里只记录下一步的建议。等到真正调用工具时，用户的权限可能已经变了。
-    private LoopState RecordProposal(LoopState state, AgentProposal proposal, CancellationToken token)
+    internal LoopState RecordProposal(LoopState state, AgentProposal proposal, CancellationToken token)
     {
         try
         {

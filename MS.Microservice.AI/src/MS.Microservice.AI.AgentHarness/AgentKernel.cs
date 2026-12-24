@@ -142,43 +142,27 @@ public sealed partial class AgentKernel
             return Snapshot(expired ?? await LoadAsync(requestId, token).ConfigureAwait(false));
         }
 
-        var original = state.Status == RunStatus.Running
-            ? await runtime.LoadInputAsync(requestId, state.Input, token).ConfigureAwait(false) : null;
-        while (state.Status == RunStatus.Running)
+        if (state.Status != RunStatus.Running)
         {
-            token.ThrowIfCancellationRequested();
-            var advanced = await AdvanceOnceAsync(state, original, token).ConfigureAwait(false);
-            if (advanced is null)
-            {
-                return await GetAsync(requestId, token).ConfigureAwait(false);
-            }
-
-            state = advanced;
-            if (!run)
-            {
-                break;
-            }
+            return Snapshot(state);
         }
 
-        return Snapshot(state);
+        var original = await runtime.LoadInputAsync(requestId, state.Input, token).ConfigureAwait(false);
+        var workflow = new AgentWorkflow(runtime, state.Loop, original, this, state, run);
+        await workflow.RunAsync(token).ConfigureAwait(false);
+        return workflow.Saved is { } saved ? Snapshot(saved) : await GetAsync(requestId, token).ConfigureAwait(false);
     }
 
-    // 保存写入请求后，最后一步仍是写入提案。先查找已保存的请求，避免为同一笔业务再生成一个操作键。
-    private async Task<RunState?> AdvanceOnceAsync(RunState state, AgentInput? original, CancellationToken token)
+    internal async ValueTask<RunState?> ClaimAsync(RunState state, AgentInput? original, CancellationToken token)
     {
         if (CheckEvidence(state) is { } unavailable)
         {
             return await StopAsync(state, unavailable, token).ConfigureAwait(false);
         }
 
-        if (state.Pending is { } action)
+        if (state.Pending is not null || state.Loop.PendingWrite is not null)
         {
-            return await DispatchAsync(state, action, token).ConfigureAwait(false);
-        }
-
-        if (state.Loop.PendingWrite is { } write)
-        {
-            return await PrepareAsync(state, write, original, token).ConfigureAwait(false);
+            return state;
         }
 
         var reserved = runtime.Reserve(state.Loop, state.Actions, original);
@@ -210,16 +194,14 @@ public sealed partial class AgentKernel
             return await SaveResultAsync(current, denied, token).ConfigureAwait(false);
         }
 
-        var progress = ProgressTracker.Restore(reserved.Steps);
-        var result = await runtime.ExecuteAsync(reserved, progress, current.Actions, original, token).ConfigureAwait(false);
-        return await SaveResultAsync(current, result, token).ConfigureAwait(false);
+        return current;
     }
 
     private ValueTask<RunState?> StopAsync(RunState state, AgentStopReason reason, CancellationToken token) =>
         journal.TrySaveAsync(state.Finish(state.Loop.Stop(reason)), RunEventKind.Stopped, token);
 
     // 执行期间用户可能暂停或取消任务。保存结果时要保留这两个标记。
-    private Task<RunState?> SaveResultAsync(RunState claim, LoopState result, CancellationToken token) =>
+    internal Task<RunState?> SaveResultAsync(RunState claim, LoopState result, CancellationToken token) =>
         CompleteAsync(claim, current => current.Finish(result), RunEventKind.Recorded, token);
 
     // 保存结果时遇到版本冲突，可以重新尝试保存，不能再调用一次工具。
