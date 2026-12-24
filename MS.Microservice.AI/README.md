@@ -100,12 +100,12 @@ Independent AI module family for MS.Microservice. It provides provider-neutral C
 | Package | Purpose |
 |---|---|
 | `MS.Microservice.AI.Abstractions` | Chat routing options and provider contracts built on `Microsoft.Extensions.AI.Abstractions`, plus `IAITtsClient`, `IAIAsrClient`, `IAIImageGenerationClient`, `IAIImageEditClient`, request/response DTOs, and unified exceptions. |
-| `MS.Microservice.AI.Core` | Options, model resolution, routing, DI, shared execution policies, and HTTP adapters for OpenAI-compatible endpoints. |
+| `MS.Microservice.AI.Core` | Options, model resolution, routing, DI, shared execution policies, and HTTP adapters for media endpoints. |
 | `MS.Microservice.AI.QuestionGeneration` | Business-neutral question contracts and a bounded Draft → Validate → Review → Repair Harness, strict JSON Schema integration, Attempt auditing, budgets, repair allowlists, and pluggable question definitions. |
 | `MS.Microservice.AI.OpenAI` | Chat Completions through the official OpenAI .NET SDK and Microsoft.Extensions.AI.OpenAI, plus TTS, ASR, image generation, and image editing. |
 | `MS.Microservice.AI.Azure` | Azure Chat Completions and Responses through the official OpenAI .NET SDK and Microsoft.Extensions.AI.OpenAI, Azure AI Speech synthesis, Azure OpenAI audio, and GPT Image generation and editing. Supports `AzureCloud` mappings. See the [Azure setup guide](docs/azure.md) and [configuration reference](docs/azure-configuration.md). |
 | `MS.Microservice.AI.DeepSeek` | Chat Completions over DeepSeek's OpenAI-compatible API using the official OpenAI .NET SDK and Microsoft.Extensions.AI.OpenAI. Chat only. |
-| `MS.Microservice.AI.Qwen` | Qwen chat, TTS, ASR, image generation, image edit, and **reference-image edit** (via `IQwenImageReferenceEditClient` + `QwenReferenceImageEditAdapter`) provider registration and validation through compatible-mode endpoints. |
+| `MS.Microservice.AI.Qwen` | Chat Completions through the official OpenAI .NET SDK and MEAI at the DashScope compatible-mode endpoint. Also provides TTS, ASR, image generation, image edit, and **reference-image edit** via `IQwenImageReferenceEditClient` at the multimodal endpoint. |
 
 ### Quick Start — Image Prompt Pipeline
 
@@ -172,12 +172,12 @@ The framework contains no fixed educational question codes or database projectio
 | OpenAI | Yes | Yes | Yes, model-dependent | Yes | Yes | Yes | Yes | No |
 | Azure | Yes | Yes, model-dependent | Yes, model-dependent | Yes | Yes | Yes, GPT Image | Yes, GPT Image | No |
 | DeepSeek | Yes | Yes, model-dependent | Sent on request, model-dependent | No | No | No | No | No |
-| Qwen | Yes | Yes, model-dependent | Requested with automatic fallback | Yes | Yes | Yes | Yes | Yes |
+| Qwen | Yes | Yes, model-dependent | Sent on request, model-dependent | Yes | Yes | Yes | Yes | Yes |
 
 `ChatOptions.ResponseFormat` supports `ChatResponseFormat.Text`, `ChatResponseFormat.Json`, and `ChatResponseFormat.ForJsonSchema(schema, name)`. Structured formats are non-streaming only. A Provider must explicitly return `unsupported_response_format` before QuestionGeneration downgrades `JsonSchema → JsonObject → Text`. Authentication, rate-limit, timeout, safety, and unrelated request errors never trigger format fallback.
 
 > **架构说明**：
-> - `ChatCompletionsProviderBase` 管理聊天调用的并发与 HTTP 执行。`OpenAICompatible*ProviderBase` 提供兼容端点和媒体操作的协议实现。
+> - `ChatCompletionsProviderBase` 管理聊天调用的并发与 HTTP 执行。四个 Provider 共用 `OpenAIChatCompletions`，媒体操作使用各自的协议实现。
 > - 参考图编辑使用独立的 `IReferenceImageEditClient` (Samples.EducationalImages) → `IQwenImageReferenceEditClient` (Qwen) → `QwenReferenceImageEditAdapter`。
 > - `AIImageEditRequest` 保持二进制编辑语义（inpainting / background removal），没有 `ReferenceImageUrl`。
 > - `MS.Microservice.Core` 是允许依赖的核心层。
@@ -194,7 +194,9 @@ OpenAI and Azure Chat Completions use the official OpenAI .NET SDK through `AsIC
 
 DeepSeek uses the same SDK and MEAI adapter for regular and streaming chat. The default endpoint is `https://api.deepseek.com/chat/completions`. A custom `BaseAddress` retains its path prefix. Requests use Bearer authentication and `max_tokens`. An `aborted` or `insufficient_system_resource` finish raises a non-transient `AIProviderException` with code `ProviderUnavailable`. No partial text from that frame is returned. See [DeepSeek's API reference](https://api-docs.deepseek.com/api/create-chat-completion/).
 
-`AddOpenAI()`, `AddAzure()` and `AddDeepSeek()` disable automatic redirects on the default handler and leave timeouts to the configured model for chat and media. The SDK has no additional retry or network timeout. Configure the final service URL. A custom handler must also prevent automatic redirects and retries when each physical send counts against an Agent request budget. The [migration report](../docs/validation/T-20261224-MEAI/summary.md) lists the breaking API changes and the results of the offline protocol tests.
+Qwen chat uses `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` by default, with Bearer authentication and `max_tokens`. Custom base paths and headers are preserved. Streaming requests include usage. Count the last usage frame once. Chat content inspection failures raise `AIContentSafetyException`. A malformed schema or response format is an invalid request and does not trigger a format downgrade. See the [DashScope API reference](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions).
+
+`AddOpenAI()`, `AddAzure()`, `AddDeepSeek()` and `AddQwen()` disable automatic redirects on the default handler and leave timeouts to the configured model for chat and media. The SDK has no additional retry or network timeout. Configure the final service URL. A custom handler must also prevent automatic redirects and retries when each physical send counts against an Agent request budget. The [migration report](../docs/validation/T-20261224-MEAI/summary.md) lists the breaking API changes and the results of the offline protocol tests.
 
 ### Quick Start
 

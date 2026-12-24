@@ -174,6 +174,11 @@ public sealed class ModelBoundaryTests
     [InlineData("DeepSeek", "refused", 1)]
     [InlineData("DeepSeek", "aborted", 1)]
     [InlineData("DeepSeek", "insufficient_system_resource", 1)]
+    [InlineData("Qwen", "disconnect", 0)]
+    [InlineData("Qwen", "redirect", 1)]
+    [InlineData("Qwen", "transient", 1)]
+    [InlineData("Qwen", "no-usage", 1)]
+    [InlineData("Qwen", "refused", 1)]
     public Task T06_CompatibleEndpointKeepsItsOwnRouteAndChargesOnlyOneAttempt(string provider, string reply, int sent)
         => AssertAgentRoute(provider, reply, sent, "ChatCompletions");
 
@@ -185,6 +190,8 @@ public sealed class ModelBoundaryTests
             ["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/v1/",
             ["AI:Providers:DeepSeek:ApiKey"] = "deepseek-key",
             ["AI:Providers:DeepSeek:BaseAddress"] = "https://deepseek.invalid/v1/",
+            ["AI:Providers:Qwen:ApiKey"] = "qwen-key",
+            ["AI:Providers:Qwen:BaseAddress"] = "https://qwen.invalid/v1/",
             ["AzureCloud:CHAT:Resources:main:Endpoint"] = "https://main.azure.invalid",
             ["AzureCloud:CHAT:Resources:main:Secret"] = "azure-key",
             ["AzureCloud:CHAT:Models:offline:Api"] = api,
@@ -194,7 +201,7 @@ public sealed class ModelBoundaryTests
         using var ordinary = new Transport(Help);
         using var agent = new Transport(reply, Read);
         var services = new ServiceCollection();
-        services.AddMicroserviceAI(configuration).AddOpenAI().AddAzure().AddDeepSeek();
+        services.AddMicroserviceAI(configuration).AddOpenAI().AddAzure().AddDeepSeek().AddQwen();
         services.AddHttpClient(OpenAIProviderDefaults.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ordinary);
         services.AddHttpClient($"MS.Microservice.AI.{provider}").ConfigurePrimaryHttpMessageHandler(() => agent);
         using var host = services.BuildServiceProvider();
@@ -236,6 +243,7 @@ public sealed class ModelBoundaryTests
     [Theory]
     [InlineData("OpenAI")]
     [InlineData("DeepSeek")]
+    [InlineData("Qwen")]
     public async Task T06_AgentDoesNotResendTheLastRequestOnRedirect(string provider)
     {
         var connections = 0;
@@ -244,10 +252,12 @@ public sealed class ModelBoundaryTests
             ["AI:Providers:OpenAI:ApiKey"] = "offline-test",
             ["AI:Providers:OpenAI:BaseAddress"] = "http://offline.invalid/v1/",
             ["AI:Providers:DeepSeek:ApiKey"] = "deepseek-key",
-            ["AI:Providers:DeepSeek:BaseAddress"] = "http://offline.invalid/v1/"
+            ["AI:Providers:DeepSeek:BaseAddress"] = "http://offline.invalid/v1/",
+            ["AI:Providers:Qwen:ApiKey"] = "qwen-key",
+            ["AI:Providers:Qwen:BaseAddress"] = "http://offline.invalid/v1/"
         }).Build();
         var services = new ServiceCollection();
-        services.AddMicroserviceAI(configuration).AddOpenAI().AddDeepSeek();
+        services.AddMicroserviceAI(configuration).AddOpenAI().AddDeepSeek().AddQwen();
         services.AddHttpClient($"MS.Microservice.AI.{provider}").ConfigurePrimaryHttpMessageHandler((handler, _) =>
         {
             // 在连接层返回 307，让真实的 HTTP 处理器决定是否跟随重定向。每次响应后关闭连接。

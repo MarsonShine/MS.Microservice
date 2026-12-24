@@ -26,19 +26,19 @@ internal static class AIProviderErrors
         var message = envelope?.Error?.Message?.Trim();
         var providerCode = envelope?.Error?.Code?.Trim() ?? envelope?.Error?.Type?.Trim();
 
-        // Fall back to provider top-level error: { code, message, request_id }
+        // 部分端点只返回顶层错误。补读请求号和错误信息时，保留 error 对象里已有的错误码。
         if (string.IsNullOrWhiteSpace(message))
         {
             var topLevel = TryDeserializeTopLevelError(responseText);
             if (topLevel is not null)
             {
                 message = topLevel.Message?.Trim();
-                providerCode = topLevel.Code?.Trim();
+                providerCode ??= topLevel.Code?.Trim();
                 providerRequestId ??= topLevel.RequestId?.Trim();
             }
         }
 
-        if (IsContentSafetyError(providerCode, message))
+        if (IsContentSafetyError(capability, providerCode, message))
         {
             return new AIContentSafetyException(
                 message ?? $"AI provider '{name}' filtered the request or response content.",
@@ -114,10 +114,10 @@ internal static class AIProviderErrors
             || value.Contains("text.format", StringComparison.OrdinalIgnoreCase)
             || value.Contains("json_schema", StringComparison.OrdinalIgnoreCase)
             || value.Contains("json object", StringComparison.OrdinalIgnoreCase);
+        // 参数本身不受支持时才允许上层降级。格式名称或 Schema 类型写错时，换格式会掩盖请求错误。
         var unsupported = value.Contains("unsupported", StringComparison.OrdinalIgnoreCase)
             || value.Contains("not support", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("unknown", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("invalid type", StringComparison.OrdinalIgnoreCase);
+            || value.Contains("unknown parameter", StringComparison.OrdinalIgnoreCase);
         return mentionsFormat && unsupported;
     }
 
@@ -155,8 +155,13 @@ internal static class AIProviderErrors
         }
     }
 
-    private static bool IsContentSafetyError(string? providerCode, string? message)
+    private static bool IsContentSafetyError(AICapability capability, string? providerCode, string? message)
     {
+        if (capability == AICapability.Chat && providerCode is "DataInspectionFailed" or "data_inspection_failed")
+        {
+            return true;
+        }
+
         var value = $"{providerCode} {message}";
         return value.Contains("content_filter", StringComparison.OrdinalIgnoreCase)
             || value.Contains("content policy", StringComparison.OrdinalIgnoreCase)

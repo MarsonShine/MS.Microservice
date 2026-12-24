@@ -2,6 +2,8 @@
 Status: idle
 Task: none
 
+2026-12-24 T-20261224-MEAI-P3-QWEN 已完成。Qwen 普通与流式聊天已接入 OpenAI 官方 SDK 和 MEAI。C01～C08、S01～S06、T01～T06 离线通过，媒体 12/12，AI 890/890，示例和架构 394/394，七包对照 5d2b424 通过。未请求云服务。下一项为移除旧聊天实现。见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md)。
+
 2026-12-24 T-20261224-MEAI-P3-DEEPSEEK 已完成。DeepSeek 聊天通过 OpenAI 官方 SDK 与 MEAI 访问兼容端点。C01～C08、S01～S06、T01～T06 离线通过，AI 793/793，示例和架构 394/394，七包对照 0ab23e7 通过。未调用真实云服务。下一项为 Qwen。见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md)。
 
 2026-12-24 T-20261224-MEAI-P3-AZURE-RESPONSES 已完成。Azure Responses 普通和流式调用已切换到 OpenAI SDK 和 MEAI，删除原适配器。R01～R05、T01～T06 离线通过。AI 706/706，示例与架构 394/394，七包对照 8498d5c 通过。未验证真实云端，DeepSeek 和 Qwen 尚未迁移。 见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md)。

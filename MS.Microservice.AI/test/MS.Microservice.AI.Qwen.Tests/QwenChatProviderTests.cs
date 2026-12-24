@@ -1,173 +1,150 @@
-using Microsoft.Extensions.AI;
 using System.Net;
-using System.Text;
-using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
+using System.Text.Json;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
-using MS.Microservice.AI.Core;
-using MS.Microservice.AI.Qwen;
+using MS.Microservice.AI.Tests;
 
 namespace MS.Microservice.AI.Qwen.Tests;
 
-public sealed class QwenChatProviderTests
+public sealed class QwenChatProviderTests() : ChatProtocolTestsBase("Qwen", "max_tokens")
 {
-    [Fact]
-    public async Task GetResponseAsync_ShouldUseQwenCompatibleModeEndpoint()
+    protected override void RegisterProvider(IServiceCollection services, Dictionary<string, string?> settings, bool custom)
     {
-        var handler = new TestHandler(new HttpResponseMessage(HttpStatusCode.OK)
+        settings["AI:Providers:Qwen:ApiKey"] = "qwen-key";
+        if (custom)
         {
-            Content = new StringContent(
-                """
-                {
-                  "id": "qwen-1",
-                  "model": "qwen-plus",
-                  "choices": [{ "message": { "content": "qwen ok" }, "finish_reason": "stop" }],
-                  "usage": { "prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6 }
-                }
-                """,
-                Encoding.UTF8,
-                "application/json"),
-        });
-        var provider = CreateProvider(handler);
+            settings["AI:Providers:Qwen:BaseAddress"] = "https://offline.invalid/proxy/v2";
+        }
+        services.AddMicroserviceAI(new ConfigurationBuilder().AddInMemoryCollection(settings).Build()).AddQwen();
+    }
 
-        var response = await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions());
-
-        response.AdditionalProperties![AIChatMetadata.Provider].Should().Be(QwenProviderDefaults.ProviderName);
-        response.Text.Should().Be("qwen ok");
-        handler.Requests.Should().ContainSingle();
-        handler.Requests[0].RequestUri!.ToString().Should().Be("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions");
+    protected override void AssertTarget(Sent call, bool custom)
+    {
+        Assert.Equal(custom ? "https://offline.invalid/proxy/v2/chat/completions" : "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", call.Url);
+        Assert.Equal("Bearer qwen-key", call.Authorization);
+        Assert.Null(call.ApiKey);
     }
 
     [Fact]
-    public async Task StreamAsync_ShouldCaptureUsageFromTrailingUsageEnvelope()
+    public async Task C01_C02_C06_JsonAnswerKeepsTheDashScopeRequestIdAndExcludesReasoning()
     {
-        var handler = new TestHandler(new HttpResponseMessage(HttpStatusCode.OK)
+        const string body = """
+            {"id":"qwen-1","model":"qwen-plus",
+             "choices":[{"message":{"role":"assistant","reasoning_content":"internal","content":"{}"},"finish_reason":"stop"}],
+             "usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}
+            """;
+        var transport = new Transport(_ =>
         {
-            Content = new StringContent(
-                """
-                data: {"id":"qwen-2","model":"qwen-plus","choices":[{"delta":{"content":"千问"},"finish_reason":null}]}
+            var response = Json(200, body);
+            response.Headers.Add("x-dashscope-request-id", "dashscope-id");
+            return response;
+        })
+        {
+            RequestId = null
+        };
+        using var host = Host(transport);
 
-                data: {"id":"qwen-2","model":"qwen-plus","choices":[{"delta":{"content":"流式"},"finish_reason":"stop"}]}
+        var reply = await Complete(host, new ChatOptions { ResponseFormat = ChatResponseFormat.Json });
 
-                data: {"id":"qwen-2","model":"qwen-plus","choices":[],"usage":{"prompt_tokens":8,"completion_tokens":3,"total_tokens":11}}
+        var call = Assert.Single(transport.Calls);
+        AssertTarget(call, custom: false);
+        var expected = ExpectedBody("default-model");
+        expected["response_format"] = new
+        {
+            type = "json_object"
+        };
+        AssertBody(call.Body, expected);
+        Assert.Equal(Provider, reply.AdditionalProperties![AIChatMetadata.Provider]);
+        Assert.Equal("dashscope-id", reply.AdditionalProperties[AIChatMetadata.ProviderRequestId]);
+        Assert.Equal(("qwen-1", "qwen-plus", "{}"), (reply.ResponseId, reply.ModelId, reply.Text));
+        Assert.Equal((4L, 2L, 6L), (reply.Usage!.InputTokenCount, reply.Usage.OutputTokenCount, reply.Usage.TotalTokenCount));
+    }
 
-                data: [DONE]
-                """,
-                Encoding.UTF8,
-                "text/event-stream"),
-        });
-        var provider = CreateProvider(handler);
+    [Fact]
+    public async Task S01_T05_TrailingUsageCountsReasoningTokensOnlyOnce()
+    {
+        const string body = """
+            data: {"id":"qwen-2","model":"qwen-plus","choices":[{"delta":{"reasoning_content":"internal","content":""},"finish_reason":null}],"usage":null}
+
+            data: {"id":"qwen-2","model":"qwen-plus","choices":[{"delta":{"content":"千问"},"finish_reason":null}]}
+
+            data: {"id":"qwen-2","model":"qwen-plus","choices":[{"delta":{"content":"流式"},"finish_reason":"stop"}]}
+
+            data: {"id":"qwen-2","model":"qwen-plus","choices":[],"usage":{"prompt_tokens":8,"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":1},"total_tokens":11}}
+
+            data: [DONE]
+            """;
+        var transport = new Transport(_ => Sse(body));
+        var reporter = new FailingReporter();
+        using var host = Host(transport, reporter: reporter);
         var chunks = new List<ChatResponseUpdate>();
 
-        await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
-        {
-            chunks.Add(chunk);
-        }
+        await ReadStream(host, chunks);
 
-        chunks.Should().HaveCount(3);
-        chunks[0].Text.Should().Be("千问");
-        chunks[1].Text.Should().Be("流式");
-        chunks[2].FinishReason.HasValue.Should().BeTrue();
-        var usage = chunks[2].Contents.OfType<UsageContent>().Single().Details;
-        usage.Should().NotBeNull();
-        usage!.InputTokenCount.Should().Be(8);
-        usage.TotalTokenCount.Should().Be(11);
+        Assert.Equal("千问流式", string.Concat(chunks.Select(c => c.Text)));
+        Assert.Equal(ChatFinishReason.Stop, Assert.Single(chunks, c => c.FinishReason.HasValue).FinishReason);
+        var usage = Assert.Single(chunks.SelectMany(c => c.Contents).OfType<UsageContent>()).Details;
+        Assert.Equal((8L, 3L, 11L), (usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount));
+        Assert.Equal(11, Assert.Single(reporter.Records).TotalTokens);
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
+    }
+
+    [Theory]
+    [InlineData("""{"error":{"code":"data_inspection_failed","message":"Input rejected"}}""", null)]
+    [InlineData("""{"error":{"code":"data_inspection_failed"}}""", null)]
+    [InlineData("""{"code":"DataInspectionFailed","message":"Input rejected","request_id":"dashscope-id"}""", "dashscope-id")]
+    public async Task C08_ContentInspectionFailureStopsTheCall(string body, string? requestId)
+    {
+        var transport = new Transport(_ => Json(400, body)) { RequestId = null };
+        using var host = Host(transport, retries: 2);
+
+        var error = await Assert.ThrowsAsync<AIContentSafetyException>(() => Complete(host));
+
+        Assert.Equal((Provider, AIErrorCodes.ContentFiltered, 400, false),
+            (error.Provider, error.ErrorCode, error.StatusCode, error.IsTransient));
+        Assert.Equal(requestId, error.ProviderRequestId);
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
     }
 
     [Fact]
-    public async Task GetResponseAsync_ShouldSendJsonObjectResponseFormat()
+    public async Task T04_ChatAndSpeechShareTheSlotUntilTheStreamIsDisposed()
     {
-        var handler = new TestHandler(new HttpResponseMessage(HttpStatusCode.OK)
+        var transport = new Transport(n => n == 1 ? Sse(Delta + "\n\n") : new TrackedResponse(HttpStatusCode.OK)
         {
-            Content = new StringContent(
-                """
-                {
-                  "id": "qwen-json",
-                  "model": "qwen-plus",
-                  "choices": [{ "message": { "content": "{}" }, "finish_reason": "stop" }],
-                  "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
-                }
-                """,
-                Encoding.UTF8,
-                "application/json"),
+            Content = new ByteArrayContent([1]) { Headers = { ContentType = new("audio/mpeg") } }
         });
-        var provider = CreateProvider(handler);
-        var request = CreateOptions();
-        request.ResponseFormat = ChatResponseFormat.Json;
-
-        await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], request);
-
-        handler.RequestBodies.Should().ContainSingle()
-            .Which.Should().Contain("\"response_format\":{\"type\":\"json_object\"");
-    }
-
-    private static IAIChatProvider CreateProvider(TestHandler handler)
-    {
-        var options = new AIOptions();
-        options.Providers.Add(QwenProviderDefaults.ProviderName, new AIProviderRegistrationOptions
+        using var host = Host(transport);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var chat = host.GetRequiredService<IChatClient>();
+        var tts = host.GetRequiredService<IAITtsClient>();
+        var options = new AIChatOptions { Provider = "qWeN", ModelId = "qwen-plus" };
+        var speech = new AITtsRequest { Input = "hello", Provider = Provider, Model = "speech", Voice = "alloy" };
+        Task<AITtsResponse> next;
+        await using (var stream = chat.GetStreamingResponseAsync(Messages, options, deadline.Token).GetAsyncEnumerator())
         {
-            ApiKey = "qwen-key",
-            TimeoutSeconds = 10,
-            MaxRetryAttempts = 0,
-            ConcurrencyLimit = 2,
-        });
+            Assert.True(await stream.MoveNextAsync());
+            Assert.Equal("好", stream.Current.Text);
+            var waiting = tts.SynthesizeAsync(speech, cancel.Token).AsTask();
+            Assert.False(waiting.IsCompleted);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
 
-        return new QwenChatProvider(
-            new TestHttpClientFactory(handler),
-            Options.Create(options),
-            new AIProviderConcurrency(Options.Create(options)),
-            TimeProvider.System,
-            NullLogger<QwenChatProvider>.Instance);
-    }
-
-    private static AIResolvedModel CreateResolvedModel() => new()
-    {
-        Provider = QwenProviderDefaults.ProviderName,
-        Model = "qwen-plus",
-        Scenario = "Default",
-        Timeout = TimeSpan.FromSeconds(10),
-        MaxRetryAttempts = 0,
-    };
-
-    private static AIChatOptions CreateOptions() => new()
-    {
-        RequestId = "req-qwen-1",
-    };
-
-    private sealed class TestHttpClientFactory : IHttpClientFactory
-    {
-        private readonly HttpClient _client;
-
-        public TestHttpClientFactory(HttpMessageHandler handler)
-        {
-            _client = new HttpClient(handler, disposeHandler: false);
+            next = tts.SynthesizeAsync(speech, deadline.Token).AsTask();
+            Assert.False(next.IsCompleted);
+            Assert.Single(transport.Calls);
         }
 
-        public HttpClient CreateClient(string name) => _client;
-    }
-
-    private sealed class TestHandler : HttpMessageHandler
-    {
-        private readonly HttpResponseMessage _response;
-
-        public TestHandler(HttpResponseMessage response)
-        {
-            _response = response;
-        }
-
-        public List<HttpRequestMessage> Requests { get; } = [];
-
-        public List<string> RequestBodies { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(new HttpRequestMessage(request.Method, request.RequestUri));
-            RequestBodies.Add(
-                request.Content is null
-                    ? string.Empty
-                    : request.Content.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult());
-            return Task.FromResult(_response);
-        }
+        Assert.Equal(Provider, (await next).Provider);
+        Assert.Equal(2, transport.Calls.Count);
+        var call = transport.Calls[1];
+        Assert.Equal("https://dashscope.aliyuncs.com/compatible-mode/v1/audio/speech", call.Url);
+        Assert.Equal("Bearer qwen-key", call.Authorization);
+        Assert.Equal("speech", JsonSerializer.Deserialize<JsonElement>(call.Body).GetProperty("model").GetString());
+        Assert.True(transport.Disposed);
     }
 }

@@ -182,3 +182,32 @@
 - 七包相对上一阶段 ApiCompat 7/7，已核对包、构建和测试目录中的程序集哈希。仅引用 DeepSeek 包的独立应用重复注册后只有一份聊天服务。旧应用程序二进制不变，在完整新依赖图下运行，与重编译版本均取得 SDK 普通与流式响应，每项 1 次发送。见 `package-api.json`、`verified-inputs.txt` 和 `consumer-1a48bceabd6a44ad91e31ac698fd357b/`。
 
 **阶段结论**　C01～C08、S01～S06、T01～T06 离线通过。仅验证客户端发送 Schema 的行为，未向 DeepSeek 发出真实请求。SDK 字段补丁仍为实验性 API。Qwen 当时仍使用旧聊天实现。P5 全仓及固定历史 API 发布门禁未在本阶段重跑。
+
+## P3　Qwen Chat Completions
+
+2026-12-24。基线 `5d2b424`，候选为本节所在提交。Windows、.NET SDK 11.0.101、Release、net11.0。[Qwen](../../../MS.Microservice.AI/src/MS.Microservice.AI.Qwen/QwenChatProvider.cs) 沿用 DeepSeek 阶段的 Bearer 入口、OpenAI SDK 2.15.0 和 MEAI 11.0.1，通过 `ChatClient.AsIChatClient()` 访问[百炼兼容端点](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions)。使用合成输入、可控 HTTP 和独立 PostgreSQL，证据在 `artifacts/meai-20261224/p3-qwen/`。
+
+### 协议、治理与媒体
+
+运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.Qwen.Tests -c Release`。[Qwen 入口测试](../../../MS.Microservice.AI/test/MS.Microservice.AI.Qwen.Tests/QwenChatProviderTests.cs)通过生产注册执行共享 C、S、T 组。Agent 另按上节的 `ModelBoundaryTests` 命令运行。
+
+| 编号 | 结果 | 已验证的行为 |
+|---|---|---|
+| C01～C05 | PASS | 默认 POST 至 `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions`，自定义地址保留前缀。验证 Bearer、附加头、路由、模型、消息顺序和采样参数。普通与流式只发 `max_tokens`。JSON Object、具名 Schema、strict 两种取值和可选属性均保真。无效输入及结构化流式零发送 |
+| C06～C08 | PASS | 保留正文 ID、实际模型、`x-dashscope-request-id` 及缺失用量。正文不包含 `reasoning_content`。拒答、过滤、200 错误和异常 choice 均失败。按[供应商错误码](https://help.aliyun.com/zh/model-studio/error-code)识别嵌套和顶层内容审核失败，缺 message 时仍阻断。格式名称或 Schema 类型错误按无效请求处理，明确不支持格式参数才允许上层降级。四家共用反例 |
+| S01～S03 | PASS | 分片中文、心跳、空增量、末行无换行符均覆盖。只输出“千问流式”，空 choices 尾帧的 8/3/11 统计一次，推理 Token 不重复加。冲突用量失败。区分 DONE、length 和无完成信号的断流 |
+| S04～S06 | PASS | 损坏 JSON、拒答、过滤、用量溢出及流中错误均不确认完成，已交付文本不重放。验证取消、超时、提前释放与释放异常，不覆盖先前失败 |
+| T01～T03 | PASS | 持续 503 发送 3 次，429 后成功共 2 次，握手重试保持请求一致。验证 Retry-After 两种表示、取消、零重试、成功与错误响应字节预算和 SSE 行限制，含虚假长度和预缓冲 |
+| T04～T05 | PASS | 聊天与 TTS 共用单个并发名额，名称大小写不影响约束。取消等待者后第二个 TTS 须等到聊天流释放，随后只发送一次。限流和熔断拒绝零发送，重试只上报一次，报告失败不影响调用 |
+| T06 | PASS | 默认处理器遇 307 只连接一次。同一容器中普通 OpenAI 与 Qwen Agent 的凭据、路径和提示词独立。断连、307、503、缺用量和拒答均只发一次，不执行工具。断连保留预留，其他请求确认已发，各记 1 次未报告用量 |
+| 媒体 | PASS | 原有 [12 项媒体测试](../../../MS.Microservice.AI/test/MS.Microservice.AI.Qwen.Tests/QwenMediaProviderTests.cs)全部通过。语音、出图、multipart 编辑和参考图接口的协议保持不变。聊天与媒体共用命名客户端，默认禁止自动重定向，超时由模型配置控制 |
+
+### 对照与回归
+
+- 原测试 15/15。将旧的 3 项聊天测试换为实际 DI 入口并扩展后，旧路径 84/97，Agent 定向 13/15，发现 307 二次连接和拒答后仍执行工具。切换并修正错误分类后 97/97，其中聊天 85、媒体 12。按首个编号统计 C 41、S 21、T 21，另有两项输入或 SDK 检查。Agent 模型边界 68/68。见 `baseline/`、`red2/`、`red-agent/`、`switch/`、`agent-switch/`。
+- 基线和候选独立运行相同的 17 项对照样本。正常时全通过，注入与上节相同的六类故障后，两版均检出相同的 13 项，4 项对照保持通过。见 `mutations-3cecd94b3a634605989a69fb027d1323/compare.log`。
+- AI Release 构建零警告、零错误，890/890，无跳过，其中 DeepSeek 92、出题 29。隔离 PostgreSQL 17 连续迁移两次，恢复 9/9，实例已关闭。示例和架构 394/394，Azure Lab、AI Benchmarks 编译通过。见 `run-67a12fe664c5468aa9eecab1e41f7fbd/`、`samples/`、`acceptance-counts.log`。
+- 七包相对上一阶段 ApiCompat 7/7，构建、包及测试目录的程序集哈希一致。独立应用只引用 Qwen 包，重复注册未产生重复服务。重编译应用、沿用旧应用二进制并完整更新依赖两种方式均通过，普通与流式各发送一次。见 `package-api.json`、`verified-inputs.txt`、`consumer-93b04c05d7f14714a809d1f1cec1cc5b/`。
+- 同一应用并发调用 DeepSeek 和 Qwen，各发送 3 次，覆盖 200、400 和 SSE。区分凭据、附加头和正文，56 条详细日志未出现合成敏感标记。见 `logging-9e1aaeaa4ab9418e84fd49479045672c/`。
+
+**阶段结论**　C01～C08、S01～S06、T01～T06 离线通过。未验证真实模型对 Schema 的支持。没有在线请求或 P5 发布门禁结论。此时旧聊天基类只剩 Core 并发测试使用，下一步将测试切换到生产 Provider 并删除旧实现。

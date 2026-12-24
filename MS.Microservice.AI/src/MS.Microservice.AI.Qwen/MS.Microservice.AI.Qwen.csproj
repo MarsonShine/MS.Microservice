@@ -11,6 +11,12 @@
     <InternalsVisibleTo Include="MS.Microservice.AI.Qwen.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/BearerChatProvider.cs" Link="OpenAIChat/BearerChatProvider.cs" />
+    <Compile Include="../Shared/OpenAIChat/*.cs" Link="OpenAIChat/%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />
     <ProjectReference Include="../MS.Microservice.AI.Core/MS.Microservice.AI.Core.csproj" />
   </ItemGroup>

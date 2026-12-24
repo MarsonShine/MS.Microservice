@@ -1,8 +1,8 @@
 # MS.Microservice.AI 改造规划 · 优先使用官方 SDK
 
-2026-12-24 修订 · 对照基线 `0ab23e7`（Azure Responses） · `net11.0` · P3 已完成 Azure 与 DeepSeek 的离线验收
+2026-12-24 修订 · 对照基线 `5d2b424`（DeepSeek） · `net11.0` · P3 聊天端点已完成离线验收
 
-**OpenAI、Azure、DeepSeek 的 Chat Completions 和 Azure Responses 均已使用 OpenAI 官方 .NET SDK 与 Microsoft.Extensions.AI（MEAI），覆盖普通和流式请求。** 业务继续依赖 `IChatClient`。每个操作只有一条生产路径。[P2.1 至 P3 验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)列出 SDK 原生能力、需要补充的行为和仍未验证的范围。
+**OpenAI、Azure、DeepSeek、Qwen 的 Chat Completions 和 Azure Responses 均已使用 OpenAI 官方 .NET SDK 与 Microsoft.Extensions.AI（MEAI），覆盖普通和流式请求。** 业务继续依赖 `IChatClient`。每个操作只有一条生产路径。[P2.1 至 P3 验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)列出 SDK 原生能力、需要补充的行为和仍未验证的范围。
 
 本次修订取消代码行数、文件数及删除比例目标。即使接入后代码增加，只要业务约束全部满足、协议演进交给官方维护、变更影响范围清晰，就优先采用 SDK。新路径验收通过时直接替换。保留共享协议实现的依据是仍有其他供应商在调用它。
 
@@ -92,7 +92,7 @@ flowchart TB
 | [P0](#p0)～[P2](#p2) | 已完成 | 保留历史测试和发布差异，作为复查依据 |
 | [P2.1](#p21) | 已完成 | 区分官方协议、项目保证与旧实现细节，先验证测试本身 |
 | [P2.2](#p22) | 已完成 | OpenAI 普通和流式通过 SDK、MEAI 和业务回归。阶段验收不代表具备发布条件 |
-| [P3](#p3) | 部分完成 | Azure 两种聊天协议和 DeepSeek 已验收，下一项为 Qwen |
+| [P3](#p3) | 已完成 | Azure 两种聊天协议、DeepSeek 和 Qwen 已分批通过离线验收 |
 | [P4](#p4) | 每次切换随行验收 | 核对调用方、治理、费用与恢复，清除失去使用者的实现 |
 | [P5](#p5) | 发布前 | 处理破坏性升级、依赖、全仓门禁和回退演练 |
 
@@ -153,18 +153,18 @@ flowchart TB
 
 ### P3　按端点接入，按操作验收
 
-**Azure Chat Completions、Azure Responses 和 DeepSeek 已完成。** [Azure 项目](../src/MS.Microservice.AI.Azure/MS.Microservice.AI.Azure.csproj) 与 OpenAI 项目分别引用 `OpenAI 2.15.0` 和 `Microsoft.Extensions.AI.OpenAI 11.0.1`，编译同一份[内部调用代码](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)。只安装 Azure 包也能使用普通和流式接口。Core、公共抽象和 Agent 内核均不引用供应商 SDK。
+**Azure Chat Completions、Azure Responses、DeepSeek 和 Qwen 已完成。** [Azure 项目](../src/MS.Microservice.AI.Azure/MS.Microservice.AI.Azure.csproj) 与 OpenAI 项目分别引用 `OpenAI 2.15.0` 和 `Microsoft.Extensions.AI.OpenAI 11.0.1`，编译同一份[内部调用代码](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)。只安装 Azure 包也能使用普通和流式接口。Core、公共抽象和 Agent 内核均不引用供应商 SDK。
 
 Azure 调用在分派时确定资源、部署、认证和输出上限字段。已删除旧 Chat Completions 适配器及其注册。Azure Responses 复用 [SDK 传输](../src/Shared/OpenAIChat/OpenAITransport.cs)和[聊天选项](../src/Shared/OpenAIChat/OpenAIChatOptions.cs)，旧 HTTP 适配器及其注册均已移除。
 
-[DeepSeek 项目](../src/MS.Microservice.AI.DeepSeek/MS.Microservice.AI.DeepSeek.csproj)与 OpenAI 共用 [Bearer 认证的聊天入口](../src/Shared/BearerChatProvider.cs)，分别打包。调用 DeepSeek 的 OpenAI 兼容端点时使用 OpenAI 官方 SDK 和 MEAI 适配包。各端点的地址、上限字段和供应商特有错误以对应的请求、响应测试为准。模型对 JSON Schema 的支持需单独核实。
+[DeepSeek 项目](../src/MS.Microservice.AI.DeepSeek/MS.Microservice.AI.DeepSeek.csproj)、[Qwen 项目](../src/MS.Microservice.AI.Qwen/MS.Microservice.AI.Qwen.csproj)与 OpenAI 共用 [Bearer 认证的聊天入口](../src/Shared/BearerChatProvider.cs)，分别打包。调用两家的 OpenAI 兼容端点时使用 OpenAI 官方 SDK 和 MEAI 适配包。各端点的地址、上限字段和供应商特有错误以对应的请求、响应测试为准。模型对 JSON Schema 的支持需单独核实。
 
 | 路径与涉及文件 | 首选方案 | 供应商特有验收 |
 |---|---|---|
 | Azure Chat Completions · [Provider](../src/MS.Microservice.AI.Azure/AzureChatProvider.cs)、[部署路由](../src/MS.Microservice.AI.Azure/AzureDeploymentRouter.cs)、[注册](../src/MS.Microservice.AI.Azure/AzureBuilderExtensions.cs) | 通过 `ChatClient.AsIChatClient()` 调用 Azure v1。资源密钥使用 SDK 认证策略，按部署选择 Token 字段。升级时核对[实验性扩展及失败样本](azure-configuration.md) | [协议测试](../test/MS.Microservice.AI.Azure.Tests/AzureChatProtocolTests.cs)、[部署测试](../test/MS.Microservice.AI.Azure.Tests/AzureChatRoutingTests.cs) 和[云配置测试](../test/MS.Microservice.AI.Azure.Tests/AzureCloudChatRoutingTests.cs)。覆盖禁用资源、首个可用部署、显式别名、无映射和固定重试。配置 `AzureCloud.CHAT` 后不回退至候选列表 |
 | Azure Responses · [AzureResponses](../src/MS.Microservice.AI.Azure/AzureResponses.cs)、[AzureResponsesTransport](../src/MS.Microservice.AI.Azure/AzureResponsesTransport.cs)、`AzureChatProvider.cs` | `ResponsesClient.AsIChatClient(部署名)` 处理普通与流式请求。显式关闭存储，从原生事件判定完成、拒答与用量。客户端和 MEAI 入口标有 `OPENAI001` | [R01～R05](#responses)、[Responses 协议测试](../test/MS.Microservice.AI.Azure.Tests/AzureResponsesChatTests.cs)、[传输测试](../test/MS.Microservice.AI.Azure.Tests/AzureResponsesTransportTests.cs)及[共享 T 组](../test/Shared/ChatTransportTests.cs)。检查完整历史、`store: false`、多行事件、拒答、终态、用量及无重播 |
 | DeepSeek · [DeepSeekChatProvider.cs](../src/MS.Microservice.AI.DeepSeek/DeepSeekChatProvider.cs)、`DeepSeekBuilderExtensions.cs`、`DeepSeekOptionsValidator.cs` | 普通和流式调用使用 `ChatClient.AsIChatClient()`，发送 Bearer 和 `max_tokens`。在 SDK 解析前识别两种生成中断 | [DeepSeekChatProviderTests](../test/MS.Microservice.AI.DeepSeek.Tests/DeepSeekChatProviderTests.cs) 和 `DeepSeekCapabilitySupportTests`。默认请求为 `https://api.deepseek.com/chat/completions`，自定义地址保留路径前缀。只以 `content` 作为答案。仅 `[DONE]` 可完成，`aborted` 与 `insufficient_system_resource` 使调用失败。TTS 请求零发送 |
-| Qwen · [QwenChatProvider.cs](../src/MS.Microservice.AI.Qwen/QwenChatProvider.cs)、`QwenBuilderExtensions.cs`、`QwenProviderDefaults.cs` | 验证官方客户端或兼容端点，保留兼容模式路径和自定义 Header，参考图接口继续走原协议 | [QwenChatProviderTests](../test/MS.Microservice.AI.Qwen.Tests/QwenChatProviderTests.cs) 和 `QwenMediaProviderTests`。请求路径保留 `/compatible-mode/v1/chat/completions`，尾部用量计入一次，参考图和普通编辑的端点、正文及限额不变 |
+| Qwen · [QwenChatProvider.cs](../src/MS.Microservice.AI.Qwen/QwenChatProvider.cs)、`QwenBuilderExtensions.cs`、`QwenProviderDefaults.cs` | 普通和流式均使用 `ChatClient.AsIChatClient()`。发送 Bearer、`max_tokens` 和自定义请求头，保留 `x-dashscope-request-id`。聊天和媒体共用并发名额，参考图接口继续走原协议 | [QwenChatProviderTests](../test/MS.Microservice.AI.Qwen.Tests/QwenChatProviderTests.cs) 和 `QwenMediaProviderTests`。请求路径保留 `/compatible-mode/v1/chat/completions`，尾部用量计入一次，参考图和普通编辑的端点、正文及限额不变 |
 
 每条 Chat Completions 路径复跑 C、S、T 组。Responses 使用 R、T 组。未支持的能力要验证调用前拒绝，不能以其他端点通过代替。每个自研例外在对应供应商文档记录最小失败输入、官方接口限制、扩展所在方法和复验用例，无需新建运行时能力注册表。
 
@@ -172,7 +172,7 @@ Azure 调用在分派时确定资源、部署、认证和输出上限字段。�
 
 ### P4　随每次切换验证业务与清理旧实现
 
-检查 [共享基类](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 的派生类、注册和测试。删除已迁移操作专属的代码。最后一个使用者退出后再删除共享实现。检查媒体、Azure Responses 和成本报告对公共成员的引用。不得把旧实现改名留作备用。
+四个 Provider 的聊天注册都只调用 SDK。[原协议实现](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 只剩 [Core 并发测试](../test/MS.Microservice.AI.Core.Tests/AIConcurrencyLeaseTests.cs) 使用。下一步将该测试迁至真实 Provider，然后删除旧协议代码。媒体、Azure Responses 和成本报告所用的执行、限额和错误处理仍需保留。
 
 #### 出题
 
@@ -202,13 +202,13 @@ Azure 调用在分派时确定资源、部署、认证和输出上限字段。�
 
 #### 示例和宿主
 
-P1 已迁移受影响的调用点。P3 的 Azure Chat Completions 阶段已复验[教育图像](../../samples/AI/MS.Microservice.Samples.EducationalImages/)测试 290/290、Agent 示例 58/58、架构 46/46。[Azure Lab](../../samples/Lab/MS.Microservice.Lab.Azure/) 和 [AI Benchmarks](../../benchmarks/MS.Microservice.AI.Benchmarks/) 均已编译，未验证云端行为或性能收益。变更注册和模型选择时，复验 `EducationalImageServices.cs`、`PlanGeneratorClient.cs`、`AzureLabScenario.cs` 以及 Azure Lab 和 AI Benchmarks 的 `Program.cs`，覆盖显式模型、默认场景及媒体调用。
+P1 已迁移受影响的调用点。P3 各批次均复验[教育图像](../../samples/AI/MS.Microservice.Samples.EducationalImages/)测试 290/290、Agent 示例 58/58、架构 46/46。[Azure Lab](../../samples/Lab/MS.Microservice.Lab.Azure/) 和 [AI Benchmarks](../../benchmarks/MS.Microservice.AI.Benchmarks/) 均已编译，未验证云端行为或性能收益。变更注册和模型选择时，复验 `EducationalImageServices.cs`、`PlanGeneratorClient.cs`、`AzureLabScenario.cs` 以及 Azure Lab 和 AI Benchmarks 的 `Program.cs`，覆盖显式模型、默认场景及媒体调用。
 
 <a id="p5"></a>
 
 ### P5　发布前验证破坏性升级与回退
 
-**当前不能按兼容更新发布。** P2 对 P1、P2.2 对 P2、Azure Chat Completions 对 P2.2 及 Azure Responses 对 Azure Chat Completions 的七包 API 检查均通过。用 P2.2 的 Azure 包编译的消费程序保持二进制不变，并在 P3 的完整依赖图中通过注册、普通和流式调用。升级时须一并部署 Azure 包新增的 SDK 与 MEAI 依赖。迁移前的源码编译失败，P0 二进制加载 P2 时抛出 `TypeLoadException`。版本审查可提前进行，实际发布以最终候选包的验证结果为准。
+**当前不能按兼容更新发布。** P2、P2.2 和 P3 各批次的七包 API 对照均已通过。Azure、DeepSeek、Qwen 分别用迁移前的包编译独立消费程序，保留调用方二进制，在迁移后的完整依赖图中通过注册、普通和流式调用。升级时须一并部署对应包新增的 SDK 与 MEAI 依赖。迁移前的源码编译失败，P0 二进制加载 P2 时抛出 `TypeLoadException`。版本审查可提前进行，实际发布以最终候选包的验证结果为准。
 
 | 顺序与涉及文件 | 待办与验收标准 |
 |---|---|
@@ -242,7 +242,7 @@ Chat 迁移期间只做媒体回归。下一批按 TTS、ASR、图像生成与�
 
 ### 4.1 Chat Completions 与结构化输出
 
-以 [OpenAI、Azure、DeepSeek 的 SDK 请求选项](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)、[其他兼容端点请求映射](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs)、[错误翻译](../src/MS.Microservice.AI.Core/AIProviderErrors.cs) 和 [请求校验](../src/MS.Microservice.AI.Core/AIRequestValidator.cs) 为排查入口。
+以 [四个 Provider 共用的 SDK 请求选项](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)、[错误翻译](../src/MS.Microservice.AI.Core/AIProviderErrors.cs) 和 [请求校验](../src/MS.Microservice.AI.Core/AIRequestValidator.cs) 为排查入口。
 
 | 编号 | 输入或故障 | 必须断言 |
 |---|---|---|
@@ -279,7 +279,7 @@ Chat 迁移期间只做媒体回归。下一批按 TTS、ASR、图像生成与�
 
 ### 4.2 Chat Completions 流式 SSE
 
-以下样本覆盖 [OpenAI、Azure、DeepSeek 的流式入口](../src/Shared/OpenAIChat/OpenAIChatStream.cs) 和[其他 Chat Completions 端点](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 的共同协议。测试在 HTTP 层拆分字节，覆盖 Unicode、多字节边界、BOM、跨缓冲区 CRLF 和最后一行没有换行符。
+以下样本覆盖四个 Provider 共用的 [Chat Completions 流式入口](../src/Shared/OpenAIChat/OpenAIChatStream.cs)。测试在 HTTP 层拆分字节，覆盖 Unicode、多字节边界、BOM、跨缓冲区 CRLF 和最后一行没有换行符。
 
 ```text
 data: {"choices":[{"delta":{"content":"好"}}]}
@@ -368,6 +368,7 @@ dotnet test $ai -c Release --no-build --logger trx --results-directory artifacts
 
 ## 6. 设计依据
 
+- 百炼的 [OpenAI 兼容接口](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions)、[流式输出](https://help.aliyun.com/zh/model-studio/stream)和[错误码](https://help.aliyun.com/zh/model-studio/error-code)说明了 Qwen 的请求、尾帧用量和内容审核错误。根据[兼容性升级说明](https://help.aliyun.com/zh/model-studio/api-compatibility-upgrade-notice)，不同模型的 `max_tokens` 计数范围可能不同。切换模型时仍需查证推理 Token 是否占用上限。
 - DeepSeek 的[首次调用说明](https://api-docs.deepseek.com/zh-cn/quick_start/your_first_api_call/)和 [Chat Completions 参考](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)说明了 OpenAI 兼容接口、`max_tokens`、流式用量和生成中断原因。[JSON Output](https://api-docs.deepseek.com/zh-cn/guides/json_mode/)说明 JSON Object 的使用条件。
 - 微软的 [Azure OpenAI v1 SDK 说明](https://learn.microsoft.com/en-us/azure/foundry/openai/supported-languages) 给出 .NET `ChatClient` 示例，`model` 取 Azure 部署名。[Chat REST 参考](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/chat?view=rest-microsoft-foundry-2024-10-21) 列出 `api-key`、`max_completion_tokens` 和已弃用的 `max_tokens`。只在部署配置明确指定时发送后者。
 
