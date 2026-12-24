@@ -34,7 +34,8 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
         var finish = choice.ValueKind == JsonValueKind.Object && choice.TryGetProperty("finish_reason"u8, out var reason)
             && reason.ValueKind == JsonValueKind.String ? reason.GetString() : null;
 
-        if (HasError(root) || HasError(choice) || finish == "error")
+        // DeepSeek 的两种中断原因不在 SDK 枚举中。先判定生成失败，保留状态和请求号，避免交付同帧的残缺答案。
+        if (HasError(root) || HasError(choice) || finish is "error" or "aborted" or "insufficient_system_resource")
         {
             throw new AIProviderException($"{Call.ProviderName} reported a chat generation failure.", AIErrorCodes.ProviderUnavailable,
                 provider: Call.ProviderName, model: Call.Model.Model, scenario: Call.Model.Scenario, requestId: Call.Request.RequestId,

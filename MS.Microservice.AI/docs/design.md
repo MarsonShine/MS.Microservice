@@ -25,7 +25,7 @@ QuestionGeneration 则在中立模型客户端之上组织生成、检查、修�
 
 Chat 与 Media 遇到超时、限流、网络故障时需要一致的重试规则，
 因此共用 [AIHttpExecution](../src/MS.Microservice.AI.Core/AIHttpExecution.cs) 和错误翻译。
-每次尝试都新建 HTTP 请求。OpenAI 和 Azure 的 Chat Completions 都只让 SDK 序列化一次，重试时用同一份请求字节重新创建正文。
+每次尝试都新建 HTTP 请求。OpenAI、Azure 和 DeepSeek 的 Chat Completions 都只让 SDK 序列化一次，重试时用同一份请求字节重新创建正文。
 
 流式 Chat 已经交付的文本不能收回，所以收到部分输出后不能自动重试整段响应。
 它保留独立的流解析、整个流的截止时间和完成标记检查。媒体响应则有二进制、URL 等不同结构。
@@ -35,13 +35,13 @@ Chat 与 Media 遇到超时、限流、网络故障时需要一致的重试规�
 [AIProductionPipeline](../src/MS.Microservice.AI.Core/AIProductionPipeline.cs)将观测失败与模型调用结果分开。
 报告器是尽力而为的观测扩展，不是事务性计费账本。
 
-## OpenAI 和 Azure 如何调用 Chat Completions
+## Provider 如何调用 Chat Completions
 
-[OpenAIChatProvider](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs) 使用配置中的端点和模型。[AzureChatProvider](../src/MS.Microservice.AI.Azure/AzureChatProvider.cs) 只选择一次部署。它通过 [AzureResponses](../src/MS.Microservice.AI.Azure/AzureResponses.cs) 将 Responses 请求交给 `ResponsesClient.AsIChatClient()`，把 Chat Completions 的资源地址、部署名、资源密钥和输出上限字段交给 [OpenAIChatCompletions](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)。两个协议共用 [SDK 传输层](../src/Shared/OpenAIChat/OpenAITransport.cs)，同一次请求的重试不会重新选部署。Responses 必须检查原生终态，避免将断流当作成功或重复交付完整文本。
+[OpenAIChatProvider](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs) 和 [DeepSeekChatProvider](../src/MS.Microservice.AI.DeepSeek/DeepSeekChatProvider.cs) 通过 [BearerChatProvider](../src/Shared/BearerChatProvider.cs) 使用各自的端点、凭据和已解析的模型。[AzureChatProvider](../src/MS.Microservice.AI.Azure/AzureChatProvider.cs) 只选择一次部署。它通过 [AzureResponses](../src/MS.Microservice.AI.Azure/AzureResponses.cs) 将 Responses 请求交给 `ResponsesClient.AsIChatClient()`，把 Chat Completions 的资源地址、部署名、资源密钥和输出上限字段交给 [OpenAIChatCompletions](../src/Shared/OpenAIChat/OpenAIChatCompletions.cs)。两个协议共用 [SDK 传输层](../src/Shared/OpenAIChat/OpenAITransport.cs)，同一次请求的重试不会重新选部署。Responses 必须检查原生终态，避免将断流当作成功或重复交付完整文本。
 
-两个 Provider 项目编译同一份内部源码，各自引用 OpenAI SDK 和 MEAI 适配包。宿主只需安装所用的 Provider。Core 负责执行策略，无需引用供应商 SDK。每次调用通过官方 `ChatClient.AsIChatClient()` 读取普通或流式响应。MEAI 处理消息、文本、增量和用量映射。
+这些 Provider 项目编译同一份内部源码，各自引用 OpenAI SDK 和 MEAI 适配包。宿主只需安装所用的 Provider。Core 负责执行策略，无需引用供应商 SDK。每次调用通过官方 `ChatClient.AsIChatClient()` 读取普通或流式响应。MEAI 处理消息、文本、增量和用量映射。
 
-SDK 默认生成 `max_completion_tokens`。要求 `max_tokens` 的 Azure 部署通过 SDK 的 `Patch` 设置这一字段。纯文本省略 `response_format`，让不支持结构化输出的端点可以接受降级后的文本请求。具名 Schema 通过原生选项传入，保留可选字段。采样值转成 `float` 会丢失精度时，使用 `Patch` 保留原值。[Azure 升级复验项](azure-configuration.md)
+SDK 默认生成 `max_completion_tokens`。DeepSeek 和要求 `max_tokens` 的 Azure 部署通过 SDK 的 `Patch` 只写入 `max_tokens`。纯文本省略 `response_format`，让不支持结构化输出的端点可以接受降级后的文本请求。具名 Schema 通过原生选项传入，保留可选字段。采样值转成 `float` 会丢失精度时，使用 `Patch` 保留原值。[Azure 升级复验项](azure-configuration.md)
 
 [ChatCompletionsProviderBase](../src/MS.Microservice.AI.Core/ChatCompletionsProviderBase.cs) 持有并发名额，管理超时、响应释放和追踪。[OpenAIChatTransport](../src/Shared/OpenAIChat/OpenAIChatTransport.cs) 将 SDK 请求送到原有命名 HTTP 客户端。每次调用独立持有请求号和完成依据，底层连接池由宿主管理。SDK 的自动重试和网络计时器已关闭，内置处理器不自动跟随重定向。Agent 传入零次重试时，格式降级和再次调用仍须由内核逐次批准。
 
@@ -67,9 +67,11 @@ Chat Completions 的兼容端点可能在确认请求后立即发送响应头。
 | 2 | `{"error":{"code":502},"choices":[{"finish_reason":"error"}]}` | 暂存结束原因 | 抛出 `AIProviderException` |
 | 3 | `[DONE]` | 交付 `IsFinal = true` | 枚举已经结束，调用方没有收到成功终块 |
 
-OpenAI 在 SDK 解析前用 `JsonDocument` 检查顶层及首个 choice 的 `error`、`finish_reason=error`、无效的 choice 和超出计费范围的 Token 数。这个检查会额外扫描受限正文或当前帧，不构造第二套消息或用量对象。省略结束原因时不把 SDK 的默认值当成 `stop`。拒答标记取自 SDK 原生响应或增量，和 `content_filter` 一样抛出 `AIContentSafetyException`，即使同一帧包含格式合法的工具提案也不交付。
+共享传输层在 SDK 解析前用 `JsonDocument` 检查顶层及首个 choice 的 `error`、`finish_reason=error`、无效的 choice 和超出计费范围的 Token 数。这个检查会额外扫描受限正文或当前帧，不构造第二套消息或用量对象。省略结束原因时不把 SDK 的默认值当成 `stop`。拒答标记取自 SDK 原生响应或增量，和 `content_filter` 一样抛出 `AIContentSafetyException`，即使同一帧包含格式合法的工具提案也不交付。
 
-DeepSeek 和 Qwen 仍使用[共享解析器](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 的 `ReadChoice`。它们与 OpenAI、Azure Chat Completions 都把正文内的生成错误映射为非瞬时的 `ProviderUnavailable`，保留状态、模型及请求号，不输出错误正文或重发已交付的文字。Azure Responses 使用自己的事件模型。[协议验收](../../docs/validation/T-20261224-MEAI-SDK/summary.md)
+[DeepSeek](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) 还用 `finish_reason: "aborted"` 和 `"insufficient_system_resource"` 表示生成中断。OpenAI 2.15.0 解析这两种结束原因会抛出 `ArgumentOutOfRangeException`，丢失已收到 HTTP 200 的证据。[OpenAIChatTransport.Inspect](../src/Shared/OpenAIChat/OpenAIChatTransport.cs) 在映射前将明确的生成失败归为非瞬时的 `ProviderUnavailable`，保留状态、模型及请求号。升级 SDK 时复跑 [C07 和 S04](../test/MS.Microservice.AI.DeepSeek.Tests/DeepSeekChatProviderTests.cs)。只有移除检查后仍能识别中断、阻止同帧文本交付并保留已发送证据，才能删除这项扩展。
+
+Qwen 暂时使用[原聊天解析器](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs)。Azure Responses 使用自己的事件模型。[协议验收](../../docs/validation/T-20261224-MEAI-SDK/summary.md)
 
 ## 响应读取的资源边界
 

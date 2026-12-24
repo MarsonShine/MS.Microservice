@@ -1,164 +1,120 @@
 using Microsoft.Extensions.AI;
-using System.Net;
-using System.Text;
-using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
-using MS.Microservice.AI.Core;
-using MS.Microservice.AI.DeepSeek;
+using MS.Microservice.AI.Tests;
 
 namespace MS.Microservice.AI.DeepSeek.Tests;
 
-public sealed class DeepSeekChatProviderTests
+public sealed class DeepSeekChatProviderTests() : ChatProtocolTestsBase("DeepSeek", "max_tokens")
 {
-    [Fact]
-    public async Task GetResponseAsync_ShouldUseDeepSeekDefaultEndpoint_WhenBaseAddressIsMissing()
+    protected override void RegisterProvider(IServiceCollection services, Dictionary<string, string?> settings, bool custom)
     {
-        var handler = new TestHandler(CreateJsonResponse(HttpStatusCode.OK, """
-            {
-              "id": "deepseek-1",
-              "model": "deepseek-v4-pro",
-              "choices": [{ "message": { "content": "deepseek ok" }, "finish_reason": "stop" }],
-              "usage": { "prompt_tokens": 6, "completion_tokens": 2, "total_tokens": 8 }
-            }
-            """));
-        var provider = CreateProvider(handler);
+        settings["AI:Providers:DeepSeek:ApiKey"] = "deepseek-key";
+        if (custom)
+        {
+            settings["AI:Providers:DeepSeek:BaseAddress"] = "https://offline.invalid/proxy/v2";
+        }
+        services.AddMicroserviceAI(new ConfigurationBuilder().AddInMemoryCollection(settings).Build()).AddDeepSeek();
+    }
 
-        var response = await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions());
-
-        response.AdditionalProperties![AIChatMetadata.Provider].Should().Be(DeepSeekProviderDefaults.ProviderName);
-        response.Text.Should().Be("deepseek ok");
-        handler.Requests.Should().ContainSingle();
-        handler.Requests[0].RequestUri!.ToString().Should().Be("https://api.deepseek.com/chat/completions");
+    protected override void AssertTarget(Sent call, bool custom)
+    {
+        Assert.Equal(custom ? "https://offline.invalid/proxy/v2/chat/completions" : "https://api.deepseek.com/chat/completions", call.Url);
+        Assert.Equal("Bearer deepseek-key", call.Authorization);
+        Assert.Null(call.ApiKey);
     }
 
     [Fact]
-    public async Task StreamAsync_ShouldEmitFinalChunk_WhenProviderEndsWithDoneMarkerOnly()
+    public async Task C01_C02_C06_JsonReplyUsesOnlyTheAnswerAndKeepsTotalUsage()
     {
-        var handler = new TestHandler(new HttpResponseMessage(HttpStatusCode.OK)
+        const string json = """
+            {"id":"deepseek-1","model":"deepseek-v4-pro",
+             "choices":[{"message":{"role":"assistant","reasoning_content":"internal","content":"{}"},"finish_reason":"stop"}],
+             "usage":{"prompt_tokens":6,"completion_tokens":5,"total_tokens":11,"completion_tokens_details":{"reasoning_tokens":3}}}
+            """;
+        var transport = new Transport(_ => Json(200, json));
+        using var host = Host(transport);
+
+        var reply = await Complete(host, new ChatOptions { ResponseFormat = ChatResponseFormat.Json });
+
+        var call = Assert.Single(transport.Calls);
+        AssertTarget(call, custom: false);
+        var expected = ExpectedBody("default-model");
+        expected["response_format"] = new
         {
-            Content = new StringContent(
-                """
-                data: {"id":"deepseek-2","model":"deepseek-v4-pro","choices":[{"delta":{"content":"deep "},"finish_reason":null}]}
+            type = "json_object"
+        };
+        AssertBody(call.Body, expected);
+        Assert.Equal(Provider, reply.AdditionalProperties![AIChatMetadata.Provider]);
+        Assert.Equal(("deepseek-v4-pro", "{}"), (reply.ModelId, reply.Text));
+        Assert.Equal((6L, 5L, 11L), (reply.Usage!.InputTokenCount, reply.Usage.OutputTokenCount, reply.Usage.TotalTokenCount));
+    }
 
-                data: {"id":"deepseek-2","model":"deepseek-v4-pro","choices":[{"delta":{"content":"stream"},"finish_reason":"stop"}]}
+    [Fact]
+    public async Task S01_S02_ReasoningAndHeartbeatStayOutOfAnAnswerCompletedOnlyByDone()
+    {
+        const string body = """
+            : keep-alive
 
-                data: [DONE]
-                """,
-                Encoding.UTF8,
-                "text/event-stream"),
-        });
-        var provider = CreateProvider(handler);
+            data: {"id":"deepseek-2","choices":[{"delta":{"reasoning_content":"internal","content":null},"finish_reason":null}]}
+
+            data: {"id":"deepseek-2","choices":[{"delta":{"content":"deep "},"finish_reason":null}]}
+
+            data: {"id":"deepseek-2","choices":[{"delta":{"content":"stream"},"finish_reason":null}]}
+
+            data: [DONE]
+            """;
+        var transport = new Transport(_ => Sse(body));
+        using var host = Host(transport);
         var chunks = new List<ChatResponseUpdate>();
 
-        await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
-        {
-            chunks.Add(chunk);
-        }
+        await ReadStream(host, chunks);
 
-        chunks.Should().HaveCount(3);
-        chunks[0].Text.Should().Be("deep ");
-        chunks[1].Text.Should().Be("stream");
-        chunks[2].FinishReason.HasValue.Should().BeTrue();
-        chunks[2].Contents.OfType<UsageContent>().Should().BeEmpty();
+        Assert.Equal("deep stream", string.Concat(chunks.Select(c => c.Text)));
+        Assert.Equal(ChatFinishReason.Stop, Assert.Single(chunks, c => c.FinishReason.HasValue).FinishReason);
+        Assert.Empty(chunks.SelectMany(c => c.Contents).OfType<UsageContent>());
+        Assert.Single(transport.Calls);
+    }
+
+    [Theory]
+    [InlineData("insufficient_system_resource", false)]
+    [InlineData("insufficient_system_resource", true)]
+    [InlineData("aborted", false)]
+    [InlineData("aborted", true)]
+    public async Task C07_S04_InterruptedGenerationDoesNotCompleteOrReplay(string reason, bool streaming)
+    {
+        var json = $$"""{"choices":[{"message":{"content":"partial"},"finish_reason":"{{reason}}"}]}""";
+        var transport = new Transport(_ => streaming
+            ? Sse(Delta + "\n\ndata: " + json.Replace("message", "delta") + "\n\n" + Done)
+            : Json(200, json));
+        using var host = Host(transport, retries: 2);
+        var chunks = new List<ChatResponseUpdate>();
+
+        var error = await Assert.ThrowsAsync<AIProviderException>(() => streaming ? ReadStream(host, chunks) : Complete(host));
+
+        Assert.Equal(Provider, error.Provider);
+        Assert.Equal((AIErrorCodes.ProviderUnavailable, 200, "req-7", false),
+            (error.ErrorCode, error.StatusCode, error.ProviderRequestId, error.IsTransient));
+        Assert.Equal(streaming ? "好" : "", string.Concat(chunks.Select(c => c.Text)));
+        Assert.DoesNotContain(chunks, c => c.FinishReason.HasValue);
+        Assert.DoesNotContain("partial", error.ToString());
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
     }
 
     [Fact]
-    public async Task GetResponseAsync_ShouldSendJsonObjectResponseFormat()
+    public async Task T04_ChatOnlyRegistrationRejectsSpeechBeforeSending()
     {
-        var handler = new TestHandler(CreateJsonResponse(HttpStatusCode.OK, """
-            {
-              "id": "deepseek-json",
-              "model": "deepseek-v4-pro",
-              "choices": [{ "message": { "content": "{}" }, "finish_reason": "stop" }],
-              "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
-            }
-            """));
-        var provider = CreateProvider(handler);
-        var request = CreateOptions();
-        request.ResponseFormat = ChatResponseFormat.Json;
+        var transport = new Transport(_ => Json(200, Success));
+        using var host = Host(transport);
+        var request = new AITtsRequest { Input = "hello", Provider = Provider, Model = "audio", Voice = "alloy" };
 
-        await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], request);
+        var error = await Assert.ThrowsAsync<AIUnsupportedCapabilityException>(() =>
+            host.GetRequiredService<IAITtsClient>().SynthesizeAsync(request).AsTask());
 
-        handler.RequestBodies.Should().ContainSingle()
-            .Which.Should().Contain("\"response_format\":{\"type\":\"json_object\"");
-    }
-
-    private static IAIChatProvider CreateProvider(TestHandler handler)
-    {
-        var options = new AIOptions();
-        options.Providers.Add(DeepSeekProviderDefaults.ProviderName, new AIProviderRegistrationOptions
-        {
-            ApiKey = "deepseek-key",
-            TimeoutSeconds = 10,
-            MaxRetryAttempts = 0,
-            ConcurrencyLimit = 2,
-        });
-
-        return new DeepSeekChatProvider(
-            new TestHttpClientFactory(handler),
-            Options.Create(options),
-            new AIProviderConcurrency(Options.Create(options)),
-            TimeProvider.System,
-            NullLogger<DeepSeekChatProvider>.Instance);
-    }
-
-    private static AIResolvedModel CreateResolvedModel() => new()
-    {
-        Provider = DeepSeekProviderDefaults.ProviderName,
-        Model = "deepseek-v4-pro",
-        Scenario = "Default",
-        Timeout = TimeSpan.FromSeconds(10),
-        MaxRetryAttempts = 0,
-    };
-
-    private static AIChatOptions CreateOptions() => new()
-    {
-        RequestId = "req-deepseek-1",
-    };
-
-    private static HttpResponseMessage CreateJsonResponse(HttpStatusCode statusCode, string body)
-    {
-        return new HttpResponseMessage(statusCode)
-        {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
-        };
-    }
-
-    private sealed class TestHttpClientFactory : IHttpClientFactory
-    {
-        private readonly HttpClient _client;
-
-        public TestHttpClientFactory(HttpMessageHandler handler)
-        {
-            _client = new HttpClient(handler, disposeHandler: false);
-        }
-
-        public HttpClient CreateClient(string name) => _client;
-    }
-
-    private sealed class TestHandler : HttpMessageHandler
-    {
-        private readonly HttpResponseMessage _response;
-
-        public TestHandler(HttpResponseMessage response)
-        {
-            _response = response;
-        }
-
-        public List<HttpRequestMessage> Requests { get; } = [];
-
-        public List<string> RequestBodies { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(new HttpRequestMessage(request.Method, request.RequestUri));
-            RequestBodies.Add(
-                request.Content is null
-                    ? string.Empty
-                    : request.Content.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult());
-            return Task.FromResult(_response);
-        }
+        Assert.Equal(Provider, error.Provider);
+        Assert.Equal(AICapability.Tts, error.Capability);
+        Assert.Empty(transport.Calls);
     }
 }

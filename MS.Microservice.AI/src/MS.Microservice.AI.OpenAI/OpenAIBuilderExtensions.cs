@@ -15,20 +15,7 @@ public static class OpenAIBuilderExtensions
         {
             ArgumentNullException.ThrowIfNull(builder);
 
-            // Chat 和媒体都按解析后的模型逐次计时，避免 HttpClient 默认的 100 秒截断更长的请求。
-            // 307 和 308 可能重发正文，绕过 Agent 的请求次数限制。
-            builder.Services.AddHttpClient(OpenAIProviderDefaults.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
-                .ConfigurePrimaryHttpMessageHandler((handler, _) =>
-                {
-                    if (handler is SocketsHttpHandler sockets)
-                    {
-                        sockets.AllowAutoRedirect = false;
-                    }
-                    else if (handler is HttpClientHandler client)
-                    {
-                        client.AllowAutoRedirect = false;
-                    }
-                });
+            builder.AddProviderHttpClient(OpenAIProviderDefaults.HttpClientName);
             builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIChatProvider, OpenAIChatProvider>());
             builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAITtsProvider, OpenAITtsProvider>());
             builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIAsrProvider, OpenAIAsrProvider>());

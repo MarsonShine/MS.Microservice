@@ -163,12 +163,28 @@ public sealed class ModelBoundaryTests
     [InlineData("responses-no-usage", 1, "Responses")]
     [InlineData("responses-refused", 1, "Responses")]
     [InlineData("truncated", 1, "Responses")]
-    public async Task T06_AzureAgentKeepsItsOwnRouteAndChargesOnlyOneAttempt(string reply, int sent, string api)
+    public Task T06_AzureAgentKeepsItsOwnRouteAndChargesOnlyOneAttempt(string reply, int sent, string api)
+        => AssertAgentRoute("Azure", reply, sent, api);
+
+    [Theory]
+    [InlineData("DeepSeek", "disconnect", 0)]
+    [InlineData("DeepSeek", "redirect", 1)]
+    [InlineData("DeepSeek", "transient", 1)]
+    [InlineData("DeepSeek", "no-usage", 1)]
+    [InlineData("DeepSeek", "refused", 1)]
+    [InlineData("DeepSeek", "aborted", 1)]
+    [InlineData("DeepSeek", "insufficient_system_resource", 1)]
+    public Task T06_CompatibleEndpointKeepsItsOwnRouteAndChargesOnlyOneAttempt(string provider, string reply, int sent)
+        => AssertAgentRoute(provider, reply, sent, "ChatCompletions");
+
+    private static async Task AssertAgentRoute(string provider, string reply, int sent, string api)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AI:Providers:OpenAI:ApiKey"] = "offline-test",
             ["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/v1/",
+            ["AI:Providers:DeepSeek:ApiKey"] = "deepseek-key",
+            ["AI:Providers:DeepSeek:BaseAddress"] = "https://deepseek.invalid/v1/",
             ["AzureCloud:CHAT:Resources:main:Endpoint"] = "https://main.azure.invalid",
             ["AzureCloud:CHAT:Resources:main:Secret"] = "azure-key",
             ["AzureCloud:CHAT:Models:offline:Api"] = api,
@@ -178,14 +194,14 @@ public sealed class ModelBoundaryTests
         using var ordinary = new Transport(Help);
         using var agent = new Transport(reply, Read);
         var services = new ServiceCollection();
-        services.AddMicroserviceAI(configuration).AddOpenAI().AddAzure();
+        services.AddMicroserviceAI(configuration).AddOpenAI().AddAzure().AddDeepSeek();
         services.AddHttpClient(OpenAIProviderDefaults.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ordinary);
-        services.AddHttpClient("MS.Microservice.AI.Azure").ConfigurePrimaryHttpMessageHandler(() => agent);
+        services.AddHttpClient($"MS.Microservice.AI.{provider}").ConfigurePrimaryHttpMessageHandler(() => agent);
         using var host = services.BuildServiceProvider();
         var options = new AIChatOptions { Provider = "OpenAI", ModelId = "offline" };
         await host.GetRequiredService<IChatClient>().GetResponseAsync("ordinary-prompt", options);
 
-        var scenario = new Scenario(providerName: "Azure");
+        var scenario = new Scenario(providerName: provider);
         var result = await scenario.Create(host, Limits with
         {
             MaxRequests = 1
@@ -201,7 +217,13 @@ public sealed class ModelBoundaryTests
             Assert.False(body.TryGetProperty("conversation", out _));
             Assert.False(body.TryGetProperty("messages", out _));
         }
-        Assert.Equal("stock-deployment", body.GetProperty("model").GetString());
+        Assert.Equal(provider == "Azure" ? "stock-deployment" : "offline", body.GetProperty("model").GetString());
+        if (provider != "Azure")
+        {
+            Assert.Equal($"https://{provider.ToLowerInvariant()}.invalid/v1/chat/completions", agent.Endpoint);
+            Assert.Equal($"Bearer {provider.ToLowerInvariant()}-key", agent.Authorization);
+        }
+        Assert.Equal("Bearer offline-test", ordinary.Authorization);
         Assert.DoesNotContain("ordinary-prompt", body.GetRawText());
         Assert.Empty(scenario.Tool.Queries);
         Assert.Equal(1, result.Usage.Requests);
@@ -211,18 +233,22 @@ public sealed class ModelBoundaryTests
         Assert.Equal(1m, result.Usage.Cost);
     }
 
-    [Fact]
-    public async Task T06_AgentDoesNotResendTheLastRequestOnRedirect()
+    [Theory]
+    [InlineData("OpenAI")]
+    [InlineData("DeepSeek")]
+    public async Task T06_AgentDoesNotResendTheLastRequestOnRedirect(string provider)
     {
         var connections = 0;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AI:Providers:OpenAI:ApiKey"] = "offline-test",
-            ["AI:Providers:OpenAI:BaseAddress"] = "http://offline.invalid/v1/"
+            ["AI:Providers:OpenAI:BaseAddress"] = "http://offline.invalid/v1/",
+            ["AI:Providers:DeepSeek:ApiKey"] = "deepseek-key",
+            ["AI:Providers:DeepSeek:BaseAddress"] = "http://offline.invalid/v1/"
         }).Build();
         var services = new ServiceCollection();
-        services.AddMicroserviceAI(configuration).AddOpenAI();
-        services.AddHttpClient(OpenAIProviderDefaults.HttpClientName).ConfigurePrimaryHttpMessageHandler((handler, _) =>
+        services.AddMicroserviceAI(configuration).AddOpenAI().AddDeepSeek();
+        services.AddHttpClient($"MS.Microservice.AI.{provider}").ConfigurePrimaryHttpMessageHandler((handler, _) =>
         {
             // 在连接层返回 307，让真实的 HTTP 处理器决定是否跟随重定向。每次响应后关闭连接。
             var sockets = Assert.IsType<SocketsHttpHandler>(handler);
@@ -235,7 +261,7 @@ public sealed class ModelBoundaryTests
         });
         using var host = services.BuildServiceProvider();
 
-        var result = await new Scenario().Create(host, Limits with
+        var result = await new Scenario(providerName: provider).Create(host, Limits with
         {
             MaxRequests = 1
         }).RunAsync("item");
@@ -745,6 +771,15 @@ public sealed class ModelBoundaryTests
     // 使用真实提供商的请求构造和错误映射，只替换最后一层 HTTP 传输，才能发现隐藏的重复发送。
     private sealed class Transport(params string[] replies) : HttpMessageHandler
     {
+        internal string? Endpoint
+        {
+            get; private set;
+        }
+        internal string? Authorization
+        {
+            get; private set;
+        }
+
         internal List<JsonElement> Bodies
         {
             get;
@@ -752,7 +787,9 @@ public sealed class ModelBoundaryTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            if (request.RequestUri!.Host == "main.azure.invalid")
+            Endpoint = request.RequestUri!.AbsoluteUri;
+            Authorization = request.Headers.Authorization?.ToString();
+            if (request.RequestUri.Host == "main.azure.invalid")
             {
                 Assert.Equal("azure-key", Assert.Single(request.Headers.GetValues("api-key")));
                 Assert.Null(request.Headers.Authorization);
@@ -791,6 +828,13 @@ public sealed class ModelBoundaryTests
                 "no-usage" => new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new { choices = new[] { new { message = new { content = Help } } } })
+                },
+                "aborted" or "insufficient_system_resource" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        choices = new[] { new { message = new { content = Read }, finish_reason = reply } }
+                    })
                 },
                 "refused" => new HttpResponseMessage(HttpStatusCode.OK)
                 {

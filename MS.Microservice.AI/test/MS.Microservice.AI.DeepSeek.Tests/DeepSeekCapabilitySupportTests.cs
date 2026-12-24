@@ -1,7 +1,5 @@
-using Microsoft.Extensions.AI;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
-using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.Core;
 using MS.Microservice.AI.DeepSeek;
 
@@ -51,28 +49,6 @@ public sealed class DeepSeekCapabilitySupportTests
         result.Failures.Should().ContainSingle().Which.Should().Contain("AI:Models:Tts:Unavailable");
     }
 
-    [Fact]
-    public async Task SynthesizeAsync_ShouldThrowUnsupportedCapability_WhenOnlyChatProviderIsRegistered()
-    {
-        var client = new RoutingAITtsClient(
-            new FakeModelResolver(),
-            new DefaultAIProviderFactory(
-                [new FakeChatProvider()],
-                [],
-                [],
-                [],
-                []));
-
-        Func<Task> action = async () => await client.SynthesizeAsync(new AITtsRequest
-        {
-            Input = "hello",
-        });
-
-        var exception = await action.Should().ThrowAsync<AIUnsupportedCapabilityException>();
-        exception.Which.Provider.Should().Be(DeepSeekProviderDefaults.ProviderName);
-        exception.Which.Capability.Should().Be(AICapability.Tts);
-    }
-
     private static AIOptions CreateOptions()
     {
         var options = new AIOptions();
@@ -104,42 +80,6 @@ public sealed class DeepSeekCapabilitySupportTests
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(capability), capability, null);
-        }
-    }
-
-    private sealed class FakeModelResolver : IAIModelResolver
-    {
-        public AIResolvedModel ResolveChatModel(AIChatOptions request) => throw new NotSupportedException();
-
-        public AIResolvedModel ResolveTtsModel(AITtsRequest request) => new()
-        {
-            Capability = AICapability.Tts,
-            Provider = DeepSeekProviderDefaults.ProviderName,
-            Model = "deepseek-audio",
-            Scenario = "Default",
-            Timeout = TimeSpan.FromSeconds(10),
-            Voice = "alloy",
-        };
-
-        public AIResolvedModel ResolveAsrModel(AIAsrRequest request) => throw new NotSupportedException();
-
-        public AIResolvedModel ResolveImageGenerationModel(AIImageGenerationRequest request) => throw new NotSupportedException();
-
-        public AIResolvedModel ResolveImageEditModel(AIImageEditRequest request) => throw new NotSupportedException();
-    }
-
-    private sealed class FakeChatProvider : IAIChatProvider
-    {
-        public string Name => DeepSeekProviderDefaults.ProviderName;
-
-        public ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
         }
     }
 }

@@ -11,7 +11,7 @@ using Xunit;
 namespace MS.Microservice.AI.Tests;
 
 // 让每个入口使用同一组输入和断言。只在最后一个 HTTP 处理器替换网络，保留真实的序列化和重试。
-public abstract class ChatProtocolTestsBase(string provider) : ChatTransportTestsBase(provider)
+public abstract class ChatProtocolTestsBase(string provider, string maxTokenParameter = "max_completion_tokens") : ChatTransportTestsBase(provider)
 {
     protected override string SuccessBody => Success;
     protected override string StreamReply => StreamBody;
@@ -26,16 +26,20 @@ public abstract class ChatProtocolTestsBase(string provider) : ChatTransportTest
         using var host = Host(transport);
         using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient($"MS.Microservice.AI.{Provider}");
         Assert.Equal(Timeout.InfiniteTimeSpan, http.Timeout);
-        var reply = await Complete(host, new ChatOptions { MaxOutputTokens = 128 });
+        var options = new ChatOptions { MaxOutputTokens = 128 };
+        var reply = await Complete(host, options);
         var chunks = new List<ChatResponseUpdate>();
-        await ReadStream(host, chunks);
+        await ReadStream(host, chunks, options);
 
         Assert.IsType<global::OpenAI.Chat.ChatCompletion>(reply.RawRepresentation);
         Assert.IsType<global::OpenAI.Chat.StreamingChatCompletionUpdate>(chunks.Single(c => c.Text == "好").RawRepresentation);
         Assert.Equal(2, transport.Calls.Count);
-        var request = JsonSerializer.Deserialize<JsonElement>(transport.Calls[0].Body);
-        Assert.Equal(128, request.GetProperty("max_completion_tokens").GetInt32());
-        Assert.False(request.TryGetProperty("max_tokens", out _));
+        Assert.All(transport.Calls, call =>
+        {
+            AssertTarget(call, custom: false);
+            Assert.Equal("test", call.Route);
+            AssertLimit(JsonSerializer.Deserialize<JsonElement>(call.Body), 128);
+        });
         Assert.True(transport.Disposed);
     }
 
@@ -490,6 +494,12 @@ public abstract class ChatProtocolTestsBase(string provider) : ChatTransportTest
         var stream = ReadStream(host, [], token: stop.Token);
         await stalled.Started.Task.WaitAsync(deadline.Token);
 
+        using var canceled = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var queued = Complete(host, token: canceled.Token);
+        Assert.False(queued.IsCompleted);
+        canceled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued);
+
         var options = new ChatOptions { ModelId = "first", Temperature = 0.3f };
         var messages = Messages;
         var client = host.GetRequiredService<IChatClient>();
@@ -604,7 +614,7 @@ public abstract class ChatProtocolTestsBase(string provider) : ChatTransportTest
         Assert.True(transport.Disposed);
     }
 
-    protected static void AssertBody(string body, Dictionary<string, object> expected)
+    protected void AssertBody(string body, Dictionary<string, object> expected)
     {
         var actual = JsonSerializer.Deserialize<JsonElement>(body);
         Assert.Equal((bool)expected["stream"], actual.TryGetProperty("stream", out var stream) && stream.GetBoolean());
@@ -624,11 +634,17 @@ public abstract class ChatProtocolTestsBase(string provider) : ChatTransportTest
             }
         }
 
-        var limits = actual.EnumerateObject().Where(p => p.Name is "max_tokens" or "max_completion_tokens").ToArray();
-        Assert.False(actual.TryGetProperty("max_output_tokens", out _));
-        if (expected.TryGetValue("max_tokens", out var limit))
+        AssertLimit(actual, expected.TryGetValue("max_tokens", out var limit) ? (int)limit : null);
+    }
+
+    private void AssertLimit(JsonElement request, int? expected)
+    {
+        var limits = request.EnumerateObject().Where(p => p.Name is "max_tokens" or "max_completion_tokens" or "max_output_tokens");
+        if (expected.HasValue)
         {
-            Assert.Equal((int)limit, Assert.Single(limits).Value.GetInt32());
+            var limit = Assert.Single(limits);
+            Assert.Equal(maxTokenParameter, limit.Name);
+            Assert.Equal(expected.Value, limit.Value.GetInt32());
         }
         else
         {

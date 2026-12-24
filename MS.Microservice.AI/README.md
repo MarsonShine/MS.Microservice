@@ -104,7 +104,7 @@ Independent AI module family for MS.Microservice. It provides provider-neutral C
 | `MS.Microservice.AI.QuestionGeneration` | Business-neutral question contracts and a bounded Draft → Validate → Review → Repair Harness, strict JSON Schema integration, Attempt auditing, budgets, repair allowlists, and pluggable question definitions. |
 | `MS.Microservice.AI.OpenAI` | Chat Completions through the official OpenAI .NET SDK and Microsoft.Extensions.AI.OpenAI, plus TTS, ASR, image generation, and image editing. |
 | `MS.Microservice.AI.Azure` | Azure Chat Completions and Responses through the official OpenAI .NET SDK and Microsoft.Extensions.AI.OpenAI, Azure AI Speech synthesis, Azure OpenAI audio, and GPT Image generation and editing. Supports `AzureCloud` mappings. See the [Azure setup guide](docs/azure.md) and [configuration reference](docs/azure-configuration.md). |
-| `MS.Microservice.AI.DeepSeek` | DeepSeek chat provider registration and validation. DeepSeek is currently enforced as chat-only. |
+| `MS.Microservice.AI.DeepSeek` | Chat Completions over DeepSeek's OpenAI-compatible API using the official OpenAI .NET SDK and Microsoft.Extensions.AI.OpenAI. Chat only. |
 | `MS.Microservice.AI.Qwen` | Qwen chat, TTS, ASR, image generation, image edit, and **reference-image edit** (via `IQwenImageReferenceEditClient` + `QwenReferenceImageEditAdapter`) provider registration and validation through compatible-mode endpoints. |
 
 ### Quick Start — Image Prompt Pipeline
@@ -171,7 +171,7 @@ The framework contains no fixed educational question codes or database projectio
 |---|---|---|---|---|---|---|---|---|
 | OpenAI | Yes | Yes | Yes, model-dependent | Yes | Yes | Yes | Yes | No |
 | Azure | Yes | Yes, model-dependent | Yes, model-dependent | Yes | Yes | Yes, GPT Image | Yes, GPT Image | No |
-| DeepSeek | Yes | Yes, model-dependent | Requested with automatic fallback | No | No | No | No | No |
+| DeepSeek | Yes | Yes, model-dependent | Sent on request, model-dependent | No | No | No | No | No |
 | Qwen | Yes | Yes, model-dependent | Requested with automatic fallback | Yes | Yes | Yes | Yes | Yes |
 
 `ChatOptions.ResponseFormat` supports `ChatResponseFormat.Text`, `ChatResponseFormat.Json`, and `ChatResponseFormat.ForJsonSchema(schema, name)`. Structured formats are non-streaming only. A Provider must explicitly return `unsupported_response_format` before QuestionGeneration downgrades `JsonSchema → JsonObject → Text`. Authentication, rate-limit, timeout, safety, and unrelated request errors never trigger format fallback.
@@ -192,7 +192,9 @@ Azure Responses uses the official `ResponsesClient` through MEAI. It sends the f
 
 OpenAI and Azure Chat Completions use the official OpenAI .NET SDK through `AsIChatClient()` for both regular and streaming requests. Both accept text messages with `system`, `developer`, `user`, or `assistant` roles. Unknown roles fail before sending. The SDK sends `max_completion_tokens` when a limit is set, including on a custom `BaseAddress`. Check that the target endpoint accepts this field. For Azure deployments requiring `max_tokens`, set `MaxTokenParameter` in the [deployment configuration](docs/azure-configuration.md). Azure uses the selected resource key and deployment for the entire call, including retries. Plain text omits `response_format`. A refusal or a `content_filter` finish raises `AIContentSafetyException`. Text from the refused response or frame is withheld. See the [SDK acceptance report](../docs/validation/T-20261224-MEAI-SDK/summary.md).
 
-`AddOpenAI()` and `AddAzure()` disable automatic redirects on the default handler and leave timeouts to the configured model for chat and media. The SDK has no additional retry or network timeout. Configure the final service URL. A custom handler must also prevent automatic redirects and retries when each physical send counts against an Agent request budget. The [migration report](../docs/validation/T-20261224-MEAI/summary.md) lists the breaking API changes and the results of the offline protocol tests.
+DeepSeek uses the same SDK and MEAI adapter for regular and streaming chat. The default endpoint is `https://api.deepseek.com/chat/completions`. A custom `BaseAddress` retains its path prefix. Requests use Bearer authentication and `max_tokens`. An `aborted` or `insufficient_system_resource` finish raises a non-transient `AIProviderException` with code `ProviderUnavailable`. No partial text from that frame is returned. See [DeepSeek's API reference](https://api-docs.deepseek.com/api/create-chat-completion/).
+
+`AddOpenAI()`, `AddAzure()` and `AddDeepSeek()` disable automatic redirects on the default handler and leave timeouts to the configured model for chat and media. The SDK has no additional retry or network timeout. Configure the final service URL. A custom handler must also prevent automatic redirects and retries when each physical send counts against an Agent request budget. The [migration report](../docs/validation/T-20261224-MEAI/summary.md) lists the breaking API changes and the results of the offline protocol tests.
 
 ### Quick Start
 

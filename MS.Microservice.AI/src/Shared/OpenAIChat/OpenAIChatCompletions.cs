@@ -130,7 +130,7 @@ internal sealed class OpenAIChatCompletions(Uri endpoint, string modelId, ApiKey
 
 #pragma warning disable SCME0001
         var chat = OpenAIChatOptions.Create(call, options, ref options.Patch);
-        // SDK 公开的上限属性只写 max_completion_tokens。部分 Azure 部署要求 max_tokens。
+        // SDK 公开的上限属性只写 max_completion_tokens。兼容端点和部分 Azure 部署要求 max_tokens。
         if (useMaxTokens && call.Model.MaxOutputTokens is { } limit)
         {
             chat.MaxOutputTokens = null;

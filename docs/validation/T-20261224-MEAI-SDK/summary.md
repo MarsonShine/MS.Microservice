@@ -155,3 +155,30 @@
 **阶段结论**　R01～R05、T01～T06 离线通过。没有实施 DeepSeek 或 Qwen 迁移。本阶段未重跑全仓、固定历史 API 基线和发布检查，上一阶段记录的发布问题仍待处理。
 
 在仓库根目录运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests -c Release` 复验两个协议、云路由、媒体和共享传输用例。运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests -c Release --filter FullyQualifiedName~T06_Azure` 复验两个协议的 Agent 请求边界。
+
+## P3　DeepSeek Chat Completions
+
+2026-12-24。基线 `0ab23e7`，候选为本节所在提交。Windows、.NET SDK 11.0.101、Release、net11.0。[DeepSeek](../../../MS.Microservice.AI/src/MS.Microservice.AI.DeepSeek/DeepSeekChatProvider.cs) 通过 [BearerChatProvider](../../../MS.Microservice.AI/src/Shared/BearerChatProvider.cs) 和 [OpenAIChatCompletions](../../../MS.Microservice.AI/src/Shared/OpenAIChat/OpenAIChatCompletions.cs) 接入 [DeepSeek 兼容协议](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)。普通与流式入口使用 `OpenAI 2.15.0` 和 `Microsoft.Extensions.AI.OpenAI 11.0.1` 的 `ChatClient.AsIChatClient()`。使用合成消息、假凭据、受控 HTTP 和独立 PostgreSQL，证据在 `artifacts/meai-20261224/p3-deepseek/`。
+
+### 协议和治理
+
+[DeepSeek 入口测试](../../../MS.Microservice.AI/test/MS.Microservice.AI.DeepSeek.Tests/DeepSeekChatProviderTests.cs)通过生产 DI 共用 [C、S 组](../../../MS.Microservice.AI/test/Shared/ChatProtocolTests.cs)及 [T 组](../../../MS.Microservice.AI/test/Shared/ChatTransportTests.cs)。可运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.DeepSeek.Tests -c Release`。Agent 单独运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests -c Release --filter FullyQualifiedName~ModelBoundaryTests`。
+
+| 编号 | 结果 | 已验证的行为 |
+|---|---|---|
+| C01～C05 | PASS | 默认 POST 至 `https://api.deepseek.com/chat/completions`，自定义路径、Bearer、附加头、场景、显式模型和消息顺序正确。普通和流式均只发 `max_tokens=128`。验证采样精度、JSON Object、具名 Schema 的可选属性及两种 strict 值。未知角色、无效输入和结构化流式零发送 |
+| C06～C08 | PASS | 保留正文 ID、响应头请求号、实际模型和缺失用量，计数溢出失败。只取答案正文，含推理 Token 的样本保留用量 6/5/11。HTTP 200 的错误或生成中断返回非瞬时 `ProviderUnavailable`，无效 choice 返回 `ResponseInvalid`。拒答和过滤不交付同帧内容。400、401、403、429、5xx 分别按错误语义处理 |
+| S01～S03 | PASS | 分片 UTF-8、心跳、空增量和末行无换行符均覆盖。尾帧 2/1/3 只计一次，冲突失败。仅 DONE 可结束，只有 length 时保留 length。无结束信号的空流、心跳和文本后断开均失败 |
+| S04～S06 | PASS | 已交付的“好”保留一次，中断帧的文字不交付，不重试。损坏 JSON、无效 choice、用量溢出和拒答均不确认完成。取消与超时分类正确，释放失败不覆盖前序错误，提前退出后名额可复用 |
+| T01～T03 | PASS | 持续 503 发送 3 次，429 后成功发送 2 次，握手重试保持地址和正文。验证 Retry-After 秒数与日期、取消和零重试。按实际字节与字符检查成功、错误和流式行预算，含虚假长度、预缓冲、注释和空白 |
+| T04～T05 | PASS | 单并发流占用名额，取消等待者不误放行。DeepSeek 只提供聊天，真实注册下 TTS 请求在发送前拒绝，四种媒体配置均被校验拒绝。熔断和限流拒绝后零发送，重试只报告一次，报告器失败不影响结果 |
+| T06 | PASS | 真实 HTTP 处理器在模拟 307 时只建立 1 次连接。普通 OpenAI 和 DeepSeek Agent 互不串用凭据与提示词。断连、重定向、503、无用量、拒答和两种中断均只发 1 次，工具调用 0 次。断连保留预留，其他情况确认已发，均按 1 次未报告用量计费 |
+
+### 对照与回归
+
+- 基线原测试 10/10。替换 4 个旧测试入口，用实际注册验证端点、格式、流和 TTS 拒绝。扩展后旧路径 77/89，Agent 定向 5/8，发现 307 二次连接及拒答、中断仍能执行工具。直接接入 SDK 后 85/89，两个供应商中断原因在普通和流式均触发 `ArgumentOutOfRangeException`。在 [Inspect](../../../MS.Microservice.AI/src/Shared/OpenAIChat/OpenAIChatTransport.cs) 补充生成失败判断后通过 89/89。对照见 `baseline-host/`、`red2/`、`red-agent2/`、`sdk-only/` 和 `guard/`。
+- 基线和候选各自独立构建，17 个正常样本均通过。注入漏发上限、反转 strict、重复发送、截断误判、重复文本、伪造零用量六类故障，两版均检出相同的 13 项，另 4 项正常。部分参数化用例的名称被截短，按 TRX 用例 ID 和名称逐项核对。见 `mutations-4f9e6111c44e4288ae9a32578348fb9c/compare.log`。
+- AI Release 构建零警告、零错误，793/793，无跳过。DeepSeek 按首个编号统计 C 39、S 21、T 21 项，另有 8 项 SDK、输入和能力检查。Agent 模型边界 62/62，出题 29/29。隔离 PostgreSQL 17 连续迁移两次，恢复 9/9，已关闭实例。示例和架构 394/394，Azure Lab、AI Benchmarks 编译通过。见 `run-5048010dcb0942fd96f61f92a7114340/`、`samples/` 和 `acceptance-counts.log`。
+- 七包相对上一阶段 ApiCompat 7/7，已核对包、构建和测试目录中的程序集哈希。仅引用 DeepSeek 包的独立应用重复注册后只有一份聊天服务。旧应用程序二进制不变，在完整新依赖图下运行，与重编译版本均取得 SDK 普通与流式响应，每项 1 次发送。见 `package-api.json`、`verified-inputs.txt` 和 `consumer-1a48bceabd6a44ad91e31ac698fd357b/`。
+
+**阶段结论**　C01～C08、S01～S06、T01～T06 离线通过。仅验证客户端发送 Schema 的行为，未向 DeepSeek 发出真实请求。SDK 字段补丁仍为实验性 API。Qwen 当时仍使用旧聊天实现。P5 全仓及固定历史 API 发布门禁未在本阶段重跑。

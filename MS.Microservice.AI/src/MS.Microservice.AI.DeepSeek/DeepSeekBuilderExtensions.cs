@@ -8,13 +8,17 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class DeepSeekBuilderExtensions
 {
-    public static AIBuilder AddDeepSeek(this AIBuilder builder)
+    extension(AIBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
+        /// <summary>注册 DeepSeek 聊天服务。默认 HTTP 处理器不跟随重定向，宿主应配置最终服务地址。</summary>
+        public AIBuilder AddDeepSeek()
+        {
+            ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.AddHttpClient(DeepSeekProviderDefaults.HttpClientName);
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIChatProvider, DeepSeekChatProvider>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AIOptions>, DeepSeekOptionsValidator>());
-        return builder;
+            builder.AddProviderHttpClient(DeepSeekProviderDefaults.HttpClientName);
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIChatProvider, DeepSeekChatProvider>());
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AIOptions>, DeepSeekOptionsValidator>());
+            return builder;
+        }
     }
 }
