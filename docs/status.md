@@ -3,15 +3,15 @@
 Status: idle
 Task: none
 
-2026-12-24 T-20261224-MEAI-P3-QWEN 已完成。Qwen 普通与流式聊天已接入 OpenAI 官方 SDK 和 MEAI。C01～C08、S01～S06、T01～T06 离线通过，媒体 12/12，AI 890/890，示例和架构 394/394，七包对照 5d2b424 通过。未请求云服务。下一项为移除旧聊天实现。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+2026-12-24 T-20261224-MEAI-P3-CLEANUP 已完成。DeepSeek（`5d2b424`）和 Qwen（`2ff4b1c`）的普通与流式聊天已切换到 OpenAI 官方 SDK 与 MEAI，旧聊天基类已删除。两家 C01～C08、S01～S06、T01～T06 均通过。清理后 AI 890/890，示例和架构 394/394，七包对照通过。保留迁移前的 Provider 而只替换 Core 会导致类型加载失败。未连接真实云端。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
 
-2026-12-24 T-20261224-MEAI-P3-DEEPSEEK 已完成。DeepSeek 聊天通过 OpenAI 官方 SDK 与 MEAI 访问兼容端点。C01～C08、S01～S06、T01～T06 离线通过，AI 793/793，示例和架构 394/394，七包对照 0ab23e7 通过。未调用真实云服务。下一项为 Qwen。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+2026-12-24 T-20261224-MEAI-P3-DEEPSEEK 与 T-20261224-MEAI-P3-QWEN 已分别验收并提交。前者通过 AI 793/793，后者通过 AI 890/890，含 12 项媒体测试。
 
-2026-12-24 T-20261224-MEAI-P3-AZURE-RESPONSES 已完成。Azure Responses 普通和流式调用已切换到 OpenAI SDK 和 MEAI，删除原适配器。R01～R05、T01～T06 离线通过。AI 706/706，示例与架构 394/394，七包对照 8498d5c 通过。未验证真实云端，DeepSeek 和 Qwen 尚未迁移。 见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+2026-12-24 T-20261224-MEAI-P3-AZURE-RESPONSES 已完成。Azure Responses 普通和流式调用已切换到 OpenAI SDK 和 MEAI，删除原适配器。R01～R05、T01～T06 离线通过。AI 706/706，示例与架构 394/394，七包对照 8498d5c 通过。未验证真实云端。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
 
-2026-12-24 T-20261224-MEAI-P3-AZURE-CHAT 已完成。Azure Chat Completions 普通和流式请求已切换到官方 OpenAI SDK 和 MEAI，重试固定部署。AI 649/649，示例和架构 394/394，七包对照 P2.2 通过。固定 API 基线和全仓 13 项非 AI 测试仍失败。Azure Responses 未改造。 见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+2026-12-24 T-20261224-MEAI-P3-AZURE-CHAT 已完成。Azure Chat Completions 普通和流式请求已切换到官方 OpenAI SDK 和 MEAI，重试固定部署。AI 649/649，示例和架构 394/394，七包对照 P2.2 通过。固定 API 基线和全仓 13 项非 AI 测试仍失败。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
 
-2026-12-24 T-20261224-MEAI-P22 已完成。OpenAI Chat Completions 的普通及流式调用已切换到官方 SDK 与 MEAI。AI 566/566，样例与架构 394/394，七包与 P2 的 API 对照通过。固定 API 基线与 13 项非 AI 测试仍失败。P3 未启动。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+2026-12-24 T-20261224-MEAI-P22 已完成。OpenAI Chat Completions 的普通及流式调用已切换到官方 SDK 与 MEAI。AI 566/566，样例与架构 394/394，七包与 P2 的 API 对照通过。固定 API 基线与 13 项非 AI 测试仍失败。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
 
 2026-12-24 T-20261224-MEAI-P21 已完成。按可观察行为验收官方 SDK 和 MEAI，AI 549/549（含数据库恢复 9 项），六种故障均被捕获。下一步 P2.2，生产代码仍为 P2。 见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
 

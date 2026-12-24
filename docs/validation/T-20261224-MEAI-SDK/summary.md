@@ -168,7 +168,7 @@
 |---|---|---|
 | C01～C05 | PASS | 默认 POST 至 `https://api.deepseek.com/chat/completions`，自定义路径、Bearer、附加头、场景、显式模型和消息顺序正确。普通和流式均只发 `max_tokens=128`。验证采样精度、JSON Object、具名 Schema 的可选属性及两种 strict 值。未知角色、无效输入和结构化流式零发送 |
 | C06～C08 | PASS | 保留正文 ID、响应头请求号、实际模型和缺失用量，计数溢出失败。只取答案正文，含推理 Token 的样本保留用量 6/5/11。HTTP 200 的错误或生成中断返回非瞬时 `ProviderUnavailable`，无效 choice 返回 `ResponseInvalid`。拒答和过滤不交付同帧内容。400、401、403、429、5xx 分别按错误语义处理 |
-| S01～S03 | PASS | 分片 UTF-8、心跳、空增量和末行无换行符均覆盖。尾帧 2/1/3 只计一次，冲突失败。仅 DONE 可结束，只有 length 时保留 length。无结束信号的空流、心跳和文本后断开均失败 |
+| S01～S03 | PASS | 分片 UTF-8、心跳、空增量和末行无换行符均覆盖。尾帧 2/1/3 只计一次，冲突失败。只有 `[DONE]` 的流也能结束，只有 `length` 时保留该原因。无结束信号的空流、心跳和文本后断开均失败 |
 | S04～S06 | PASS | 已交付的“好”保留一次，中断帧的文字不交付，不重试。损坏 JSON、无效 choice、用量溢出和拒答均不确认完成。取消与超时分类正确，释放失败不覆盖前序错误，提前退出后名额可复用 |
 | T01～T03 | PASS | 持续 503 发送 3 次，429 后成功发送 2 次，握手重试保持地址和正文。验证 Retry-After 秒数与日期、取消和零重试。按实际字节与字符检查成功、错误和流式行预算，含虚假长度、预缓冲、注释和空白 |
 | T04～T05 | PASS | 单并发流占用名额，取消等待者不误放行。DeepSeek 只提供聊天，真实注册下 TTS 请求在发送前拒绝，四种媒体配置均被校验拒绝。熔断和限流拒绝后零发送，重试只报告一次，报告器失败不影响结果 |
@@ -211,3 +211,30 @@
 - 同一应用并发调用 DeepSeek 和 Qwen，各发送 3 次，覆盖 200、400 和 SSE。区分凭据、附加头和正文，56 条详细日志未出现合成敏感标记。见 `logging-9e1aaeaa4ab9418e84fd49479045672c/`。
 
 **阶段结论**　C01～C08、S01～S06、T01～T06 离线通过。未验证真实模型对 Schema 的支持。没有在线请求或 P5 发布门禁结论。此时旧聊天基类只剩 Core 并发测试使用，下一步将测试切换到生产 Provider 并删除旧实现。
+
+## P3 收尾　删除旧聊天协议实现
+
+2026-12-24。基线 `2ff4b1c`，候选为本节所在提交。Windows、.NET SDK 11.0.101、Release、net11.0。证据位于 `artifacts/meai-20261224/p3-chat-cleanup/`。
+
+### 清理范围
+
+- [Core 并发测试](../../../MS.Microservice.AI/test/MS.Microservice.AI.Core.Tests/AIConcurrencyLeaseTests.cs)曾使用两种仅供测试的 Provider。现由 `AddOpenAI()` 注册聊天和 TTS 服务，注入受控 HTTP 响应和测试时钟。先运行 `dotnet test MS.Microservice.AI/test/MS.Microservice.AI.Core.Tests -c Release --filter FullyQualifiedName~AIConcurrencyLeaseTests`，9/9 通过。覆盖发送前异常、200 和 503 失败时释放异常的优先级、提前释放、取消等待与后续请求。见 `lease-provider/`。
+- 删除 `OpenAICompatibleChatProviderBase.cs`，连同原有的 JSON 请求组装、响应类型和 SSE 解析循环一起移除。源码和项目配置中没有剩余引用。保留 [ChatCompletionsProviderBase](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/ChatCompletionsProviderBase.cs) 的并发、超时、重试和释放逻辑。SDK 接入仍需 [OpenAIChatStream](../../../MS.Microservice.AI/src/Shared/OpenAIChat/OpenAIChatStream.cs) 实施行预算并将结束信号交给传输层检查。媒体仍使用独立协议。
+
+### 包与部署验证
+
+| 验证对象 | 结果 | 证据 |
+|---|---|---|
+| 与清理前的七包对照 | ApiCompat 7/7。核对包、构建、测试和独立消费目录的 DLL 哈希。只有四个 Provider 包直接依赖 `OpenAI 2.15.0` 和 `Microsoft.Extensions.AI.OpenAI 11.0.1` | `package-api.json`、`package-dependencies.log`、`verified-inputs.txt` |
+| 单独安装 DeepSeek、Qwen | 独立消费应用分别重编译，另取各自切换前已使用 MEAI 契约的应用二进制，保持哈希不变并加载新依赖。四次运行都只注册一组服务，禁止自动重定向，普通和流式各发送 1 次，得到 SDK 响应。未引入其他 Provider 包 | `consumer-eb27f6738d3f446ca92623074b5a8f1b/`、`consumer-74127a96d7fb4fabaddafd25dc04c11e/` |
+| 并发路由与日志 | DeepSeek、Qwen 同一容器并发执行，200、400、SSE 各 1 次。56 条详细日志未见合成凭据、附加头、请求或响应内容 | `logging-27c6d75a611943bf8050fe8fee7b25f2/result.log` |
+
+**旧 Provider 不能与清理后的 Core 混装。** 在独立目录逐家加载聊天类型，分别选用切换前的 OpenAI（P2）、Azure（P2.2）、DeepSeek（Azure Responses 完成后）和 Qwen（DeepSeek 完成后）程序集。原版 Core 与原版 Provider、新版 Core 与新版 Provider 均能加载。保留原 Provider 及 Abstractions、仅替换 Core 后，四家均因找不到内部基类而抛出 `TypeLoadException`。Azure 受影响的是原 `AzureChatCompletionsAdapter`。公开 API 对照不检查该内部继承关系。部署或回退须同时处理 Core、已安装的 Provider 及其依赖。见 `logging-27c6d75a611943bf8050fe8fee7b25f2/compat.log`。
+
+### 最终回归
+
+- AI Release 构建零警告、零错误，8 个测试项目 890/890，无跳过。DeepSeek 92/92，Qwen 97/97。两家的 C01～C08、S01～S06、T01～T06 全部通过，Azure 同时覆盖 R01～R05。Agent 模型边界 68/68，Core 并发与释放 9/9，出题 29/29。隔离 PostgreSQL 17 连续迁移两次，恢复测试 9/9，已关闭。见 `run-96c4610fba49484f9523b3f3e5e14e3b/`、`deepseek-counts.log` 和 `qwen-counts.log`。
+- Azure Lab、AI Benchmarks 编译通过。Agent 示例 58/58、教育图像 290/290、架构 46/46。按项目、用例 ID、名称和结果比较清理前后的 TRX，890 项 AI 和 394 项示例与架构测试全部一致。删类前单跑的 9 项并发测试与删类后的用例 ID 一致。见 `samples/`、`before-after.log`。
+- 从清理后的 NuGet 包注册 DeepSeek 和 Qwen，使用默认 HTTP 处理器并发访问本机 Kestrel 的两个独立路径。各执行普通、实时流、截断流和 307 四种请求。服务端把首个汉字拆到两次写入中，收到调用方确认已读到“你好”后才发送“世界”、尾部用量和 `[DONE]`。两家均在尾帧前交付首段，累计用量只报告一次。截断时保留首段并返回 `ResponseInvalid`。合计 8 次 HTTP 请求，无重放、无重定向后的第二次请求。服务已关闭。见 `loopback-799f0cd0a2df48729e33e50e60711938/result.log`。
+
+**范围**　以上验证覆盖本地客户端和协议行为。未请求真实模型，未验证在线配额、计费、模型对 Schema 的支持或真实网络中的首段延迟。发布仍受 [P5](../../../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md#p5) 的固定 API 基线及全仓门禁约束。本轮未改发布基线，未执行发布。

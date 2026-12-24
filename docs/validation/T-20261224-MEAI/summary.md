@@ -98,7 +98,7 @@ C、S、T 按 [ChatProtocolTests](../../../MS.Microservice.AI/test/Shared/ChatPr
 
 - 从原始版本到 P2，生产 C# 新增 521 行、删除 869 行，净减 **348 行（2.54%）**。剔除空行和整行注释后净减 **216 行（1.99%）**。对比原始版本，测试增加 1,025 行。设计文档、仓库其他模块、示例和运行产物均不计入生产收益。
 - P1 直接替换 Chat 公共契约，净减 176 行。P2 新增 146 行、删除 318 行，净减 172 行。P2 的净变化来自 Core −181、Azure −7、OpenAI +16。Azure 只把上限字段选择并入原有的部署解析，没有迁移 Azure SDK 或 Responses。
-- [共享协议](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 去掉 5 个请求类型，用标准消息、格式和已解析选项直接构造匿名 JSON 对象。名称由 `SnakeCaseLower` 生成，Schema 仍按输入的 `JsonElement` 发送。响应把普通消息和流式增量的两个正文结构合并为一个，保留信封、choice、正文和用量。统计不含编译器生成的匿名类型。另删除一个管理 HTTP 响应的流式包装。
+- P2 的共享协议实现（`git show 699a83d:MS.Microservice.AI/src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs`）去掉 5 个请求类型，用标准消息、格式和已解析选项直接构造匿名 JSON 对象。名称由 `SnakeCaseLower` 生成，Schema 仍按输入的 `JsonElement` 发送。响应把普通消息和流式增量的两个正文结构合并为一个，保留信封、choice、正文和用量。统计不含编译器生成的匿名类型。另删除一个管理 HTTP 响应的流式包装。
 - 共享基类仍供 OpenAI、DeepSeek、Qwen 和 Azure Chat Completions 使用。仅替换 OpenAI 无法删除它。原 OpenAI 子类 24 行，首轮 SDK 候选 157 行，修正后 227 行，单文件多 203 行，流式仍未通过。这个差额来自候选本身，尚未计入完整的流式预处理和可观测性。
 - P2 的 12 个生产项目依赖图与 P1 一致。SDK 候选让 OpenAI 项目的 NuGet 包数由 9 增至 13。额外的适配包、OpenAI、`System.ClientModel 1.16.0`、`System.Memory.Data 10.0.10` 只保留在测试图。生产没有新增 SDK 包、临时兼容代码或兼容项目。见 `p2/metrics-*.json`、`p2/tests-*.json`、`p2/sdk4-graph.json` 和 `p2/graph.json`。
 

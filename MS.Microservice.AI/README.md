@@ -184,7 +184,9 @@ The framework contains no fixed educational question codes or database projectio
 
 ### Chat API migration
 
-This change requires consumers to recompile. Register providers as before and resolve `Microsoft.Extensions.AI.IChatClient`. If the host already registered one, that registration wins. Use `AIChatOptions` for a trusted provider, scenario, timeout, local request ID or `Strict = false` with a named schema. Set `ModelId` when choosing a provider. A scenario without a matching model falls back to `Default`. A single plain text part per message is supported. Tools, files, unsupported options and arbitrary provider properties fail before sending.
+**Upgrade Core and all installed AI provider packages together.** The pre-SDK OpenAI, Azure, DeepSeek and Qwen packages depend on a removed internal chat type. Replacing Core alone causes a `TypeLoadException` when the affected chat type loads. Restore the full dependency graph, including the OpenAI SDK and Microsoft.Extensions.AI.OpenAI. Roll back the same set together.
+
+Applications using the earlier custom chat contracts must migrate and recompile. Register providers as before and resolve `Microsoft.Extensions.AI.IChatClient`. If the host already registered one, that registration wins. Use `AIChatOptions` for a trusted provider, scenario, timeout, local request ID or `Strict = false` with a named schema. Set `ModelId` when choosing a provider. A scenario without a matching model falls back to `Default`. A single plain text part per message is supported. Tools, files, unsupported options and arbitrary provider properties fail before sending.
 
 Use `ChatResponse.ModelId`, `FinishReason?.Value` and nullable `Usage`. The response body ID is `ResponseId`. Read provider information from `AdditionalProperties` with `AIChatMetadata.Provider` and `AIChatMetadata.ProviderRequestId`. Read all updates from `GetStreamingResponseAsync` to receive trailing `UsageContent` and observe any late failure. Dispose the enumerator on early exit. Standard request sampling uses single precision. Configure the scenario for values requiring double precision.
 
