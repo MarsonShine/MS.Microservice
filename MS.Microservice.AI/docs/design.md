@@ -1,5 +1,7 @@
 # AI 模块的设计思路
 
+计划接入标准聊天客户端时，参见 [Microsoft.Extensions.AI 分阶段改造设计](microsoft-extensions-ai-migration.md)。其中列出了现有接口的兼容要求、各供应商的协议验收用例和删除旧实现的条件。
+
 ## 为什么区分 Abstractions、Core 和 Provider
 
 业务应表达“聊天、语音、图像”等能力，而不是请求某个 SDK 的私有对象。

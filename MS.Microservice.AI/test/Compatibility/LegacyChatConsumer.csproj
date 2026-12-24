@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.Core/MS.Microservice.AI.Core.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.OpenAI/MS.Microservice.AI.OpenAI.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.Azure/MS.Microservice.AI.Azure.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.DeepSeek/MS.Microservice.AI.DeepSeek.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.Qwen/MS.Microservice.AI.Qwen.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.QuestionGeneration/MS.Microservice.AI.QuestionGeneration.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.AgentHarness/MS.Microservice.AI.AgentHarness.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.AgentHarness.Adapters/MS.Microservice.AI.AgentHarness.Adapters.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,7 +1,11 @@
 # 当前状态
-更新：2026-12-23
+更新：2026-12-24
 Status: idle
 Task: none
+
+2026-12-24 T-20261224-MEAI-P0 已完成。七包 API、旧调用方及 527 项测试通过，含 PostgreSQL 恢复 9 项。见[实施记录](validation/T-20261224-MEAI/summary.md)。
+
+2026-12-24 [Microsoft.Extensions.AI 改造设计](../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md) 已整理 P0～P5 和 25 条验收用例。尚未引入依赖或切换供应商，代码量收益待原型验证。
 
 2026-12-23 [离线快照替换](../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.Adapters/LocalRunStore.cs) 仅遇到 Windows 错误 1175 时才在持锁期间重试替换，最多三次。工作盘和系统盘临时目录各跑三轮，每轮 249 项全部通过。
 

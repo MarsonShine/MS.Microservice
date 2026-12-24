@@ -168,6 +168,92 @@ public sealed class AzureResponsesChatTests
         Assert.Equal(1, handler.Calls);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R02_TextAndJsonObjectHaveDistinctWireFormats(bool json)
+    {
+        using var handler = new RecordingHandler(async (message, token) =>
+        {
+            using var content = JsonDocument.Parse(await message.Content!.ReadAsStringAsync(token));
+            if (json)
+            {
+                Assert.Equal("json_object", content.RootElement.GetProperty("text").GetProperty("format").GetProperty("type").GetString());
+            }
+            else
+            {
+                Assert.False(content.RootElement.TryGetProperty("text", out _));
+            }
+            Assert.False(content.RootElement.TryGetProperty("previous_response_id", out _));
+            return JsonResponse("""{"status":"completed","output":[]}""");
+        });
+        using var services = BuildServices(handler);
+        await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest() with
+        {
+            ResponseFormat = json ? AIChatResponseFormat.JsonObject : AIChatResponseFormat.Text
+        });
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R03_CompletedResponseEmitsTextOnce(bool hasDelta)
+    {
+        var delta = hasDelta ? Event("""{"type":"response.output_text.delta","delta":"你好"}""") : "";
+        var completed = Event("""
+            {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"你"},{"type":"output_text","text":"好"}]}],"usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3}}}
+            """);
+        using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(delta + completed)));
+        using var services = BuildServices(handler);
+        var chunks = new List<AIChatStreamChunk>();
+        await foreach (var chunk in services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest()))
+        {
+            chunks.Add(chunk);
+        }
+        Assert.Equal("你好", string.Concat(chunks.Select(chunk => chunk.DeltaText)));
+        Assert.Equal("stop", Assert.Single(chunks, chunk => chunk.IsFinal).FinishReason);
+        Assert.Equal(3, chunks.Last().Usage!.TotalTokens);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData("[DONE]", AIErrorCodes.ResponseInvalid)]
+    [InlineData("{", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}}""", AIErrorCodes.ContentFiltered)]
+    [InlineData("""{"type":"response.completed","response":{"status":"unknown","output":[]}}""", AIErrorCodes.ResponseInvalid)]
+    [InlineData("""{"type":"response.refusal.delta"}""", AIErrorCodes.ContentFiltered)]
+    [InlineData("""{"type":"response.refusal.done"}""", AIErrorCodes.ContentFiltered)]
+    [InlineData("""{"type":"error","code":"rate_limit_exceeded"}""", AIErrorCodes.RateLimited)]
+    [InlineData("""{"type":"response.failed","response":{"error":{"code":"invalid_prompt"}}}""", AIErrorCodes.InvalidRequest)]
+    public async Task R04_R05_NeverCompleteOnErrorOrMissingTerminal(string frame, string code)
+    {
+        using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(Event(frame))));
+        using var services = BuildServices(handler);
+        await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest()).GetAsyncEnumerator();
+        var error = await Assert.ThrowsAnyAsync<AIProviderException>(async () =>
+        {
+            await stream.MoveNextAsync();
+        });
+        Assert.Equal(code, error.ErrorCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task R04_MultilineDataUsesOneEventBudget()
+    {
+        var body = "data: {\"type\":\"response.output_text.delta\",\ndata: \"delta\":\"123456789012345678901234567890\"}\n\n";
+        using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(body)));
+        using var services = BuildServices(handler, maxLine: 60);
+        await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest()).GetAsyncEnumerator();
+        var error = await Assert.ThrowsAsync<AIProviderException>(async () =>
+        {
+            await stream.MoveNextAsync();
+        });
+        Assert.Equal(AIErrorCodes.ResponseInvalid, error.ErrorCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
     private static AIChatRequest CreateRequest() => new()
     {
         Provider = "Azure",
@@ -175,7 +261,7 @@ public sealed class AzureResponsesChatTests
         Messages = [new AIChatMessage("user", "Hello")],
     };
 
-    private static ServiceProvider BuildServices(RecordingHandler handler)
+    private static ServiceProvider BuildServices(RecordingHandler handler, int maxLine = 1024 * 1024)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -185,6 +271,7 @@ public sealed class AzureResponsesChatTests
             [$"{Chat}:Models:{ModelName}:Deployment"] = "responses-deployment",
             [$"{Chat}:Models:{ModelName}:Api"] = "Responses",
             ["AI:Providers:Azure:MaxRetryAttempts"] = "1",
+            ["AI:Providers:Azure:MaxStreamLineCharacters"] = maxLine.ToString(),
         }).Build();
         var services = new ServiceCollection();
         services.AddMicroserviceAI(configuration).AddAzure();
