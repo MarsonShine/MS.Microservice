@@ -100,9 +100,9 @@ Independent AI module family for MS.Microservice. It provides provider-neutral C
 | Package | Purpose |
 |---|---|
 | `MS.Microservice.AI.Abstractions` | Chat routing options and provider contracts built on `Microsoft.Extensions.AI.Abstractions`, plus `IAITtsClient`, `IAIAsrClient`, `IAIImageGenerationClient`, `IAIImageEditClient`, request/response DTOs, and unified exceptions. |
-| `MS.Microservice.AI.Core` | Options binding, model resolution, routing clients, DI entry point, shared resilience, OpenAI-compatible HTTP/SSE implementations for chat, audio, and image capabilities. Also includes **`Images/`** — educational flashcard image prompt planning, scene grouping, structured edit delta, and batch generation pipeline. |
+| `MS.Microservice.AI.Core` | Options, model resolution, routing, DI, shared execution policies, and HTTP adapters for OpenAI-compatible endpoints. |
 | `MS.Microservice.AI.QuestionGeneration` | Business-neutral question contracts and a bounded Draft → Validate → Review → Repair Harness, strict JSON Schema integration, Attempt auditing, budgets, repair allowlists, and pluggable question definitions. |
-| `MS.Microservice.AI.OpenAI` | OpenAI chat, TTS, ASR, image generation, and image edit provider registration and validation. |
+| `MS.Microservice.AI.OpenAI` | Chat Completions through the official OpenAI .NET SDK and Microsoft.Extensions.AI.OpenAI, plus TTS, ASR, image generation, and image editing. |
 | `MS.Microservice.AI.Azure` | Azure Responses and Chat Completions, Azure AI Speech synthesis, Azure OpenAI audio, and GPT Image generation and editing. Supports `AzureCloud` mappings. See the [Azure setup guide](docs/azure.md) and [configuration reference](docs/azure-configuration.md). |
 | `MS.Microservice.AI.DeepSeek` | DeepSeek chat provider registration and validation. DeepSeek is currently enforced as chat-only. |
 | `MS.Microservice.AI.Qwen` | Qwen chat, TTS, ASR, image generation, image edit, and **reference-image edit** (via `IQwenImageReferenceEditClient` + `QwenReferenceImageEditAdapter`) provider registration and validation through compatible-mode endpoints. |
@@ -177,7 +177,7 @@ The framework contains no fixed educational question codes or database projectio
 `ChatOptions.ResponseFormat` supports `ChatResponseFormat.Text`, `ChatResponseFormat.Json`, and `ChatResponseFormat.ForJsonSchema(schema, name)`. Structured formats are non-streaming only. A Provider must explicitly return `unsupported_response_format` before QuestionGeneration downgrades `JsonSchema → JsonObject → Text`. Authentication, rate-limit, timeout, safety, and unrelated request errors never trigger format fallback.
 
 > **架构说明**：
-> - `OpenAICompatible*ProviderBase` 是 provider HTTP 复用层（chat/completions, images/generations 等），不是参考图编辑通道。
+> - `ChatCompletionsProviderBase` 管理聊天调用的并发与 HTTP 执行。`OpenAICompatible*ProviderBase` 提供兼容端点和媒体操作的协议实现。
 > - 参考图编辑使用独立的 `IReferenceImageEditClient` (Samples.EducationalImages) → `IQwenImageReferenceEditClient` (Qwen) → `QwenReferenceImageEditAdapter`。
 > - `AIImageEditRequest` 保持二进制编辑语义（inpainting / background removal），没有 `ReferenceImageUrl`。
 > - `MS.Microservice.Core` 是允许依赖的核心层。
@@ -188,7 +188,9 @@ This change requires consumers to recompile. Register providers as before and re
 
 Use `ChatResponse.ModelId`, `FinishReason?.Value` and nullable `Usage`. The response body ID is `ResponseId`. Read provider information from `AdditionalProperties` with `AIChatMetadata.Provider` and `AIChatMetadata.ProviderRequestId`. Read all updates from `GetStreamingResponseAsync` to receive trailing `UsageContent` and observe any late failure. Dispose the enumerator on early exit. Standard request sampling uses single precision. Configure the scenario for values requiring double precision.
 
-`AddOpenAI()` disables automatic redirects on the default HTTP handler shared by OpenAI chat and media clients. Configure the final service URL. A custom handler must also prevent automatic redirects and retries when each physical send counts against an Agent request budget. The [migration report](../docs/validation/T-20261224-MEAI/summary.md) lists the breaking API changes and the results of the offline protocol tests.
+OpenAI Chat Completions uses the official .NET SDK through `AsIChatClient()` for both regular and streaming requests. It accepts text messages with `system`, `developer`, `user`, or `assistant` roles. Unknown roles fail before sending. The SDK sends `max_completion_tokens` when a limit is set, including on a custom `BaseAddress`. Check that the target endpoint accepts this field. Plain text omits `response_format`. A refusal or a `content_filter` finish raises `AIContentSafetyException`. Text from the refused response or frame is withheld. See the [SDK acceptance report](../docs/validation/T-20261224-MEAI-SDK/summary.md).
+
+`AddOpenAI()` disables automatic redirects on the default handler and leaves timeouts to the configured model for chat and media. The SDK has no additional retry or network timeout. Configure the final service URL. A custom handler must also prevent automatic redirects and retries when each physical send counts against an Agent request budget. The [migration report](../docs/validation/T-20261224-MEAI/summary.md) lists the breaking API changes and the results of the offline protocol tests.
 
 ### Quick Start
 

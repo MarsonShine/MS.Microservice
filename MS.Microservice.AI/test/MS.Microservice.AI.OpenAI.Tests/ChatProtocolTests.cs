@@ -187,6 +187,54 @@ public sealed partial class ChatProtocolTests
     }
 
     [Fact]
+    public async Task C03_OptionalFieldsStayOptionalWhenStrictIsFalse()
+    {
+        var schema = JsonSerializer.Deserialize<JsonElement>("""
+            {"type":"object","properties":{"name":{"type":"string"},"detail":{"type":"string"}},
+             "required":["name"],"additionalProperties":true}
+            """);
+        var transport = new Transport();
+        using var host = Host(transport);
+        await Complete(host, new AIChatOptions
+        {
+            ResponseFormat = ChatResponseFormat.ForJsonSchema(schema, "sample"),
+            Strict = false
+        });
+
+        var wire = JsonSerializer.Deserialize<JsonElement>(Assert.Single(transport.Calls).Body);
+        var format = wire.GetProperty("response_format").GetProperty("json_schema");
+        Assert.False(format.GetProperty("strict").GetBoolean());
+        Assert.True(JsonElement.DeepEquals(schema, format.GetProperty("schema")));
+    }
+
+    [Fact]
+    public async Task C02_C04_DeveloperInstructionsArePreservedAndUnknownRolesNeverDisappearSilently()
+    {
+        var transport = new Transport();
+        using var host = Host(transport);
+        var client = host.GetRequiredService<IChatClient>();
+        await client.GetResponseAsync([new(new ChatRole("developer"), "规则"), new(ChatRole.User, "题")]);
+        await Assert.ThrowsAsync<AIConfigurationException>(() =>
+            client.GetResponseAsync([new(new ChatRole("unknown"), "规则"), new(ChatRole.User, "题")]));
+
+        var messages = JsonSerializer.Deserialize<JsonElement>(Assert.Single(transport.Calls).Body).GetProperty("messages");
+        Assert.Equal(2, messages.GetArrayLength());
+        Assert.Equal("developer", messages[0].GetProperty("role").GetString());
+        Assert.Equal("规则", messages[0].GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task C06_MissingFinishReasonIsNotReportedAsStop()
+    {
+        var transport = new Transport(_ => Json(200, """{"choices":[{"message":{"content":"好"}}]}"""));
+        using var host = Host(transport);
+        var response = await Complete(host);
+        Assert.Null(response.FinishReason);
+        Assert.Equal(ChatRole.Assistant, Assert.Single(response.Messages).Role);
+        Assert.Equal("default-model", response.ModelId);
+    }
+
+    [Fact]
     public async Task C04_InvalidInputDoesNotReachTransport()
     {
         var transport = new Transport();
@@ -235,7 +283,8 @@ public sealed partial class ChatProtocolTests
     {
         var transport = new Transport(_ => Json(200, Success.Replace("\"total_tokens\":3", "\"total_tokens\":2147483648")));
         using var host = Host(transport, retries: 2);
-        await Assert.ThrowsAnyAsync<JsonException>(() => Complete(host));
+        var error = await Assert.ThrowsAnyAsync<JsonException>(() => Complete(host));
+        Assert.Equal(HttpStatusCode.OK, error.Data[nameof(HttpStatusCode)]);
         Assert.Single(transport.Calls);
         Assert.True(transport.Disposed);
     }
@@ -316,6 +365,82 @@ public sealed partial class ChatProtocolTests
         Assert.All(chunks, chunk => Assert.Equal(("OpenAI", "default-model", "req-7"),
             (chunk.AdditionalProperties![AIChatMetadata.Provider] as string, chunk.ModelId, chunk.AdditionalProperties[AIChatMetadata.ProviderRequestId] as string)));
         Assert.Equal(3, Assert.Single(reporter.Records).TotalTokens);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task C08_S04_ExplicitRefusalNeverExposesTheRefusedAnswer(bool streaming, bool filtered)
+    {
+        var body = filtered
+            ? """{"choices":[{"message":{"content":"partial"},"finish_reason":"content_filter"}]}"""
+            : """{"choices":[{"message":{"content":"partial","refusal":"private"},"finish_reason":"stop"}]}""";
+        var transport = new Transport(_ => streaming
+            ? Sse(Delta + "\n" + "data: " + body.Replace("message", "delta") + "\n" + Done)
+            : Json(200, body));
+        using var host = Host(transport, retries: 2);
+        var chunks = new List<ChatResponseUpdate>();
+        var error = await Assert.ThrowsAsync<AIContentSafetyException>(() =>
+            streaming ? ReadStream(host, chunks) : Complete(host));
+        Assert.Equal(("req-7", 200, false), (error.ProviderRequestId, error.StatusCode, error.IsTransient));
+        Assert.DoesNotContain("private", error.ToString());
+        Assert.Equal(streaming ? "好" : "", string.Concat(chunks.Select(c => c.Text)));
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
+    }
+
+    [Fact]
+    public async Task S01_DuplicateFinishAndUsageProduceOneChargeAndKeepTheBodyId()
+    {
+        const string finish = """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}""";
+        const string usage = """data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}}""";
+        var body = string.Join("\n", Delta.Replace("{\"choices\"", "{\"id\":\"body\",\"choices\""),
+            finish, finish, usage, usage, Done);
+        var transport = new Transport(_ => Sse(body)) { RequestId = null };
+        var reporter = new FailingReporter();
+        using var host = Host(transport, reporter: reporter);
+        var chunks = new List<ChatResponseUpdate>();
+        await ReadStream(host, chunks);
+
+        AssertCompleted(chunks);
+        Assert.All(chunks, update =>
+        {
+            Assert.Equal("body", update.ResponseId);
+            Assert.Equal("body", update.AdditionalProperties![AIChatMetadata.ProviderRequestId]);
+        });
+        Assert.Equal(3, Assert.Single(reporter.Records).TotalTokens);
+    }
+
+    [Theory]
+    [InlineData("""{"choices":[{"finish_reason":"length"}]}""")]
+    [InlineData("""{"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":2,"total_tokens":4}}""")]
+    public async Task S01_ConflictingCompletionEvidenceFailsWithoutReplay(string conflict)
+    {
+        var body = StreamBody.Replace(Done, $"data: {conflict}\n\n{Done}");
+        var transport = new Transport(_ => Sse(body));
+        using var host = Host(transport, retries: 2);
+        var chunks = new List<ChatResponseUpdate>();
+        var error = await Assert.ThrowsAsync<AIProviderException>(() => ReadStream(host, chunks));
+        Assert.Equal(AIErrorCodes.ResponseInvalid, error.ErrorCode);
+        Assert.Equal("好", string.Concat(chunks.Select(c => c.Text)));
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
+    }
+
+    [Fact]
+    public async Task S05_OverflowInTrailingUsageCannotCompleteOrReplay()
+    {
+        var body = StreamBody.Replace("\"total_tokens\":3", "\"total_tokens\":2147483648");
+        var transport = new Transport(_ => Sse(body));
+        using var host = Host(transport, retries: 2);
+        var chunks = new List<ChatResponseUpdate>();
+        await Assert.ThrowsAnyAsync<JsonException>(() => ReadStream(host, chunks));
+        Assert.Equal("好", string.Concat(chunks.Select(c => c.Text)));
+        Assert.DoesNotContain(chunks, chunk => chunk.FinishReason.HasValue);
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
     }
 
     [Theory]
@@ -686,6 +811,50 @@ public sealed partial class ChatProtocolTests
         Assert.Equal(2, transport.Calls.Count);
     }
 
+    [Fact]
+    public async Task T03_SingleLargeDataLineCanSpanMultipleSdkReads()
+    {
+        var text = new string('好', 20000) + "🌍";
+        var line = Delta.Replace("好", text);
+        var source = new MemoryStream(Encoding.UTF8.GetBytes(line + "\r" + Done));
+        var transport = new Transport(_ => Sse(source));
+        using var host = Host(transport, maxLine: line.Length);
+        var chunks = new List<ChatResponseUpdate>();
+        await ReadStream(host, chunks);
+        Assert.Equal(text, string.Concat(chunks.Select(c => c.Text)));
+        Assert.Contains(chunks, c => c.FinishReason == ChatFinishReason.Stop);
+        Assert.False(source.CanRead);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task S06_DisposeFailureCannotHideAnEarlierFailureOrHoldTheSlot(bool earlyExit)
+    {
+        var first = Sse(Delta + "\n" + """data: {"error":{}}""");
+        var cleanup = new InvalidOperationException("response cleanup failed");
+        first.DisposeError = cleanup;
+        var transport = new Transport(n => n == 1 ? first : Json(200, Success));
+        using var host = Host(transport);
+        var stream = host.GetRequiredService<IChatClient>().GetStreamingResponseAsync(Messages).GetAsyncEnumerator();
+        Assert.True(await stream.MoveNextAsync());
+        Assert.Equal("好", stream.Current.Text);
+        if (earlyExit)
+        {
+            Assert.Same(cleanup, await Assert.ThrowsAsync<InvalidOperationException>(() => stream.DisposeAsync().AsTask()));
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<AIProviderException>(() => stream.MoveNextAsync().AsTask());
+            Assert.Equal(AIErrorCodes.ProviderUnavailable, error.ErrorCode);
+            await stream.DisposeAsync();
+        }
+
+        Assert.True(first.Disposed);
+        Assert.Equal("好", (await Complete(host).WaitAsync(TimeSpan.FromSeconds(5))).Text);
+        Assert.Equal(2, transport.Calls.Count);
+    }
+
     private static async Task ReadStream(IServiceProvider host, List<ChatResponseUpdate> chunks, ChatOptions? request = null,
         CancellationToken token = default)
     {
@@ -806,10 +975,19 @@ public sealed partial class ChatProtocolTests
             get; private set;
         }
 
+        internal Exception? DisposeError
+        {
+            get; set;
+        }
+
         protected override void Dispose(bool disposing)
         {
             Disposed = true;
             base.Dispose(disposing);
+            if (DisposeError is not null)
+            {
+                throw DisposeError;
+            }
         }
     }
 

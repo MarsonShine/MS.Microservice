@@ -1,5 +1,4 @@
 using Microsoft.Extensions.AI;
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
@@ -8,11 +7,10 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MS.Microservice.AI.Abstractions;
-using MS.Microservice.Threading;
 
 namespace MS.Microservice.AI.Core;
 
-internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvider
+internal abstract class OpenAICompatibleChatProviderBase : ChatCompletionsProviderBase
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -20,234 +18,21 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly ILogger _logger;
-    private readonly AIProviderRegistrationOptions _providerOptions;
-    private readonly SemaphoreSlim _concurrencyGate;
-
     protected OpenAICompatibleChatProviderBase(
         IHttpClientFactory httpClientFactory,
         IOptions<AIOptions> options,
         AIProviderConcurrency concurrency,
         TimeProvider timeProvider,
         ILogger logger)
+        : base(httpClientFactory, options, concurrency, timeProvider, logger)
     {
-        ArgumentNullException.ThrowIfNull(httpClientFactory);
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(concurrency);
-        ArgumentNullException.ThrowIfNull(timeProvider);
-        ArgumentNullException.ThrowIfNull(logger);
-
-        _httpClientFactory = httpClientFactory;
-        _logger = logger;
-        TimeProvider = timeProvider;
-
-        if (!AIOptionsLookup.TryGetProvider(options.Value, Name, out var providerOptions))
-        {
-            throw new AIConfigurationException($"AI provider '{Name}' is not configured under AI:Providers.");
-        }
-
-        _providerOptions = providerOptions;
-        _concurrencyGate = concurrency.GetRequired(Name);
-    }
-
-    public abstract string Name
-    {
-        get;
-    }
-
-    protected abstract string HttpClientName
-    {
-        get;
-    }
-
-    protected abstract string DefaultBaseAddress
-    {
-        get;
-    }
-
-    protected TimeProvider TimeProvider
-    {
-        get;
     }
 
     protected virtual string RelativeChatCompletionsPath => "chat/completions";
 
     protected virtual (OpenAICompatibleRequestTarget Target, bool UseMaxCompletionTokens) ResolveTarget(
         AIResolvedModel model, string relativePath)
-        => (new(new Uri(new Uri(GetBaseAddress()), relativePath), model.Model, _providerOptions.ApiKey), false);
-
-    public async ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
-        AIChatOptions request, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-        ArgumentNullException.ThrowIfNull(messages);
-        ArgumentNullException.ThrowIfNull(request);
-
-        using var lease = await _concurrencyGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
-        var startedAt = TimeProvider.GetTimestamp();
-        using var activity = StartActivity(model, request, isStreaming: false);
-
-        try
-        {
-            var response = await SendWithRetryAsync(model, messages, request, isStreaming: false,
-                (httpResponse, token) => ParseChatCompletionResponseAsync(httpResponse, model, request, token),
-                cancellationToken).ConfigureAwait(false);
-
-            activity?.SetStatus(ActivityStatusCode.Ok);
-            return response;
-        }
-        catch (Exception exception)
-        {
-            activity?.SetStatus(ActivityStatusCode.Error, exception.GetType().Name);
-            _logger.LogWarning("AI provider {Provider} chat request failed for model {Model}: {FailureType}.", Name, model.Model, exception.GetType().Name);
-            throw;
-        }
-        finally
-        {
-            ChatCompleted(_logger, Name, TimeProvider.GetElapsedTime(startedAt).TotalMilliseconds, model.Model);
-        }
-    }
-
-    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
-        AIChatOptions request,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-        ArgumentNullException.ThrowIfNull(messages);
-        ArgumentNullException.ThrowIfNull(request);
-        using var lease = await _concurrencyGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
-        var startedAt = TimeProvider.GetTimestamp();
-        using var activity = StartActivity(model, request, isStreaming: true);
-        using var timeout = new CancellationTokenSource(model.Timeout, TimeProvider);
-        using var streamCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        HttpResponseMessage? stream = null;
-        var readFailed = false;
-        try
-        {
-            try
-            {
-                stream = await SendWithRetryAsync(model, messages, request, isStreaming: true,
-                    static (response, _) => Task.FromResult(response), streamCancellation.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
-            {
-                throw StreamTimeout(model, request, exception);
-            }
-            await using var parser = ParseStreamAsync(stream, model, request, streamCancellation.Token).GetAsyncEnumerator();
-            while (true)
-            {
-                bool next;
-                try
-                {
-                    next = await parser.MoveNextAsync().ConfigureAwait(false);
-                }
-                catch (Exception error)
-                {
-                    readFailed = true;
-                    if (error is OperationCanceledException && !cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
-                    {
-                        throw StreamTimeout(model, request, error);
-                    }
-                    throw;
-                }
-                if (!next)
-                {
-                    break;
-                }
-
-                yield return parser.Current;
-            }
-            activity?.SetStatus(ActivityStatusCode.Ok);
-        }
-        finally
-        {
-            if (stream is null || readFailed)
-            {
-                activity?.SetStatus(ActivityStatusCode.Error);
-            }
-            if (stream is not null)
-            {
-                DisposeResponse(stream, preserveFailure: readFailed);
-            }
-
-            ChatCompleted(_logger, Name, TimeProvider.GetElapsedTime(startedAt).TotalMilliseconds, model.Model);
-        }
-    }
-
-    private AITimeoutException StreamTimeout(AIResolvedModel model, AIChatOptions request, Exception exception)
-        => new($"AI provider '{Name}' stream timed out.", provider: Name, model: model.Model,
-            scenario: model.Scenario, requestId: request.RequestId, innerException: exception);
-    [LoggerMessage(
-        EventId = 1001,
-        Level = LogLevel.Information,
-        Message = "AI provider {Provider} chat stream completed in {ElapsedMilliseconds}ms for model {Model}.")]
-    private static partial void ChatCompleted(ILogger logger, string provider, double elapsedMilliseconds, string model);
-
-    private Activity? StartActivity(AIResolvedModel model, AIChatOptions request, bool isStreaming)
-    {
-        var activity = AIActivitySource.Instance.StartActivity("ai.chat", ActivityKind.Client);
-        if (activity is null)
-        {
-            return null;
-        }
-
-        activity.SetTag("gen_ai.provider", Name);
-        activity.SetTag("gen_ai.request.model", model.Model);
-        activity.SetTag("gen_ai.operation.name", "chat");
-        activity.SetTag("ms.ai.scenario", model.Scenario);
-        activity.SetTag("ms.ai.streaming", isStreaming);
-        activity.SetTag("ms.ai.request_id", request.RequestId);
-        return activity;
-    }
-
-    private Task<TResult> SendWithRetryAsync<TResult>(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
-        AIChatOptions request, bool isStreaming, Func<HttpResponseMessage, CancellationToken, Task<TResult>> read,
-        CancellationToken cancellationToken)
-        => AIHttpExecution.ExecuteAsync(Name, AICapability.Chat, model, request.RequestId, TimeProvider, async token =>
-        {
-            var client = _httpClientFactory.CreateClient(HttpClientName);
-            using var message = CreateHttpRequestMessage(model, messages, request, isStreaming);
-            var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            var succeeded = false;
-            try
-            {
-                if (!isStreaming || !response.IsSuccessStatusCode)
-                {
-                    await AIResponseReader.BufferAsync(response, _providerOptions, Name, AICapability.Chat,
-                        model, request.RequestId, token).ConfigureAwait(false);
-                }
-                if (!response.IsSuccessStatusCode)
-                {
-                    throw await AIProviderErrors.CreateAsync(Name, response, AICapability.Chat, model, request.RequestId, token)
-                        .ConfigureAwait(false);
-                }
-
-                var result = await read(response, token).ConfigureAwait(false);
-                succeeded = true;
-                return result;
-            }
-            finally
-            {
-                // 只有流式握手成功后，响应的释放责任才交给枚举器。
-                if (!isStreaming || !succeeded)
-                {
-                    DisposeResponse(response, preserveFailure: !succeeded);
-                }
-            }
-        }, cancellationToken);
-
-    private void DisposeResponse(HttpResponseMessage response, bool preserveFailure)
-    {
-        try
-        {
-            response.Dispose();
-        }
-        catch (Exception error) when (preserveFailure)
-        {
-            _logger.LogWarning("AI provider {Provider} failed to dispose a chat response: {FailureType}.", Name, error.GetType().Name);
-        }
-    }
+        => (new(new Uri(new Uri(GetBaseAddress()), relativePath), model.Model, ProviderOptions.ApiKey), false);
 
     private HttpRequestMessage CreateHttpRequestMessage(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
         AIChatOptions request, bool isStreaming)
@@ -268,7 +53,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             } : null,
             ResponseFormat = MapResponseFormat(request.ResponseFormat, request.Strict)
         };
-        var requestMessage = target.CreateRequest(isStreaming ? "text/event-stream" : "application/json", _providerOptions.Headers);
+        var requestMessage = target.CreateRequest(isStreaming ? "text/event-stream" : "application/json", ProviderOptions.Headers);
         requestMessage.Content = JsonContent.Create(payload, options: SerializerOptions);
         return requestMessage;
     }
@@ -290,23 +75,14 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         _ => throw new AIConfigurationException($"Unsupported chat response format '{format}'.")
     };
 
-    private async Task<ChatResponse> ParseChatCompletionResponseAsync(
-        HttpResponseMessage httpResponse,
-        AIResolvedModel model,
-        AIChatOptions request,
+    protected override async Task<ChatResponse> CompleteAsync(ChatCall call, IReadOnlyList<ChatMessage> messages,
         CancellationToken cancellationToken)
     {
-        Completion? envelope;
-        try
-        {
-            envelope = await httpResponse.Content.ReadFromJsonAsync<Completion>(SerializerOptions, cancellationToken).ConfigureAwait(false);
-        }
-        catch (JsonException error)
-        {
-            // 组装请求和解析响应都可能抛出 JsonException。保留异常类型，并附上 HTTP 状态码，网关才能确认请求已经发出。
-            error.Data[nameof(HttpStatusCode)] = httpResponse.StatusCode;
-            throw;
-        }
+        var model = call.Model;
+        var request = call.Request;
+        var httpResponse = await call.SendAsync(() => CreateHttpRequestMessage(model, messages, request, call.IsStreaming),
+            cancellationToken).ConfigureAwait(false);
+        var envelope = await httpResponse.Content.ReadFromJsonAsync<Completion>(SerializerOptions, cancellationToken).ConfigureAwait(false);
 
         var providerRequestId = AIProviderErrors.GetProviderRequestId(httpResponse) ?? envelope?.Id;
         if (envelope is null || ReadChoice(envelope, model, request, httpResponse.StatusCode, providerRequestId) is not { } choice)
@@ -326,15 +102,16 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             choice.Message?.Content ?? string.Empty, choice.FinishReason, envelope.Usage?.ToUsageDetails());
     }
 
-    private async IAsyncEnumerable<ChatResponseUpdate> ParseStreamAsync(
-        HttpResponseMessage httpResponse,
-        AIResolvedModel model,
-        AIChatOptions request,
+    protected override async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(ChatCall call, IReadOnlyList<ChatMessage> messages,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var model = call.Model;
+        var request = call.Request;
+        var httpResponse = await call.SendAsync(() => CreateHttpRequestMessage(model, messages, request, call.IsStreaming),
+            cancellationToken).ConfigureAwait(false);
         var responseStream = await httpResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var reader = new StreamReader(responseStream, leaveOpen: true);
-        var lines = new AIResponseReader.BoundedLineReader(reader, _providerOptions.MaxStreamLineCharacters);
+        var lines = new AIResponseReader.BoundedLineReader(reader, ProviderOptions.MaxStreamLineCharacters);
 
         var sawDone = false;
         UsageDetails? usage = null;
@@ -434,15 +211,6 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                 requestId: request.RequestId, providerRequestId: providerRequestId, statusCode: (int)statusCode);
         }
         return choice;
-    }
-
-    private string GetBaseAddress()
-    {
-        var baseAddress = string.IsNullOrWhiteSpace(_providerOptions.BaseAddress)
-            ? DefaultBaseAddress
-            : _providerOptions.BaseAddress;
-
-        return baseAddress.EndsWith('/') ? baseAddress : $"{baseAddress}/";
     }
 
     private sealed class Completion

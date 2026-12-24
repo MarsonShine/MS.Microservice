@@ -1,10 +1,10 @@
 # MS.Microservice.AI 改造规划 · 优先使用官方 SDK
 
-2026-12-24 修订 · 生产基线 `699a83d`（P2） · `net11.0` · P2.1 已验收
+2026-12-24 修订 · 对照基线 `37de6ea`（P2.1） · `net11.0` · P2.2 已完成离线验收
 
-**[P2.1 验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)已区分协议保证和实现细节。下一步按 [P2.2](#p22) 接入 OpenAI 官方 .NET SDK。** 对上保持 Microsoft.Extensions.AI（MEAI）的 `IChatClient`。对下优先使用各供应商支持的 SDK。没有现成能力时，只在缺口所在位置补充实现。
+**OpenAI Chat Completions 的普通和流式请求均已切换到官方 .NET SDK 与 Microsoft.Extensions.AI（MEAI）。** 业务继续依赖 `IChatClient`。每个操作只有一条生产路径。[P2.1 与 P2.2 验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)列出 SDK 原生能力、需要补充的行为和仍未验证的范围。
 
-本次修订取消代码行数、文件数及删除比例目标。即使接入后代码增加，只要业务约束全部满足、协议演进交给官方维护、变更影响范围清晰，就优先采用 SDK。保留 P2 的生产实现，对应路径验收通过后直接替换。
+本次修订取消代码行数、文件数及删除比例目标。即使接入后代码增加，只要业务约束全部满足、协议演进交给官方维护、变更影响范围清晰，就优先采用 SDK。新路径验收通过时直接替换。保留共享协议实现的依据是仍有其他供应商在调用它。
 
 [维护原则](#scope) · [调用边界](#boundary) · [阶段计划](#plan) · [协议矩阵](#protocol) · [验证与回退](#verification) · [资料](#sources)
 
@@ -91,8 +91,8 @@ flowchart TB
 |---|---|---|
 | [P0](#p0)～[P2](#p2) | 已完成 | 保留历史测试和发布差异，作为复查依据 |
 | [P2.1](#p21) | 已完成 | 区分官方协议、项目保证与旧实现细节，先验证测试本身 |
-| [P2.2](#p22) | 下一步 | OpenAI 普通和流式分别接入官方 SDK，逐项处理缺口 |
-| [P3](#p3) | 分供应商实施 | 分别验收 Azure、DeepSeek、Qwen，逐条替换。单条受阻不影响其他路径 |
+| [P2.2](#p22) | 已完成 | OpenAI 普通和流式通过 SDK、MEAI 和业务回归。阶段验收不代表具备发布条件 |
+| [P3](#p3) | 未开始 | 建议先验证 Azure Chat Completions。Responses、DeepSeek 和 Qwen 逐个决策 |
 | [P4](#p4) | 每次切换随行验收 | 核对调用方、治理、费用与恢复，清除失去使用者的实现 |
 | [P5](#p5) | 发布前 | 处理破坏性升级、依赖、全仓门禁和回退演练 |
 
@@ -137,16 +137,17 @@ flowchart TB
 
 ### P2.2　OpenAI 官方 SDK 先行
 
-第一批只处理 Chat Completions。沿用 P2 的锁定版本建立可复现对照。若需要升级以获得特定能力，单独记录版本差异和回归结果。
+本阶段只替换 OpenAI Chat Completions。普通调用使用 `AsIChatClient().GetResponseAsync`，流式调用使用 `AsIChatClient().GetStreamingResponseAsync`。锁定版本的适配器分别调用 `ChatClient.CompleteChatAsync` 和 `ChatClient.CompleteChatStreamingAsync`。两条路径都用生产入口返回的 SDK 类型和实际 HTTP 请求验证。未改用 Agent Framework，未改造媒体、Azure Responses 或其余供应商的协议。
 
-| 工作 | 涉及文件 | 具体实现与验收 |
+| 位置 | 已实施的变化 | 需要继续验证的行为 |
 |---|---|---|
-| 接入与生命周期 | [项目文件](../src/MS.Microservice.AI.OpenAI/MS.Microservice.AI.OpenAI.csproj)、[OpenAIBuilderExtensions.cs](../src/MS.Microservice.AI.OpenAI/OpenAIBuilderExtensions.cs) | 按选用的 API 引用 `OpenAI` 和需要的 `Microsoft.Extensions.AI.OpenAI`。复用命名 HTTP 客户端，验证地址前缀、凭据、取消、超时和媒体注册。关闭 SDK 隐式重试和传输自动重定向 |
-| 普通请求 | [OpenAIChatProvider.cs](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs)、[AIHttpExecution.cs](../src/MS.Microservice.AI.Core/AIHttpExecution.cs) | 先用 MEAI 适配验证 C01～C08。若缺少错误、用量或请求号，先尝试原生响应。依端点和模型选择输出上限字段，避免为历史 JSON 外观使用实验性补丁 |
-| 流式请求 | 同一 Provider、[RoutingAIChatClient.cs](../src/MS.Microservice.AI.Core/RoutingAIChatClient.cs)、[AIProductionPipeline.cs](../src/MS.Microservice.AI.Core/AIProductionPipeline.cs) | 逐条转发有效更新，保留首段延迟特性。跟踪完成依据，继续读取尾部用量和错误。S01～S06 验证一次逻辑完成、一次计费、失败不重放。不要缓存全文再模拟流式输出 |
-| 必要扩展 | [AIResponseReader.cs](../src/MS.Microservice.AI.Core/AIResponseReader.cs)、[AIProviderErrors.cs](../src/MS.Microservice.AI.Core/AIProviderErrors.cs)、[AIResponseBudgetTests.cs](../test/MS.Microservice.AI.Core.Tests/AIResponseBudgetTests.cs) | 先验证 SDK 公开接口。若限额必须在解析前执行，才在传输读取处补充计数。若错误在映射后消失，先从原始响应提取证据。扩展必须覆盖边界值、超限、异常、取消和释放 |
+| [项目文件](../src/MS.Microservice.AI.OpenAI/MS.Microservice.AI.OpenAI.csproj)、[注册](../src/MS.Microservice.AI.OpenAI/OpenAIBuilderExtensions.cs) | OpenAI 项目直接引用 `OpenAI 2.15.0` 和 `Microsoft.Extensions.AI.OpenAI 11.0.1`。复用命名客户端的连接池，按模型计时，禁用默认重定向、SDK 重试与额外网络时限 | C01、T01、T04、T06。核对路径前缀、凭据、媒体注册、跨能力并发、Agent 零重试 |
+| [OpenAIChatProvider](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs) | SDK 负责消息和请求序列化，MEAI 映射文本、更新及用量。纯文本省略格式，具名 Schema 通过 SDK 原生选项保持原约束。采样值若不能无损转换为 float，用 SDK 的实验性 `Patch` 写入 double | C02～C06。指定输出上限时只发送 `max_completion_tokens`，自定义端点需接受这个字段。验证可选字段、strict 两种取值、未知角色、精度和普通响应缺失结束原因 |
+| [共享执行层](../src/MS.Microservice.AI.Core/ChatCompletionsProviderBase.cs)、[OpenAIChatTransport](../src/MS.Microservice.AI.OpenAI/OpenAIChatTransport.cs) | 复用 `AIHttpExecution`、`AIResponseReader` 和 `AIProviderErrors`。传输层只预检查 SDK 可能丢失或误判的响应证据，保留请求号、状态和原始失败 | C06～C08、T01～T06。检查 200 错误、拒答、Token 溢出、错误分类、成功及失败正文预算、取消与释放 |
+| [OpenAIChatStream](../src/MS.Microservice.AI.OpenAI/OpenAIChatStream.cs)、[流式回归](../test/MS.Microservice.AI.OpenAI.Tests/ChatProtocolTests.cs) | 在 SDK 读取前应用单行预算并识别明确完成信号。逐帧转交，保留首段响应。仅在读完尾部后交付一次结束原因及累计用量 | S01～S06。检查分片、超大行、空流、截断、仅 DONE、无末尾空行、冲突和重复计数、拒答及退出。不能重放已交付文本 |
+| [业务回归](../test/MS.Microservice.AI.AgentHarness.Tests/ModelBoundaryTests.cs)、[SDK 对照](../test/MS.Microservice.AI.OpenAI.Tests/SdkChatParityTests.cs) | 通过真实 Provider 检查原生响应、拒答提案、用量溢出、格式降级及发送次数。出题和 Agent 的领域判断继续留在各自模块 | P4。提案同时带有拒答时，Agent 记录一次发送并停止，工具调用为零 |
 
-**退出条件。** 普通和流式各运行适用的 C、S、T 组与 P4 回归，记录实际调用的 SDK 方法及扩展理由。普通通过后可先替换普通操作，流式独立验收。某操作若只能通过完整复制协议解析才能守住必要约束，保留该操作现有实现并记录证据。禁止在新旧实现之间做失败回退。
+**维护条件。** 升级时先对照原生 SDK、MEAI 和生产入口。如果 SDK 能保留原始错误、拒答、完成信号及计数证据，且原来的失败样本在移除对应扩展后仍通过，就删除该扩展。若不满足这些条件，保持当前单一路径。不得在失败回调里换客户端重发。
 
 <a id="p3"></a>
 
@@ -197,20 +198,20 @@ flowchart TB
 
 #### 示例和宿主
 
-P1 已迁移受影响的调用点。P2 的[教育图像](../../samples/AI/MS.Microservice.Samples.EducationalImages/)测试 290/290、Agent 示例 58/58、架构 46/46。[Azure Lab](../../samples/Lab/MS.Microservice.Lab.Azure/) 和 [AI Benchmarks](../../benchmarks/MS.Microservice.AI.Benchmarks/) 已编译，未验证云端行为或性能收益。变更注册和模型选择时，复验 `EducationalImageServices.cs`、`PlanGeneratorClient.cs`、`AzureLabScenario.cs` 以及 Azure Lab 和 AI Benchmarks 的 `Program.cs`，覆盖显式模型、默认场景及媒体调用。
+P1 已迁移受影响的调用点。P2.2 已复验[教育图像](../../samples/AI/MS.Microservice.Samples.EducationalImages/)测试 290/290、Agent 示例 58/58、架构 46/46。[Azure Lab](../../samples/Lab/MS.Microservice.Lab.Azure/) 和 [AI Benchmarks](../../benchmarks/MS.Microservice.AI.Benchmarks/) 均已编译，未验证云端行为或性能收益。变更注册和模型选择时，复验 `EducationalImageServices.cs`、`PlanGeneratorClient.cs`、`AzureLabScenario.cs` 以及 Azure Lab 和 AI Benchmarks 的 `Program.cs`，覆盖显式模型、默认场景及媒体调用。
 
 <a id="p5"></a>
 
 ### P5　发布前验证破坏性升级与回退
 
-**当前不能按兼容更新发布。** P2 对 P1 的七包 API 检查通过，P1 调用程序也能直接使用 P2。迁移前的源码编译失败，P0 二进制加载 P2 时抛出 `TypeLoadException`。版本审查可提前进行，实际发布以最终候选包的验证结果为准。
+**当前不能按兼容更新发布。** P2 对 P1、P2.2 对 P2 的七包 API 检查均通过。P1 编译的注册程序能加载 P2.2 的程序集，独立消费程序已通过本地包执行普通和流式调用。迁移前的源码编译失败，P0 二进制加载 P2 时抛出 `TypeLoadException`。版本审查可提前进行，实际发布以最终候选包的验证结果为准。
 
 | 顺序与涉及文件 | 待办与验收标准 |
 |---|---|
 | 1. 版本与调用方 · [迁移指南](../README.md#chat-api-migration)、[发布清单](../../build/pack-release-modules.ps1) | 列出 Abstractions、Core、QuestionGeneration 的破坏性变更和受影响宿主。建议这三包与 OpenAI、Azure、DeepSeek、Qwen 协调主版本升级。评审版本策略、依赖范围和升级顺序，保留迁移前调用方使用新包时的失败证据 |
 | 2. API 门禁 · [审查规则](../../docs/components/api-compatibility.md)、[固定基线](../../build/api-baseline.json)、[检查脚本](../../build/validate-api-compatibility.ps1) | 基线 `3a48c1b` 在 Abstractions 停止，CP0001 有 7 项，CP0002、CP0006 各 3 项。其余包未由这次检查验证。按规则单独审查基线变更，保留原差异并复跑门禁。不得为消除失败直接刷新基线或关闭诊断 |
 | 3. 消费验证 · [AI 解决方案](../MS.Microservice.AI.slnx)、[出题客户端](../src/MS.Microservice.AI.QuestionGeneration/AIChat/AIChatQuestionModelClient.cs)、[路由客户端](../src/MS.Microservice.AI.Core/RoutingAIChatClient.cs) | 在干净消费项目还原七包，核对包内 DLL 和测试产物。迁移并重编译调用方，验证 DI、手动构造、自定义 `IAIChatProvider` 和 `IAIModelResolver`、出题构造及流式读取。确认 SDK 依赖仅出现在预期供应商包及其消费依赖图中，公共接口未暴露供应商类型，无旧入口 |
-| 4. 全仓验证 · [CI](../../.github/workflows/dotnet-ci.yml)、[数据库恢复脚本](../../build/test-agent-harness-postgres.ps1) | 按[验证清单](#verification)重跑适用门禁。P2 全仓复测 4,303 项通过、13 项失败、160 项跳过。分别复核 10 项 HTML 渲染超时与 3 项 SMTP 测试证书访问失败。记录跳过项及未执行的容器检查，不能用 AI 全量通过替代 |
+| 4. 全仓验证 · [CI](../../.github/workflows/dotnet-ci.yml)、[数据库恢复脚本](../../build/test-agent-harness-postgres.ps1) | 按[验证清单](#verification)重跑适用门禁。P2.2 全仓 4,314 项通过、13 项失败、169 项跳过。10 项 HTML 超时和 3 项 SMTP 证书访问失败与 P2 一致。专用库另补测 9/9。其余跳过项、分析器依赖告警和容器检查仍需在发布前复核 |
 | 5. 回退演练 · [运行与升级指南](../../docs/agent-harness-v1/getting-started.md)、宿主发布产物 | 保存上一组已验证的应用、配置与依赖，用同一批故障样本验证整组回退。核对待审批、写入未确认、暂停和已完成的运行。确保预算、操作键与已发请求记录不丢失，未决操作不重复执行 |
 
 满足以上条件后再作发布决定。无需为发布再加兼容层、切换开关或备用传输。
@@ -237,7 +238,7 @@ Chat 迁移期间只做媒体回归。下一批按 TTS、ASR、图像生成与�
 
 ### 4.1 Chat Completions 与结构化输出
 
-以 [当前请求映射](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs#L252)、[错误翻译](../src/MS.Microservice.AI.Core/AIProviderErrors.cs) 和 [请求校验](../src/MS.Microservice.AI.Core/AIRequestValidator.cs) 为排查入口。
+以 [OpenAI 请求选项](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs)、[其他兼容端点请求映射](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs)、[错误翻译](../src/MS.Microservice.AI.Core/AIProviderErrors.cs) 和 [请求校验](../src/MS.Microservice.AI.Core/AIRequestValidator.cs) 为排查入口。
 
 | 编号 | 输入或故障 | 必须断言 |
 |---|---|---|
@@ -248,7 +249,7 @@ Chat 迁移期间只做媒体回归。下一批按 TTS、ASR、图像生成与�
 | C05 | 设置输出上限为 128 | 根据目标端点、模型以及 Azure 部署配置，在 `max_tokens`、`max_completion_tokens` 之间选一项。不漏发、重复发送或误用 `max_output_tokens` |
 | C06 | 返回模型名、用量、`stop` 或 `length`，响应头和正文 ID 不同 | 文本、实际模型、结束原因、输入和输出 Token 一致。`ResponseId` 取正文 ID，`ProviderRequestId` 优先取响应头，缺失时回退正文 ID。缺用量为 `null`，合计冲突保留原值，计数超出计费范围必须明确失败，不能截断或回绕 |
 | C07 | HTTP 200，顶层 `error`、首个 choice 的 `error` 或 `finish_reason=error`，同时带部分文本 | 抛 `AIProviderException`，错误码 `ProviderUnavailable`，保留状态 200、请求标识，非瞬时，不返回部分答案、不重试。普通响应无有效 choice 单独按 `ResponseInvalid` 验收 |
-| C08 | HTTP 400 明确不支持格式、普通 400、401/403、429、5xx、内容安全拒绝 | 分别核对 `UnsupportedResponseFormat`、`InvalidRequest`、认证错误、限流、上游故障和内容安全异常。只有确认不支持格式才允许上层降级。保留状态、请求标识、瞬时标志和 `RetryAfter`，日志不输出正文或密钥 |
+| C08 | HTTP 400 明确不支持格式、普通 400、401/403、429、5xx、内容安全拒绝。OpenAI 另测 200 中带正文的拒答和 `content_filter` | 分别核对 `UnsupportedResponseFormat`、`InvalidRequest`、认证错误、限流、上游故障和内容安全异常。只有确认不支持格式才允许上层降级。保留状态、请求标识、瞬时标志和 `RetryAfter`，日志不输出正文或密钥。拒答不得交付同帧文字或执行工具 |
 
 例如 C03，下面只列出需要逐字段核对的请求片段。重复执行一次，将 `strict` 改为 `false`，检测适配器是否把它固定成默认值。
 
@@ -274,7 +275,7 @@ Chat 迁移期间只做媒体回归。下一批按 TTS、ASR、图像生成与�
 
 ### 4.2 Chat Completions 流式 SSE
 
-样本取自 [流式解析入口](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs#L329) 所支持的协议。测试在 HTTP 层拆分字节，覆盖 Unicode、多字节边界、BOM、跨缓冲区 CRLF 和最后一行没有换行符。
+以下样本覆盖 [OpenAI 流式入口](../src/MS.Microservice.AI.OpenAI/OpenAIChatStream.cs) 和[其他 Chat Completions 端点](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 的共同协议。测试在 HTTP 层拆分字节，覆盖 Unicode、多字节边界、BOM、跨缓冲区 CRLF 和最后一行没有换行符。
 
 ```text
 data: {"choices":[{"delta":{"content":"好"}}]}

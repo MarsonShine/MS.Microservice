@@ -129,6 +129,7 @@ public sealed class ModelBoundaryTests
 
     [Theory]
     [InlineData("no-usage")]
+    [InlineData("invalid-usage")]
     [InlineData("no-choice")]
     [InlineData("redirect")]
     public async Task AResponseConfirmsDispatchEvenWhenUsageIsMissing(string kind)
@@ -292,6 +293,20 @@ public sealed class ModelBoundaryTests
         Assert.Equal(1, result.Usage.UnreportedRequests);
         Assert.Single(transport.Bodies);
         Assert.Empty(scenario.Tool.Queries);
+    }
+
+    [Fact]
+    public async Task RefusedToolProposalCannotTriggerARead()
+    {
+        using var transport = new Transport("refused", Answer);
+        using var services = CreateServices(transport);
+        var scenario = new Scenario();
+        var result = await scenario.Create(services, Limits).RunAsync("item");
+
+        Assert.Equal(AgentStopReason.ModelFailed, result.StopReason);
+        Assert.Empty(scenario.Tool.Queries);
+        Assert.Single(transport.Bodies);
+        Assert.Equal(1, result.Usage.SentRequests);
     }
 
     [Fact]
@@ -692,6 +707,17 @@ public sealed class ModelBoundaryTests
                 "no-usage" => new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new { choices = new[] { new { message = new { content = Help } } } })
+                },
+                "refused" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        choices = new[] { new { message = new { content = Read, refusal = "blocked" }, finish_reason = "stop" } }
+                    })
+                },
+                "invalid-usage" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"choices":[{"message":{"content":"x"}}],"usage":{"total_tokens":2147483648}}""")
                 },
                 "truncated" => new HttpResponseMessage(HttpStatusCode.OK)
                 {

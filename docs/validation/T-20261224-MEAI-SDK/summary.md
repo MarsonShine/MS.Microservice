@@ -42,3 +42,38 @@
 - `contracts/` 的 OpenAI 测试通过 106/106。ChatProtocolTests 按测试名首个编号分组，C 27 项、S 14 项、T 18 项，另有 8 项 SDK 特征对照。首段之后取消和超时均释放名额。新增 429 握手重试和结束原因之后的错误，后者只能报告失败。
 - 环境限制单列。沙箱 NuGet TLS 失败、VSTest 无法连接 testhost，改用宿主还原及运行。Docker 未启动，使用仅监听本机的隔离 PostgreSQL。没有修改公共 API、发布版本、固定 API 基线或生产实现。
 - Release 构建无警告和错误。PostgreSQL 17.12 连续迁移两次后恢复 9/9（保留在 `recovery-final.log`）。随后 AI 全量 549/549，含恢复 9 项，无跳过，见 `final/`。改动测试的格式检查通过，见 `format.log`。
+
+## P2.2　OpenAI Chat Completions 接入 SDK 和 MEAI
+
+2026-12-24。以 P2.1 的 `37de6ea` 为对照，候选为本节随附的 P2.2 提交。与 P2.1 使用相同的 .NET、SDK、MEAI 版本及离线测试装置。后文日志路径相对于本机 `artifacts/meai-20261224/p22/`。未向模型服务发出真实请求，未测云端可用性、供应商计价或生产性能。
+
+**阶段结论为 PASS。** [普通与流式调用](../../../MS.Microservice.AI/src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs)都走官方 `ChatClient.AsIChatClient()`。直接检查生产入口返回的 `ChatCompletion` 和 `StreamingChatCompletionUpdate`，以及实际发送的请求。OpenAI 不再继承手写协议解析器。Azure Chat Completions、DeepSeek 和 Qwen 仍有实际调用者，和 OpenAI 共用[执行层](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/ChatCompletionsProviderBase.cs)。没有备用客户端、双注册或切换开关。
+
+### 哪些差异需要扩展
+
+| 用例 | 原始差异或故障 | 处置和验收证据 |
+|---|---|---|
+| C01～C05 | MEAI 可能调整 Schema，float 无法精确表达配置中的 `1.99999999`。显式传入 Text 还会发送格式字段 | 保留角色和顺序，拒绝不支持的角色。原生选项保留可选字段和 strict。采样精度需要时才用 SDK 实验性 `Patch`。输出上限指定 128 时只发送 `max_completion_tokens`。降级到普通文本时省略 `response_format`。原 Agent 格式断言 6 项先失败，再全部通过，见 `boundary1.log`、`regression-green.log` |
+| C06～C07、S05、T06 | 上游未给出结束原因时 SDK 返回 stop。计数溢出抛出 `FormatException`，Agent 已发送计数从 1 变为 0。顶层及首选项中的错误可能被映射丢弃 | [传输层](../../../MS.Microservice.AI/src/MS.Microservice.AI.OpenAI/OpenAIChatTransport.cs)在 SDK 前检查受限正文或当前帧，不创建第二份消息模型。保留空结束原因和空用量。溢出走带 HTTP 状态的 JSON 失败路径，Agent 确认发送，费用不退。正文报错不交付同帧文字。见 `first.log`、`regression-red.log` 及 `regression-green.log` |
+| C08、S04、T06 | 明确拒答同时包含合法读取提案时，测试 Agent 仍执行读取并接受结果 | 读取 SDK 原生拒答字段和 MEAI 过滤结束原因。同帧文字交付前抛出非瞬时的 `AIContentSafetyException`。上游 200 和请求号保留，工具调用为 0，已发送为 1。见 `refusal-red.log` 和 `refusal-fixed.log` |
+| S01～S06、T03 | 仅 DONE 和空流可能产生相同的 SDK 更新，MEAI 可能在后续更新中重复结束原因 | [行读取](../../../MS.Microservice.AI/src/MS.Microservice.AI.OpenAI/OpenAIChatStream.cs)先检查注释、空白及数据行上限，再逐条交给 SDK。无末尾空行的 length 成功，截断失败。正常文本即时交付，尾部用量 2/1/3 只计一次，冲突失败。验证 2 万汉字及 emoji 跨多次读取、取消、超时、提前退出和二次清理失败，见 `boundaries.log` |
+| T01～T06 | SDK 的默认超时、重试及 HTTP 重定向可能越过宿主控制 | 复用命名客户端，SDK 关闭额外超时与重试。503 连续失败发送 3 次，429 后成功发送 2 次，Agent 收到 307 只发 1 次。流式只重试握手。成功和失败正文按实际字节限额读取，并发名额覆盖重试和整个枚举。媒体、限流、熔断和一次性成本报告通过 |
+| R01～R05、P4 | 需要确认共用执行层未影响其他 API、出题或 Agent | Azure Responses 21/21，Azure 两组聊天路由 10/10、7/7，出题 29/29，Agent 模型边界 43/43。Schema、JSON、JSON 各一次的三步决策、未报告用量及预算检查均保留 |
+
+### 可复核结果
+
+- **AI 全量 PASS**。Release 构建无警告和错误。专用 PostgreSQL 17.12 连续迁移两次，恢复 9/9。随后八个项目 566/566，含恢复 9 项，无跳过。数据库已关闭。见 `build-final.log`、`recovery-final.log`、`final/`。
+- **OpenAI PASS**。121/121。按首个编号归类有 C 34 项、S 20 项、T 19 项。另有 SDK 特征 8 项、生产调用类型 1 项、Provider 23 项、媒体 15 项。分类用于定位报告，C08 等用例也覆盖流式。
+- **故障对照 PASS**。在隔离构建中对 OpenAI Provider 副本注入与 P2.1 相同的六种故障。补齐独立目录缺失的引用程序集和分析器后，17 个样本的测试名及结果逐项匹配。13 项按预期失败，4 项不受影响。生产及正常测试目录未被故障 DLL 覆盖。见 `faults/build3.log` 和 `faults/trx/`。
+- **宿主和构建 PASS**。根解决方案、Azure Lab 和 AI Benchmarks 的 Release 构建通过。教育图像 290/290、Agent 示例 58/58、架构 46/46。构建布局检查通过，9 个 C# 文件的格式检查通过。见 `build-root.log`、`samples/`、`layout.log`、`format-final.log`。
+- **七包对照 PASS**。P2.2 对 P2 的七组 ApiCompat 检查均通过。发布包和 12 个生产项目的依赖图中，只有 OpenAI 引用 SDK 及其 MEAI 适配。独立应用仅从本地包和缓存还原，七个 AI 程序集与 Release 产物哈希一致。普通和流式各发送一次。P1 预先编译的注册程序加载同一版 OpenAI 程序集，六项服务都只注册一次，自动重定向关闭。该程序只覆盖注册路径。见 `package-api.json`、`SDK-dependencies.log`、`consume.log` 和 `registration.log`。
+- **固定历史 API 门禁 FAIL**。检测器自测通过。以 `3a48c1b` 为基线运行 `validate-api-compatibility.ps1 -Modules MS.Microservice.AI.Core`，在 Abstractions 停止。CP0001 有 7 项，CP0002、CP0006 各 3 项。逐条对照与 P2 一致。从 P1 以前的版本升级仍需迁移旧接口。未调整版本、基线或抑制规则。见 `api-self.json`、`ci-api.json` 和 `ci-api.log`。
+- **全仓测试 FAIL**。根解决方案按 CI 覆盖率配置运行，55 份 TRX 共 4,314 项通过、13 项失败、169 项跳过。10 项 HTML 渲染超时和 3 项 SMTP 测试证书访问失败与 P2 的用例名及错误信息逐条匹配，未新增失败。两个项目均无 AI 依赖，自 P2 以来源码和包声明未变。见 `root-tests/` 和 `root-tests-summary.json`。
+- **跳过项复核**。全仓单次运行未配置专用库，较 P2 多跳过 9 项 PostgreSQL 测试。按名称核对，这 9 项在 AI 全量和使用相同覆盖率设置的专用库补测中都通过。另 160 项与 P2 一致，仍计为跳过。见 `root-postgres/`。没有启动容器集成、外部部署或发布流程。
+- **依赖审核**。NuGet 清单首次查询因 TLS 中断失败。用仓库的 `nuget.config` 重试成功。138 个项目只报告既有的 `MS.Microservice.StringSyntax.Analyzers` 引用 `System.Text.Json 7.0.3`，AI 项目没有列出告警。另用 NuGet 官方公告与本机 `NuGet.Versioning` 对照各项目实际还原的包，结果一致。见 `audit.json`、`audit-retry.json` 和 `advisories.json`。
+
+### P3 是否值得继续
+
+建议只启动 **Azure Chat Completions 的独立验证**。P2.2 证明了 SDK 与 MEAI 可以一起处理普通和流式请求，但仍需要对受限正文和每个数据帧额外做一次检查。先验证 [Azure 的部署选择](../../../MS.Microservice.AI/src/MS.Microservice.AI.Azure/AzureDeploymentRouter.cs)、`api-key`、路径和两种 Token 上限能否保持一致，并确认新路径能直接使用公共执行层。若需要复制整个传输或解析流程，保留 Azure 当前单一实现并记录失败样本。
+
+[Azure Responses](../../../MS.Microservice.AI/src/MS.Microservice.AI.Azure/AzureResponsesChatAdapter.cs) 的完成条件与 Chat Completions 不同，不能继承仅 DONE 成功的规则。DeepSeek 和 Qwen 需分别核实端点、模型、上限字段与错误格式。自定义 OpenAI 地址必须能接受 `max_completion_tokens`。本次没有验证真实云端，也未实施 P3。

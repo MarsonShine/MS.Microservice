@@ -10,9 +10,29 @@ using OpenAIClientOptions = global::OpenAI.OpenAIClientOptions;
 
 namespace MS.Microservice.AI.OpenAI.Tests;
 
-// 这里记录锁定版本的 SDK 与生产协议的差异。升级后若差异消失，应重跑 P2 并重新评估替换条件。
+// 对照裸 SDK、MEAI 和生产入口。升级后若差异消失，复核对应扩展能否删除。
 public sealed partial class ChatProtocolTests
 {
+    [Fact]
+    public async Task ProductionCallsUseSdkResponsesForBothOperations()
+    {
+        var transport = new Transport(index => index == 1 ? Json(200, Success) : Sse(StreamBody));
+        using var host = Host(transport);
+        using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient(OpenAIProviderDefaults.HttpClientName);
+        Assert.Equal(Timeout.InfiniteTimeSpan, http.Timeout);
+        var reply = await Complete(host, new ChatOptions { MaxOutputTokens = 128 });
+        var chunks = new List<ChatResponseUpdate>();
+        await ReadStream(host, chunks);
+
+        Assert.IsType<global::OpenAI.Chat.ChatCompletion>(reply.RawRepresentation);
+        Assert.IsType<global::OpenAI.Chat.StreamingChatCompletionUpdate>(chunks.Single(c => c.Text == "好").RawRepresentation);
+        Assert.Equal(2, transport.Calls.Count);
+        var request = JsonSerializer.Deserialize<JsonElement>(transport.Calls[0].Body);
+        Assert.Equal(128, request.GetProperty("max_completion_tokens").GetInt32());
+        Assert.False(request.TryGetProperty("max_tokens", out _));
+        Assert.True(transport.Disposed);
+    }
+
     private static ChatClient SdkClient(HttpClient http)
     {
         http.DefaultRequestHeaders.Add("X-Route", "test");

@@ -25,7 +25,7 @@ QuestionGeneration 则在中立模型客户端之上组织生成、检查、修�
 
 Chat 与 Media 遇到超时、限流、网络故障时需要一致的重试规则，
 因此共用 [AIHttpExecution](../src/MS.Microservice.AI.Core/AIHttpExecution.cs) 和错误翻译。
-请求与正文由每次尝试重建，不能重复发送已经使用过的 HttpRequestMessage。
+每次尝试都新建 HTTP 请求。OpenAI 只让 SDK 序列化一次，重试时用同一份请求字节重新创建正文。
 
 流式 Chat 已经交付的文本不能收回，所以收到部分输出后不能自动重试整段响应。
 它保留独立的流解析、整个流的截止时间和完成标记检查。媒体响应则有二进制、URL 等不同结构。
@@ -34,6 +34,14 @@ Chat 与 Media 遇到超时、限流、网络故障时需要一致的重试规�
 成本报告失败也不应把成功响应改为失败；
 [AIProductionPipeline](../src/MS.Microservice.AI.Core/AIProductionPipeline.cs)将观测失败与模型调用结果分开。
 报告器是尽力而为的观测扩展，不是事务性计费账本。
+
+## OpenAI Chat Completions 如何使用 SDK
+
+[OpenAIChatProvider](../src/MS.Microservice.AI.OpenAI/OpenAIChatProvider.cs) 为本次调用选择已解析的模型和端点，通过官方 `ChatClient.AsIChatClient()` 调用普通或流式接口。MEAI 处理消息、文本、增量和用量映射。SDK 生成 `max_completion_tokens`，普通文本省略 `response_format`，支持拒绝该字段的端点降级到文本。具名 Schema 通过原生选项传入，避免改动可选字段。只有转成 `float` 会丢失精度的采样值才使用 SDK 的 `Patch`。
+
+[ChatCompletionsProviderBase](../src/MS.Microservice.AI.Core/ChatCompletionsProviderBase.cs) 持有并发名额，管理超时、响应释放和追踪。[OpenAIChatTransport](../src/MS.Microservice.AI.OpenAI/OpenAIChatTransport.cs) 将 SDK 请求送到原有命名 HTTP 客户端。每次调用独立持有请求号和完成依据，底层连接池由宿主管理。SDK 的自动重试和网络计时器已关闭，内置处理器不自动跟随重定向。Agent 传入零次重试时，格式降级和再次调用仍须由内核逐次批准。
+
+[OpenAIChatStream](../src/MS.Microservice.AI.OpenAI/OpenAIChatStream.cs) 在 SDK 解析前按行检查预算，识别仅有 `[DONE]` 的流和无空行的末帧。它一次只转交一条 `data:`，不会收集整段答案。MEAI 可能把结束原因重复带到尾部用量帧，Provider 会继续检查后续错误，最后只交付一次完成和用量。冲突的结束原因或累计 Token 数会使调用失败。
 
 ## 如何验证 Chat 协议
 
@@ -55,25 +63,15 @@ Chat Completions 的兼容端点可能在确认请求后立即发送响应头。
 | 2 | `{"error":{"code":502},"choices":[{"finish_reason":"error"}]}` | 暂存结束原因 | 抛出 `AIProviderException` |
 | 3 | `[DONE]` | 交付 `IsFinal = true` | 枚举已经结束，调用方没有收到成功终块 |
 
-以前，普通请求直接使用 `envelope.Choices[0]`，流式请求还会在 `Choices.Count == 0` 时跳到下一帧。现在两个入口共用 `ReadChoice`，先检查生成结果，再读取文本或跳过纯用量帧。下面是判定失败的条件。
+OpenAI 在 SDK 解析前用 `JsonDocument` 检查顶层及首个 choice 的 `error`、`finish_reason=error`、无效的 choice 和超出计费范围的 Token 数。这个检查会额外扫描受限正文或当前帧，不构造第二套消息或用量对象。省略结束原因时不把 SDK 的默认值当成 `stop`。拒答标记取自 SDK 原生响应或增量，和 `content_filter` 一样抛出 `AIContentSafetyException`，即使同一帧包含格式合法的工具提案也不交付。
 
-```csharp
-if (envelope.Error.ValueKind == JsonValueKind.Object || choice?.Error.ValueKind == JsonValueKind.Object
-    || choice?.FinishReason == "error")
-{
-    throw new AIProviderException($"AI provider '{Name}' reported a chat generation failure.",
-        AIErrorCodes.ProviderUnavailable, provider: Name, model: model.Model, scenario: model.Scenario,
-        requestId: request.RequestId, providerRequestId: providerRequestId, statusCode: (int)statusCode);
-}
-```
-
-写入正文的生成失败映射为 `ProviderUnavailable`。异常保留实际 HTTP 状态、模型和请求标识，错误消息采用固定描述。解析器不会按供应商私有的正文错误码猜测是否适合重发，已收到的文本也不会通过重试重复交付。正常的 `stop`、`length`、纯用量帧和 `[DONE]` 继续按原协议处理。Azure Responses 有自己的事件模型和解析器。[共享解析实现](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) · [验收记录](../../docs/validation/T-B3-AI/summary.md)
+Azure Chat Completions、DeepSeek 和 Qwen 仍使用[共享解析器](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 的 `ReadChoice`。这几条路径和 OpenAI 都把正文内的生成错误映射为非瞬时的 `ProviderUnavailable`，保留状态、模型及请求号，不输出错误正文或重发已交付的文字。Azure Responses 使用自己的事件模型。[协议验收](../../docs/validation/T-20261224-MEAI-SDK/summary.md)
 
 ## 响应读取的资源边界
 
-[AIResponseReader](../src/MS.Microservice.AI.Core/AIResponseReader.cs) 在公共 Chat/Media 传输层读取正文。请求使用 `ResponseHeadersRead`，收到状态后分别应用成功正文或错误正文预算，再交给原有解析器。正文仍使用 .NET `HttpContent.LoadIntoBufferAsync` 的有界缓冲和取消能力；由于它会跳过已缓冲内容的新限额，随后将已有缓冲写入只计数字节的 sink，核对实际长度而不再分配一份正文。`Content-Length` 不作为实际长度的证明。
+[AIResponseReader](../src/MS.Microservice.AI.Core/AIResponseReader.cs) 在公共 Chat/Media 传输层读取正文。请求使用 `ResponseHeadersRead`，收到状态后分别应用成功正文或错误正文预算。先用 `HttpContent.LoadIntoBufferAsync` 限制读取量。对于已缓冲的内容，该方法会直接返回，因此再用只计数字节的输出流核对实际长度。`Content-Length` 不能证明正文长度。
 
-成功 SSE 响应不整包缓冲。行读取器向 `StreamReader` 每次请求一个字符，在追加字符前检查上限；以延迟消费 LF 的状态保留 CRLF 语义，遇到 CR 即交付已完成的行，不等待下一次网络输入。`StreamReader` 继续负责解码和 BOM，行读取器只负责边界，现有单 `data:` 行解析协议不变。
+成功的 SSE 响应按块读取。行读取器在追加每段字符前检查上限，遇到 CR 就交付当前行，下一次读取再跳过可能出现的 LF。`StreamReader` 负责解码和 BOM。支持 LF、CR、CRLF 和没有行尾符的最后一行。每条 `data:` 应包含一条完整的 JSON 消息或显式完成标记。
 
 正文和行超限都在进入重试分类前翻译成不可重试的 `ResponseInvalid`，异常保留请求上下文但不携带响应正文。读取继续使用既有尝试或整个流的 linked token；响应与并发租约仍由原有作用域释放。配置和默认值见[响应读取预算](../README.md#响应读取预算)。
 
