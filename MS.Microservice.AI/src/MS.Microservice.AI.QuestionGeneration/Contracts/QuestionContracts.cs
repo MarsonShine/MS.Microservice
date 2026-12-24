@@ -49,6 +49,7 @@ public sealed record QuestionReference(string Fingerprint, string ComparableText
 
 public sealed record QuestionEvidenceReference(string SourceId, string? Quote = null);
 
+/// <summary>保存本次出题使用的资料和已有题目。版本与哈希须和蓝图一致，否则流程在调用模型前停止。</summary>
 public sealed record QuestionContextSnapshot
 {
     public required string ContextId
@@ -114,6 +115,7 @@ public sealed record QuestionBlueprint
     public IReadOnlyList<QuestionEvidenceReference> Evidence { get; init; } = [];
 }
 
+/// <summary>承载具体题型的模型输出。候选题目的蓝图标识和题型必须与本次请求一致。</summary>
 public abstract record QuestionCandidate
 {
     public required string BlueprintId

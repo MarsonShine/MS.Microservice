@@ -8,6 +8,7 @@ using MS.Microservice.AI.QuestionGeneration.Serialization;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>注册出题流程和默认实现。宿主需提供题型定义，使用默认模型客户端时还需配置聊天服务。</summary>
 public static class QuestionGenerationServiceCollectionExtensions
 {
     public static QuestionGenerationBuilder AddQuestionGeneration(
@@ -44,6 +45,7 @@ public sealed class QuestionGenerationBuilder(IServiceCollection services)
 {
     public IServiceCollection Services { get; } = services;
 
+    /// <summary>将题型定义注册为单例。不同实现须使用不同的题型标识。</summary>
     public QuestionGenerationBuilder AddDefinition<TDefinition>()
         where TDefinition : class, IQuestionDefinition
     {

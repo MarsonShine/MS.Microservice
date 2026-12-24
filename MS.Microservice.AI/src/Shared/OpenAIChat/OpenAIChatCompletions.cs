@@ -12,6 +12,7 @@ using OpenAIResponseFormat = global::OpenAI.Chat.ChatResponseFormat;
 
 namespace MS.Microservice.AI.OpenAI;
 
+/// <summary>通过 OpenAI SDK 的 <see cref="IChatClient"/> 适配器调用 Chat Completions，统一处理拒答和流式终态。</summary>
 // 在进入并发队列前固定本次请求的端点、模型和凭据，重试时不能切换部署。
 internal sealed class OpenAIChatCompletions(Uri endpoint, string modelId, ApiKeyCredential credential,
     string? apiKeyHeader = null, bool useMaxTokens = false)
@@ -82,6 +83,7 @@ internal sealed class OpenAIChatCompletions(Uri endpoint, string modelId, ApiKey
             yield return update;
         }
 
+        // SDK 枚举结束也可能是连接中断。只有显式结束原因或 [DONE] 能证明这条流已结束。
         if (finish is null && !transport.SawDone)
         {
             throw transport.InvalidResponse("stream ended before a completion marker");

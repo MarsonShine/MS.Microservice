@@ -5,9 +5,11 @@ using ChatCall = MS.Microservice.AI.Core.ChatCompletionsProviderBase.ChatCall;
 
 namespace MS.Microservice.AI.OpenAI;
 
+/// <summary>为 Chat Completions 和 Responses 构建共用的聊天选项，保留各协议已设置的原生参数。</summary>
 internal static class OpenAIChatOptions
 {
 #pragma warning disable SCME0001
+    // patch 必须来自传入的 nativeOptions。MEAI 会取回这个对象，SDK 序列化它时才会应用补丁。
     internal static ChatOptions Create(ChatCall call, object nativeOptions, ref JsonPatch patch)
     {
         if (call.Messages.Any(message => message.Role != ChatRole.System && message.Role != ChatRole.User &&

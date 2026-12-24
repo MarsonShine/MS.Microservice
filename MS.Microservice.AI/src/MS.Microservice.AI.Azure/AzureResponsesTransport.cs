@@ -6,6 +6,7 @@ using ChatCall = MS.Microservice.AI.Core.ChatCompletionsProviderBase.ChatCall;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>检查 Azure Responses 的原始事件和响应结构，再根据 SDK 解析出的结果区分完成、截断和拒答。</summary>
 internal sealed class AzureResponsesTransport(ChatCall call) : OpenAITransport(call)
 {
     internal override bool MultilineEvents => true;
@@ -13,6 +14,7 @@ internal sealed class AzureResponsesTransport(ChatCall call) : OpenAITransport(c
     // SDK 会将缺失的集合转为空集合，映射后无法区分缺失字段和合法的空输出。
     internal override void Inspect(ReadOnlyMemory<byte> payload)
     {
+        // Responses 必须收到明确的终态事件。单独的 [DONE] 无法说明生成是完成、截断还是失败。
         if (Call.IsStreaming && payload.Span.SequenceEqual("[DONE]"u8))
         {
             throw InvalidResponse("missing terminal event");

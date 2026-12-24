@@ -4,6 +4,7 @@ using MS.Microservice.AI.Core;
 namespace MS.Microservice.AI.OpenAI;
 
 // 在 SDK 读取 SSE 前限制行长。Chat Completions 以单行交付，Responses 按事件累计 data 长度。
+/// <summary>逐个检查 SSE 事件，再把通过检查的数据作为字节流交给 SDK。</summary>
 internal sealed class OpenAIChatStream : Stream
 {
     private const string DataPrefix = "data:";
@@ -50,6 +51,7 @@ internal sealed class OpenAIChatStream : Stream
             }
             var frame = Encoding.UTF8.GetBytes($"{DataPrefix}{line}{EventEnd}");
             _transport.Inspect(frame.AsMemory()[DataPrefix.Length..^EventEnd.Length]);
+            // Inspect 需要合并后的 JSON。交给 SDK 时要还原每行的 data: 前缀，否则它会忽略续行。
             if (line.Contains('\n'))
             {
                 frame = Encoding.UTF8.GetBytes($"{DataPrefix}{line.Replace("\n", "\ndata:")}{EventEnd}");
@@ -57,6 +59,7 @@ internal sealed class OpenAIChatStream : Stream
             _pending = frame;
         }
 
+        // 只返回当前帧已有的字节。若为填满缓冲区而等下一帧，调用方就无法及时读到首段文本。
         var count = Math.Min(_pending.Length, buffer.Length);
         _pending[..count].CopyTo(buffer);
         _pending = _pending[count..];

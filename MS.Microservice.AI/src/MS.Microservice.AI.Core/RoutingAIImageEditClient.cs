@@ -3,6 +3,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>校验编辑指令、原图和可选蒙版，按解析出的模型选择图像编辑服务。原图与蒙版各自受大小限制。</summary>
 public sealed class RoutingAIImageEditClient : IAIImageEditClient
 {
     private readonly IAIModelResolver _modelResolver;
@@ -22,6 +23,7 @@ public sealed class RoutingAIImageEditClient : IAIImageEditClient
         _pipeline = pipeline;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<AIImageResponse> EditAsync(AIImageEditRequest request, CancellationToken cancellationToken = default)
     {
         AIRequestValidator.ValidateImageEditRequest(request, _payloadLimits?.Value);

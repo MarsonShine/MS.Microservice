@@ -3,6 +3,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>校验文本并路由语音合成请求。启用治理管线时，此入口按零 Token 用量上报，不能据此判断实际费用。</summary>
 public sealed class RoutingAITtsClient : IAITtsClient
 {
     private readonly IAIModelResolver _modelResolver;
@@ -22,6 +23,7 @@ public sealed class RoutingAITtsClient : IAITtsClient
         _pipeline = pipeline;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<AITtsResponse> SynthesizeAsync(AITtsRequest request, CancellationToken cancellationToken = default)
     {
         AIRequestValidator.ValidateTtsRequest(request, _payloadLimits?.Value);

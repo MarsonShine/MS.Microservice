@@ -11,6 +11,9 @@ using MS.Microservice.AI.QuestionGeneration.Serialization;
 
 namespace MS.Microservice.AI.QuestionGeneration.AIChat;
 
+/// <summary>按出题、审查和修复场景调用聊天模型，并按宿主指定的 JSON 契约解析结果。</summary>
+/// <remarks>仅当供应商明确表示不支持当前格式时，才从 JSON Schema 依次降级到 JSON 对象和纯文本。切换格式会发起新的模型请求，
+/// 即使使用纯文本，返回内容也必须满足原来的 JSON 契约。</remarks>
 public sealed class AIChatQuestionModelClient(
     IChatClient chatClient,
     IAIModelResolver modelResolver,
@@ -22,6 +25,7 @@ public sealed class AIChatQuestionModelClient(
     private readonly ConcurrentDictionary<string, StructuredFormatCapability> capabilities =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>根据出题蓝图和上下文生成候选题目，交由后续步骤校验。</summary>
     public Task<QuestionModelResult<QuestionCandidate>> DraftAsync(
         QuestionDraftRequest request,
         CancellationToken cancellationToken) =>
@@ -35,6 +39,7 @@ public sealed class AIChatQuestionModelClient(
             },
             cancellationToken);
 
+    /// <summary>将候选题目、校验结果和评分规则发送给审查模型，返回审查意见。</summary>
     public Task<QuestionModelResult<QuestionEvaluation>> ReviewAsync(
         QuestionReviewRequest request,
         CancellationToken cancellationToken) =>
@@ -52,6 +57,7 @@ public sealed class AIChatQuestionModelClient(
             },
             cancellationToken);
 
+    /// <summary>将问题清单和允许修改的字段发送给修复模型，返回仍需校验的候选题目。</summary>
     public Task<QuestionModelResult<QuestionCandidate>> RepairAsync(
         QuestionRepairRequest request,
         CancellationToken cancellationToken) =>
@@ -90,6 +96,7 @@ public sealed class AIChatQuestionModelClient(
             Scenario = scenario,
             RequestId = $"{request.Blueprint.BlueprintId}:{request.Prompt.Id}"
         };
+        // 此处解析模型只为确定缓存键。不同场景可能共用同一模型，同名模型在不同供应商上的格式支持也可能不同。
         var resolved = modelResolver.ResolveChatModel(options);
         var capabilityKey = $"{resolved.Provider}:{resolved.Model}";
         var capability = capabilities.GetOrAdd(

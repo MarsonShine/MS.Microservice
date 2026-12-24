@@ -2,6 +2,8 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>按能力和名称查找容器中已注册的供应商实现。</summary>
+/// <remarks>同一供应商可以提供多种能力。查找失败时，区分供应商未注册和已注册但缺少所请求的能力。</remarks>
 public sealed class DefaultAIProviderFactory : IAIProviderFactory
 {
     private readonly IReadOnlyDictionary<string, IAIChatProvider> _chatProviders;
@@ -11,6 +13,7 @@ public sealed class DefaultAIProviderFactory : IAIProviderFactory
     private readonly IReadOnlyDictionary<string, IAIImageEditProvider> _imageEditProviders;
     private readonly HashSet<string> _knownProviders;
 
+    /// <summary>按能力分别建立供应商索引，同一能力下的名称忽略大小写后必须唯一。</summary>
     public DefaultAIProviderFactory(
         IEnumerable<IAIChatProvider> chatProviders,
         IEnumerable<IAITtsProvider> ttsProviders,
@@ -43,26 +46,31 @@ public sealed class DefaultAIProviderFactory : IAIProviderFactory
         ];
     }
 
+    /// <inheritdoc/>
     public IAIChatProvider GetRequiredChatProvider(string providerName)
     {
         return GetRequiredProvider(providerName, _chatProviders, AICapability.Chat);
     }
 
+    /// <inheritdoc/>
     public IAITtsProvider GetRequiredTtsProvider(string providerName)
     {
         return GetRequiredProvider(providerName, _ttsProviders, AICapability.Tts);
     }
 
+    /// <inheritdoc/>
     public IAIAsrProvider GetRequiredAsrProvider(string providerName)
     {
         return GetRequiredProvider(providerName, _asrProviders, AICapability.Asr);
     }
 
+    /// <inheritdoc/>
     public IAIImageGenerationProvider GetRequiredImageGenerationProvider(string providerName)
     {
         return GetRequiredProvider(providerName, _imageGenerationProviders, AICapability.ImageGeneration);
     }
 
+    /// <inheritdoc/>
     public IAIImageEditProvider GetRequiredImageEditProvider(string providerName)
     {
         return GetRequiredProvider(providerName, _imageEditProviders, AICapability.ImageEdit);

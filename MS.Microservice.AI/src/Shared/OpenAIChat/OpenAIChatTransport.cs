@@ -4,6 +4,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.OpenAI;
 
+/// <summary>在 SDK 转换 Chat Completions 响应前检查生成错误，并记录本次调用收到的结束信号。</summary>
 internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall call) : OpenAITransport(call)
 {
     private string? _finish;
@@ -42,6 +43,7 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
                 providerRequestId: ProviderRequestId, statusCode: (int)Call.Response!.StatusCode);
         }
         ValidateUsage(root);
+        // 流末的用量帧可以只有 usage 和空 choices。交给 SDK 读取计数，保留先前的结束原因。
         if (Call.IsStreaming && hasChoices && choices.GetArrayLength() == 0)
         {
             return;

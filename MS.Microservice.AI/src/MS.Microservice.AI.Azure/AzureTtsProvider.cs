@@ -5,6 +5,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>选择 Azure 语音合成服务。配置了 Speech 且模型别名为 azure-speech 时使用 Speech，其余请求按 Azure OpenAI 部署路由。</summary>
 internal sealed class AzureTtsProvider(
     IOptions<AzureOptions> azure,
     IOptions<AIOptions> ai,

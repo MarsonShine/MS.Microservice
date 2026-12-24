@@ -5,6 +5,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>将图像生成和编辑请求发往 Azure 部署，两种接口都只接受 Base64 输出配置。</summary>
 internal sealed class AzureImageProvider(
     IHttpClientFactory httpClientFactory,
     IOptions<AIOptions> options,
@@ -22,6 +23,7 @@ internal sealed class AzureImageProvider(
         AIResolvedModel model, string relativePath)
     {
         var deployment = deployments.ResolveDeployment(model);
+        // 部署接口把模型写在路径里，上传字段为 image。v1 接口在正文指定模型，上传字段为 image[]。
         if (deployment.Api is AzureDeploymentApi.Deployment)
         {
             return (deployment.CreateDeploymentRequestTarget(relativePath), null, "image");

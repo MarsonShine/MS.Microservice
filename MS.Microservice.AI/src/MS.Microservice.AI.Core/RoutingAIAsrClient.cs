@@ -3,6 +3,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>在路由语音识别请求前按字节检查音频大小，启用治理管线时使用供应商返回的用量。</summary>
 public sealed class RoutingAIAsrClient : IAIAsrClient
 {
     private readonly IAIModelResolver _modelResolver;
@@ -22,6 +23,7 @@ public sealed class RoutingAIAsrClient : IAIAsrClient
         _pipeline = pipeline;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<AIAsrResponse> RecognizeAsync(AIAsrRequest request, CancellationToken cancellationToken = default)
     {
         AIRequestValidator.ValidateAsrRequest(request, _payloadLimits?.Value);

@@ -8,6 +8,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace MS.Microservice.AI.QuestionGeneration.Serialization;
 
+/// <summary>用同一份序列化配置生成出题 Schema 并读写 JSON。读取时区分属性名大小写，拒绝未知字段。</summary>
 public sealed class SystemTextJsonQuestionContract : IQuestionJsonContract
 {
     private readonly ConcurrentDictionary<Type, JsonElement> schemas = new();
@@ -29,18 +30,21 @@ public sealed class SystemTextJsonQuestionContract : IQuestionJsonContract
         serializerOptions.MakeReadOnly();
     }
 
+    /// <summary>按响应类型缓存 Schema。将每层对象的已声明属性列为必填，并禁止附加属性。</summary>
     public JsonElement GetStrictSchema(Type responseType)
     {
         ArgumentNullException.ThrowIfNull(responseType);
         return schemas.GetOrAdd(responseType, CreateStrictSchema);
     }
 
+    /// <summary>按值的运行时类型生成 JSON，保留具体题型定义的字段。</summary>
     public string Serialize(object value)
     {
         ArgumentNullException.ThrowIfNull(value);
         return JsonSerializer.Serialize(value, value.GetType(), serializerOptions);
     }
 
+    /// <summary>将单个 JSON 根值解析为指定类型。代码围栏、额外的根内容或空结果会引发 <see cref="JsonException"/>。</summary>
     public object Deserialize(string response, Type responseType)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(response);

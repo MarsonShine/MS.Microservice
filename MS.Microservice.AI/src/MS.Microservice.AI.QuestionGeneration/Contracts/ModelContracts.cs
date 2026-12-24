@@ -34,6 +34,7 @@ public sealed record QuestionModelCallMetadata(
     public int TotalTokens => InputTokens + OutputTokens;
 }
 
+/// <summary>返回一次模型调用的结果和用量。只有包含有效值且没有失败记录时，<c>IsSuccess</c> 才为真。</summary>
 public sealed record QuestionModelResult<T>(
     T? Value,
     QuestionModelCallMetadata Metadata,
@@ -122,6 +123,7 @@ public sealed record QuestionRepairRequest : QuestionModelRequest
     }
 }
 
+/// <summary>提供出题、审查和修复三个模型入口。调用失败时通过结果报告原因和可用的用量信息。</summary>
 public interface IQuestionModelClient
 {
     Task<QuestionModelResult<QuestionCandidate>> DraftAsync(

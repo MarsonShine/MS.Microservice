@@ -5,6 +5,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>校验 Azure 资源和部署，并按运行时的路由规则检查每个 Azure 场景是否有可用目标。</summary>
 internal sealed class AzureOptionsValidator(IOptions<AzureOptions> azure) : IValidateOptions<AIOptions>
 {
     public ValidateOptionsResult Validate(string? name, AIOptions options)
@@ -52,6 +53,7 @@ internal sealed class AzureOptionsValidator(IOptions<AzureOptions> azure) : IVal
             }
 
             var alias = getModel(model);
+            // Speech 使用独立的语音资源。只有配置了该资源并命中保留别名时，才跳过部署查找。
             var isSpeech = capability is AICapability.Tts && azure.Value.Cloud.Tts is not null
                 && AzureSpeechTtsOptions.IsSpeechModel(alias);
             if (!enabled || !Supports(capability)

@@ -8,6 +8,8 @@ using MS.Microservice.AI.OpenAI;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>根据 Azure 部署选择 Chat Completions 或 Responses，使用该部署所属资源的密钥发送请求。</summary>
+/// <remarks>普通和流式调用都在进入并发队列前解析一次部署。重试沿用该部署，避免切换资源或协议。</remarks>
 internal sealed class AzureChatProvider(
     IHttpClientFactory httpClientFactory,
     IOptions<AIOptions> options,

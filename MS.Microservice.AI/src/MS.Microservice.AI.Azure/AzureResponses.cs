@@ -12,6 +12,7 @@ namespace MS.Microservice.AI.Azure;
 
 // OpenAI 2.15 的 Responses 客户端和 MEAI 适配入口仍标记为实验性。
 #pragma warning disable OPENAI001
+/// <summary>通过 MEAI 调用 Azure Responses，并根据 SDK 原生响应或终态事件确定结束原因和用量。</summary>
 internal sealed class AzureResponses(AzureDeploymentTarget target)
 {
     private readonly Uri _endpoint = target.ApiBase;
@@ -107,6 +108,7 @@ internal sealed class AzureResponses(AzureDeploymentTarget target)
 
             var finish = transport.Finish(result);
             model = result.Model ?? model;
+            // 终态可能携带完整答案。仅在未交付过文本增量时使用它，避免将已输出的内容重复拼接。
             if (!emitted && result.GetOutputText() is { Length: > 0 } text)
             {
                 yield return ChatResult.Update(call.ProviderName, model, transport.ProviderRequestId, transport.ResponseId, text);

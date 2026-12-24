@@ -69,6 +69,7 @@ internal sealed class AISecretProviderOptionsValidator : IValidateOptions<AISecr
     }
 }
 
+// 聊天、语音合成和图像提示按字符计数。上传的音频、图片和蒙版按字节计数，图片和蒙版各有上限。
 internal sealed class AIPayloadLimitOptionsValidator : IValidateOptions<AIPayloadLimitOptions>
 {
     public ValidateOptionsResult Validate(string? name, AIPayloadLimitOptions options)

@@ -4,6 +4,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>按能力和模型别名查找已启用的 Azure 部署及其所属资源。</summary>
 internal sealed class AzureDeploymentRouter(IOptions<AzureOptions> azure, IOptions<AIOptions> ai)
 {
     public OpenAICompatibleRequestTarget Resolve(AIResolvedModel model, string relativePath)
@@ -30,6 +31,7 @@ internal sealed class AzureDeploymentRouter(IOptions<AzureOptions> azure, IOptio
             _ => (null, null),
         };
 
+        // 配置了对应的 AzureCloud 分组后，该能力只查此分组。别名缺失或资源禁用时不能转发到其他资源。
         if (cloud.Group is { } group)
         {
             return group.Models.TryGetValue(model, out var deployment) && deployment.Enabled && deployment.Resource is not null
@@ -50,6 +52,7 @@ internal sealed class AzureDeploymentRouter(IOptions<AzureOptions> azure, IOptio
                 continue;
             }
 
+            // 候选顺序表示部署优先级。请求发送失败后不会继续尝试下一项。
             foreach (var candidate in candidates)
             {
                 if (candidate.Enabled && candidate.Resource is not null
@@ -76,6 +79,7 @@ internal sealed class AzureDeploymentRouter(IOptions<AzureOptions> azure, IOptio
     }
 }
 
+/// <summary>将部署名和协议与对应资源的地址、密钥配对，供同一次调用的各次尝试使用。</summary>
 internal readonly record struct AzureDeploymentTarget(
     AzureDeploymentOptions Deployment, AzureResourceOptions Resource, AzureDeploymentApi? DefaultApi = null)
 {

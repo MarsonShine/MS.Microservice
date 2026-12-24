@@ -10,6 +10,9 @@ using MS.Microservice.Threading;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>为 Chat Completions 和 Azure Responses 管理一次聊天调用的并发名额、计时和响应释放。</summary>
+/// <remarks>派生类选择协议和部署。协议适配器通过 <see cref="ChatCall"/> 发送请求，
+/// 重试范围止于该对象返回 HTTP 响应。此后解析失败或流中断都不会重发请求。</remarks>
 internal abstract partial class ChatCompletionsProviderBase
 {
     private readonly IHttpClientFactory _httpClientFactory;
@@ -114,6 +117,7 @@ internal abstract partial class ChatCompletionsProviderBase
         using var lease = await _concurrencyGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
         var startedAt = TimeProvider.GetTimestamp();
         using var activity = StartActivity(model, request, isStreaming: true);
+        // 排队结束后才开始计时。这个时限覆盖握手、重试等待和后续读流，收到首段文本也不会重新计时。
         using var timeout = new CancellationTokenSource(model.Timeout, TimeProvider);
         using var streamCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         var call = new ChatCall(this, model, messages, request, isStreaming: true);
@@ -154,6 +158,7 @@ internal abstract partial class ChatCompletionsProviderBase
             }
             if (call.Response is { } response)
             {
+                // 读取失败时保留原异常。正常读完或调用方提前退出时，释放失败仍须告知调用方。
                 DisposeResponse(response, preserveFailure: readFailed);
             }
 
@@ -224,6 +229,8 @@ internal abstract partial class ChatCompletionsProviderBase
             get; private set;
         }
 
+        /// <summary>为每次尝试重新创建请求，检查 HTTP 状态并返回成功响应。</summary>
+        /// <remarks>成功的流式响应只读到响应头，后续由协议适配器边读边检查。原始响应由外层调用统一释放。</remarks>
         public Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> createRequest, CancellationToken cancellationToken)
             => AIHttpExecution.ExecuteAsync(provider.Name, AICapability.Chat, Model, Request.RequestId, provider.TimeProvider,
                 async token =>

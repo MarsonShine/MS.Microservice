@@ -5,6 +5,7 @@ using MS.Microservice.AI.Core;
 namespace MS.Microservice.AI.OpenAI;
 
 // 每次调用独享响应标识和流状态。实际连接由命名客户端管理，所有物理重试都经过 ChatCall。
+/// <summary>将 SDK 生成的 HTTP 请求交给 Core 执行，并在 SDK 解析前检查响应正文或流式事件。</summary>
 internal abstract class OpenAITransport(ChatCompletionsProviderBase.ChatCall call)
     : HttpMessageHandler
 {
@@ -17,6 +18,7 @@ internal abstract class OpenAITransport(ChatCompletionsProviderBase.ChatCall cal
     internal string? ProviderRequestId => _headerRequestId ?? ResponseId;
     internal virtual bool MultilineEvents => false;
     protected ChatCompletionsProviderBase.ChatCall Call => call;
+    /// <summary>检查完整的 JSON 正文或单个 SSE 事件的数据。抛出异常会阻止 SDK 交付这段内容。</summary>
     internal abstract void Inspect(ReadOnlyMemory<byte> payload);
     internal bool SawDone
     {
@@ -25,6 +27,7 @@ internal abstract class OpenAITransport(ChatCompletionsProviderBase.ChatCall cal
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // HttpRequestMessage 只能发送一次。只读取一次 SDK 生成的正文，每次尝试都用相同字节创建新请求。
         var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         var response = await call.SendAsync(() => CreateAttempt(request, body), cancellationToken).ConfigureAwait(false);
         _headerRequestId = AIProviderErrors.GetProviderRequestId(response);

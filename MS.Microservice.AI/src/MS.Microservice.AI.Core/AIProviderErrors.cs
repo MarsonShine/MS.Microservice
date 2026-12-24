@@ -6,6 +6,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>将非成功 HTTP 响应映射为 AI 异常，供执行层判断是否重试、业务层判断能否切换输出格式。</summary>
 internal static class AIProviderErrors
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);

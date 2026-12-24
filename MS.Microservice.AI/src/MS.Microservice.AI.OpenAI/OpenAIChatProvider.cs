@@ -4,6 +4,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.OpenAI;
 
+/// <summary>使用 OpenAI 的 Chat Completions 协议。配置自定义端点时，该端点也须支持 <c>max_completion_tokens</c>。</summary>
 internal sealed class OpenAIChatProvider(
     IHttpClientFactory httpClientFactory,
     IOptions<AIOptions> options,

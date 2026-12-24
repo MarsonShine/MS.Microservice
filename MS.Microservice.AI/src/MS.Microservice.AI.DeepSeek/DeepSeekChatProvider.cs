@@ -5,6 +5,7 @@ using MS.Microservice.AI.OpenAI;
 
 namespace MS.Microservice.AI.DeepSeek;
 
+/// <summary>通过 OpenAI SDK 调用 DeepSeek 的聊天接口。生成中断的结束原因由 <c>OpenAIChatTransport</c> 在 SDK 解析前识别。</summary>
 internal sealed class DeepSeekChatProvider(
     IHttpClientFactory httpClientFactory,
     IOptions<AIOptions> options,

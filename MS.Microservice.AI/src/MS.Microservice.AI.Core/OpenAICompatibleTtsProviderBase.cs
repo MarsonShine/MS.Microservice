@@ -4,6 +4,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>使用已解析的音色合成语音。未指定格式时请求 MP3，响应缺少媒体类型时按请求格式推断。</summary>
 internal abstract class OpenAICompatibleTtsProviderBase : OpenAICompatibleMediaProviderBase, IAITtsProvider
 {
     protected OpenAICompatibleTtsProviderBase(
