@@ -10,6 +10,45 @@ public sealed class WriteRecoveryTests
     private static readonly AgentIdentity Actor = new("tenant", "buyer", "agent");
 
     [DatabaseFact]
+    public async Task FailedDecisionPreservesCheckpointAndCancellationClearsIt()
+    {
+        await using var db = DatabaseFactAttribute.Open();
+        var store = new PostgresRunStore(db);
+        var id = Guid.NewGuid().ToString("N");
+        var provider = new Provider(id);
+        var manager = new AgentIdentity("tenant", "reviewer", "approval");
+        var host = provider.Open(store, true);
+        var start = await host.StartAsync(id, "private-goal", "1");
+        await host.RunAsync(id, start.Version);
+        var preview = await host.GetApprovalAsync(id, manager);
+        var key = preview.Request.Scope;
+        var pending = (await store.ReadAsync(key, default))!;
+        Assert.NotNull(pending.Checkpoint);
+        Assert.DoesNotContain("private-goal", pending.Checkpoint);
+
+        await using var command = db.CreateCommand("""
+            INSERT INTO agent_harness.events(run_key, version, summary) VALUES ($1, $2, '{}')
+            """);
+        command.Parameters.AddWithValue(key.StorageId());
+        command.Parameters.AddWithValue(pending.Version + 1);
+        await command.ExecuteNonQueryAsync();
+        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+            host.DecideAsync(id, manager, preview, ApprovalChoice.Approve));
+        Assert.Equal(Npgsql.PostgresErrorCodes.UniqueViolation, error.SqlState);
+        Assert.Equal(pending, await store.ReadAsync(key, default));
+
+        command.CommandText = "DELETE FROM agent_harness.events WHERE run_key = $1 AND version = $2";
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+        var paused = await provider.Open(store, true).PauseAsync(id, pending.Version);
+        Assert.Equal(pending.Checkpoint, (await store.ReadAsync(key, default))!.Checkpoint);
+        var cancelled = await provider.Open(store, true).CancelAsync(id, paused.Version);
+        Assert.Equal(RunStatus.Cancelled, cancelled.Status);
+        Assert.Null((await store.ReadAsync(key, default))!.Checkpoint);
+        Assert.Equal(RunStatus.Cancelled, (await provider.Open(store, true).RunAsync(id, cancelled.Version)).Status);
+        Assert.Equal(0, provider.Calls());
+    }
+
+    [DatabaseFact]
     public async Task ApprovalAndManualReviewRemainAuditableAfterThePayloadExpires()
     {
         await using var db = DatabaseFactAttribute.Open();

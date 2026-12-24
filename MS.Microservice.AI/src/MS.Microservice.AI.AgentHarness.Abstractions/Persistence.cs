@@ -112,7 +112,9 @@ public interface IAuditAccess
 }
 
 /// <summary>存储层原样保存内核生成的私有数据。业务接口只应返回经过授权的 RunSnapshot。</summary>
-public sealed record StoredRun(long Version, string Payload, DateTimeOffset? ExpiresAt);
+/// <remarks>WorkflowVersion 标识工作流定义。Checkpoint 只在等待外部回复时存在，必须和同一版本的快照及事件一起提交或清除。</remarks>
+public sealed record StoredRun(long Version, string Payload, DateTimeOffset? ExpiresAt,
+    string? WorkflowVersion, string? Checkpoint);
 
 /// <summary>同时保存任务快照和事件，确保其他进程能看到同一版本的进度、用量和执行者。</summary>
 public interface IRunStore

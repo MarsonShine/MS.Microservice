@@ -12,7 +12,7 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
     public async ValueTask<StoredRun?> ReadAsync(RunKey key, CancellationToken token)
     {
         await using var command = source.CreateCommand("""
-            SELECT version, payload, expires_at
+            SELECT version, payload, expires_at, workflow_version, checkpoint
             FROM agent_harness.runs WHERE run_key = $1 AND payload IS NOT NULL
             """);
         command.Parameters.AddWithValue(key.StorageId());
@@ -23,7 +23,8 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
         }
 
         return new StoredRun(reader.GetInt64(0), reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2));
+            reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2),
+            reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4));
     }
 
     /// <summary>在版本匹配时，将任务快照和事件一起提交到 PostgreSQL。</summary>
@@ -37,6 +38,7 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
             throw new InvalidOperationException("运行快照和事件必须在调用方事务之外提交。");
         }
 
+        ArgumentException.ThrowIfNullOrWhiteSpace(next.WorkflowVersion);
         if (next.Version != checked(expectedVersion + 1) || entry.Version != next.Version)
         {
             throw new ArgumentException("快照与事件必须同时递增一个版本。");
@@ -45,12 +47,12 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
         // 只有成功更新快照的请求才能追加事件。把两次写入放在同一条 SQL 里，事件插入失败时快照也会回滚。
         var change = expectedVersion == 0
             ? """
-              INSERT INTO agent_harness.runs(run_key, version, payload, expires_at)
-              VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+              INSERT INTO agent_harness.runs(run_key, version, payload, expires_at, workflow_version, checkpoint)
+              VALUES ($1, $2, $3, $4, $6, $7) ON CONFLICT DO NOTHING
               """
             : """
-              UPDATE agent_harness.runs SET version = $2, payload = $3, expires_at = $4
-              WHERE run_key = $1 AND version = $6 AND payload IS NOT NULL
+              UPDATE agent_harness.runs SET version = $2, payload = $3, expires_at = $4, checkpoint = $7
+              WHERE run_key = $1 AND version = $8 AND workflow_version = $6 AND payload IS NOT NULL
               """;
         await using var command = source.CreateCommand($"""
             WITH saved AS ({change} RETURNING run_key, version)
@@ -62,6 +64,8 @@ public sealed class PostgresRunStore(NpgsqlDataSource source) : IRunStore
         command.Parameters.AddWithValue(next.Payload);
         command.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, (object?)next.ExpiresAt ?? DBNull.Value);
         command.Parameters.AddWithValue(JsonSerializer.Serialize(entry));
+        command.Parameters.AddWithValue(next.WorkflowVersion);
+        command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)next.Checkpoint ?? DBNull.Value);
         if (expectedVersion > 0)
         {
             command.Parameters.AddWithValue(expectedVersion);

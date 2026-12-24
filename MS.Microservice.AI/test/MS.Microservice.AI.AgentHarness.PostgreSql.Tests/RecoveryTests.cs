@@ -25,6 +25,27 @@ public sealed class RecoveryTests
     private static string NewId() => Guid.NewGuid().ToString("N");
 
     [DatabaseFact]
+    public async Task WorkflowVersionChangePreventsResumeAfterPause()
+    {
+        await using var db = DatabaseFactAttribute.Open();
+        var id = NewId();
+        var probe = new Probe();
+        var start = await probe.Open(db).StartAsync(id, "goal", "1");
+        var paused = await probe.Open(db).PauseAsync(id, start.Version);
+        Assert.Equal(RunStatus.Paused, (await probe.Open(db).GetAsync(id)).Status);
+        await using var command = db.CreateCommand("""
+            UPDATE agent_harness.runs SET workflow_version = 'different' WHERE run_key = $1
+            """);
+        var key = new RunKey("probe", Actor, id);
+        command.Parameters.AddWithValue(key.StorageId());
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => probe.Open(db).ResumeAsync(id, paused.Version));
+        Assert.Equal(paused.Version, (await new PostgresRunStore(db).ReadAsync(key, default))!.Version);
+        Assert.Equal(0, probe.Calls);
+    }
+
+    [DatabaseFact]
     public async Task ForcedExitKeepsTheReservedBudget()
     {
         await using var db = DatabaseFactAttribute.Open();

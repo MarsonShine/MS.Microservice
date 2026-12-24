@@ -45,7 +45,7 @@ internal sealed record RunState(
     Execution? Owner = null,
     bool Paused = false,
     bool CancelRequested = false,
-    ApprovalWait? Wait = null)
+    [property: System.Text.Json.Serialization.JsonIgnore] ApprovalWait? Wait = null)
 {
     public AgentInputReference? Input
     {

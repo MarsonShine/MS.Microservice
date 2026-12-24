@@ -55,6 +55,22 @@ public sealed class RunControlTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("other-workflow")]
+    public async Task MissingOrDifferentWorkflowVersionCannotAdvance(string? definition)
+    {
+        var start = await Open().StartAsync(Id, Goal, "1");
+        var key = new RunKey("test", Actor, Id);
+        var path = directory.SnapshotPath(key);
+        var file = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+        file["State"]!["WorkflowVersion"] = definition;
+        await File.WriteAllTextAsync(path, file.ToJsonString());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => Open().RunAsync(Id, start.Version));
+        Assert.Single(await directory.Open().ReadEventsAsync(key, long.MaxValue, default));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task LocalReadersWaitForTheSameRunLockAndObserveCancellation(bool events)

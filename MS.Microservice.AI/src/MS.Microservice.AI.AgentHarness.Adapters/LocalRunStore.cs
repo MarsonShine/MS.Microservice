@@ -38,6 +38,7 @@ public sealed class LocalRunStore : IRunStore
     public async ValueTask<bool> TryCommitAsync(RunKey key, long expectedVersion, StoredRun next,
         RunEvent entry, CancellationToken token)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(next.WorkflowVersion);
         if (next.Version != checked(expectedVersion + 1) || entry.Version != next.Version)
         {
             throw new ArgumentException("快照与事件必须同时递增一个版本。");
@@ -46,7 +47,8 @@ public sealed class LocalRunStore : IRunStore
         var path = PathFor(key);
         await using var lease = await LockAsync(path + ".lock", token).ConfigureAwait(false);
         var previous = await ReadLockedAsync(path, token).ConfigureAwait(false);
-        if ((previous?.State.Version ?? 0) != expectedVersion)
+        if ((previous?.State.Version ?? 0) != expectedVersion ||
+            previous is not null && previous.State.WorkflowVersion != next.WorkflowVersion)
         {
             return false;
         }

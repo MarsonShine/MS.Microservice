@@ -37,6 +37,8 @@ if ($summary.outcome -ne 'Completed' -or $summary.Counters.total -ne $cases.Coun
 
 # 逐项核对关键故障场景，新增用例不能抵消原有场景的缺失。
 $required = @(
+    'RecoveryTests.WorkflowVersionChangePreventsResumeAfterPause'
+    'WriteRecoveryTests.FailedDecisionPreservesCheckpointAndCancellationClearsIt'
     'RecoveryTests.ForcedExitKeepsTheReservedBudget'
     'RecoveryTests.ConcurrentStartsAndClaimsHaveOneWinnerAndLateRepliesCannotReplaceItsSuccessor'
     'RecoveryTests.RejectedEventInsertRollsBackClaimAndLeavesToolUncalled'

@@ -44,20 +44,19 @@ public sealed class ApprovalTests : IApprovalGate, IDisposable
         var preview = await RequestAsync();
         var file = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(scenario.SnapshotPath))!;
         var state = file["State"]!;
-        var payload = System.Text.Json.Nodes.JsonNode.Parse(state["Payload"]!.GetValue<string>())!;
-        var wait = payload["Wait"]!;
+        var wait = System.Text.Json.Nodes.JsonNode.Parse(state["Checkpoint"]!.GetValue<string>())!;
         Assert.Equal(preview.ApprovalId, wait["ApprovalId"]!.GetValue<Guid>());
         Assert.DoesNotContain(preview.Request.Plan.Preview, wait["Payload"]!.ToJsonString());
         if (missing)
         {
-            payload["Wait"] = null;
+            state["Checkpoint"] = null;
         }
         else
         {
             wait["RequestId"] = Guid.NewGuid().ToString();
+            state["Checkpoint"] = wait.ToJsonString();
         }
 
-        state["Payload"] = payload.ToJsonString();
         await File.WriteAllTextAsync(scenario.SnapshotPath, file.ToJsonString());
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             Open().DecideAsync(Id, Reviewer, preview, ApprovalChoice.Approve));

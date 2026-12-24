@@ -5,7 +5,7 @@ namespace MS.Microservice.AI.AgentHarness.PostgreSql;
 /// <summary>由独立的迁移命令调用。业务运行账号无需建表权限。</summary>
 public sealed class AgentDatabaseMigrator(NpgsqlDataSource source)
 {
-    /// <summary>创建缺少的 PostgreSQL 架构、表和索引，已有的对象保持不变。</summary>
+    /// <summary>创建缺少的架构、表和索引，并为运行记录补充工作流版本和检查点列。</summary>
     /// <remarks>部署时可重复执行，应用启动时无需调用。</remarks>
     public async Task MigrateAsync(CancellationToken token = default)
     {
@@ -17,6 +17,9 @@ public sealed class AgentDatabaseMigrator(NpgsqlDataSource source)
                 payload text,
                 expires_at timestamptz
             );
+            ALTER TABLE agent_harness.runs
+                ADD COLUMN IF NOT EXISTS workflow_version text,
+                ADD COLUMN IF NOT EXISTS checkpoint text;
             CREATE TABLE IF NOT EXISTS agent_harness.events (
                 run_key text NOT NULL REFERENCES agent_harness.runs(run_key),
                 version bigint NOT NULL,
@@ -34,7 +37,7 @@ public sealed class AgentDatabaseMigrator(NpgsqlDataSource source)
     public async Task<int> PurgeExpiredAsync(CancellationToken token = default)
     {
         await using var command = source.CreateCommand("""
-            UPDATE agent_harness.runs SET payload = NULL
+            UPDATE agent_harness.runs SET payload = NULL, checkpoint = NULL
             WHERE expires_at <= CURRENT_TIMESTAMP AND payload IS NOT NULL
             """);
         return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);

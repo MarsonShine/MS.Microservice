@@ -29,6 +29,10 @@
 dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Release -- migrate
 ```
 
+切换到 MAF 前先停止旧执行者，核对仍在途的订单、审批和费用。禁止新旧宿主共同写入同一存储。显式迁移会增加 `workflow_version` 和 `checkpoint` 两列，保留旧记录及请求键，不导入历史运行。本地文件采用相同约束。工作流版本缺失或不符时，读取运行会抛出 `InvalidDataException`。请保留原始记录供核对，切勿补写版本、清空请求键或改用新键重发未确认订单。
+
+等待审批时，MAF 检查点随快照和事件一起提交。暂停保留待回复请求，决定或取消后清除。普通单步执行结束时没有待回复消息，后续从最近提交的业务状态启动。进程中断后先检查执行归属和原操作回执，不能把检查点当作下单成功或失败的凭据。
+
 宿主提供 `NpgsqlDataSource`、`PostgresRunStore`、已认证的 `AgentIdentity` 和 `AgentDefinition`，用它们创建 [AgentKernel](src/MS.Microservice.AI.AgentHarness/AgentKernel.cs)。应用账号需要读取和更新运行表、插入新运行及读写追加日志的权限。禁止业务调用方直连存储。快照包含目标、观察结果和冻结的写入请求，需限制数据库和备份的访问范围。按版本加载的输入只保存引用，原文由宿主管理。终态快照默认保留 30 天，使用迁移命令的 `purge-expired` 参数清除过期内容，保留请求键与审计摘要。离线示例可以用 `LocalRunStore`，仅限单机、受限目录和模拟数据，文件需由宿主管理清理。
 
 1. 用 `StartAsync(requestId, goal, inputVersion)` 启动。同一请求键只对应一份输入。需要核对原件时配置 `LoadInput`，使用 `StartWithInputAsync` 绑定版本和内容标识。提示词、策略、脚本或验收器变化时必须更新领域版本。路由、工具版本或预算不兼容时，恢复会返回 `Incompatible`，请使用原配置处理。
