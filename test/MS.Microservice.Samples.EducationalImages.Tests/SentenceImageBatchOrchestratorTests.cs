@@ -13,6 +13,146 @@ public sealed class SentenceImageBatchOrchestratorTests
     // GenerateBatchAsync
     // ═══════════════════════════════════════════════════════════════
 
+    [Theory]
+    [InlineData("success", 1, 2, "B")]
+    [InlineData("low", 2, 1, "A1")]
+    [InlineData("missing", 1, 2, "A1")]
+    [InlineData("reuse", 1, 2, "A1")]
+    [InlineData("no-first", 3, 0, null)]
+    [InlineData("no-client", 3, 0, null)]
+    public async Task ThirdRowUsesOnlyTheLastUsableEdit(string mode, int generated, int edited, string? source)
+    {
+        var group = ThreeRows(1);
+        if (mode == "low")
+        {
+            group.Members[1].EditDelta!.Confidence = 0.05;
+        }
+
+        var client = new RecordingClient(mode);
+        var batch = CreateBatchOrchestrator(new FakeSceneGroupingAgent(new SceneGroupingResult
+        {
+            Groups = [group],
+            UncertainRowIds = []
+        }), client, mode == "no-client" ? null : client);
+        var results = await batch.GenerateBatchAsync(Rows(3));
+
+        Assert.Equal([1L, 2L, 3L], results.Select(r => r.RowId));
+        Assert.All(results, result => Assert.Equal(group.Confidence, result.ContextConfidence));
+        Assert.Equal(generated, client.Generated);
+        Assert.Equal(edited, client.Sources.Count);
+        Assert.Equal(mode == "reuse", results[1].ReusedSourceImage);
+        Assert.Equal(source, results[2].ReferenceImageUrl);
+        Assert.Equal(source is not null, results[2].UsedReferenceEdit);
+        if (source is not null)
+        {
+            Assert.Equal(source, client.Sources[^1]);
+            Assert.Equal("A1", client.Sources[0]);
+        }
+    }
+
+    [Fact]
+    public async Task GroupsProcessTheirOwnRowsAndReturnOriginalOrder()
+    {
+        var client = new RecordingClient("success");
+        var batch = CreateBatchOrchestrator(new FakeSceneGroupingAgent(new SceneGroupingResult
+        {
+            Groups = [ThreeRows(4), ThreeRows(1)],
+            UncertainRowIds = []
+        }), client, client);
+        var results = await batch.GenerateBatchAsync(Rows(6));
+        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L], results.Select(r => r.RowId));
+        Assert.Equal(["A1", "B", "A2", "B"], client.Sources);
+        Assert.Equal(2, client.Generated);
+        Assert.Equal("A2", results[1].ReferenceImageUrl);
+        Assert.Equal("A1", results[4].ReferenceImageUrl);
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("failure")]
+    public async Task CancellationOrGenerationFailureStopsTheBatch(string mode)
+    {
+        var client = new RecordingClient(mode);
+        var batch = CreateBatchOrchestrator(new FakeSceneGroupingAgent(new SceneGroupingResult
+        {
+            Groups = [ThreeRows(1)],
+            UncertainRowIds = []
+        }), client, client);
+
+        if (mode == "cancel")
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => batch.GenerateBatchAsync(Rows(3)));
+            Assert.Single(client.Sources);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<IOException>(() => batch.GenerateBatchAsync(Rows(3)));
+            Assert.Empty(client.Sources);
+        }
+
+        Assert.Equal(1, client.Generated);
+    }
+
+    private static WordImageRow[] Rows(int count) =>
+        [.. Enumerable.Range(1, count).Select(id => new WordImageRow { RowId = id, OrderIndex = id, English = "box" })];
+
+    private static VisualContextGroup ThreeRows(int start) => new()
+    {
+        GroupId = $"group-{start}",
+        GroupType = "object_drill",
+        Confidence = 0.93,
+        RowIds = [start + 2, start, start + 1],
+        Members = [new() { RowId = start }, Delta(start + 1), Delta(start + 2)]
+    };
+
+    private static VisualContextMember Delta(int id) => new()
+    {
+        RowId = id,
+        EditDelta = new SentenceImageEditDelta
+        {
+            RowId = id,
+            ReferenceRowId = id - 1,
+            Confidence = 0.95,
+            Operations = [new() { Operation = "replace", From = "box", To = "apple" }]
+        }
+    };
+
+    private sealed class RecordingClient(string mode) : IAIImageGenerationClient, IReferenceImageEditClient
+    {
+        public int Generated;
+        public readonly List<string> Sources = [];
+
+        public ValueTask<AIImageResponse> GenerateAsync(AIImageGenerationRequest request, CancellationToken ct = default)
+        {
+            Generated++;
+            if (mode == "failure")
+            {
+                throw new IOException();
+            }
+
+            return Reply(mode == "no-first" && Generated == 1 ? null : $"A{Generated}");
+        }
+
+        public ValueTask<AIImageResponse> EditReferenceAsync(ReferenceImageEditRequest request, CancellationToken ct = default)
+        {
+            Sources.Add(request.ReferenceImageUrl);
+            return (mode, Sources.Count) switch
+            {
+                ("cancel", _) => throw new OperationCanceledException(),
+                ("reuse", 1) => throw new InvalidOperationException(),
+                ("missing", 1) => Reply(null),
+                _ => Reply("B")
+            };
+        }
+
+        private static ValueTask<AIImageResponse> Reply(string? url) => ValueTask.FromResult(new AIImageResponse
+        {
+            Provider = "fake",
+            Model = "fake",
+            Images = [new() { Url = url }]
+        });
+    }
+
     [Fact]
     public async Task GenerateBatchAsync_IneligibleGroup_ShouldGenerateAllIndependently()
     {

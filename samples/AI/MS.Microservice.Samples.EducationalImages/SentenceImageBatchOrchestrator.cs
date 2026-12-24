@@ -1,258 +1,172 @@
+using Microsoft.Agents.AI.Workflows;
+using Microsoft.Extensions.Logging;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.Samples.EducationalImages.Building;
 using MS.Microservice.Samples.EducationalImages.Models;
-using Microsoft.Extensions.Logging;
 
 namespace MS.Microservice.Samples.EducationalImages;
 
-/// <summary>
-/// Orchestrates batch sentence-image generation with scene-grouping awareness
-/// and reference-image edit continuity. Processes groups sequentially within
-/// each group to ensure visual consistency, while eligible groups use
-/// reference-image editing for smooth transitions.
-/// </summary>
-public class SentenceImageBatchOrchestrator
+/// <summary>按场景分组生成句子配图，每组独立维护参考图。</summary>
+public class SentenceImageBatchOrchestrator(
+    ISceneGroupingAgent sceneGroupingAgent,
+    ImageGenerationOrchestrator generationOrchestrator,
+    ILogger<SentenceImageBatchOrchestrator> logger)
 {
-    private readonly ISceneGroupingAgent sceneGroupingAgent;
-    private readonly ImageGenerationOrchestrator generationOrchestrator;
-    private readonly ILogger<SentenceImageBatchOrchestrator> logger;
+    private static readonly Workflow Graph = Build();
 
-    public SentenceImageBatchOrchestrator(
-        ISceneGroupingAgent sceneGroupingAgent,
-        ImageGenerationOrchestrator generationOrchestrator,
-        ILogger<SentenceImageBatchOrchestrator> logger)
-    {
-        this.sceneGroupingAgent = sceneGroupingAgent;
-        this.generationOrchestrator = generationOrchestrator;
-        this.logger = logger;
-    }
-
-    /// <summary>
-    /// Generates images for a batch of rows, respecting scene grouping and
-    /// applying reference-image editing for eligible groups.
-    /// </summary>
+    /// <summary>按组内顺序生成或编辑图片，按原行的 OrderIndex 返回结果。</summary>
+    /// <remarks>独立生成的补图不会替换组内参考图。取消后不再请求下一张图片。</remarks>
     public async Task<IReadOnlyList<SentenceImageBatchGenerationResult>> GenerateBatchAsync(
         IReadOnlyList<WordImageRow> rows,
         AIImageGenerationRequest? generationOverrides = null,
         ImageEditGenerationOverrides? editOverrides = null,
         CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (rows.Count == 0)
         {
             return [];
         }
 
-        // Step 1: Group rows into visual context groups
-        var groupingResult = await sceneGroupingAgent.GroupAsync(rows, ct).ConfigureAwait(false);
-        var groups = groupingResult.Groups;
-
-        // Build lookup from row to group for confidence info, and order index for final sort
-        var rowConfidence = new Dictionary<long, double>();
-        var rowOrder = new Dictionary<long, int>();
-        foreach (var row in rows)
+        var groups = await sceneGroupingAgent.GroupAsync(rows, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        var batch = new Batch(generationOrchestrator, logger, generationOverrides, editOverrides, ct);
+        var byId = rows.ToLookup(row => row.RowId);
+        foreach (var group in groups.Groups)
         {
-            rowOrder[row.RowId] = row.OrderIndex;
-        }
-        foreach (var group in groups)
-        {
-            foreach (var rowId in group.RowIds)
+            var members = group.RowIds.Select(id => byId[id].FirstOrDefault()).OfType<WordImageRow>()
+                .OrderBy(row => row.OrderIndex);
+            var first = true;
+            foreach (var row in members)
             {
-                rowConfidence[rowId] = group.Confidence;
+                batch.Pending.Enqueue(new Item(group, row, first));
+                first = false;
             }
         }
 
-        var results = new List<SentenceImageBatchGenerationResult>();
-
-        // Step 2: Process each group sequentially
-        foreach (var group in groups)
+        await using var run = await InProcessExecution.Lockstep.RunAsync(Graph, batch).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (run.OutgoingEvents.OfType<WorkflowErrorEvent>().FirstOrDefault()?.Exception is { } error)
         {
-            var orderedRows = group.RowIds
-                .Select(id => rows.FirstOrDefault(r => r.RowId == id))
-                .Where(r => r is not null)
-                .OrderBy(r => r!.OrderIndex)
-                .ToList();
-
-            if (orderedRows.Count == 0)
-            {
-                continue;
-            }
-
-            if (!SentenceImageReferenceEditPolicy.ShouldUseReferenceEdit(group))
-            {
-                // ── Ineligible group: generate each row independently ──
-                foreach (var row in orderedRows)
-                {
-                    var member = group.FindMember(row!.RowId);
-                    var sceneContext = SentenceImageContinuityPromptBuilder.BuildSceneContext(group, member);
-                    var inputText = $"{row!.English} {sceneContext}";
-
-                    var genResult = await generationOrchestrator
-                        .GenerateFromTextAsync(inputText, generationOverrides, ct)
-                        .ConfigureAwait(false);
-
-                    results.Add(new SentenceImageBatchGenerationResult
-                    {
-                        RowId = row.RowId,
-                        SceneGroupId = group.GroupId,
-                        RichPrompt = genResult.RichPrompt,
-                        SafePrompt = genResult.SafePrompt,
-                        ImageResponse = genResult.ImageResponse,
-                        UsedReferenceEdit = false,
-                        ReusedSourceImage = false,
-                        ReferenceImageUrl = null,
-                        ContextConfidence = rowConfidence.GetValueOrDefault(row.RowId, 1.0)
-                    });
-                }
-            }
-            else
-            {
-                // ── Eligible group: first row normal generate, subsequent rows reference-edit ──
-                string? lastReferenceUrl = null;
-
-                for (var i = 0; i < orderedRows.Count; i++)
-                {
-                    var row = orderedRows[i]!;
-                    var member = group.FindMember(row.RowId);
-
-                    if (i == 0)
-                    {
-                        // First row: normal text-to-image generation
-                        var sceneContext = SentenceImageContinuityPromptBuilder.BuildSceneContext(group, member);
-                        var inputText = $"{row.English} {sceneContext}";
-
-                        var genResult = await generationOrchestrator
-                            .GenerateFromTextAsync(inputText, generationOverrides, ct)
-                            .ConfigureAwait(false);
-
-                        // Get the generated image URL to use as reference for subsequent rows
-                        lastReferenceUrl = GetImageUrl(genResult.ImageResponse);
-
-                        if (string.IsNullOrWhiteSpace(lastReferenceUrl))
-                        {
-                            logger.LogWarning(
-                                "First generated image for group {GroupId} has no URL; later rows will fall back to independent generation.",
-                                group.GroupId);
-                        }
-
-                        results.Add(new SentenceImageBatchGenerationResult
-                        {
-                            RowId = row.RowId,
-                            SceneGroupId = group.GroupId,
-                            RichPrompt = genResult.RichPrompt,
-                            SafePrompt = genResult.SafePrompt,
-                            ImageResponse = genResult.ImageResponse,
-                            UsedReferenceEdit = false,
-                            ReusedSourceImage = false,
-                            ReferenceImageUrl = null,
-                            ContextConfidence = rowConfidence.GetValueOrDefault(row.RowId, group.Confidence)
-                        });
-                    }
-                    else
-                    {
-                        // Subsequent row: try reference-image edit via structured delta
-                        var editDelta = member?.EditDelta;
-
-                        if (string.IsNullOrWhiteSpace(lastReferenceUrl)
-                            || editDelta == null
-                            || !SentenceImageEditPromptBuilder.CanUseReferenceEdit(editDelta))
-                        {
-                            // Fallback: independent generation
-                            logger.LogWarning(
-                                "No eligible reference edit for row {RowId} in group {GroupId} (no URL, no delta, or delta ineligible); falling back to independent generation.",
-                                row.RowId, group.GroupId);
-
-                            var sceneContext = SentenceImageContinuityPromptBuilder.BuildSceneContext(group, member);
-                            var fallbackText = $"{row.English} {sceneContext}";
-                            var fallbackResult = await generationOrchestrator
-                                .GenerateFromTextAsync(fallbackText, generationOverrides, ct)
-                                .ConfigureAwait(false);
-
-                            results.Add(new SentenceImageBatchGenerationResult
-                            {
-                                RowId = row.RowId,
-                                SceneGroupId = group.GroupId,
-                                RichPrompt = fallbackResult.RichPrompt,
-                                SafePrompt = fallbackResult.SafePrompt,
-                                ImageResponse = fallbackResult.ImageResponse,
-                                UsedReferenceEdit = false,
-                                ReusedSourceImage = false,
-                                ReferenceImageUrl = null,
-                                ContextConfidence = rowConfidence.GetValueOrDefault(row.RowId, group.Confidence)
-                            });
-                            continue;
-                        }
-
-                        // Attempt reference edit via structured delta
-                        ReferenceImageEditResult editResult;
-                        try
-                        {
-                            editResult = await generationOrchestrator
-                                .GenerateFromReferenceEditDeltaAsync(editDelta, lastReferenceUrl, editOverrides, ct)
-                                .ConfigureAwait(false);
-                        }
-                        catch (InvalidOperationException ex)
-                        {
-                            logger.LogWarning(ex,
-                                "Reference edit not available for row {RowId} in group {GroupId}; falling back to independent generation.",
-                                row.RowId, group.GroupId);
-
-                            var sceneContext = SentenceImageContinuityPromptBuilder.BuildSceneContext(group, member);
-                            var fallbackText = $"{row.English} {sceneContext}";
-                            var fallbackResult = await generationOrchestrator
-                                .GenerateFromTextAsync(fallbackText, generationOverrides, ct)
-                                .ConfigureAwait(false);
-
-                            results.Add(new SentenceImageBatchGenerationResult
-                            {
-                                RowId = row.RowId,
-                                SceneGroupId = group.GroupId,
-                                RichPrompt = fallbackResult.RichPrompt,
-                                SafePrompt = fallbackResult.SafePrompt,
-                                ImageResponse = fallbackResult.ImageResponse,
-                                UsedReferenceEdit = false,
-                                ReusedSourceImage = false,
-                                ReferenceImageUrl = null,
-                                ContextConfidence = rowConfidence.GetValueOrDefault(row.RowId, group.Confidence)
-                            });
-                            continue;
-                        }
-
-                        // Advance reference URL only if an actual edit occurred and produced a valid URL
-                        if (!editResult.ReusedSourceImage)
-                        {
-                            var newImageUrl = GetImageUrl(editResult.ImageResponse);
-
-                            if (!string.IsNullOrWhiteSpace(newImageUrl))
-                            {
-                                lastReferenceUrl = newImageUrl;
-                            }
-                        }
-
-                        results.Add(new SentenceImageBatchGenerationResult
-                        {
-                            RowId = row.RowId,
-                            SceneGroupId = group.GroupId,
-                            RichPrompt = editResult.RichPrompt,
-                            SafePrompt = editResult.SafePrompt,
-                            ImageResponse = editResult.ImageResponse,
-                            UsedReferenceEdit = !editResult.ReusedSourceImage,
-                            ReusedSourceImage = editResult.ReusedSourceImage,
-                            ReferenceImageUrl = editResult.ReferenceImageUrl,
-                            ContextConfidence = rowConfidence.GetValueOrDefault(row.RowId, group.Confidence)
-                        });
-                    }
-                }
-            }
+            var cause = error is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : error;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
         }
 
-        // Step 3: Return results in original row order using pre-built lookup
-        return results
-            .OrderBy(r => rowOrder.GetValueOrDefault(r.RowId, int.MaxValue))
-            .ToList();
+        if (!run.OutgoingEvents.OfType<WorkflowOutputEvent>().Any())
+        {
+            throw new InvalidOperationException("批处理未完成。");
+        }
+
+        return [.. batch.Results.OrderBy(pair => pair.Order).Select(pair => pair.Result)];
     }
 
-    private static string? GetImageUrl(AIImageResponse response)
+    private static Workflow Build()
     {
-        return response.Images.FirstOrDefault(image => !string.IsNullOrWhiteSpace(image.Url))?.Url;
+        Func<Batch, Batch> select = batch => batch.SelectRow();
+        Func<Batch, CancellationToken, ValueTask<Batch>> generate = (batch, _) => batch.GenerateAsync();
+        Func<Batch, CancellationToken, ValueTask<Batch>> edit = (batch, _) => batch.EditAsync();
+        Func<Batch, bool> finish = _ => true;
+        var next = select.BindAsExecutor("nextRow", threadsafe: true);
+        var text = generate.BindAsExecutor("generate", threadsafe: true);
+        var reference = edit.BindAsExecutor("edit", threadsafe: true);
+        var output = finish.BindAsExecutor("orderedResults", threadsafe: true);
+
+        void Route(SwitchBuilder branches) => branches
+            .AddCase<Batch>(b => b!.Pending.Count == 0, [output])
+            .AddCase<Batch>(b => b!.Delta is not null, [reference])
+            .WithDefault([text]);
+
+        return new WorkflowBuilder(next)
+            .AddSwitch(next, Route)
+            .AddSwitch(text, Route)
+            .AddSwitch(reference, Route)
+            .WithOutputFrom(output)
+            .Build();
+    }
+
+    private sealed record Item(VisualContextGroup Group, WordImageRow Row, bool First);
+
+    private sealed class Batch(ImageGenerationOrchestrator images, ILogger logger,
+        AIImageGenerationRequest? generation, ImageEditGenerationOverrides? edit, CancellationToken token)
+    {
+        internal readonly Queue<Item> Pending = new();
+        internal readonly List<(int Order, SentenceImageBatchGenerationResult Result)> Results = [];
+        internal SentenceImageEditDelta? Delta;
+        private string? referenceUrl;
+
+        internal Batch SelectRow()
+        {
+            token.ThrowIfCancellationRequested();
+            Delta = null;
+            if (!Pending.TryPeek(out var item))
+            {
+                return this;
+            }
+
+            if (item.First)
+            {
+                referenceUrl = null;
+            }
+            else if (referenceUrl is not null && images.CanEditReference &&
+                item.Group.FindMember(item.Row.RowId)?.EditDelta is { } delta &&
+                SentenceImageEditPromptBuilder.CanUseReferenceEdit(delta))
+            {
+                Delta = delta;
+            }
+
+            return this;
+        }
+
+        internal async ValueTask<Batch> GenerateAsync()
+        {
+            token.ThrowIfCancellationRequested();
+            var item = Pending.Dequeue();
+            var scene = SentenceImageContinuityPromptBuilder.BuildSceneContext(item.Group, item.Group.FindMember(item.Row.RowId));
+            var result = await images.GenerateFromTextAsync($"{item.Row.English} {scene}", generation, token).ConfigureAwait(false);
+            if (item.First && SentenceImageReferenceEditPolicy.ShouldUseReferenceEdit(item.Group))
+            {
+                referenceUrl = ImageUrl(result.ImageResponse);
+                if (referenceUrl is null)
+                {
+                    logger.LogWarning("场景组 {GroupId} 的首图没有地址，后续图片将独立生成。", item.Group.GroupId);
+                }
+            }
+
+            return Record(item, result.RichPrompt, result.SafePrompt, result.ImageResponse, null, false);
+        }
+
+        internal async ValueTask<Batch> EditAsync()
+        {
+            token.ThrowIfCancellationRequested();
+            var item = Pending.Dequeue();
+            var result = await images.GenerateFromReferenceEditDeltaAsync(Delta!, referenceUrl!, edit, token).ConfigureAwait(false);
+            if (!result.ReusedSourceImage && ImageUrl(result.ImageResponse) is { } url)
+            {
+                referenceUrl = url;
+            }
+
+            return Record(item, result.RichPrompt, result.SafePrompt, result.ImageResponse,
+                result.ReferenceImageUrl, result.ReusedSourceImage);
+        }
+
+        private Batch Record(Item item, string? rich, string? safe, AIImageResponse response, string? source, bool reused)
+        {
+            Results.Add((item.Row.OrderIndex, new SentenceImageBatchGenerationResult
+            {
+                RowId = item.Row.RowId,
+                SceneGroupId = item.Group.GroupId,
+                RichPrompt = rich,
+                SafePrompt = safe,
+                ImageResponse = response,
+                UsedReferenceEdit = source is not null && !reused,
+                ReusedSourceImage = reused,
+                ReferenceImageUrl = source,
+                ContextConfidence = item.Group.Confidence
+            }));
+            return SelectRow();
+        }
+
+        private static string? ImageUrl(AIImageResponse response) =>
+            response.Images.FirstOrDefault(image => !string.IsNullOrWhiteSpace(image.Url))?.Url;
     }
 }

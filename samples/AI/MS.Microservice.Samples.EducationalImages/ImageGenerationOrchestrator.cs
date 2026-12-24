@@ -42,6 +42,8 @@ public class ImageGenerationOrchestrator(
     private readonly IReferenceImageEditClient? referenceEditClient = referenceEditClients.FirstOrDefault();
     private readonly ILogger<ImageGenerationOrchestrator> logger = logger;
 
+    internal bool CanEditReference => referenceEditClient is not null;
+
     // Keep a backwards-compatible constructor for tests that don't inject IReferenceImageEditClient.
     public ImageGenerationOrchestrator(
         WordImagePromptPipeline promptPipeline,
@@ -71,7 +73,7 @@ public class ImageGenerationOrchestrator(
                 .GeneratePromptsAsync(wordText, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Prompt planning failed for '{WordText}', falling back to raw text.", wordText);
         }
@@ -93,6 +95,7 @@ public class ImageGenerationOrchestrator(
             Metadata = generationOverrides?.Metadata,
         };
 
+        cancellationToken.ThrowIfCancellationRequested();
         var imageResponse = await imageClient
             .GenerateAsync(imageRequest, cancellationToken)
             .ConfigureAwait(false);
@@ -186,7 +189,7 @@ public class ImageGenerationOrchestrator(
                 ReusedSourceImage: false,
                 ReferenceImageUrl: referenceImageUrl);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Reference edit failed for row {RowId}, reusing source image.", delta.RowId);
 

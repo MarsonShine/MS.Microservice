@@ -36,7 +36,7 @@ public class WordImagePromptPipeline
         {
             promptPlan = await GeneratePlanAsync(input, ct);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Failed to build image prompt plan for {WordText}, fallback prompt will be used.", wordText);
         }
