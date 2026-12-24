@@ -161,10 +161,10 @@ public sealed class RecoveryTests
         public decimal? MaxRequestCost => 1;
         public Func<Task> OnSend { get; set; } = () => Task.CompletedTask;
 
-        public AgentKernel Open(NpgsqlDataSource db, int maxRequests = 3)
+        public AgentWorkflowHost Open(NpgsqlDataSource db, int maxRequests = 3)
         {
             var limits = new AgentLimits(8, 3, maxRequests, 0, TimeSpan.FromMinutes(5), 3);
-            return new AgentKernel(new AgentDefinition("probe", "1", limits, this, this, [], model: this),
+            return new AgentWorkflowHost(new AgentDefinition("probe", "1", limits, this, this, [], model: this),
                 Actor, new PostgresRunStore(db));
         }
 

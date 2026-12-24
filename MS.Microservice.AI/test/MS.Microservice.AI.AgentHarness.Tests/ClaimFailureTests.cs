@@ -19,7 +19,7 @@ public sealed class ClaimFailureTests
         var definition = new AgentDefinition("test", "1", Limits, new TestAccess(), new LateReview(clock),
             [new QueryTool(new ToolContract("get", "1", "read", _ => true, _ => true), tool)], script);
 
-        var result = await new AgentLoop(definition, Actor, clock).RunAsync("item");
+        var result = await new ReadOnlyAgent(definition, Actor, clock).RunAsync("item");
 
         Assert.Equal(AgentStopReason.DeadlineReached, result.StopReason);
         Assert.Null(result.Answer);
@@ -59,8 +59,8 @@ public sealed class ClaimFailureTests
         var definition = new AgentDefinition("test", "1", Limits, new TestAccess(), new StockVerifier(), [],
             script: source == "script" ? new ScriptedModel(Invalid) : null,
             model: source == "script" ? null : gateway, requiredStep: source == "required" ? Invalid : null);
-        var memory = await new AgentLoop(definition, Actor).RunAsync("item");
-        var kernel = new AgentKernel(definition, Actor, directory.Open());
+        var memory = await new ReadOnlyAgent(definition, Actor).RunAsync("item");
+        var kernel = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await kernel.StartAsync(Id, "item", "1");
         var result = await kernel.RunAsync(Id, start.Version);
         var replay = await kernel.ReplayAsync(Id);
@@ -92,7 +92,7 @@ public sealed class ClaimFailureTests
             new ScriptedModel(_ => new ReadTool("get", "item")));
         if (durable)
         {
-            var kernel = new AgentKernel(definition, Actor, directory.Open(), clock);
+            var kernel = new AgentWorkflowHost(definition, Actor, directory.Open(), clock);
             var start = await kernel.StartAsync(Id, "item", "1");
             var done = await kernel.RunAsync(Id, start.Version);
             Assert.Equal(AgentStopReason.DeadlineReached, done.Reason);
@@ -101,7 +101,7 @@ public sealed class ClaimFailureTests
         }
         else
         {
-            var done = await new AgentLoop(definition, Actor, clock).RunAsync("item");
+            var done = await new ReadOnlyAgent(definition, Actor, clock).RunAsync("item");
             Assert.Equal(AgentStopReason.DeadlineReached, done.StopReason);
         }
 
@@ -130,7 +130,7 @@ public sealed class ClaimFailureTests
 
             return Task.CompletedTask;
         });
-        var kernel = new AgentKernel(definition, Actor, store);
+        var kernel = new AgentWorkflowHost(definition, Actor, store);
         var start = await kernel.StartAsync(Id, "save", "1");
         var result = await kernel.RunAsync(Id, start.Version);
         Assert.Equal(AgentStopReason.AuthorizationFailed, result.Reason);
@@ -150,11 +150,11 @@ public sealed class ClaimFailureTests
         var store = directory.Open();
         var script = new ScriptedModel(_ => new RequestHelp("help"));
         var definition = new AgentDefinition("test", "1", Limits, new TestAccess(), new StockVerifier(), [], script);
-        var worker = new AgentKernel(definition, Actor, new AfterCommitStore(store, entry =>
+        var worker = new AgentWorkflowHost(definition, Actor, new AfterCommitStore(store, entry =>
             entry.Kind == RunEventKind.Reserved ? throw new IOException("lost") : Task.CompletedTask));
         var start = await worker.StartAsync(Id, "item", "1");
         await Assert.ThrowsAsync<IOException>(() => worker.RunAsync(Id, start.Version));
-        var claim = await new AgentKernel(definition, Actor, store).GetAsync(Id);
+        var claim = await new AgentWorkflowHost(definition, Actor, store).GetAsync(Id);
         Assert.Equal(RunStatus.Executing, claim.Status);
         Assert.NotNull(claim.ExecutionId);
         Assert.Empty(script.Calls);
@@ -167,10 +167,10 @@ public sealed class ClaimFailureTests
         using var scenario = new WriteScenario();
         var definition = scenario.Definition();
         var store = directory.Open();
-        var worker = new AgentKernel(definition, Actor, new FailReceiptStore(store));
+        var worker = new AgentWorkflowHost(definition, Actor, new FailReceiptStore(store));
         var start = await worker.StartAsync(Id, "save", "1");
         await Assert.ThrowsAsync<IOException>(() => worker.RunAsync(Id, start.Version));
-        var host = new AgentKernel(definition, Actor, store);
+        var host = new AgentWorkflowHost(definition, Actor, store);
         var claim = await host.GetAsync(Id);
         Assert.Equal(RunStatus.Executing, claim.Status);
         Assert.Null(claim.Answer);

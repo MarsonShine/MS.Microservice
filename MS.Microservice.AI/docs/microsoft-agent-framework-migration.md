@@ -1,10 +1,10 @@
 # MS.Microservice.AI 通用 Agent 与工作流重构设计
 
-2026-12-24 · 已确认设计，尚未实施 · .NET 11 · 源码参照 `4a3cfdb`
+2026-12-24 · 设计基线与实施记录 · .NET 11 · 源码参照 `4a3cfdb`
 
 **运行控制权优先交给 Microsoft Agent Framework（MAF）。** 普通助手直接使用框架 Agent。保修、合同和采购等受约束任务由 MAF Workflows 推进，项目负责授权、预算、审批、可靠写入与领域验收。每条路径只允许一个调度方。首个验证场景是保修查询。
 
-重构的首要收益是降低长期维护通用运行时的成本，提高可靠性、可扩展性和故障定位能力。即使实现行数增加，只要业务行为通过验收、团队实际少维护一套通用机制，仍可采用。当前结论来自设计与源码分析，尚无迁移后的性能或质量实测。
+重构的首要收益是降低长期维护通用运行时的成本，提高可靠性、可扩展性和故障定位能力。即使实现行数增加，只要业务行为通过验收、团队实际少维护一套通用机制，仍可采用。各阶段结果见[迁移验收记录](../../docs/validation/T-20261224-MAF/summary.md)。设计中的旧类名用于定位基线。当前只读入口为 ReadOnlyAgent，持久化入口为 AgentWorkflowHost，两者共享 [AgentWorkflow](../src/MS.Microservice.AI.AgentHarness/AgentWorkflow.cs)。
 
 [职责与依赖](#boundaries) · [能力对照](#capabilities) · [实施顺序](#stages) · [单步执行](#single-step) · [审批与恢复](#recovery) · [五类业务验收](#scenarios) · [质量与切换](#acceptance) · [规模估算](#size)
 
@@ -96,7 +96,7 @@
 
 **执行路径。** 将 `AgentLoop.RunCoreAsync`、`AgentRuntime.DecideAsync` 和 `AgentKernel` 的通用推进逻辑改为 MAF 工作流的执行器和条件边。把必做步骤、脚本或模型选择、提案检查、工具调用、业务验收与停止拆为有明确输入和结果的步骤。将权限、预算和领域规则提取为可独立测试的业务组件。保修、合同、采购三个示例必须经过新入口，不能只替换内存循环。
 
-主要入口为 [AgentLoop.cs](../src/MS.Microservice.AI.AgentHarness/AgentLoop.cs)、[AgentRuntime.cs](../src/MS.Microservice.AI.AgentHarness/AgentRuntime.cs) 和 [AgentKernel.cs](../src/MS.Microservice.AI.AgentHarness/AgentKernel.cs)。迁移时沿一条完整调用链检查 [工具定义](../src/MS.Microservice.AI.AgentHarness/AgentDefinition.cs)、[参数绑定](../src/MS.Microservice.AI.AgentHarness.Abstractions/ToolContract.Json.cs)、[上下文](../src/MS.Microservice.AI.AgentHarness/ModelContext.cs)、[提案解析](../src/MS.Microservice.AI.AgentHarness.Adapters/ModelProposal.cs) 和[预算结算](../src/MS.Microservice.AI.AgentHarness/AgentBudget.cs)。
+主要入口为 [ReadOnlyAgent.cs](../src/MS.Microservice.AI.AgentHarness/ReadOnlyAgent.cs)、[AgentRuntime.cs](../src/MS.Microservice.AI.AgentHarness/AgentRuntime.cs) 和 [AgentWorkflowHost.cs](../src/MS.Microservice.AI.AgentHarness/AgentWorkflowHost.cs)。迁移时沿一条完整调用链检查 [工具定义](../src/MS.Microservice.AI.AgentHarness/AgentDefinition.cs)、[参数绑定](../src/MS.Microservice.AI.AgentHarness.Abstractions/ToolContract.Json.cs)、[上下文](../src/MS.Microservice.AI.AgentHarness/ModelContext.cs)、[提案解析](../src/MS.Microservice.AI.AgentHarness.Adapters/ModelProposal.cs) 和[预算结算](../src/MS.Microservice.AI.AgentHarness/AgentBudget.cs)。
 
 以一条需要先查设备归属、再给出保修结论的请求验证控制权。工作流根据执行结果选择下一节点。业务组件返回准入、拒绝、等待、待核对或验收结果，不自行循环、调度下一节点或重试。
 
@@ -113,7 +113,7 @@
 
 **通过条件。** 在同一输入下对照旧版业务轨迹，覆盖提案、查询、撤权、取消、格式降级、暂停和重启。新路径不调用旧 `AgentKernel.RunAsync` 或 `AgentLoop.RunCoreAsync` 来驱动循环。对照仅在离线测试中进行。每条生产路径都只有一个运行入口。
 
-**验收。** 在 [AgentHarness.Tests](../test/MS.Microservice.AI.AgentHarness.Tests/) 复跑 `AgentLoopTests`、`ModelBoundaryTests`、`ExecutionBoundaryTests`、`EvidenceAccessTests` 和 `ContextSelectionTests`。模型额度只剩一次时注入 429、断连和格式不支持，底层最多发送一次。撤权后零发送，未知用量不自动退款。只读流程拒绝写工具。
+**验收。** 在 [AgentHarness.Tests](../test/MS.Microservice.AI.AgentHarness.Tests/) 复跑 `ReadOnlyAgentTests`、`ModelBoundaryTests`、`ExecutionBoundaryTests`、`EvidenceAccessTests` 和 `ContextSelectionTests`。模型额度只剩一次时注入 429、断连和格式不支持，底层最多发送一次。撤权后零发送，未知用量不自动退款。只读流程拒绝写工具。
 
 ### 阶段 2　出题、审查与受限修复
 
@@ -135,7 +135,7 @@
 
 ### 阶段 3　采购审批与结果核对
 
-**AgentHarness。** 用 `RequestPort` 传递审批请求和回复。将 [AgentKernel.Approvals.cs](../src/MS.Microservice.AI.AgentHarness/AgentKernel.Approvals.cs) 中的身份、版本、摘要和有效期校验保留在可信宿主。[AgentKernel.Writes.cs](../src/MS.Microservice.AI.AgentHarness/AgentKernel.Writes.cs) 的写前认领与 [AgentKernel.Reconciliation.cs](../src/MS.Microservice.AI.AgentHarness/AgentKernel.Reconciliation.cs) 的原操作查询分别作为独立执行步骤。批准只改变授权状态，执行写入前再次核对权限。
+**AgentHarness。** 用 `RequestPort` 传递审批请求和回复。将 [AgentWorkflowHost.Approvals.cs](../src/MS.Microservice.AI.AgentHarness/AgentWorkflowHost.Approvals.cs) 中的身份、版本、摘要和有效期校验保留在可信宿主。[AgentWorkflowHost.Writes.cs](../src/MS.Microservice.AI.AgentHarness/AgentWorkflowHost.Writes.cs) 的写前认领与 [AgentWorkflowHost.Reconciliation.cs](../src/MS.Microservice.AI.AgentHarness/AgentWorkflowHost.Reconciliation.cs) 的原操作查询分别作为独立执行步骤。批准只改变授权状态，执行写入前再次核对权限。
 
 下图给出目标路径。右侧供应商可能已接单，而工作流的最后一个检查点仍在写入前。恢复节点必须用原操作标识核对结果。
 

@@ -24,7 +24,7 @@ internal sealed class ReadOnlyContract(ReadTool query) : IModelGateway
         return ValueTask.FromResult(new ModelReply(proposal));
     }
 
-    internal async Task VerifyAsync(AgentKernel host, string requestId, RunSnapshot start, string expectedFact)
+    internal async Task VerifyAsync(AgentWorkflowHost host, string requestId, RunSnapshot start, string expectedFact)
     {
         var proposed = await host.StepAsync(requestId, start.Version);
         Assert.Single(inputs);

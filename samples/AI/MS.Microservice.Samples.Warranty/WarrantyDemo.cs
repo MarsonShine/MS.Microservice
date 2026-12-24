@@ -26,7 +26,7 @@ public sealed class WarrantyDemo : IAgentAuthorization
     private readonly Purchase purchase;
     private readonly List<string> calls = [];
 
-    public AgentKernel Kernel
+    public AgentWorkflowHost Workflow
     {
         get;
     }
@@ -51,14 +51,14 @@ public sealed class WarrantyDemo : IAgentAuthorization
         var limits = new AgentLimits(20, 9, 10, 6, TimeSpan.FromMinutes(2));
         var definition = new AgentDefinition(DomainName, "v1.1", limits, this, rules, tools,
             model is null ? new WarrantyScript(Today) : null, model);
-        Kernel = new AgentKernel(definition, Customer, store);
+        Workflow = new AgentWorkflowHost(definition, Customer, store);
     }
 
     public async Task<RunReplay> RunAsync(string id, CancellationToken token = default)
     {
-        var start = await Kernel.StartAsync(id, WarrantyRules.Goal, data.ToString(), token);
-        await Kernel.RunAsync(id, start.Version, token);
-        return await Kernel.ReplayAsync(id, token);
+        var start = await Workflow.StartAsync(id, WarrantyRules.Goal, data.ToString(), token);
+        await Workflow.RunAsync(id, start.Version, token);
+        return await Workflow.ReplayAsync(id, token);
     }
 
     public bool CanRun(AgentIdentity actor, string domain) => actor == Customer && domain == DomainName;

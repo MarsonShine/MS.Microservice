@@ -13,14 +13,14 @@ public sealed class VersionedInputTests : IGoalVerifier, IDisposable
     private string? available = Original;
     private int decisions;
 
-    private AgentKernel Open(string version = "1")
+    private AgentWorkflowHost Open(string version = "1")
     {
         var definition = new AgentDefinition("case", version, scenario.Limits, scenario.Access, this,
             [new SafeWriteTool(Contract, scenario, scenario.Policy)], new ScriptedModel(Decide))
         {
             LoadInput = LoadAsync
         };
-        return new AgentKernel(definition, Actor, directory.Open(), scenario.Clock);
+        return new AgentWorkflowHost(definition, Actor, directory.Open(), scenario.Clock);
     }
 
     private ValueTask<string?> LoadAsync(RunKey key, AgentInputReference reference, CancellationToken token)

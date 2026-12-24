@@ -11,7 +11,7 @@ public sealed class LocalRunStoreTests : IApprovalGate, IDisposable
 
     private static IOException WindowsError(int code) => new("ReplaceFile", unchecked((int)0x80070000) | code);
 
-    private AgentKernel Open(Action<string, string> replace) =>
+    private AgentWorkflowHost Open(Action<string, string> replace) =>
         new(scenario.Definition(), Actor, directory.Open(replace), scenario.Clock);
 
     [Theory]
@@ -85,7 +85,7 @@ public sealed class LocalRunStoreTests : IApprovalGate, IDisposable
             kernel.PauseAsync(Id, start.Version, source.Token));
 
         Assert.Equal(1, calls);
-        var reopened = new AgentKernel(scenario.Definition(), Actor, directory.Open(), scenario.Clock);
+        var reopened = new AgentWorkflowHost(scenario.Definition(), Actor, directory.Open(), scenario.Clock);
         Assert.Equal(RunStatus.Paused, (await reopened.PauseAsync(Id, start.Version)).Status);
     }
 
@@ -110,7 +110,7 @@ public sealed class LocalRunStoreTests : IApprovalGate, IDisposable
         {
             IdempotencyWindow = TimeSpan.Zero
         }, this, TimeSpan.FromMinutes(5));
-        var kernel = new AgentKernel(scenario.Definition(tool), Actor, directory.Open(Replace), scenario.Clock);
+        var kernel = new AgentWorkflowHost(scenario.Definition(tool), Actor, directory.Open(Replace), scenario.Clock);
         var start = await kernel.StartAsync(Id, "save", "input");
         await kernel.RunAsync(Id, start.Version);
         var preview = await kernel.GetApprovalAsync(Id, Reviewer);

@@ -14,7 +14,7 @@ public sealed class ContractDemo : IAgentAuthorization
     private readonly string original;
     private readonly List<string> calls = [];
 
-    public AgentKernel Kernel
+    public AgentWorkflowHost Workflow
     {
         get;
     }
@@ -43,17 +43,17 @@ public sealed class ContractDemo : IAgentAuthorization
             LoadInput = LoadAsync,
             MaxContextCharacters = 4096
         };
-        Kernel = new AgentKernel(definition, Reviewer, store);
+        Workflow = new AgentWorkflowHost(definition, Reviewer, store);
     }
 
     public Task<RunSnapshot> StartAsync(CancellationToken token = default) =>
-        Kernel.StartWithInputAsync(scope.RequestId, ContractRules.Goal, input, token);
+        Workflow.StartWithInputAsync(scope.RequestId, ContractRules.Goal, input, token);
 
     public async Task<RunReplay> RunAsync(CancellationToken token = default)
     {
         var start = await StartAsync(token);
-        await Kernel.RunAsync(scope.RequestId, start.Version, token);
-        return await Kernel.ReplayAsync(scope.RequestId, token);
+        await Workflow.RunAsync(scope.RequestId, start.Version, token);
+        return await Workflow.ReplayAsync(scope.RequestId, token);
     }
 
     public bool CanRun(AgentIdentity actor, string domain) => actor == Reviewer && domain == Domain;

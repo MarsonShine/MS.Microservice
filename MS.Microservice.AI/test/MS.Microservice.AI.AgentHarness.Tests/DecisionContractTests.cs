@@ -11,9 +11,9 @@ public sealed class DecisionContractTests
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = new AgentLoop(new DelayedDecision(entered, release),
+        var first = new ReadOnlyAgent(new DelayedDecision(entered, release),
             [new LookupTool("get", _ => "11")], new StockVerifier(), 3);
-        var second = new AgentLoop(new ScriptedModel(context => context.Observations.IsEmpty
+        var second = new ReadOnlyAgent(new ScriptedModel(context => context.Observations.IsEmpty
             ? new ReadTool("get", context.Goal)
             : new SubmitAnswer(context.Observations[0].Value!, [2])),
             [new LookupTool("get", _ => "22")], new StockVerifier(), 3);
@@ -54,7 +54,7 @@ public sealed class DecisionContractTests
     {
         using var directory = new TestDirectory();
         var (definition, handler, gateway) = StockCheck(calls);
-        AgentKernel Open() => new(definition, Actor, directory.Open());
+        AgentWorkflowHost Open() => new(definition, Actor, directory.Open());
         var start = await Open().StartAsync(Id, "item", "1");
         var proposed = await Open().StepAsync(Id, start.Version);
         Assert.Equal(0, proposed.Usage.Requests);
@@ -64,7 +64,7 @@ public sealed class DecisionContractTests
         Assert.Empty(timeout.Steps.OfType<ToolObservation>());
         var final = await Open().RunAsync(Id, timeout.Version);
         var memory = StockCheck(calls);
-        var result = await new AgentLoop(memory.Definition, Actor).RunAsync("item");
+        var result = await new ReadOnlyAgent(memory.Definition, Actor).RunAsync("item");
         AssertSameResult(result, final);
         Assert.Equal(handler.Queries, memory.Handler.Queries);
         Assert.Equal(gateway.Calls, memory.Gateway.Calls);
@@ -85,9 +85,9 @@ public sealed class DecisionContractTests
     {
         using var directory = new TestDirectory();
         var memory = StockCheck(2, revoke: true);
-        var result = await new AgentLoop(memory.Definition, Actor).RunAsync("item");
+        var result = await new ReadOnlyAgent(memory.Definition, Actor).RunAsync("item");
         var durable = StockCheck(2, revoke: true);
-        var host = new AgentKernel(durable.Definition, Actor, directory.Open());
+        var host = new AgentWorkflowHost(durable.Definition, Actor, directory.Open());
         var start = await host.StartAsync(Id, "item", "1");
         var stopped = await host.RunAsync(Id, start.Version);
         AssertSameResult(result, stopped);
@@ -143,7 +143,7 @@ public sealed class DecisionContractTests
         var definition = new AgentDefinition("stock", "1", scenario.Limits, scenario.Access, scenario,
             [new SafeWriteTool(Contract, scenario, scenario.Policy)], model: gateway,
             requiredStep: _ => new WriteTool("save", "A"));
-        var kernel = new AgentKernel(definition, Actor, directory.Open());
+        var kernel = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await kernel.StartAsync(Id, "save", "1");
         var stopped = await kernel.RunAsync(Id, start.Version);
         Assert.Equal(AgentStopReason.AccessDenied, stopped.Reason);
@@ -156,7 +156,7 @@ public sealed class DecisionContractTests
     {
         var model = new ScriptedModel(c => c.Observations.Count == 0
             ? new ReadTool("get", "item") : new SubmitAnswer("yes", [2]));
-        var loop = new AgentLoop(model, [new LookupTool("get", _ => "conflicting")], new Escalate(), 3);
+        var loop = new ReadOnlyAgent(model, [new LookupTool("get", _ => "conflicting")], new Escalate(), 3);
         var result = await loop.RunAsync("item");
         Assert.Equal(AgentStopReason.HelpRequested, result.StopReason);
         Assert.Null(result.Answer);

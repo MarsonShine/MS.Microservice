@@ -2,7 +2,7 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-public sealed partial class AgentKernel
+public sealed partial class AgentWorkflowHost
 {
     /// <summary>按原操作键查询写入结果，返回更新后的进度。</summary>
     /// <remarks>每次最多查询一次，不会重新写入。查询有自己的次数和期限限制。</remarks>

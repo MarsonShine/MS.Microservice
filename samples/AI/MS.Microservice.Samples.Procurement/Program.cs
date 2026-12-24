@@ -66,10 +66,10 @@ try
             await demo.ContinueAsync();
             break;
         case "recover":
-            var current = await demo.Kernel.GetAsync(RequestId);
+            var current = await demo.Workflow.GetAsync(RequestId);
             if (current.ExecutionId is { } execution)
             {
-                await demo.Kernel.RecoverAsync(RequestId, current.Version, execution);
+                await demo.Workflow.RecoverAsync(RequestId, current.Version, execution);
             }
             break;
         case "offline":
@@ -84,9 +84,9 @@ try
             return 2;
     }
 
-    var replay = await demo.Kernel.ReplayAsync(RequestId);
+    var replay = await demo.Workflow.ReplayAsync(RequestId);
     var approval = replay.Snapshot.Status == RunStatus.WaitingApproval && command != "replay"
-        ? await demo.Kernel.GetApprovalAsync(RequestId, Manager) : null;
+        ? await demo.Workflow.GetApprovalAsync(RequestId, Manager) : null;
     object? business = null;
     if (command != "replay")
     {

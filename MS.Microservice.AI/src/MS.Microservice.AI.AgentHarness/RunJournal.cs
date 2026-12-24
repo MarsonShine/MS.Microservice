@@ -7,7 +7,7 @@ namespace MS.Microservice.AI.AgentHarness;
 internal sealed class RunJournal(IRunStore store, TimeProvider clock, TimeSpan retention)
 {
     // 修改执行器、端口协议或检查点格式时更新版本，避免用新定义解释旧的待处理消息。
-    private const string WorkflowVersion = "agent-v1/maf-1.29.0";
+    private const string WorkflowVersion = "agent-v2/maf-1.29.0";
 
     // 快照过期后，请求号仍然保留，避免迟到的重复请求再次启动任务。
     internal async ValueTask<RunState> LoadAsync(RunKey key, CancellationToken token)

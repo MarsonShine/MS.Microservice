@@ -3,7 +3,7 @@ using Xunit;
 
 namespace MS.Microservice.AI.AgentHarness.Tests;
 
-public sealed class AgentLoopTests
+public sealed class ReadOnlyAgentTests
 {
     private const string Item = "part-42";
     private static readonly ReadTool Lookup = new("primary", Item);
@@ -19,7 +19,7 @@ public sealed class AgentLoopTests
             _ => new SubmitAnswer("12", [context.Observations[^1].Number])
         });
         var tool = new LookupTool("primary", _ => "12");
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 6);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 6);
 
         var result = await loop.RunAsync(Item);
 
@@ -41,7 +41,7 @@ public sealed class AgentLoopTests
         ]);
         var model = new ScriptedModel(_ => proposals.Dequeue());
         var tool = new LookupTool("primary", _ => "12");
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 9);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 9);
 
         var result = await loop.RunAsync(Item);
 
@@ -63,7 +63,7 @@ public sealed class AgentLoopTests
             { Value: null } => new ReadTool("backup", context.Goal),
             var found => new SubmitAnswer(found.Value, [found.Number])
         });
-        var loop = new AgentLoop(model, [primary, backup], new StockVerifier(), maxSteps: 5);
+        var loop = new ReadOnlyAgent(model, [primary, backup], new StockVerifier(), maxSteps: 5);
 
         var result = await loop.RunAsync(Item);
 
@@ -90,7 +90,7 @@ public sealed class AgentLoopTests
         var model = new ScriptedModel(context => context.Observations.IsEmpty
             ? Lookup
             : new SubmitAnswer("12", [citation]));
-        var loop = new AgentLoop(model, [new LookupTool("primary", _ => stock)], verifier, maxSteps: 10);
+        var loop = new ReadOnlyAgent(model, [new LookupTool("primary", _ => stock)], verifier, maxSteps: 10);
 
         var result = await loop.RunAsync(Item);
 
@@ -105,7 +105,7 @@ public sealed class AgentLoopTests
     public async Task RepeatedSubmissionWithoutEvidenceStopsEvenWhenTheModelInsists()
     {
         var model = new ScriptedModel(_ => new SubmitAnswer("12", []));
-        var loop = new AgentLoop(model, [], new StockVerifier(), maxSteps: 10);
+        var loop = new ReadOnlyAgent(model, [], new StockVerifier(), maxSteps: 10);
 
         var result = await loop.RunAsync(Item);
 
@@ -122,7 +122,7 @@ public sealed class AgentLoopTests
             ? Lookup
             : new SubmitAnswer(context.Feedback is null ? "99" : "12", [2]));
         var tool = new LookupTool("primary", _ => "12");
-        var loop = new AgentLoop(model, [tool], verifier, maxSteps: 4);
+        var loop = new ReadOnlyAgent(model, [tool], verifier, maxSteps: 4);
 
         var result = await loop.RunAsync(Item);
 
@@ -140,7 +140,7 @@ public sealed class AgentLoopTests
     {
         var tool = new LookupTool("primary", _ => "12");
         var model = new ScriptedModel(_ => new ReadTool("unregistered", Item));
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 10);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 10);
 
         var result = await loop.RunAsync(Item);
 
@@ -156,7 +156,7 @@ public sealed class AgentLoopTests
     {
         var model = new ScriptedModel(_ => Lookup);
         var tool = new LookupTool("primary", _ => stock);
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 10);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 10);
 
         var result = await loop.RunAsync(Item);
 
@@ -175,7 +175,7 @@ public sealed class AgentLoopTests
         var model = new ScriptedModel(context => context.Observations.LastOrDefault()?.Value is { } value
             ? new SubmitAnswer(value, [context.Observations[^1].Number])
             : Lookup);
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 5);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 5);
 
         var result = await loop.RunAsync(Item);
 
@@ -193,7 +193,7 @@ public sealed class AgentLoopTests
     {
         var model = new ScriptedModel(context => new ReadTool("primary", $"key-{context.Observations.Count}"));
         var tool = new LookupTool("primary", query => query);
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), limit);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), limit);
 
         var result = await loop.RunAsync(Item);
 
@@ -212,7 +212,7 @@ public sealed class AgentLoopTests
                 ? Lookup
                 : new SubmitAnswer("99", [context.Observations[^1].Number]));
         var tool = new LookupTool("primary", _ => "12");
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 12);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 12);
 
         var result = await loop.RunAsync(Item);
 
@@ -228,7 +228,7 @@ public sealed class AgentLoopTests
         var model = new ScriptedModel(context => context.Observations.IsEmpty
             ? Lookup
             : new SubmitAnswer("12", [2, 99]));
-        var loop = new AgentLoop(model, [new LookupTool("primary", _ => "12")], verifier, maxSteps: 4);
+        var loop = new ReadOnlyAgent(model, [new LookupTool("primary", _ => "12")], verifier, maxSteps: 4);
 
         var result = await loop.RunAsync(Item);
 
@@ -242,7 +242,7 @@ public sealed class AgentLoopTests
     {
         var request = new RequestHelp("缺少必要的查询资料。");
         var model = new ScriptedModel(_ => request);
-        var loop = new AgentLoop(model, [], new StockVerifier(), maxSteps: 3);
+        var loop = new ReadOnlyAgent(model, [], new StockVerifier(), maxSteps: 3);
 
         var result = await loop.RunAsync(Item);
 
@@ -258,7 +258,7 @@ public sealed class AgentLoopTests
             ? Lookup
             : new SubmitAnswer("12", [2]));
         var tool = new LookupTool("primary", _ => "12");
-        var loop = new AgentLoop(model, [tool], new RejectingVerifier(), maxSteps: 10);
+        var loop = new ReadOnlyAgent(model, [tool], new RejectingVerifier(), maxSteps: 10);
 
         var result = await loop.RunAsync(Item);
 
@@ -271,7 +271,7 @@ public sealed class AgentLoopTests
     public async Task CancellationBeforeTheFirstDecisionSkipsTheModel()
     {
         var model = new ScriptedModel(_ => Lookup);
-        var loop = new AgentLoop(model, [], new StockVerifier(), maxSteps: 1);
+        var loop = new ReadOnlyAgent(model, [], new StockVerifier(), maxSteps: 1);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => loop.RunAsync(Item, new CancellationToken(canceled: true)));
@@ -288,7 +288,7 @@ public sealed class AgentLoopTests
             cancellation.Cancel();
             return "12";
         });
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 2);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 2);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop.RunAsync(Item, cancellation.Token));
         Assert.Single(model.Calls);
@@ -305,7 +305,7 @@ public sealed class AgentLoopTests
             cancellation.Cancel();
             return Lookup;
         });
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 2);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 2);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop.RunAsync(Item, cancellation.Token));
         Assert.Empty(tool.Queries);
@@ -318,7 +318,7 @@ public sealed class AgentLoopTests
         var model = new ScriptedModel(context => context.Observations.IsEmpty
             ? Lookup
             : new SubmitAnswer("12", [2]));
-        var loop = new AgentLoop(model, [tool], new StockVerifier(), maxSteps: 3);
+        var loop = new ReadOnlyAgent(model, [tool], new StockVerifier(), maxSteps: 3);
 
         var first = await loop.RunAsync(Item);
         var next = await loop.RunAsync(Item);

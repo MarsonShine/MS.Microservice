@@ -23,6 +23,57 @@ public sealed class ModelBoundaryTests
     private sealed record StockQuery(string Item, int Count);
 
     [Fact]
+    public void ProposalSchemaRequiresExplicitFieldsAndRejectsInvalidActions()
+    {
+        var schema = ModelProposal.Schema;
+        Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(["action", "tool", "argument", "answer", "evidence", "reason"],
+            schema.GetProperty("required").EnumerateArray().Select(field => field.GetString()));
+        Assert.Equal(["read", "write", "answer", "help"],
+            schema.GetProperty("properties").GetProperty("action").GetProperty("enum")
+                .EnumerateArray().Select(action => action.GetString()));
+        Assert.Null(ModelProposal.Parse(Help.Replace("\"answer\":null,", "")));
+        Assert.Null(ModelProposal.Parse(Help.Replace("\"answer\":null", "\"answer\":null,\"other\":1")));
+        Assert.Null(ModelProposal.Parse(Help.Replace("\"tool\":null", "\"tool\":null,\"tool\":null")));
+        Assert.Null(ModelProposal.Parse(Answer.Replace("[2]", "[2,2]")));
+        Assert.Null(ModelProposal.Parse(Answer.Replace("[2]", "null")));
+    }
+
+    [Fact]
+    public async Task WorkflowTraceCorrelatesModelAndReadWithoutExposingContent()
+    {
+        using var root = new System.Diagnostics.Activity("test").Start();
+        var spans = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Microsoft.Agents.AI.Workflows",
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
+                System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                if (activity.TraceId == root.TraceId)
+                {
+                    spans.Enqueue(activity);
+                }
+            }
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        using var transport = new Transport(Read, Answer);
+        using var services = CreateServices(transport);
+        var result = await new Scenario().Create(services, Limits).RunAsync("private-goal");
+
+        Assert.Equal(2, result.Usage.SentRequests);
+        Assert.Equal(1, result.Usage.ToolCalls);
+        Assert.Equal(2, transport.Bodies.Count);
+        var trace = JsonSerializer.Serialize(spans.Select(span => new { span.DisplayName, span.Tags, span.Events }));
+        Assert.Contains("model", trace);
+        Assert.Contains("read", trace);
+        Assert.DoesNotContain("private-goal", trace);
+        Assert.DoesNotContain("stock", trace);
+        Assert.All(spans, span => Assert.True(span.Duration > TimeSpan.Zero));
+    }
+
+    [Fact]
     public async Task TheProviderSeesTheSchemaUsedForLocalBinding()
     {
         var value = """{"Count":1,"Item":"A"}""";
@@ -37,7 +88,7 @@ public sealed class ModelBoundaryTests
         };
         var definition = new AgentDefinition("stock", "2", Limits, new TestAccess(), new StockVerifier(),
             [new QueryTool(contract, tool)], model: Gateway(services));
-        var result = await new AgentLoop(definition, Actor).RunAsync(canonical);
+        var result = await new ReadOnlyAgent(definition, Actor).RunAsync(canonical);
         Assert.Equal(AgentStopReason.Accepted, result.StopReason);
         Assert.Equal(canonical, Assert.Single(tool.Queries));
         var first = Messages(transport.Bodies[0])[1].GetProperty("content").GetString()!;
@@ -62,7 +113,7 @@ public sealed class ModelBoundaryTests
         });
         var model = new RecordingGateway(_ => new RequestHelp("请核对库存。"));
         var definition = new AgentDefinition("stock", "2", Limits, access, new StockVerifier(), [], model: model);
-        var host = new AgentKernel(definition, Actor, store);
+        var host = new AgentWorkflowHost(definition, Actor, store);
         var start = await host.StartAsync("id", "item", "1");
         var stopped = await host.RunAsync("id", start.Version);
         Assert.Equal(AgentStopReason.AccessDenied, stopped.Reason);
@@ -99,7 +150,7 @@ public sealed class ModelBoundaryTests
         var gateway = new ChatModelGateway(provider, route, "核对库存。", new ModelPricing(1m, .01m, .02m));
         var definition = new AgentDefinition("stock", "2", Limits, new TestAccess(), new StockVerifier(), [], model: gateway);
 
-        var result = await new AgentLoop(definition, Actor).RunAsync("item");
+        var result = await new ReadOnlyAgent(definition, Actor).RunAsync("item");
 
         Assert.Empty(transport.Bodies);
         Assert.Equal(AgentStopReason.ModelFailed, result.StopReason);
@@ -330,7 +381,7 @@ public sealed class ModelBoundaryTests
         var reply = new ModelReply(new RequestHelp("缺少资料"), Cost: 0m) { WasSent = !contradictory };
         var definition = new AgentDefinition("stock", "2", Limits, new TestAccess(), new StockVerifier(), [],
             model: new FixedReply(reply));
-        var result = await new AgentLoop(definition, Actor).RunAsync("item");
+        var result = await new ReadOnlyAgent(definition, Actor).RunAsync("item");
 
         Assert.Equal(contradictory ? AgentStopReason.ModelUsageInvalid : AgentStopReason.HelpRequested, result.StopReason);
         Assert.Equal(1, result.Usage.SentRequests);
@@ -435,7 +486,7 @@ public sealed class ModelBoundaryTests
         };
         var definition = new AgentDefinition("stock", "1", Limits, access, new StockVerifier(),
             [new QueryTool(contract, tool)], model: Gateway(services));
-        AgentKernel Open() => new(definition, Actor, directory.Open());
+        AgentWorkflowHost Open() => new(definition, Actor, directory.Open());
 
         var start = await Open().StartAsync("read", "item", "1");
         var proposed = await Open().StepAsync("read", start.Version);
@@ -459,7 +510,7 @@ public sealed class ModelBoundaryTests
         using var services = CreateServices(transport);
         var definition = new AgentDefinition("stock", "1", Limits, new TestAccess(), new StockVerifier(), [],
             model: Gateway(services));
-        AgentKernel Open() => new(definition, Actor, directory.Open());
+        AgentWorkflowHost Open() => new(definition, Actor, directory.Open());
 
         var state = await Open().StartAsync("fallback", "item", "1");
         for (var count = 1; count <= 3; count++)
@@ -642,7 +693,7 @@ public sealed class ModelBoundaryTests
         var definition = new AgentDefinition("stock", "1", Limits, new TestAccess(), new StockVerifier(), [],
             model: Gateway(services));
         var store = directory.Open();
-        var host = new AgentKernel(definition, Actor, store);
+        var host = new AgentWorkflowHost(definition, Actor, store);
         var start = await host.StartAsync("unknown", "stock", "1");
         var result = await host.RunAsync("unknown", start.Version);
 
@@ -679,7 +730,7 @@ public sealed class ModelBoundaryTests
         var gateway = new ChatModelGateway(provider, route, "按已核实的回执作答。", new ModelPricing(1m, .01m, .02m));
         var definition = new AgentDefinition("write", "1", Limits, scenario.Access, scenario,
             [new SafeWriteTool(WriteScenario.Contract, scenario, scenario.Policy)], model: gateway);
-        var kernel = new AgentKernel(definition, Actor, directory.Open());
+        var kernel = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await kernel.StartAsync("id", "A", "1");
         var result = await kernel.RunAsync("id", start.Version);
         Assert.Equal(RunStatus.Succeeded, result.Status);
@@ -710,7 +761,7 @@ public sealed class ModelBoundaryTests
         };
         var definition = new AgentDefinition("stock", "1", Limits, new TestAccess(), new StockVerifier(),
             [new QueryTool(contract, query)], model: Gateway(services));
-        var result = await new AgentLoop(definition, Actor).RunAsync("item");
+        var result = await new ReadOnlyAgent(definition, Actor).RunAsync("item");
         Assert.Equal(AgentStopReason.ContextUnavailable, result.StopReason);
         Assert.Equal(1, result.Usage.SentRequests);
         Assert.Equal(1, result.Usage.Requests);
@@ -742,7 +793,7 @@ public sealed class ModelBoundaryTests
             [read, new SafeWriteTool(save, scenario, scenario.Policy)], model: Gateway(services),
             requiredStep: context => context.Observations.IsEmpty ? new ReadTool("stock", "private-argument")
                 : context.Writes.IsEmpty ? new WriteTool("save", "A") : null);
-        var host = new AgentKernel(definition, Actor, directory.Open());
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await host.StartAsync("id", "item", "1");
         var result = await host.RunAsync("id", start.Version);
         Assert.Equal(RunStatus.Succeeded, result.Status);
@@ -794,7 +845,7 @@ public sealed class ModelBoundaryTests
             get;
         } = new("stock", _ => value);
 
-        internal AgentLoop Create(IServiceProvider services, AgentLimits limits, ModelPricing? pricing = null)
+        internal ReadOnlyAgent Create(IServiceProvider services, AgentLimits limits, ModelPricing? pricing = null)
         {
             var provider = services.GetRequiredService<IAIProviderFactory>().GetRequiredChatProvider(providerName);
             var model = new AIResolvedModel { Provider = providerName, Model = "offline", MaxRetryAttempts = 5 };
@@ -804,7 +855,7 @@ public sealed class ModelBoundaryTests
             {
                 ModelValue = value => value
             };
-            return new AgentLoop(new AgentDefinition("stock", "1", limits, this, new StockVerifier(),
+            return new ReadOnlyAgent(new AgentDefinition("stock", "1", limits, this, new StockVerifier(),
                 [new QueryTool(contract, Tool)], model: gateway), Actor);
         }
 

@@ -493,7 +493,7 @@ public sealed class WriteRecoveryTests
         public ValueTask<TargetVerdict> CheckTargetAsync(WriteRequest request, CancellationToken token) =>
             ValueTask.FromResult(TargetVerdict.Current);
 
-        internal AgentKernel Open(IRunStore store, bool approval = false)
+        internal AgentWorkflowHost Open(IRunStore store, bool approval = false)
         {
             var contract = new ToolContract("save", "1", "保存", arg => arg == "A", v => v == "ok");
             var policy = new WritePolicy(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromSeconds(10));
@@ -501,7 +501,7 @@ public sealed class WriteRecoveryTests
                 ? new ApprovalTool(contract, this, policy, this, TimeSpan.FromMinutes(4))
                 : new SafeWriteTool(contract, this, policy);
             var limits = new AgentLimits(5, 3, 0, 2, TimeSpan.FromMinutes(5));
-            return new AgentKernel(new AgentDefinition("crash", "1", limits, this, this, [tool], this, resultReview: this),
+            return new AgentWorkflowHost(new AgentDefinition("crash", "1", limits, this, this, [tool], this, resultReview: this),
                 Actor, store, Clock);
         }
 

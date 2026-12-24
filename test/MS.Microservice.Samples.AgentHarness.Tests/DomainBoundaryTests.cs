@@ -18,8 +18,8 @@ public sealed class DomainBoundaryTests
         using var env = new DemoWorkspace();
         var contract = new ReadOnlyContract(new ReadTool("purchase", WarrantyRules.Device));
         var demo = new WarrantyDemo(env.Store(), WarrantyCase.Valid, contract);
-        var start = await demo.Kernel.StartAsync("case", WarrantyRules.Goal, "Valid");
-        await contract.VerifyAsync(demo.Kernel, "case", start, "K1");
+        var start = await demo.Workflow.StartAsync("case", WarrantyRules.Goal, "Valid");
+        await contract.VerifyAsync(demo.Workflow, "case", start, "K1");
         Assert.Single(demo.Calls);
     }
 
@@ -29,8 +29,8 @@ public sealed class DomainBoundaryTests
         using var env = new DemoWorkspace();
         var contract = new ReadOnlyContract(new ReadTool("quote", "B"));
         var demo = env.Open(model: contract);
-        var start = await demo.Kernel.StartAsync(ProcurementDemo.RequestId, PurchaseRules.Goal, "input-1");
-        await contract.VerifyAsync(demo.Kernel, ProcurementDemo.RequestId, start, PurchaseRules.Product);
+        var start = await demo.Workflow.StartAsync(ProcurementDemo.RequestId, PurchaseRules.Goal, "input-1");
+        await contract.VerifyAsync(demo.Workflow, ProcurementDemo.RequestId, start, PurchaseRules.Product);
         var business = env.Supplier().Inspect();
         Assert.Equal(0, business.DraftCalls);
         Assert.Equal(0, business.SubmitCalls);
@@ -42,7 +42,7 @@ public sealed class DomainBoundaryTests
         using var env = new DemoWorkspace();
         var contract = new ReadOnlyContract(ClauseQuery.Read("main"));
         var demo = new ContractDemo(env.Store(), "review", ContractLibrary.Second, contract);
-        await contract.VerifyAsync(demo.Kernel, "review", await demo.StartAsync(), "C-7");
+        await contract.VerifyAsync(demo.Workflow, "review", await demo.StartAsync(), "C-7");
         Assert.Equal("main", Assert.Single(demo.Calls));
     }
 
@@ -55,10 +55,10 @@ public sealed class DomainBoundaryTests
         const string key = ProcurementDemo.RequestId;
         var contracts = new ContractDemo(env.Store(), key, ContractLibrary.Second);
         var first = await warranty.RunAsync(key);
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => contracts.Kernel.GetAsync(key));
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => purchase.Kernel.ReplayAsync(key));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => contracts.Workflow.GetAsync(key));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => purchase.Workflow.ReplayAsync(key));
         var second = await purchase.StartAsync();
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => contracts.Kernel.ReplayAsync(key));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => contracts.Workflow.ReplayAsync(key));
         var third = await contracts.RunAsync();
         Assert.NotEqual(first.Snapshot.RunId, second.RunId);
         Assert.NotEqual(first.Snapshot.RunId, third.Snapshot.RunId);
@@ -67,15 +67,15 @@ public sealed class DomainBoundaryTests
         Assert.Empty(third.Snapshot.Actions);
         Assert.All(third.Events, entry => Assert.Equal(third.Snapshot.RunId, entry.RunId));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            contracts.Kernel.GetApprovalAsync(key, ProcurementDemo.Manager));
-        var current = await warranty.Kernel.ReplayAsync(key);
+            contracts.Workflow.GetApprovalAsync(key, ProcurementDemo.Manager));
+        var current = await warranty.Workflow.ReplayAsync(key);
         Assert.Equal(first.Snapshot.RunId, current.Snapshot.RunId);
         Assert.Empty(current.Snapshot.Actions);
         Assert.Equal(RunStatus.WaitingApproval, second.Status);
         Assert.All(current.Events, e => Assert.Equal(first.Snapshot.RunId, e.RunId));
-        Assert.All((await purchase.Kernel.ReplayAsync(key)).Events, e => Assert.Equal(second.RunId, e.RunId));
+        Assert.All((await purchase.Workflow.ReplayAsync(key)).Events, e => Assert.Equal(second.RunId, e.RunId));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            warranty.Kernel.GetApprovalAsync(key, ProcurementDemo.Manager));
+            warranty.Workflow.GetApprovalAsync(key, ProcurementDemo.Manager));
     }
 
     [Fact]

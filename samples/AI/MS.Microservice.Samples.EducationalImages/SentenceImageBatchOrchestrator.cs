@@ -12,7 +12,8 @@ public class SentenceImageBatchOrchestrator(
     ImageGenerationOrchestrator generationOrchestrator,
     ILogger<SentenceImageBatchOrchestrator> logger)
 {
-    private static readonly Workflow Graph = Build();
+    // Lockstep 同时只允许一个运行占用这张图。仅缓存一张空闲图，并发请求各用独立实例。
+    private static Workflow? idleGraph;
 
     /// <summary>按组内顺序生成或编辑图片，按原行的 OrderIndex 返回结果。</summary>
     /// <remarks>独立生成的补图不会替换组内参考图。取消后不再请求下一张图片。</remarks>
@@ -44,18 +45,23 @@ public class SentenceImageBatchOrchestrator(
             }
         }
 
-        await using var run = await InProcessExecution.Lockstep.RunAsync(Graph, batch).ConfigureAwait(false);
-        ct.ThrowIfCancellationRequested();
-        if (run.OutgoingEvents.OfType<WorkflowErrorEvent>().FirstOrDefault()?.Exception is { } error)
+        var graph = Interlocked.Exchange(ref idleGraph, null) ?? Build();
+        await using (var run = await InProcessExecution.Lockstep.RunAsync(graph, batch).ConfigureAwait(false))
         {
-            var cause = error is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : error;
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
+            ct.ThrowIfCancellationRequested();
+            if (run.OutgoingEvents.OfType<WorkflowErrorEvent>().FirstOrDefault()?.Exception is { } error)
+            {
+                var cause = error is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : error;
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
+            }
+
+            if (!run.OutgoingEvents.OfType<WorkflowOutputEvent>().Any())
+            {
+                throw new InvalidOperationException("批处理未完成。");
+            }
         }
 
-        if (!run.OutgoingEvents.OfType<WorkflowOutputEvent>().Any())
-        {
-            throw new InvalidOperationException("批处理未完成。");
-        }
+        Interlocked.CompareExchange(ref idleGraph, graph, null);
 
         return [.. batch.Results.OrderBy(pair => pair.Order).Select(pair => pair.Result)];
     }

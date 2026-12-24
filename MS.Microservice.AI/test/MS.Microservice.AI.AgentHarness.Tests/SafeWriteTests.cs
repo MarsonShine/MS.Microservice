@@ -278,7 +278,7 @@ public sealed class SafeWriteTests : IDisposable
     [Fact]
     public async Task ReadProposalOrInMemoryEntryCannotExecuteAWrite()
     {
-        Assert.Throws<ArgumentException>(() => new AgentLoop(scenario.Definition(), Actor));
+        Assert.Throws<ArgumentException>(() => new ReadOnlyAgent(scenario.Definition(), Actor));
         scenario.Decide = _ => new ReadTool("save", "A");
         Assert.Equal(AgentStopReason.InvalidProposal, (await scenario.StartAsync()).Reason);
         Assert.Empty(scenario.Sends);

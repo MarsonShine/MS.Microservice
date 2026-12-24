@@ -15,10 +15,10 @@ public sealed class ExecutionBoundaryTests
         var script = new ScriptedModel(_ => new RequestHelp("请核对编号。"));
         var definition = new AgentDefinition("stock", "1", new AgentLimits(2, 1, 0, 0, TimeSpan.FromMinutes(1)),
             new TestAccess(), new StockVerifier(), [], script);
-        var host = new AgentKernel(definition, Actor, directory.Open());
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await host.StartAsync(Id, "item", "1");
         using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new AgentLoop(definition, Actor).RunAsync("item"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReadOnlyAgent(definition, Actor).RunAsync("item"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => host.StartAsync("other", "item", "1"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => host.StepAsync(Id, start.Version));
         await Assert.ThrowsAsync<InvalidOperationException>(() => host.CancelAsync(Id, start.Version));
@@ -43,7 +43,7 @@ public sealed class ExecutionBoundaryTests
             : context.Observations.Count == 0 ? new ReadTool("get", "item") : new SubmitAnswer("12", [2]));
         var definition = new AgentDefinition("stock", "1", new AgentLimits(6, 3, 0, 2, TimeSpan.FromMinutes(1)),
             new TestAccess(), new BrokenVerifier(), [new QueryTool(contract, tool)], script);
-        var host = new AgentKernel(definition, Actor, directory.Open());
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await host.StartAsync(Id, "item", "1");
         var stopped = await host.RunAsync(Id, start.Version);
         Assert.Equal(reason, stopped.Reason);
@@ -65,7 +65,7 @@ public sealed class ExecutionBoundaryTests
         using var directory = new TestDirectory();
         var definition = new AgentDefinition("write", "1", scenario.Limits, scenario.Access, scenario,
             [new SafeWriteTool(Contract, scenario, scenario.Policy)], new WaitingScript(entered, resume));
-        var host = new AgentKernel(definition, Actor, directory.Open());
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await host.StartAsync(Id, "save", "1");
         var running = host.RunAsync(Id, start.Version);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));

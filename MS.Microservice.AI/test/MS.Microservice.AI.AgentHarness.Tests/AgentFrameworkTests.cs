@@ -8,6 +8,38 @@ namespace MS.Microservice.AI.AgentHarness.Tests;
 public sealed class AgentFrameworkTests
 {
     [Fact]
+    public async Task ANewSessionUsesOnlyEvidenceStillVisibleToTheCaller()
+    {
+        using var client = new RecordingClient();
+        var facts = new VisibleFacts();
+        var agent = new ChatClientAgent(client, new ChatClientAgentOptions
+        {
+            AIContextProviders = [facts],
+            UseProvidedChatClientAsIs = true
+        });
+        var first = await agent.CreateSessionAsync();
+        await agent.RunAsync("检查凭证", first);
+        facts.Visible = false;
+        var second = await agent.CreateSessionAsync();
+        await agent.RunAsync("重新检查", second);
+
+        Assert.Equal(2, client.Requests.Count);
+        Assert.Contains(client.Requests[0], message => message.Role == ChatRole.User && message.Text.Contains("proof-7"));
+        Assert.DoesNotContain(client.Requests[1], message => message.Text.Contains("proof-7"));
+    }
+
+    private sealed class VisibleFacts : AIContextProvider
+    {
+        internal bool Visible = true;
+
+        protected override ValueTask<AIContext> ProvideAIContextAsync(InvokingContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new AIContext
+            {
+                Messages = Visible ? [new ChatMessage(ChatRole.User, "proof-7")] : []
+            });
+    }
+
+    [Fact]
     public async Task Workflow_passes_user_data_to_the_configured_client_once()
     {
         using var client = new RecordingClient();

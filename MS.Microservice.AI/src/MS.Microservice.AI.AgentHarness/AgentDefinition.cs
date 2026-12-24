@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using System.Collections.Immutable;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 
@@ -63,7 +62,7 @@ public sealed class AgentDefinition
     {
         get;
     }
-    internal FrozenDictionary<string, AgentTool> Tools
+    internal IReadOnlyDictionary<string, AgentTool> Tools
     {
         get;
     }
@@ -148,18 +147,15 @@ public sealed class AgentDefinition
             }
         }
 
-        Tools = registrations.ToFrozenDictionary(StringComparer.Ordinal);
-        toolNames = [.. registrations.Keys];
+        Tools = registrations.AsReadOnly();
     }
-
-    private readonly ImmutableArray<string> toolNames;
 
     // 空列表表示用户看不到任何工具，仍可根据已有资料作答。default 表示权限检查失败，不能继续决策。
     internal ImmutableArray<string> VisibleTools(AgentIdentity actor)
     {
         try
         {
-            return [.. toolNames.Where(name => Authorization.CanUse(actor, Domain, name, null))];
+            return [.. Tools.Keys.Where(name => Authorization.CanUse(actor, Domain, name, null))];
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {

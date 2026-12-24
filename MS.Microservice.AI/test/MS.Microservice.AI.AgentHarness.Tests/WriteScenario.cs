@@ -42,7 +42,7 @@ internal sealed class WriteScenario : IWriteHandler, IResultReview, IGoalVerifie
                 : new SubmitAnswer(context.Writes[^1].Value, [context.Writes[^1].Number]);
         }), resultReview: this);
 
-    internal AgentKernel Open(MutationTool? registration = null) =>
+    internal AgentWorkflowHost Open(MutationTool? registration = null) =>
         new(Definition(registration), Actor, directory.Open(), Clock);
 
     internal async Task<RunSnapshot> StartAsync()

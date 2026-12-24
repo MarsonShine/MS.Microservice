@@ -42,7 +42,7 @@ public sealed class ContractReviewTests
         var state = await first.StartAsync();
         for (var step = 0; step < 7; step++)
         {
-            state = await first.Kernel.StepAsync(Id, state.Version);
+            state = await first.Workflow.StepAsync(Id, state.Version);
         }
 
         var revision = Assert.IsType<DecisionStep>(state.Steps[^1]);
@@ -51,7 +51,7 @@ public sealed class ContractReviewTests
         var prior = Assert.IsType<SubmitAnswer>(revision.Proposal);
         var probe = new Probe(revise: true);
         var resumed = new ContractDemo(env.Store(), Id, ContractLibrary.Second, probe);
-        var final = await resumed.Kernel.RunAsync(Id, state.Version);
+        var final = await resumed.Workflow.RunAsync(Id, state.Version);
 
         AssertSuggestion(final, "v2", 30);
         Assert.Empty(resumed.Calls);
@@ -288,16 +288,16 @@ public sealed class ContractReviewTests
         using var env = new DemoWorkspace();
         var first = new ContractDemo(env.Store(), Id, ContractLibrary.First);
         var start = await first.StartAsync();
-        var proposal = await first.Kernel.StepAsync(Id, start.Version);
-        var stored = await first.Kernel.StepAsync(Id, proposal.Version);
+        var proposal = await first.Workflow.StepAsync(Id, start.Version);
+        var stored = await first.Workflow.StepAsync(Id, proposal.Version);
         Assert.Equal("main", Assert.Single(first.Calls));
         foreach (var file in new[] { ContractLibrary.Second, ContractLibrary.First with { Body = "内容已改" } })
         {
             var probe = new Probe();
             var replacement = new ContractDemo(env.Store(), Id, file, probe);
             await Assert.ThrowsAsync<InvalidOperationException>(() => replacement.StartAsync());
-            await Assert.ThrowsAsync<InvalidOperationException>(() => replacement.Kernel.RunAsync(Id, stored.Version));
-            var snapshot = await replacement.Kernel.GetAsync(Id);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => replacement.Workflow.RunAsync(Id, stored.Version));
+            var snapshot = await replacement.Workflow.GetAsync(Id);
             Assert.Equal(stored.Version, snapshot.Version);
             Assert.Equal(stored.Usage, snapshot.Usage);
             Assert.Empty(replacement.Calls);
@@ -305,7 +305,7 @@ public sealed class ContractReviewTests
         }
 
         var resumed = new ContractDemo(env.Store(), Id, ContractLibrary.First);
-        var final = await resumed.Kernel.RunAsync(Id, stored.Version);
+        var final = await resumed.Workflow.RunAsync(Id, stored.Version);
         Assert.Equal(start.RunId, final.RunId);
         Assert.Equal("addendum", Assert.Single(resumed.Calls));
         AssertSuggestion(final, "v1", 60);

@@ -2,7 +2,7 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-public sealed partial class AgentKernel
+public sealed partial class AgentWorkflowHost
 {
     /// <summary>向同一租户内有审批权的人员返回待审申请。</summary>
     /// <remarks>请使用宿主认证的审批人身份。预览包含完整请求和业务参数，只能交给审批人。
@@ -52,7 +52,8 @@ public sealed partial class AgentKernel
         }
 
         await runtime.LoadInputAsync(requestId, state.Input, token).ConfigureAwait(false);
-        if (clock.GetUtcNow() < approval.ExpiresAt)
+        var expired = clock.GetUtcNow() >= approval.ExpiresAt;
+        if (!expired)
         {
             choice = await ApprovalWorkflow.DecideAsync(state.Wait!, approval, choice, token).ConfigureAwait(false);
         }
@@ -64,7 +65,7 @@ public sealed partial class AgentKernel
 
         var now = clock.GetUtcNow();
         RunState? saved;
-        if (now >= approval.ExpiresAt)
+        if (expired || now >= approval.ExpiresAt)
         {
             saved = await ExpireAsync(state, token).ConfigureAwait(false);
         }

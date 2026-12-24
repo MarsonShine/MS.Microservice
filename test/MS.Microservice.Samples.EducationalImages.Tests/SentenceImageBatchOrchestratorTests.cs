@@ -13,6 +13,54 @@ public sealed class SentenceImageBatchOrchestratorTests
     // GenerateBatchAsync
     // ═══════════════════════════════════════════════════════════════
 
+    [Fact]
+    public async Task OverlappingBatchesKeepIndependentReferences()
+    {
+        var client = new OverlappingClient();
+        var edits = new RecordingClient("success");
+        var batch = CreateBatchOrchestrator(new FakeSceneGroupingAgent(new SceneGroupingResult
+        {
+            Groups = [ThreeRows(1)],
+            UncertainRowIds = []
+        }), client, edits);
+        var first = batch.GenerateBatchAsync(Rows(3));
+        await client.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            var second = await batch.GenerateBatchAsync(Rows(3)).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("second", second[1].ReferenceImageUrl);
+        }
+        finally
+        {
+            client.Release.TrySetResult();
+        }
+
+        Assert.Equal("first", (await first)[1].ReferenceImageUrl);
+        Assert.Equal(["second", "B", "first", "B"], edits.Sources);
+    }
+
+    private sealed class OverlappingClient : IAIImageGenerationClient
+    {
+        public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask<AIImageResponse> GenerateAsync(AIImageGenerationRequest request, CancellationToken ct = default)
+        {
+            var first = Entered.TrySetResult();
+            if (first)
+            {
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            }
+
+            return new AIImageResponse
+            {
+                Provider = "fake",
+                Model = "fake",
+                Images = [new() { Url = first ? "first" : "second" }]
+            };
+        }
+    }
+
     [Theory]
     [InlineData("success", 1, 2, "B")]
     [InlineData("low", 2, 1, "A1")]

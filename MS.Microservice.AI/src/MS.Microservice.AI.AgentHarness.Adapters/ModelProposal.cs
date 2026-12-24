@@ -1,4 +1,5 @@
-using System.Collections.Immutable;
+using Microsoft.Extensions.AI;
+using System.Text.Json.Serialization;
 using System.Text.Json;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 
@@ -17,22 +18,30 @@ internal static class ModelProposal
         help：填 action="help" 和 reason，说明还缺什么。
         """;
 
-    internal static readonly JsonElement Schema = JsonSerializer.Deserialize<JsonElement>("""
-        {
-          "type":"object","additionalProperties":false,
-          "required":["action","tool","argument","answer","evidence","reason"],
-          "properties":{
-            "action":{"type":"string","enum":["read","write","answer","help"]},
-            "tool":{"type":["string","null"]},
-            "argument":{"type":["string","null"]},
-            "answer":{"type":["string","null"]},
-            "evidence":{"type":"array","items":{"type":"integer"}},
-            "reason":{"type":["string","null"]}
-          }
-        }
-        """);
+    private sealed record ActionData(string Action, string? Tool, string? Argument, string? Answer,
+        int[] Evidence, string? Reason);
 
-    // 即使供应商只支持纯文本，本地仍按同一份契约校验。额外字段和重复字段都可能改变动作含义。
+    private static readonly JsonSerializerOptions Binding = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        MaxDepth = 4
+    };
+
+    internal static readonly JsonElement Schema = CreateSchema();
+
+    private static JsonElement CreateSchema()
+    {
+        var schema = AIJsonUtilities.CreateJsonSchema(typeof(ActionData), serializerOptions: Binding);
+        var shape = System.Text.Json.Nodes.JsonNode.Parse(schema.GetRawText())!;
+        shape["properties"]!["action"]!["enum"] = new System.Text.Json.Nodes.JsonArray("read", "write", "answer", "help");
+        return JsonSerializer.SerializeToElement(shape);
+    }
+
+    // 所有格式共用严格绑定。未使用的字段必须显式为 null，引用还要与本次运行的证据核对。
     internal static AgentProposal? Parse(string text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 16_384)
@@ -40,75 +49,36 @@ internal static class ModelProposal
             return null;
         }
 
+        ActionData? data;
         try
         {
-            using var json = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 4, AllowDuplicateProperties = false });
-            var root = json.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 6 ||
-                !root.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String ||
-                !ReadField(root, "tool", out var tool) || !ReadField(root, "argument", out var argument) ||
-                !ReadField(root, "answer", out var answer) || !ReadField(root, "reason", out var reason) ||
-                !root.TryGetProperty("evidence", out var references) || references.ValueKind != JsonValueKind.Array ||
-                references.GetArrayLength() > 64)
-            {
-                return null;
-            }
-
-            var evidence = ImmutableArray.CreateBuilder<int>();
-            foreach (var item in references.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var id) ||
-                    id <= 0 || evidence.Contains(id))
-                {
-                    return null;
-                }
-
-                evidence.Add(id);
-            }
-
-            return action.GetString() switch
-            {
-                "read" when tool is not null && argument is not null && answer is null &&
-                    reason is null && evidence.Count == 0 => new ReadTool(tool, argument),
-                "write" when tool is not null && argument is not null && answer is null &&
-                    reason is null && evidence.Count == 0 => new WriteTool(tool, argument),
-                "answer" when answer is not null && tool is null && argument is null &&
-                    reason is null && evidence.Count > 0 => new SubmitAnswer(answer, evidence.ToImmutable()),
-                "help" when reason is not null && tool is null && argument is null &&
-                    answer is null && evidence.Count == 0 => new RequestHelp(reason),
-                _ => null
-            };
+            data = JsonSerializer.Deserialize<ActionData>(text, Binding);
         }
         catch (JsonException)
         {
             return null;
         }
-        catch (InvalidOperationException)
+
+        if (data is not { Evidence.Length: <= 64 } || data.Evidence.Any(id => id <= 0) ||
+            data.Evidence.Distinct().Count() != data.Evidence.Length)
         {
-            // JSON 中的孤立代理项要等到读取字符串时才会报错，仍按模型输出不合格处理。
             return null;
         }
+
+        return data switch
+        {
+            { Action: "read", Answer: null, Reason: null, Evidence: [] }
+                when Present(data.Tool) && Present(data.Argument) => new ReadTool(data.Tool, data.Argument),
+            { Action: "write", Answer: null, Reason: null, Evidence: [] }
+                when Present(data.Tool) && Present(data.Argument) => new WriteTool(data.Tool, data.Argument),
+            { Action: "answer", Tool: null, Argument: null, Reason: null, Evidence.Length: > 0 }
+                when Present(data.Answer) => new SubmitAnswer(data.Answer, [.. data.Evidence]),
+            { Action: "help", Tool: null, Argument: null, Answer: null, Evidence: [] }
+                when Present(data.Reason) => new RequestHelp(data.Reason),
+            _ => null
+        };
     }
 
-    private static bool ReadField(JsonElement root, string name, out string? value)
-    {
-        value = null;
-        if (!root.TryGetProperty(name, out var field))
-        {
-            return false;
-        }
-
-        if (field.ValueKind == JsonValueKind.Null)
-        {
-            return true;
-        }
-
-        if (field.ValueKind != JsonValueKind.String)
-        {
-            return false;
-        }
-
-        value = field.GetString();
-        return !string.IsNullOrWhiteSpace(value);
-    }
+    private static bool Present([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) =>
+        !string.IsNullOrWhiteSpace(value);
 }

@@ -45,13 +45,13 @@ public sealed class RunControlTests : IDisposable
         ? new ReadTool("get", context.Goal) : new SubmitAnswer(context.Observations[^1].Value!, [2]));
     private static readonly AgentIdentity Actor = new("tenant", "person", "agent");
 
-    private AgentKernel Open(string version = "1", string toolVersion = "1", AgentIdentity? actor = null,
+    private AgentWorkflowHost Open(string version = "1", string toolVersion = "1", AgentIdentity? actor = null,
         string domain = "test", int maxSteps = 6, IDecisionSource? script = null)
     {
         var contract = new ToolContract("get", toolVersion, "查询", input => input == Goal, _ => true);
         var definition = new AgentDefinition(domain, version, new AgentLimits(maxSteps, 3, 0, 2, TimeSpan.FromMinutes(1)),
             access, verifier, [new QueryTool(contract, tool)], script ?? model);
-        return new AgentKernel(definition, actor ?? Actor, directory.Open(), clock, TimeSpan.FromHours(1));
+        return new AgentWorkflowHost(definition, actor ?? Actor, directory.Open(), clock, TimeSpan.FromHours(1));
     }
 
     [Theory]

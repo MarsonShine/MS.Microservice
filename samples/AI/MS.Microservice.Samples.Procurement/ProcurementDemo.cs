@@ -15,7 +15,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
     private static readonly AgentIdentity Buyer = new("tenant", "operator", "bot");
     private readonly SimulatedSupplier supplier;
 
-    public AgentKernel Kernel
+    public AgentWorkflowHost Workflow
     {
         get;
     }
@@ -50,7 +50,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
         var limits = new AgentLimits(40, 18, 20, 16, TimeSpan.FromHours(4));
         var definition = new AgentDefinition(DomainName, "v1.2", limits, this, new PurchaseRules(),
             [quote, save, submit], model is null ? new PurchaseScript() : null, model);
-        Kernel = new AgentKernel(definition, Buyer, store);
+        Workflow = new AgentWorkflowHost(definition, Buyer, store);
     }
 
     private static object QuoteFields(Quote quote) => new
@@ -118,40 +118,40 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
 
     public async Task<RunSnapshot> StartAsync(CancellationToken token = default)
     {
-        var start = await Kernel.StartAsync(RequestId, PurchaseRules.Goal, "input-1", token);
-        return await Kernel.RunAsync(RequestId, start.Version, token);
+        var start = await Workflow.StartAsync(RequestId, PurchaseRules.Goal, "input-1", token);
+        return await Workflow.RunAsync(RequestId, start.Version, token);
     }
 
     public async Task<ApprovalResult> DecideAsync(Guid approvalId, ApprovalChoice choice, CancellationToken token = default)
     {
-        var preview = await Kernel.GetApprovalAsync(RequestId, Manager, token);
+        var preview = await Workflow.GetApprovalAsync(RequestId, Manager, token);
         if (preview.ApprovalId != approvalId)
         {
             throw new ArgumentException("这份申请已经失效，请查看当前审批预览。", nameof(approvalId));
         }
 
-        return await Kernel.DecideAsync(RequestId, Manager, preview, choice, token);
+        return await Workflow.DecideAsync(RequestId, Manager, preview, choice, token);
     }
 
     public async Task<RunSnapshot> ContinueAsync(CancellationToken token = default)
     {
-        var current = await Kernel.GetAsync(RequestId, token);
-        return await Kernel.RunAsync(RequestId, current.Version, token);
+        var current = await Workflow.GetAsync(RequestId, token);
+        return await Workflow.RunAsync(RequestId, current.Version, token);
     }
 
     /// <summary>以财务人员的身份查询原操作是否生效，只返回处理进度。</summary>
     /// <remarks>采购人账号已停用时仍可查询，财务人员不会因此取得下单权限。</remarks>
     public async Task<ReconciliationTicket> InspectOrderAsync(CancellationToken token = default)
     {
-        var ticket = await Kernel.GetReconciliationAsync(RequestId, Inspector, token);
-        return await Kernel.ReconcileAsAsync(RequestId, Inspector, ticket, token);
+        var ticket = await Workflow.GetReconciliationAsync(RequestId, Inspector, token);
+        return await Workflow.ReconcileAsAsync(RequestId, Inspector, ticket, token);
     }
 
     /// <summary>查询草稿或订单是否已保存，返回最新的采购进度。</summary>
     /// <remarks>结果尚未确认时不会再次提交。确认写入成功后，只有采购人仍有下单权限，任务才会继续。</remarks>
     public async Task<RunSnapshot> ReconcileAsync(CancellationToken token = default)
     {
-        var current = await Kernel.GetAsync(RequestId, token);
+        var current = await Workflow.GetAsync(RequestId, token);
         if (current.Status is not (RunStatus.NeedsReconciliation or RunStatus.WaitingExternal))
         {
             return current;
@@ -159,7 +159,7 @@ public sealed class ProcurementDemo : IAgentAuthorization, IWriteRecoveryAccess
 
         var verified = await InspectOrderAsync(token);
         return verified.Status == RunStatus.Running && supplier.CanSubmit
-            ? await Kernel.RunAsync(RequestId, verified.Version, token)
-            : await Kernel.GetAsync(RequestId, token);
+            ? await Workflow.RunAsync(RequestId, verified.Version, token)
+            : await Workflow.GetAsync(RequestId, token);
     }
 }

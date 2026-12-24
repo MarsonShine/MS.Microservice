@@ -14,7 +14,7 @@ public sealed class InFlightControlTests
         using var directory = new TestDirectory();
         var registration = new ApprovalTool(Contract, scenario, scenario.Policy, new Gate(), TimeSpan.FromMinutes(5));
         var definition = scenario.Definition(registration);
-        var other = new AgentKernel(definition, Actor, directory.Open(), scenario.Clock);
+        var other = new AgentWorkflowHost(definition, Actor, directory.Open(), scenario.Clock);
         var callback = new AfterCommitStore(directory.Open(), async entry =>
         {
             if (entry.Kind == RunEventKind.WriteReserved)
@@ -22,7 +22,7 @@ public sealed class InFlightControlTests
                 await other.PauseAsync(Id, entry.Version);
             }
         });
-        var worker = new AgentKernel(definition, Actor, callback, scenario.Clock);
+        var worker = new AgentWorkflowHost(definition, Actor, callback, scenario.Clock);
         var initial = await worker.StartAsync(Id, "save", "1");
         await worker.RunAsync(Id, initial.Version);
         var preview = await other.GetApprovalAsync(Id, Reviewer);
@@ -51,7 +51,7 @@ public sealed class InFlightControlTests
         using var scenario = new WriteScenario();
         using var directory = new TestDirectory();
         var definition = scenario.Definition();
-        var host = new AgentKernel(definition, Actor, directory.Open(), scenario.Clock);
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open(), scenario.Clock);
         scenario.Send = request =>
         {
             scenario.Apply(request);
@@ -77,7 +77,7 @@ public sealed class InFlightControlTests
                 await host.PauseAsync(Id, entry.Version);
             }
         });
-        var restarted = new AgentKernel(definition, Actor, store, scenario.Clock);
+        var restarted = new AgentWorkflowHost(definition, Actor, store, scenario.Clock);
         scenario.Clock.Advance(TimeSpan.FromMinutes(1));
         var result = await restarted.ReconcileAsync(Id, pending.Version, scenario.Sends[0].OperationId);
         Assert.Equal(RunStatus.Paused, result.Status);
@@ -98,7 +98,7 @@ public sealed class InFlightControlTests
         var gate = new Gate();
         var registration = new ApprovalTool(Contract, scenario, scenario.Policy, gate, TimeSpan.FromMinutes(5));
         var definition = scenario.Definition(registration);
-        var host = new AgentKernel(definition, Actor, directory.Open(), scenario.Clock);
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open(), scenario.Clock);
         var store = new AfterCommitStore(directory.Open(), async entry =>
         {
             if (entry.Kind == interruptAt)
@@ -111,7 +111,7 @@ public sealed class InFlightControlTests
             scenario.Apply(request);
             throw new TimeoutException();
         };
-        var worker = new AgentKernel(definition, Actor, store, scenario.Clock);
+        var worker = new AgentWorkflowHost(definition, Actor, store, scenario.Clock);
         var start = await worker.StartAsync(Id, "save", "1");
         var run = await worker.RunAsync(Id, start.Version);
         if (interruptAt != RunEventKind.Reserved)

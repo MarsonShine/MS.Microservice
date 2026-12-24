@@ -3,6 +3,8 @@
     <Description>Independent procurement and approval demo.</Description>
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
+    <!-- 每次命令只推进一段采购流程，关闭动态 PGO 可降低短时进程的峰值工作集。 -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MS.Microservice.Samples.Procurement.Domain/MS.Microservice.Samples.Procurement.Domain.csproj" />

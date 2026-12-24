@@ -44,7 +44,7 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
             this, new StockVerifier(), [tool], script);
         if (durable)
         {
-            var host = new AgentKernel(definition, Actor, directory.Open());
+            var host = new AgentWorkflowHost(definition, Actor, directory.Open());
             var start = await host.StartAsync(Id, "item", "1");
             Assert.Equal("12", (await host.RunAsync(Id, start.Version)).Answer?.Answer);
             canRead = false;
@@ -57,7 +57,7 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
         }
         else
         {
-            var result = await new AgentLoop(definition, Actor).RunAsync("item");
+            var result = await new ReadOnlyAgent(definition, Actor).RunAsync("item");
             Assert.Equal("12", result.Answer?.Answer);
         }
 
@@ -105,7 +105,7 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
 
         if (durable)
         {
-            var host = new AgentKernel(definition, Actor, directory.Open());
+            var host = new AgentWorkflowHost(definition, Actor, directory.Open());
             var start = await host.StartAsync(Id, "stock", "1");
             var stopped = await host.RunAsync(Id, start.Version);
             Assert.Equal(AgentStopReason.AccessDenied, stopped.Reason);
@@ -114,7 +114,7 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
         }
         else
         {
-            var stopped = await new AgentLoop(definition, Actor).RunAsync("stock");
+            var stopped = await new ReadOnlyAgent(definition, Actor).RunAsync("stock");
             Assert.Equal(AgentStopReason.AccessDenied, stopped.StopReason);
             Assert.Empty(stopped.Steps);
             Assert.Equal(0, stopped.Usage.Requests);
@@ -138,7 +138,7 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
         var definition = new AgentDefinition("write", "1", scenario.Limits, this, scenario,
             [new SafeWriteTool(Contract, scenario, scenario.Policy)],
             new ScriptedModel(_ => new WriteTool("save", "A")), resultReview: scenario);
-        var host = new AgentKernel(definition, Actor, directory.Open());
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open());
         var start = await host.StartAsync(Id, "save", "1");
         var pending = await host.RunAsync(Id, start.Version);
         canRun = false;
@@ -197,8 +197,8 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
             [new SafeWriteTool(Contract, scenario, scenario.Policy)],
             new ScriptedModel(_ => new WriteTool("save", "A")));
         var store = directory.Open();
-        var host = new AgentKernel(definition, Actor, store);
-        var worker = new AgentKernel(definition, Actor, new AfterCommitStore(store, async entry =>
+        var host = new AgentWorkflowHost(definition, Actor, store);
+        var worker = new AgentWorkflowHost(definition, Actor, new AfterCommitStore(store, async entry =>
         {
             if (entry.Kind == RunEventKind.LookupReserved)
             {
@@ -311,7 +311,7 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
             }
         };
         var store = directory.Open();
-        var host = new AgentKernel(definition, Actor, store);
+        var host = new AgentWorkflowHost(definition, Actor, store);
         var start = await host.StartWithInputAsync(Id, "save", AgentInputReference.Create("doc", "1", "text"));
         var pending = await host.RunAsync(Id, start.Version);
         var ticket = await host.GetReconciliationAsync(Id, Reviewer);
@@ -362,7 +362,7 @@ public sealed class EvidenceAccessTests : IAgentAuthorization, IEvidenceAccess, 
 
             return Task.CompletedTask;
         });
-        var host = new AgentKernel(definition, Actor, store);
+        var host = new AgentWorkflowHost(definition, Actor, store);
         var start = await host.StartAsync(Id, "save", "1");
         await host.RunAsync(Id, start.Version);
         var ticket = await host.GetReconciliationAsync(Id, Reviewer);

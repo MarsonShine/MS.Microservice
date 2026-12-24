@@ -15,7 +15,7 @@ public sealed class ProcurementTests : IDisposable
     {
         var waiting = await env.Open().StartAsync();
         Assert.Equal(RunStatus.WaitingApproval, waiting.Status);
-        var preview = await env.Open().Kernel.GetApprovalAsync(RequestId, Manager);
+        var preview = await env.Open().Workflow.GetApprovalAsync(RequestId, Manager);
         await env.Open().DecideAsync(preview.ApprovalId, ApprovalChoice.Approve);
         return preview;
     }
@@ -26,10 +26,10 @@ public sealed class ProcurementTests : IDisposable
         var preview = await ApprovedAsync();
         var first = env.Open();
         var second = env.Open();
-        var version = (await first.Kernel.GetAsync(RequestId)).Version;
-        await Task.WhenAll(first.Kernel.RunAsync(RequestId, version), second.Kernel.RunAsync(RequestId, version));
+        var version = (await first.Workflow.GetAsync(RequestId)).Version;
+        await Task.WhenAll(first.Workflow.RunAsync(RequestId, version), second.Workflow.RunAsync(RequestId, version));
 
-        var replay = await env.Open().Kernel.ReplayAsync(RequestId);
+        var replay = await env.Open().Workflow.ReplayAsync(RequestId);
         Assert.Equal(RunStatus.Succeeded, replay.Snapshot.Status);
         Assert.Single(replay.Events, e => e.Kind == RunEventKind.ApprovalDecided);
         Assert.Single(replay.Events, e => e.Kind == RunEventKind.WriteReserved &&
@@ -81,12 +81,12 @@ public sealed class ProcurementTests : IDisposable
         using var shutdown = new CancellationTokenSource();
         var worker = new ProcurementDemo(env.Store(), env.Supplier(), afterSubmit: shutdown.Cancel);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.ContinueAsync(shutdown.Token));
-        var claim = await worker.Kernel.GetAsync(RequestId);
+        var claim = await worker.Workflow.GetAsync(RequestId);
         Assert.Equal(RunStatus.Executing, claim.Status);
         Assert.Equal(1, env.Supplier().Inspect().OrderCount);
         env.Supplier().DisableBuyer();
 
-        var host = env.Open().Kernel;
+        var host = env.Open().Workflow;
         var ticket = await host.GetWriteRecoveryAsync(RequestId, Inspector);
         Assert.Equal(preview.Request.OperationId, ticket.OperationId);
         Assert.Equal(claim.ExecutionId, ticket.ExecutionId);
@@ -96,7 +96,7 @@ public sealed class ProcurementTests : IDisposable
             StoppedExecution = new WriteRecoveryTicket(claim.RunId, preview.Request.OperationId, claim.Version,
                 claim.ExecutionId!.Value)
         };
-        var ready = await restarted.Kernel.RecoverWriteAsync(RequestId, Inspector, ticket);
+        var ready = await restarted.Workflow.RecoverWriteAsync(RequestId, Inspector, ticket);
         Assert.Equal(RunStatus.NeedsReconciliation, ready.Status);
         var result = await restarted.InspectOrderAsync();
         Assert.Equal(RunStatus.Running, result.Status);
@@ -112,7 +112,7 @@ public sealed class ProcurementTests : IDisposable
         var lost = await env.Open(Fault.LoseOrderReceipt).ContinueAsync();
         env.Supplier().DisableBuyer();
         var demo = env.Open();
-        var host = demo.Kernel;
+        var host = demo.Workflow;
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetAsync(RequestId));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => host.GetReconciliationAsync(RequestId, Manager));
         var foreign = Inspector with
@@ -146,7 +146,7 @@ public sealed class ProcurementTests : IDisposable
         await ApprovedAsync();
         var lost = await env.Open(Fault.LoseOrderReceipt).ContinueAsync();
         env.Supplier().Revoke();
-        var current = await env.Open().Kernel.GetAsync(RequestId);
+        var current = await env.Open().Workflow.GetAsync(RequestId);
         Assert.Empty(current.Actions);
         var checkedOrder = await env.Open().ReconcileAsync();
         Assert.Equal(RunStatus.Running, checkedOrder.Status);
@@ -184,7 +184,7 @@ public sealed class ProcurementTests : IDisposable
         // 供应商暂时不可读时，回放仍只取内核已经保存的事实。
         using var offline = new FileStream(Path.Combine(env.Business, "supplier.json"),
             FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        var replay = await env.Open().Kernel.ReplayAsync(RequestId);
+        var replay = await env.Open().Workflow.ReplayAsync(RequestId);
         Assert.Equal(done.Version, replay.Snapshot.Version);
         Assert.Equal(PurchaseRules.Answer, replay.Snapshot.Answer?.Answer);
     }
@@ -213,14 +213,14 @@ public sealed class ProcurementTests : IDisposable
         var old = await ApprovedAsync();
         if (afterCheck)
         {
-            var host = env.Open().Kernel;
+            var host = env.Open().Workflow;
             await host.StepAsync(RequestId, (await host.GetAsync(RequestId)).Version);
         }
 
         env.Supplier().Reprice(490);
         var waiting = await env.Open().ContinueAsync();
         Assert.Equal(RunStatus.WaitingApproval, waiting.Status);
-        var fresh = await env.Open().Kernel.GetApprovalAsync(RequestId, Manager);
+        var fresh = await env.Open().Workflow.GetApprovalAsync(RequestId, Manager);
         Assert.NotEqual(old.ApprovalId, fresh.ApprovalId);
         Assert.NotEqual(old.Request.OperationId, fresh.Request.OperationId);
         Assert.Contains("490", fresh.Request.Plan.Preview);
@@ -263,8 +263,8 @@ public sealed class ProcurementTests : IDisposable
     {
         await ApprovedAsync();
         var host = env.Open();
-        var approved = await host.Kernel.GetAsync(RequestId);
-        var checkedTarget = await host.Kernel.StepAsync(RequestId, approved.Version);
+        var approved = await host.Workflow.GetAsync(RequestId);
+        var checkedTarget = await host.Workflow.StepAsync(RequestId, approved.Version);
         Assert.Equal(WriteStatus.Ready, checkedTarget.Actions.Last().Status);
 
         env.Supplier().Revoke();

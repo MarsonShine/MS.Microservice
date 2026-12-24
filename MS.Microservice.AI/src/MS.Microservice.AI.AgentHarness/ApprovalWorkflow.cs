@@ -47,19 +47,17 @@ internal static class ApprovalWorkflow
 
     private static Workflow Build()
     {
-        var port = RequestPort.Create<string, ApprovalChoice>("approval");
-        Func<string, string> request = binding => binding;
-        Func<ApprovalChoice, bool> approve = _ => true;
-        Func<ApprovalChoice, bool> decline = _ => false;
-        var start = request.BindAsExecutor("request", threadsafe: true);
-        var granted = approve.BindAsExecutor("approve", threadsafe: true);
-        var denied = decline.BindAsExecutor("decline", threadsafe: true);
-        return new WorkflowBuilder(start)
-            .AddEdge(start, port)
-            .AddSwitch(port, branches => branches
-                .AddCase<ApprovalChoice>(choice => choice == ApprovalChoice.Approve, [granted])
-                .WithDefault([denied]))
-            .WithOutputFrom(granted, denied)
+        var port = RequestPort.Create<string, string>("approval");
+        Func<string, bool> decide = reply => reply switch
+        {
+            nameof(ApprovalChoice.Approve) => true,
+            nameof(ApprovalChoice.Decline) => false,
+            _ => throw new InvalidDataException("无法识别审批回复。")
+        };
+        var decision = decide.BindAsExecutor("decision", threadsafe: true);
+        return new WorkflowBuilder(port)
+            .AddEdge(port, decision)
+            .WithOutputFrom(decision)
             .Build();
     }
 
@@ -88,7 +86,7 @@ internal static class ApprovalWorkflow
             throw new InvalidDataException("待回复的请求与审批申请不匹配。");
         }
 
-        if (!await run.ResumeAsync([request.CreateResponse(choice)], cancellationToken: token).ConfigureAwait(false) ||
+        if (!await run.ResumeAsync([request.CreateResponse(choice.ToString())], cancellationToken: token).ConfigureAwait(false) ||
             run.OutgoingEvents.OfType<WorkflowOutputEvent>().Single().Data is not bool granted ||
             granted != (choice == ApprovalChoice.Approve))
         {

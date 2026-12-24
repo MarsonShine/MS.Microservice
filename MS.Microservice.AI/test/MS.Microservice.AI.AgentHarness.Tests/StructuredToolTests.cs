@@ -40,7 +40,7 @@ public sealed class StructuredToolTests
         var tool = new LookupTool("get", _ => "12");
         var read = new AgentDefinition("stock", "2", scenario.Limits, scenario.Access, scenario,
             [new QueryTool(Register("get"), tool)], new ScriptedModel(_ => new ReadTool("get", argument)));
-        var result = await new AgentLoop(read, Actor).RunAsync("goal");
+        var result = await new ReadOnlyAgent(read, Actor).RunAsync("goal");
         Assert.Equal(AgentStopReason.InvalidProposal, result.StopReason);
         Assert.Empty(tool.Queries);
     }
@@ -57,7 +57,7 @@ public sealed class StructuredToolTests
             ? new ReadTool("get", First) : new SubmitAnswer("12", [2]));
         var definition = new AgentDefinition("stock", "2", new AgentLimits(6, 3, 2, 2, TimeSpan.FromSeconds(30)),
             new TestAccess(), new StockVerifier(), [new QueryTool(contract, tool)], model: model);
-        var result = await new AgentLoop(definition, Actor).RunAsync(Canonical);
+        var result = await new ReadOnlyAgent(definition, Actor).RunAsync(Canonical);
         Assert.Equal(AgentStopReason.Accepted, result.StopReason);
         Assert.Equal(Canonical, Assert.Single(tool.Queries));
         var description = Assert.Single(model.Inputs[0].Tools);

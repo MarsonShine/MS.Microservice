@@ -2,7 +2,7 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-public sealed partial class AgentKernel
+public sealed partial class AgentWorkflowHost
 {
     /// <summary>请求暂停任务并返回当前进度。正在执行的调用会继续，返回时任务可能仍在执行。</summary>
     public Task<RunSnapshot> PauseAsync(string requestId, long expectedVersion, CancellationToken token = default) =>

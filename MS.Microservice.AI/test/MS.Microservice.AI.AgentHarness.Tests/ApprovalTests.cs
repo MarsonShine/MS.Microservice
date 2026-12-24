@@ -11,7 +11,7 @@ public sealed class ApprovalTests : IApprovalGate, IDisposable
     private TargetVerdict target = TargetVerdict.Current;
     private int checks;
 
-    private AgentKernel Open() => scenario.Open(new ApprovalTool(Contract, scenario,
+    private AgentWorkflowHost Open() => scenario.Open(new ApprovalTool(Contract, scenario,
         scenario.Policy with
         {
             IdempotencyWindow = TimeSpan.Zero

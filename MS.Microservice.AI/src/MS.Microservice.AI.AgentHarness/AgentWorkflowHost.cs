@@ -5,7 +5,7 @@ namespace MS.Microservice.AI.AgentHarness;
 
 /// <summary>管理任务的执行进度，让宿主重启后可以从上次保存的位置继续。</summary>
 /// <remarks>启动、推进或控制任务前，请先结束外层事务。否则，业务系统可能已经收到订单，本地事务回滚后却找不到这笔订单的操作键。</remarks>
-public sealed partial class AgentKernel
+public sealed partial class AgentWorkflowHost
 {
     private readonly AgentDefinition definition;
     private readonly AgentIdentity actor;
@@ -18,7 +18,7 @@ public sealed partial class AgentKernel
     /// <summary>使用宿主已认证的发起人和代理身份创建内核。</summary>
     /// <remarks>请从登录信息取得身份，不能让模型指定租户或发起人。不同领域或身份可以使用相同的请求号。
     /// 任务结束后默认保留快照 30 天。自定义的 <paramref name="retention"/> 须大于零且不超过 3650 天。</remarks>
-    public AgentKernel(AgentDefinition definition, AgentIdentity actor, IRunStore store,
+    public AgentWorkflowHost(AgentDefinition definition, AgentIdentity actor, IRunStore store,
         TimeProvider? clock = null, TimeSpan? retention = null)
     {
         ArgumentNullException.ThrowIfNull(definition);

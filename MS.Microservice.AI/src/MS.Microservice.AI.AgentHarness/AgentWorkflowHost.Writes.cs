@@ -2,7 +2,7 @@ using MS.Microservice.AI.AgentHarness.Abstractions;
 
 namespace MS.Microservice.AI.AgentHarness;
 
-public sealed partial class AgentKernel
+public sealed partial class AgentWorkflowHost
 {
     // 此时只保存准备写入的内容、目标版本和操作键。即使审批跨越多次重启，最终提交的也必须是同一份请求。
     internal async Task<RunState?> PrepareAsync(RunState state, WriteTool proposal, AgentInput? original,

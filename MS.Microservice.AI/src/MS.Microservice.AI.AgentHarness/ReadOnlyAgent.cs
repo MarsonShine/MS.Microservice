@@ -4,12 +4,12 @@ namespace MS.Microservice.AI.AgentHarness;
 
 /// <summary>在内存中执行只读任务，每次调用都从头开始。</summary>
 /// <remarks>模型重试仍算同一次决策，但每次尝试都要占用一步和一次请求额度。</remarks>
-public sealed class AgentLoop
+public sealed class ReadOnlyAgent
 {
     private readonly AgentRuntime runtime;
 
-    /// <summary>为本地脚本创建执行循环，由查询工具自行限制数据访问范围并保证只读。</summary>
-    public AgentLoop(
+    /// <summary>为本地脚本创建只读工作流，由查询工具自行限制数据访问范围并保证只读。</summary>
+    public ReadOnlyAgent(
         IDecisionSource decisions,
         IEnumerable<IReadOnlyTool> tools,
         IGoalVerifier verifier,
@@ -24,13 +24,13 @@ public sealed class AgentLoop
         runtime = new AgentRuntime(definition, new AgentIdentity("local", "local", "local"), TimeProvider.System);
     }
 
-    /// <summary>为指定用户创建只读任务循环，进度只保存在内存里。</summary>
-    /// <exception cref="ArgumentException">定义中包含写入工具。需要写入时请改用 <see cref="AgentKernel"/> 保存进度。</exception>
-    public AgentLoop(AgentDefinition definition, AgentIdentity actor, TimeProvider? clock = null)
+    /// <summary>为指定用户创建只读工作流，进度只保存在内存里。</summary>
+    /// <exception cref="ArgumentException">定义中包含写入工具。需要写入时请改用 <see cref="AgentWorkflowHost"/> 保存进度。</exception>
+    public ReadOnlyAgent(AgentDefinition definition, AgentIdentity actor, TimeProvider? clock = null)
     {
         if (definition.Tools.Values.Any(tool => tool is MutationTool))
         {
-            throw new ArgumentException("写入必须先持久化原请求。请使用 AgentKernel 和持久化存储。", nameof(definition));
+            throw new ArgumentException("写入必须先持久化原请求。请使用 AgentWorkflowHost 和持久化存储。", nameof(definition));
         }
 
         runtime = new AgentRuntime(definition, actor, clock ?? TimeProvider.System);

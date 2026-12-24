@@ -55,7 +55,7 @@ public sealed class ContextSelectionTests : IGoalVerifier
             .Where(item => item.Request.Query == "current").Select(item => item.Number));
         if (durable)
         {
-            var host = new AgentKernel(definition, Actor, directory.Open());
+            var host = new AgentWorkflowHost(definition, Actor, directory.Open());
             var start = await host.StartWithInputAsync(Id, "check", Reference);
             var done = await host.RunAsync(Id, start.Version);
             Assert.Equal(AgentStopReason.Accepted, done.Reason);
@@ -63,7 +63,7 @@ public sealed class ContextSelectionTests : IGoalVerifier
         }
         else
         {
-            var done = await new AgentLoop(definition, Actor).RunWithInputAsync(Id, "check", Reference);
+            var done = await new ReadOnlyAgent(definition, Actor).RunWithInputAsync(Id, "check", Reference);
             Assert.Equal(AgentStopReason.Accepted, done.StopReason);
             Assert.Equal(6, Assert.Single(done.Answer!.EvidenceSteps));
         }
@@ -87,7 +87,7 @@ public sealed class ContextSelectionTests : IGoalVerifier
     public async Task OversizedOrInventedEvidenceStopsBeforeAnySend(int step, AgentStopReason expected)
     {
         var definition = Definition(_ => [step]);
-        var result = await new AgentLoop(definition, Actor).RunWithInputAsync(Id, "check", Reference);
+        var result = await new ReadOnlyAgent(definition, Actor).RunWithInputAsync(Id, "check", Reference);
         Assert.Equal(expected, result.StopReason);
         Assert.Empty(model.Inputs);
         Assert.Equal(0, result.Usage.Requests);
@@ -106,7 +106,7 @@ public sealed class ContextSelectionTests : IGoalVerifier
             selected = true;
             return [2];
         });
-        var host = new AgentKernel(definition, Actor, directory.Open());
+        var host = new AgentWorkflowHost(definition, Actor, directory.Open());
         var state = await host.StartWithInputAsync(Id, "check", Reference);
         for (var step = 0; step < 6; step++)
         {

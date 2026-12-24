@@ -5,9 +5,11 @@ namespace MS.Microservice.AI.AgentHarness;
 
 // 图只保存无状态的执行器。每次调用单独传递运行数据，分支互斥，避免不同请求共享证据或预算。
 internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, AgentInput? original,
-    AgentKernel? kernel = null, RunState? saved = null, bool continuous = true)
+    AgentWorkflowHost? host = null, RunState? saved = null, bool continuous = true)
 {
-    private static readonly Workflow Graph = Build();
+    private static readonly System.Diagnostics.ActivitySource Source = new("Microsoft.Agents.AI.Workflows");
+    private static readonly Lazy<Workflow> Graph = new(() => Build(false));
+    private static readonly Lazy<Workflow> TracedGraph = new(() => Build(true));
     private ProgressTracker progress = new();
     private AgentContext? context;
     private AgentContext? presented;
@@ -19,7 +21,7 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
     internal RunState? Saved { get; private set; } = saved;
     private IReadOnlyList<WriteAction> Actions => Saved?.Actions ?? [];
     private bool UsesModel => runtime.UsesModel;
-    private bool Running => kernel is null ? State.StopReason is null : Saved?.Status == Abstractions.RunStatus.Running;
+    private bool Running => host is null ? State.StopReason is null : Saved?.Status == Abstractions.RunStatus.Running;
     private bool Continue => continuous && Running;
     private bool CanExecute => Running || Saved?.Owner is not null;
 
@@ -29,7 +31,8 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
         token.ThrowIfCancellationRequested();
         caller = token;
         this.inspector = inspector;
-        await using var run = await InProcessExecution.Concurrent.RunAsync(Graph, this).ConfigureAwait(false);
+        var graph = Source.HasListeners() ? TracedGraph : Graph;
+        await using var run = await InProcessExecution.Concurrent.RunAsync(graph.Value, this).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (run.OutgoingEvents.OfType<WorkflowErrorEvent>().FirstOrDefault() is { Exception: { } error })
         {
@@ -44,7 +47,7 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
         }
     }
 
-    private static Workflow Build()
+    private static Workflow Build(bool trace)
     {
         var reserve = Node("reserve", (w, t) => w.ReserveAsync(t));
         var prepare = Node("prepare", (w, t) => w.PrepareAsync(t));
@@ -64,7 +67,7 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
             .AddCase<AgentWorkflow>(w => w!.Continue, [reserve])
             .WithDefault([finish]);
 
-        return new WorkflowBuilder(reserve)
+        var builder = new WorkflowBuilder(reserve)
             .AddSwitch(reserve, branches => branches
                 .AddCase<AgentWorkflow>(w => w!.inspector is not null && w.Saved?.Owner is not null, [lookup])
                 .AddCase<AgentWorkflow>(w => w!.inspector is not null || !w.CanExecute, [finish])
@@ -90,8 +93,18 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
                 .WithDefault([finish]))
             .AddEdge(lookup, finish)
             .AddSwitch(dispatch, Next)
-            .WithOutputFrom(finish)
-            .Build();
+            .WithOutputFrom(finish);
+
+        if (trace)
+        {
+            builder.WithOpenTelemetry(options =>
+            {
+                options.DisableMessageSend = true;
+                options.DisableEdgeGroupProcess = true;
+            }, Source);
+        }
+
+        return builder.Build();
     }
 
     private static ExecutorBinding Node(string name, Func<AgentWorkflow, CancellationToken, ValueTask> action)
@@ -111,7 +124,7 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
     {
         proposal = null;
         context = presented = null;
-        if (kernel is null)
+        if (host is null)
         {
             State = runtime.Reserve(State, [], original);
             return;
@@ -119,11 +132,11 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
 
         if (inspector is not null)
         {
-            Saved = await kernel.ClaimLookupAsync(Saved!, inspector, token).ConfigureAwait(false);
+            Saved = await host.ClaimLookupAsync(Saved!, inspector, token).ConfigureAwait(false);
             return;
         }
 
-        Saved = await kernel.ClaimAsync(Saved!, original, token).ConfigureAwait(false);
+        Saved = await host.ClaimAsync(Saved!, original, token).ConfigureAwait(false);
         if (Saved is not null)
         {
             State = Saved.Loop;
@@ -133,17 +146,17 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
 
     private async ValueTask PrepareAsync(CancellationToken token)
     {
-        Saved = await kernel!.PrepareAsync(Saved!, State.PendingWrite!, original, token).ConfigureAwait(false);
+        Saved = await host!.PrepareAsync(Saved!, State.PendingWrite!, original, token).ConfigureAwait(false);
     }
 
     private async ValueTask ClaimWriteAsync(CancellationToken token)
     {
-        Saved = await kernel!.ClaimWriteAsync(Saved!, Saved!.Pending!, token).ConfigureAwait(false);
+        Saved = await host!.ClaimWriteAsync(Saved!, Saved!.Pending!, token).ConfigureAwait(false);
     }
 
     private async ValueTask DispatchAsync(CancellationToken token)
     {
-        Saved = await kernel!.IssueAsync(Saved!, token).ConfigureAwait(false);
+        Saved = await host!.IssueAsync(Saved!, token).ConfigureAwait(false);
     }
 
     private async ValueTask ExecuteAsync(Func<CancellationToken, ValueTask<LoopState>> action, CancellationToken token)
@@ -225,9 +238,9 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
 
     private async ValueTask SaveAsync(CancellationToken token)
     {
-        if (kernel is not null)
+        if (host is not null)
         {
-            Saved = await kernel.SaveResultAsync(Saved!, State, token).ConfigureAwait(false);
+            Saved = await host.SaveResultAsync(Saved!, State, token).ConfigureAwait(false);
         }
     }
 }

@@ -21,7 +21,11 @@
 
 ## 保存和恢复运行
 
-第一次接入时，可以先跑[客服、采购和合同审核示例](../docs/agent-harness-v1/getting-started.md)，比较不同证据下的决策、审批和中断恢复。示例默认离线运行。旧宿主升级前请核对 [V1.1 的权限、数据可见性和回退步骤](../docs/agent-harness-v1/getting-started.md#从-v1-升级到-v11)。
+第一次接入时，可以先跑[客服、采购和合同审核示例](../docs/agent-harness-v1/getting-started.md)，比较不同证据下的决策、审批和中断恢复。示例默认离线运行。[迁移验收记录](../docs/validation/T-20261224-MAF/summary.md)列出版本、测试和性能边界。
+
+MAF Workflows 1.29.0 负责选择下一步。MEAI 11.0.1 提供消息、响应格式和提案 Schema。原 AgentLoop 和 AgentKernel 入口已删除。只读任务使用 ReadOnlyAgent，需要审批或持久化时使用 AgentWorkflowHost。示例的 Workflow 属性取代 Kernel。旧调用方需更新源码并重新编译。自定义 IRunStore 实现需要按版本保存 StoredRun 的 WorkflowVersion 和 Checkpoint。
+
+采购命令行示例单独设置 `TieredPGO=false`。默认运行时配置下采购峰值工作集超出了本次验收上限。长驻服务请按部署负载独立验证，详见[切换评审](../docs/validation/T-20261224-MAF/adoption.md)。
 
 部署时只在迁移进程的环境中设置 `AGENT_HARNESS_POSTGRES`，使用有建表权限的连接。从本目录执行下列命令。迁移可重复执行，应用启动不会改动数据库结构。
 
@@ -33,7 +37,7 @@ dotnet run --project src/MS.Microservice.AI.AgentHarness.DatabaseMigrator -c Rel
 
 等待审批时，MAF 检查点随快照和事件一起提交。暂停保留待回复请求，决定或取消后清除。普通单步执行结束时没有待回复消息，后续从最近提交的业务状态启动。进程中断后先检查执行归属和原操作回执，不能把检查点当作下单成功或失败的凭据。
 
-宿主提供 `NpgsqlDataSource`、`PostgresRunStore`、已认证的 `AgentIdentity` 和 `AgentDefinition`，用它们创建 [AgentKernel](src/MS.Microservice.AI.AgentHarness/AgentKernel.cs)。应用账号需要读取和更新运行表、插入新运行及读写追加日志的权限。禁止业务调用方直连存储。快照包含目标、观察结果和冻结的写入请求，需限制数据库和备份的访问范围。按版本加载的输入只保存引用，原文由宿主管理。终态快照默认保留 30 天，使用迁移命令的 `purge-expired` 参数清除过期内容，保留请求键与审计摘要。离线示例可以用 `LocalRunStore`，仅限单机、受限目录和模拟数据，文件需由宿主管理清理。
+宿主提供 `NpgsqlDataSource`、`PostgresRunStore`、已认证的 `AgentIdentity` 和 `AgentDefinition`，用它们创建 [AgentWorkflowHost](src/MS.Microservice.AI.AgentHarness/AgentWorkflowHost.cs)。应用账号需要读取和更新运行表、插入新运行及读写追加日志的权限。禁止业务调用方直连存储。快照包含目标、观察结果和冻结的写入请求，需限制数据库和备份的访问范围。按版本加载的输入只保存引用，原文由宿主管理。终态快照默认保留 30 天，使用迁移命令的 `purge-expired` 参数清除过期内容，保留请求键与审计摘要。离线示例可以用 `LocalRunStore`，仅限单机、受限目录和模拟数据，文件需由宿主管理清理。
 
 1. 用 `StartAsync(requestId, goal, inputVersion)` 启动。同一请求键只对应一份输入。需要核对原件时配置 `LoadInput`，使用 `StartWithInputAsync` 绑定版本和内容标识。提示词、策略、脚本或验收器变化时必须更新领域版本。路由、工具版本或预算不兼容时，恢复会返回 `Incompatible`，请使用原配置处理。
 2. 传回最新快照的 `Version` 调用 `StepAsync` 或 `RunAsync`。前者最多调用一次模型或工具，也可能只改变状态。后者连续推进到等待、暂停、冲突或终态。遇到冲突先检查返回的快照。调用会改变运行状态的入口前，先结束外层事务。模型和工具在数据库事务外执行。
@@ -76,13 +80,13 @@ pwsh -NoProfile -File ../build/test-agent-harness-postgres.ps1
 
 ## 只读 Agent 循环
 
-从本目录执行以下命令，查看[库存查询示例](test/MS.Microservice.AI.AgentHarness.Tests/AgentLoopTests.cs)如何根据查询结果决定下一步。
+从本目录执行以下命令，查看[库存查询示例](test/MS.Microservice.AI.AgentHarness.Tests/ReadOnlyAgentTests.cs)如何根据查询结果决定下一步。
 
 ```powershell
 dotnet test test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentHarness.Tests.csproj -c Release
 ```
 
-向 [AgentLoop](src/MS.Microservice.AI.AgentHarness/AgentLoop.cs) 提供决策源、只读工具、领域验收器和步数上限，再调用 `RunAsync(goal, cancellationToken)`。脚本的一次决策和一次查询各占一步。例如，提出查询、读取库存、提交答案共需三步。首次查询没有结果时，补查一次需要再预留两步。
+向 [ReadOnlyAgent](src/MS.Microservice.AI.AgentHarness/ReadOnlyAgent.cs) 提供决策源、只读工具、领域验收器和步数上限，再调用 `RunAsync(goal, cancellationToken)`。脚本的一次决策和一次查询各占一步。例如，提出查询、读取库存、提交答案共需三步。首次查询没有结果时，补查一次需要再预留两步。
 
 候选答案引用本次运行中有内容的读取步骤。内核核实引用，领域验收器判断证据是否支持结论。调用方通过 `StopReason` 和 `Steps` 查看停止原因及过程，只有验收通过时 `Answer` 才有值。轨迹可能含业务数据，应按需查看。
 
