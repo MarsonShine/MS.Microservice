@@ -6,10 +6,9 @@ using MS.Microservice.AI.Core;
 namespace MS.Microservice.AI.OpenAI;
 
 // 每次调用独享响应标识和流状态。实际连接由命名客户端管理，所有物理重试都经过 ChatCall。
-internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall call, AIProviderRegistrationOptions options)
+internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall call)
     : HttpMessageHandler
 {
-    private const string Provider = OpenAIProviderDefaults.ProviderName;
     private string? _headerRequestId;
     private string? _finish;
 
@@ -35,7 +34,7 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
         if (call.IsStreaming)
         {
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            content = new StreamContent(new OpenAIChatStream(stream, options.MaxStreamLineCharacters, this));
+            content = new StreamContent(new OpenAIChatStream(stream, call.ProviderOptions.MaxStreamLineCharacters, this));
         }
         else
         {
@@ -60,7 +59,7 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
         }
         attempt.Headers.Accept.Clear();
         attempt.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(call.IsStreaming ? "text/event-stream" : "application/json"));
-        foreach (var header in options.Headers)
+        foreach (var header in call.ProviderOptions.Headers)
         {
             attempt.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
@@ -94,8 +93,8 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
 
         if (HasError(root) || HasError(choice) || finish == "error")
         {
-            throw new AIProviderException("OpenAI reported a chat generation failure.", AIErrorCodes.ProviderUnavailable,
-                provider: Provider, model: call.Model.Model, scenario: call.Model.Scenario, requestId: call.Request.RequestId,
+            throw new AIProviderException($"{call.ProviderName} reported a chat generation failure.", AIErrorCodes.ProviderUnavailable,
+                provider: call.ProviderName, model: call.Model.Model, scenario: call.Model.Scenario, requestId: call.Request.RequestId,
                 providerRequestId: ProviderRequestId, statusCode: (int)call.Response!.StatusCode);
         }
         ValidateUsage(root);
@@ -123,7 +122,7 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
         }
         if (usage.ValueKind != JsonValueKind.Object)
         {
-            throw new JsonException("Invalid OpenAI chat usage.");
+            throw new JsonException("Invalid chat usage.");
         }
 
         // SDK 遇到计数溢出会抛 FormatException，网关无法确认发送。沿用响应 JSON 错误的处理路径。
@@ -132,7 +131,7 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
             if (field.Name is "prompt_tokens" or "completion_tokens" or "total_tokens" &&
                 (field.Value.ValueKind != JsonValueKind.Number || !field.Value.TryGetInt32(out _)))
             {
-                throw new JsonException("Invalid OpenAI chat token count.");
+                throw new JsonException("Invalid chat token count.");
             }
         }
     }
@@ -142,11 +141,11 @@ internal sealed class OpenAIChatTransport(ChatCompletionsProviderBase.ChatCall c
             error.ValueKind == JsonValueKind.Object;
 
     internal AIProviderException InvalidResponse(string reason)
-        => new($"OpenAI returned an invalid chat response ({reason}).", AIErrorCodes.ResponseInvalid,
-            provider: Provider, model: call.Model.Model, scenario: call.Model.Scenario, requestId: call.Request.RequestId,
+        => new($"{call.ProviderName} returned an invalid chat response ({reason}).", AIErrorCodes.ResponseInvalid,
+            provider: call.ProviderName, model: call.Model.Model, scenario: call.Model.Scenario, requestId: call.Request.RequestId,
             providerRequestId: ProviderRequestId, statusCode: (int)call.Response!.StatusCode);
 
     internal AIProviderException LineLimitExceeded(HttpRequestException error)
-        => AIResponseReader.LimitExceeded(Provider, AICapability.Chat, call.Model, call.Request.RequestId,
+        => AIResponseReader.LimitExceeded(call.ProviderName, AICapability.Chat, call.Model, call.Request.RequestId,
             call.Response!, ProviderRequestId, "streaming line character", error);
 }

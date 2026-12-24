@@ -13,6 +13,16 @@ builder.Services.AddMicroserviceAI(builder.Configuration)
 
 如果宿主把独立的配置段传给 `AddMicroserviceAI`，可以用 `.AddAzure(configuration.GetSection("AzureCloud"))` 显式指定 AzureCloud 配置段。
 
+## 选择聊天接口
+
+`AzureCloud:CHAT:Models:<模型键>:Api` 省略时使用 `ChatCompletions`。显式设置 `Responses` 的部署仍走独立的 Responses 接口。两者都通过 `IChatClient` 调用，支持普通响应和流式输出。下方 Lab 示例使用 Responses。
+
+Chat Completions 使用 [Azure v1 支持的 OpenAI .NET SDK](https://learn.microsoft.com/en-us/azure/foundry/openai/supported-languages) 和 `Microsoft.Extensions.AI.OpenAI`。只需安装 `MS.Microservice.AI.Azure` 并调用 `AddAzure()`。请求发送到所选资源的 `/openai/v1/chat/completions`，`model` 使用部署名，`api-key` 只使用该资源的密钥。启用 `AzureCloud:CHAT` 后，找不到模型会在发送前报错。重试不会换资源、密钥或部署。
+
+设置输出上限时，默认发送 `max_completion_tokens`。只有部署要求 `max_tokens` 时，才将 [MaxTokenParameter](azure-configuration.md) 设为 `max_tokens`。未设置上限时两个字段都省略。[Azure v1 参数参考](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/chat?view=rest-microsoft-foundry-2024-10-21)
+
+Chat Completions 只接受 `system`、`developer`、`user`、`assistant` 文本消息。上游明确拒答或以 `content_filter` 结束时抛出 `AIContentSafetyException`。流式消费应读到枚举结束，才能确认尾部用量和最终状态。收到的文字不会重发。若没有结束原因也没有 `[DONE]`，或结束原因、累计用量前后冲突，调用会以 `ResponseInvalid` 失败。
+
 ## 完整配置
 
 下面是 Azure Lab 使用的 [appsettings.json](../../samples/Lab/MS.Microservice.Lab.Azure/appsettings.json)。`Resources` 的键是配置内的资源名，`Models` 的键是业务传给 `Model` 的别名。这里让别名和部署名保持一致。更换资源时可以修改别名对应的 `Resource` 和 `Deployment`，业务仍使用同一个别名。

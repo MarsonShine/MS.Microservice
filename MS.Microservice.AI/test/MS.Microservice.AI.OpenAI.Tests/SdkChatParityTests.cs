@@ -2,7 +2,9 @@ using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MS.Microservice.AI.Tests;
 using MS.Microservice.AI.Abstractions;
 using Xunit;
 using ChatClient = global::OpenAI.Chat.ChatClient;
@@ -11,26 +13,23 @@ using OpenAIClientOptions = global::OpenAI.OpenAIClientOptions;
 namespace MS.Microservice.AI.OpenAI.Tests;
 
 // 对照裸 SDK、MEAI 和生产入口。升级后若差异消失，复核对应扩展能否删除。
-public sealed partial class ChatProtocolTests
+public sealed class ChatProtocolTests() : ChatProtocolTestsBase("OpenAI")
 {
-    [Fact]
-    public async Task ProductionCallsUseSdkResponsesForBothOperations()
+    protected override void RegisterProvider(IServiceCollection services, Dictionary<string, string?> settings, bool custom)
     {
-        var transport = new Transport(index => index == 1 ? Json(200, Success) : Sse(StreamBody));
-        using var host = Host(transport);
-        using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient(OpenAIProviderDefaults.HttpClientName);
-        Assert.Equal(Timeout.InfiniteTimeSpan, http.Timeout);
-        var reply = await Complete(host, new ChatOptions { MaxOutputTokens = 128 });
-        var chunks = new List<ChatResponseUpdate>();
-        await ReadStream(host, chunks);
+        settings["AI:Providers:OpenAI:ApiKey"] = "offline";
+        if (custom)
+        {
+            settings["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/proxy/v2";
+        }
+        services.AddMicroserviceAI(new ConfigurationBuilder().AddInMemoryCollection(settings).Build()).AddOpenAI();
+    }
 
-        Assert.IsType<global::OpenAI.Chat.ChatCompletion>(reply.RawRepresentation);
-        Assert.IsType<global::OpenAI.Chat.StreamingChatCompletionUpdate>(chunks.Single(c => c.Text == "好").RawRepresentation);
-        Assert.Equal(2, transport.Calls.Count);
-        var request = JsonSerializer.Deserialize<JsonElement>(transport.Calls[0].Body);
-        Assert.Equal(128, request.GetProperty("max_completion_tokens").GetInt32());
-        Assert.False(request.TryGetProperty("max_tokens", out _));
-        Assert.True(transport.Disposed);
+    protected override void AssertTarget(Sent call, bool custom)
+    {
+        Assert.Equal(custom ? "https://offline.invalid/proxy/v2/chat/completions" : "https://api.openai.com/v1/chat/completions", call.Url);
+        Assert.Equal("Bearer offline", call.Authorization);
+        Assert.Null(call.ApiKey);
     }
 
     private static ChatClient SdkClient(HttpClient http)

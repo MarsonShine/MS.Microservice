@@ -2,6 +2,8 @@
 Status: idle
 Task: none
 
+2026-12-24 T-20261224-MEAI-P3-AZURE-CHAT 已完成。Azure Chat Completions 普通和流式请求已切换到官方 OpenAI SDK 和 MEAI，重试固定部署。AI 649/649，示例和架构 394/394，七包对照 P2.2 通过。固定 API 基线和全仓 13 项非 AI 测试仍失败。Azure Responses 未改造。 见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md)。
+
 2026-12-24 T-20261224-MEAI-P22 已完成。OpenAI Chat Completions 的普通及流式调用已切换到官方 SDK 与 MEAI。AI 566/566，样例与架构 394/394，七包与 P2 的 API 对照通过。固定 API 基线与 13 项非 AI 测试仍失败。P3 未启动。见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md)。
 
 2026-12-24 T-20261224-MEAI-P21 已完成。按可观察行为验收官方 SDK 和 MEAI，AI 549/549（含数据库恢复 9 项），六种故障均被捕获。下一步 P2.2，生产代码仍为 P2。 见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md)。

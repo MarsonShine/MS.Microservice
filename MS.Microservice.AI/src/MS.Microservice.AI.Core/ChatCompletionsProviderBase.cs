@@ -10,7 +10,7 @@ using MS.Microservice.Threading;
 
 namespace MS.Microservice.AI.Core;
 
-internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
+internal abstract partial class ChatCompletionsProviderBase
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger _logger;
@@ -52,11 +52,6 @@ internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
         get;
     }
 
-    protected abstract string DefaultBaseAddress
-    {
-        get;
-    }
-
     protected TimeProvider TimeProvider
     {
         get;
@@ -67,14 +62,9 @@ internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
         get;
     }
 
-    protected abstract Task<ChatResponse> CompleteAsync(ChatCall call, IReadOnlyList<ChatMessage> messages,
-        CancellationToken cancellationToken);
-
-    protected abstract IAsyncEnumerable<ChatResponseUpdate> StreamAsync(ChatCall call, IReadOnlyList<ChatMessage> messages,
-        CancellationToken cancellationToken);
-
-    public async ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
-        AIChatOptions request, CancellationToken cancellationToken = default)
+    protected async ValueTask<ChatResponse> ExecuteAsync(
+        AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request,
+        Func<ChatCall, CancellationToken, Task<ChatResponse>> complete, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(messages);
@@ -83,11 +73,11 @@ internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
         using var lease = await _concurrencyGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
         var startedAt = TimeProvider.GetTimestamp();
         using var activity = StartActivity(model, request, isStreaming: false);
-        var call = new ChatCall(this, model, request, isStreaming: false);
+        var call = new ChatCall(this, model, messages, request, isStreaming: false);
         var succeeded = false;
         try
         {
-            var response = await CompleteAsync(call, messages, cancellationToken).ConfigureAwait(false);
+            var response = await complete(call, cancellationToken).ConfigureAwait(false);
             succeeded = true;
             activity?.SetStatus(ActivityStatusCode.Ok);
             return response;
@@ -113,8 +103,9 @@ internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
         }
     }
 
-    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
-        AIChatOptions request,
+    protected async IAsyncEnumerable<ChatResponseUpdate> ExecuteStreamingAsync(
+        AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request,
+        Func<ChatCall, CancellationToken, IAsyncEnumerable<ChatResponseUpdate>> stream,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -125,11 +116,11 @@ internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
         using var activity = StartActivity(model, request, isStreaming: true);
         using var timeout = new CancellationTokenSource(model.Timeout, TimeProvider);
         using var streamCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        var call = new ChatCall(this, model, request, isStreaming: true);
+        var call = new ChatCall(this, model, messages, request, isStreaming: true);
         var readFailed = false;
         try
         {
-            await using var parser = StreamAsync(call, messages, streamCancellation.Token).GetAsyncEnumerator();
+            await using var parser = stream(call, streamCancellation.Token).GetAsyncEnumerator();
             while (true)
             {
                 bool next;
@@ -197,13 +188,13 @@ internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
         return activity;
     }
 
-    protected string GetBaseAddress()
+    protected Uri GetBaseAddress(string defaultBaseAddress)
     {
         var baseAddress = string.IsNullOrWhiteSpace(ProviderOptions.BaseAddress)
-            ? DefaultBaseAddress
+            ? defaultBaseAddress
             : ProviderOptions.BaseAddress;
 
-        return baseAddress.EndsWith('/') ? baseAddress : $"{baseAddress}/";
+        return new Uri(baseAddress.EndsWith('/') ? baseAddress : $"{baseAddress}/");
     }
 
     private void DisposeResponse(HttpResponseMessage response, bool preserveFailure)
@@ -219,9 +210,13 @@ internal abstract partial class ChatCompletionsProviderBase : IAIChatProvider
     }
 
     // 一次逻辑调用只持有最后的成功响应。握手失败时先释放当次响应，再由 AIHttpExecution 决定是否重试。
-    internal sealed class ChatCall(ChatCompletionsProviderBase provider, AIResolvedModel model, AIChatOptions request, bool isStreaming)
+    internal sealed class ChatCall(ChatCompletionsProviderBase provider, AIResolvedModel model,
+        IReadOnlyList<ChatMessage> messages, AIChatOptions request, bool isStreaming)
     {
+        public string ProviderName => provider.Name;
+        public AIProviderRegistrationOptions ProviderOptions => provider.ProviderOptions;
         public AIResolvedModel Model { get; } = model;
+        public IReadOnlyList<ChatMessage> Messages { get; } = messages;
         public AIChatOptions Request { get; } = request;
         public bool IsStreaming { get; } = isStreaming;
         public HttpResponseMessage? Response

@@ -39,11 +39,11 @@ public static class AzureBuilderExtensions
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<AIOptions>, AzureCloudRegistration>());
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AIOptions>, AzureOptionsValidator>());
         builder.Services.TryAddSingleton<AzureDeploymentRouter>();
-        builder.Services.TryAddSingleton<AzureChatCompletionsAdapter>();
         builder.Services.TryAddSingleton<AzureResponsesChatAdapter>();
         builder.Services.TryAddSingleton<AzureOpenAITtsAdapter>();
         builder.Services.TryAddSingleton<AzureSpeechTtsAdapter>();
-        builder.Services.AddHttpClient(AzureOptions.HttpClientName)
+        // 各操作按已解析的模型计时，避免 HttpClient 的默认时限提前取消请求。
+        builder.Services.AddHttpClient(AzureOptions.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
             .RedactLoggedHeaders(static _ => true);
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIChatProvider, AzureChatProvider>());

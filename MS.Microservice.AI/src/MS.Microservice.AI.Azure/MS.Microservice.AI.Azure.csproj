@@ -9,6 +9,12 @@
     <PackageReadmeFile>azure.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/OpenAIChat/*.cs" Link="OpenAIChat/%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MS.Microservice.AI.Azure.Tests" />
     <None Include="../../docs/azure.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/azure-configuration.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="../MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />

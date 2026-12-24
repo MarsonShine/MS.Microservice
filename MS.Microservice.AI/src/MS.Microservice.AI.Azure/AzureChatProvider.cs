@@ -1,54 +1,45 @@
+using System.ClientModel;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.Core;
+using MS.Microservice.AI.OpenAI;
 
 namespace MS.Microservice.AI.Azure;
 
 internal sealed class AzureChatProvider(
+    IHttpClientFactory httpClientFactory,
+    IOptions<AIOptions> options,
+    AIProviderConcurrency concurrency,
+    TimeProvider timeProvider,
+    ILogger<AzureChatProvider> logger,
     AzureDeploymentRouter deployments,
-    AzureChatCompletionsAdapter chatCompletions,
-    AzureResponsesChatAdapter responses) : IAIChatProvider
+    AzureResponsesChatAdapter responses)
+    : ChatCompletionsProviderBase(httpClientFactory, options, concurrency, timeProvider, logger), IAIChatProvider
 {
-    public string Name => AzureOptions.ProviderName;
+    public override string Name => AzureOptions.ProviderName;
+    protected override string HttpClientName => AzureOptions.HttpClientName;
 
     public ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
         AIChatOptions request, CancellationToken cancellationToken = default)
     {
         var target = deployments.ResolveDeployment(model);
-        return target.Deployment.Api is AzureDeploymentApi.Responses
+        return target.Api is AzureDeploymentApi.Responses
             ? responses.GetResponseAsync(target.CreateRequestTarget("responses"), model, messages, request, cancellationToken)
-            : chatCompletions.GetResponseAsync(model, messages, request, cancellationToken);
+            : ExecuteAsync(model, messages, request, CreateChatCompletions(target).CompleteAsync, cancellationToken);
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
         AIChatOptions request, CancellationToken cancellationToken = default)
     {
         var target = deployments.ResolveDeployment(model);
-        return target.Deployment.Api is AzureDeploymentApi.Responses
+        return target.Api is AzureDeploymentApi.Responses
             ? responses.GetStreamingResponseAsync(target.CreateRequestTarget("responses"), model, messages, request, cancellationToken)
-            : chatCompletions.GetStreamingResponseAsync(model, messages, request, cancellationToken);
+            : ExecuteStreamingAsync(model, messages, request, CreateChatCompletions(target).StreamAsync, cancellationToken);
     }
-}
 
-internal sealed class AzureChatCompletionsAdapter(
-    IHttpClientFactory httpClientFactory,
-    IOptions<AIOptions> options,
-    AIProviderConcurrency concurrency,
-    TimeProvider timeProvider,
-    ILogger<AzureChatCompletionsAdapter> logger,
-    AzureDeploymentRouter deployments)
-    : OpenAICompatibleChatProviderBase(httpClientFactory, options, concurrency, timeProvider, logger)
-{
-    public override string Name => AzureOptions.ProviderName;
-    protected override string HttpClientName => AzureOptions.HttpClientName;
-    protected override string DefaultBaseAddress => throw new InvalidOperationException("Azure requires a configured deployment endpoint.");
-
-    protected override (OpenAICompatibleRequestTarget Target, bool UseMaxCompletionTokens) ResolveTarget(
-        AIResolvedModel model, string relativePath)
-    {
-        var target = deployments.ResolveDeployment(model);
-        return (target.CreateRequestTarget(relativePath), target.Deployment.MaxTokenParameter != "max_tokens");
-    }
+    private static OpenAIChatCompletions CreateChatCompletions(AzureDeploymentTarget target)
+        => new(target.ApiBase, target.Deployment.Deployment!, new ApiKeyCredential(target.Resource.ApiKey!),
+            apiKeyHeader: "api-key", useMaxTokens: target.Deployment.MaxTokenParameter == "max_tokens");
 }

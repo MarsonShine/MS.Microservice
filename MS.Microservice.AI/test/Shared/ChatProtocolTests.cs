@@ -3,74 +3,91 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.Core;
 using Xunit;
 
-namespace MS.Microservice.AI.OpenAI.Tests;
+namespace MS.Microservice.AI.Tests;
 
 // 让每个入口使用同一组输入和断言。只在最后一个 HTTP 处理器替换网络，保留真实的序列化和重试。
-public sealed partial class ChatProtocolTests
+public abstract class ChatProtocolTestsBase(string provider)
 {
-    private const string Schema = """
+    protected abstract void RegisterProvider(IServiceCollection services, Dictionary<string, string?> settings, bool custom);
+    protected abstract void AssertTarget(Sent call, bool custom);
+
+    [Fact]
+    public async Task ProductionCallsUseSdkResponsesForBothOperations()
+    {
+        var transport = new Transport(index => index == 1 ? Json(200, Success) : Sse(StreamBody));
+        using var host = Host(transport);
+        using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient($"MS.Microservice.AI.{provider}");
+        Assert.Equal(Timeout.InfiniteTimeSpan, http.Timeout);
+        var reply = await Complete(host, new ChatOptions { MaxOutputTokens = 128 });
+        var chunks = new List<ChatResponseUpdate>();
+        await ReadStream(host, chunks);
+
+        Assert.IsType<global::OpenAI.Chat.ChatCompletion>(reply.RawRepresentation);
+        Assert.IsType<global::OpenAI.Chat.StreamingChatCompletionUpdate>(chunks.Single(c => c.Text == "好").RawRepresentation);
+        Assert.Equal(2, transport.Calls.Count);
+        var request = JsonSerializer.Deserialize<JsonElement>(transport.Calls[0].Body);
+        Assert.Equal(128, request.GetProperty("max_completion_tokens").GetInt32());
+        Assert.False(request.TryGetProperty("max_tokens", out _));
+        Assert.True(transport.Disposed);
+    }
+
+    protected const string Schema = """
         {"type":"object","properties":{"answer":{"type":["string","null"],"enum":["好",null]}},
          "required":["answer"],"additionalProperties":false}
         """;
-    private const string Success = """
+    protected const string Success = """
         {"id":"resp-9","model":"actual","choices":[{"message":{"role":"assistant","content":"好"},"finish_reason":"stop"}],
          "usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}}
         """;
-    private const string Delta = "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}";
-    private const string Done = "data: [DONE]";
-    private const string StreamBody = "\uFEFF: keep-alive\r\n\r\n" + Delta + "\r\n\r\n" +
+    protected const string Delta = "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}";
+    protected const string Done = "data: [DONE]";
+    protected const string StreamBody = "\uFEFF: keep-alive\r\n\r\n" + Delta + "\r\n\r\n" +
         "data: {\"choices\":[{\"delta\":{}}]}\r\n\r\n" +
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\n" +
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":1,\"total_tokens\":3}}\r\n\r\n" + Done;
-    private static ChatMessage[] Messages =>
+    protected static ChatMessage[] Messages =>
         [new(ChatRole.System, "规则"), new(ChatRole.User, "题"), new(ChatRole.Assistant, "答"), new(ChatRole.User, "续")];
 
-    private static Task<ChatResponse> Complete(IServiceProvider services, ChatOptions? options = null,
+    protected static Task<ChatResponse> Complete(IServiceProvider services, ChatOptions? options = null,
         CancellationToken token = default) =>
         services.GetRequiredService<IChatClient>().GetResponseAsync(Messages, options, token);
 
-    private static ServiceProvider Host(Transport transport, bool custom = false, int retries = 0,
+    protected ServiceProvider Host(Transport transport, bool custom = false, int retries = 0,
         int? maxBytes = null, int? maxLine = null, int? timeout = null, string? temperature = null,
         IAICostReporter? reporter = null, bool circuit = false)
     {
         var settings = new Dictionary<string, string?>
         {
-            ["AI:DefaultProvider"] = "OpenAI",
-            ["AI:Providers:OpenAI:ApiKey"] = "offline",
-            ["AI:Providers:OpenAI:Headers:X-Route"] = "test",
-            ["AI:Providers:OpenAI:MaxRetryAttempts"] = retries.ToString(),
-            ["AI:Providers:OpenAI:ConcurrencyLimit"] = "1",
-            ["AI:Models:Chat:Default:Provider"] = "OpenAI",
+            ["AI:DefaultProvider"] = provider,
+            [$"AI:Providers:{provider}:Headers:X-Route"] = "test",
+            [$"AI:Providers:{provider}:MaxRetryAttempts"] = retries.ToString(),
+            [$"AI:Providers:{provider}:ConcurrencyLimit"] = "1",
+            ["AI:Models:Chat:Default:Provider"] = provider,
             ["AI:Models:Chat:Default:Model"] = "default-model",
-            ["AI:Models:Chat:Exam:Provider"] = "OpenAI",
+            ["AI:Models:Chat:Exam:Provider"] = provider,
             ["AI:Models:Chat:Exam:Model"] = "scenario-model"
         };
         if (temperature is not null)
         {
             settings["AI:Models:Chat:Default:Temperature"] = temperature;
         }
-        if (custom)
-        {
-            settings["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/proxy/v2";
-        }
         if (maxBytes.HasValue)
         {
-            settings["AI:Providers:OpenAI:MaxResponseBytes"] = maxBytes.ToString();
-            settings["AI:Providers:OpenAI:MaxErrorResponseBytes"] = maxBytes.ToString();
+            settings[$"AI:Providers:{provider}:MaxResponseBytes"] = maxBytes.ToString();
+            settings[$"AI:Providers:{provider}:MaxErrorResponseBytes"] = maxBytes.ToString();
         }
         if (maxLine.HasValue)
         {
-            settings["AI:Providers:OpenAI:MaxStreamLineCharacters"] = maxLine.ToString();
+            settings[$"AI:Providers:{provider}:MaxStreamLineCharacters"] = maxLine.ToString();
         }
         if (timeout.HasValue)
         {
-            settings["AI:Providers:OpenAI:TimeoutSeconds"] = timeout.ToString();
+            settings[$"AI:Providers:{provider}:TimeoutSeconds"] = timeout.ToString();
         }
 
         var services = new ServiceCollection();
@@ -82,8 +99,8 @@ public sealed partial class ChatProtocolTests
             settings["AI:CircuitBreaker:Enabled"] = circuit.ToString();
             settings["AI:CircuitBreaker:FailureThreshold"] = "1";
         }
-        services.AddMicroserviceAI(new ConfigurationBuilder().AddInMemoryCollection(settings).Build()).AddOpenAI();
-        services.AddHttpClient(OpenAIProviderDefaults.HttpClientName)
+        RegisterProvider(services, settings, custom);
+        services.AddHttpClient($"MS.Microservice.AI.{provider}")
             .ConfigurePrimaryHttpMessageHandler(() => transport);
         return services.BuildServiceProvider();
     }
@@ -139,7 +156,7 @@ public sealed partial class ChatProtocolTests
         }
         AssertRequest(transport, expected, custom);
         Assert.Equal(("actual", "好", "stop", "resp-9"), (result.ModelId, result.Text, result.FinishReason?.Value, result.ResponseId));
-        Assert.Equal("OpenAI", result.AdditionalProperties![AIChatMetadata.Provider]);
+        Assert.Equal(provider, result.AdditionalProperties![AIChatMetadata.Provider]);
         Assert.Equal("req-7", result.AdditionalProperties![AIChatMetadata.ProviderRequestId]);
         Assert.Equal((2L, 1L, 3L), (result.Usage!.InputTokenCount, result.Usage.OutputTokenCount, result.Usage.TotalTokenCount));
     }
@@ -171,7 +188,7 @@ public sealed partial class ChatProtocolTests
         {
             await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, new ChatOptions { ResponseFormat = format }));
         }
-        await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, new AIChatOptions { Provider = "OpenAI" }));
+        await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, new AIChatOptions { Provider = provider }));
         Assert.Empty(transport.Calls);
     }
 
@@ -301,6 +318,7 @@ public sealed partial class ChatProtocolTests
         var transport = new Transport(_ => Json(200, json));
         using var host = Host(transport, retries: 2);
         var error = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host));
+        Assert.Equal(provider, error.Provider);
         Assert.Equal((code, 200, "req-7", false), (error.ErrorCode, error.StatusCode, error.ProviderRequestId, error.IsTransient));
         Assert.DoesNotContain("partial", error.ToString());
         Assert.Single(transport.Calls);
@@ -332,6 +350,7 @@ public sealed partial class ChatProtocolTests
         });
         using var host = Host(transport, retries: transient ? 0 : 2);
         var error = await Assert.ThrowsAnyAsync<AIProviderException>(() => Complete(host));
+        Assert.Equal(provider, error.Provider);
         Assert.Equal((code, status, "req-7", transient), (error.ErrorCode, error.StatusCode, error.ProviderRequestId, error.IsTransient));
         if (status == 429)
         {
@@ -362,7 +381,7 @@ public sealed partial class ChatProtocolTests
         };
         AssertRequest(transport, expected);
         AssertCompleted(chunks);
-        Assert.All(chunks, chunk => Assert.Equal(("OpenAI", "default-model", "req-7"),
+        Assert.All(chunks, chunk => Assert.Equal((provider, "default-model", "req-7"),
             (chunk.AdditionalProperties![AIChatMetadata.Provider] as string, chunk.ModelId, chunk.AdditionalProperties[AIChatMetadata.ProviderRequestId] as string)));
         Assert.Equal(3, Assert.Single(reporter.Records).TotalTokens);
     }
@@ -384,6 +403,7 @@ public sealed partial class ChatProtocolTests
         var chunks = new List<ChatResponseUpdate>();
         var error = await Assert.ThrowsAsync<AIContentSafetyException>(() =>
             streaming ? ReadStream(host, chunks) : Complete(host));
+        Assert.Equal(provider, error.Provider);
         Assert.Equal(("req-7", 200, false), (error.ProviderRequestId, error.StatusCode, error.IsTransient));
         Assert.DoesNotContain("private", error.ToString());
         Assert.Equal(streaming ? "好" : "", string.Concat(chunks.Select(c => c.Text)));
@@ -474,6 +494,7 @@ public sealed partial class ChatProtocolTests
         var error = await Assert.ThrowsAsync<AIProviderException>(() => ReadStream(host, chunks));
         Assert.Equal(code, error.ErrorCode);
         Assert.False(error.IsTransient);
+        Assert.Equal(provider, error.Provider);
         Assert.Equal("req-7", error.ProviderRequestId);
         Assert.Equal(delivered, string.Concat(chunks.Select(c => c.Text)));
         Assert.DoesNotContain(chunks, c => c.FinishReason.HasValue);
@@ -689,7 +710,7 @@ public sealed partial class ChatProtocolTests
         Assert.Equal(circuit ? AIErrorCodes.CircuitOpen : AIErrorCodes.RateLimited, denied.ErrorCode);
         Assert.Equal(circuit ? 3 : 2, transport.Calls.Count);
         var record = Assert.Single(reporter.Records);
-        Assert.Equal(("OpenAI", "default-model", !circuit, circuit ? 0 : 3),
+        Assert.Equal((provider, "default-model", !circuit, circuit ? 0 : 3),
             (record.Provider, record.Model, record.Succeeded, record.TotalTokens));
         Assert.True(transport.Disposed);
     }
@@ -855,7 +876,7 @@ public sealed partial class ChatProtocolTests
         Assert.Equal(2, transport.Calls.Count);
     }
 
-    private static async Task ReadStream(IServiceProvider host, List<ChatResponseUpdate> chunks, ChatOptions? request = null,
+    protected static async Task ReadStream(IServiceProvider host, List<ChatResponseUpdate> chunks, ChatOptions? request = null,
         CancellationToken token = default)
     {
         await foreach (var chunk in host.GetRequiredService<IChatClient>().GetStreamingResponseAsync(Messages, request, token))
@@ -864,26 +885,25 @@ public sealed partial class ChatProtocolTests
         }
     }
 
-    private static Dictionary<string, object> ExpectedBody(string model) => new()
+    protected static Dictionary<string, object> ExpectedBody(string model) => new()
     {
         ["model"] = model,
         ["messages"] = Messages.Select(m => new { role = m.Role.Value, content = m.Text }),
         ["stream"] = false
     };
 
-    private static void AssertRequest(Transport transport, Dictionary<string, object> expected, bool custom = false)
+    private void AssertRequest(Transport transport, Dictionary<string, object> expected, bool custom = false)
     {
         var call = Assert.Single(transport.Calls);
         Assert.Equal(HttpMethod.Post, call.Method);
-        Assert.Equal(custom ? "https://offline.invalid/proxy/v2/chat/completions" : "https://api.openai.com/v1/chat/completions", call.Url);
-        Assert.True(call.Authorized);
+        AssertTarget(call, custom);
         Assert.Equal("test", call.Route);
         Assert.Equal("application/json", call.MediaType);
         AssertBody(call.Body, expected);
         Assert.True(transport.Disposed);
     }
 
-    private static void AssertBody(string body, Dictionary<string, object> expected)
+    protected static void AssertBody(string body, Dictionary<string, object> expected)
     {
         var actual = JsonSerializer.Deserialize<JsonElement>(body);
         Assert.Equal((bool)expected["stream"], actual.TryGetProperty("stream", out var stream) && stream.GetBoolean());
@@ -915,7 +935,7 @@ public sealed partial class ChatProtocolTests
         }
     }
 
-    private static void AssertCompleted(List<ChatResponseUpdate> chunks)
+    protected static void AssertCompleted(List<ChatResponseUpdate> chunks)
     {
         Assert.Equal("好", string.Concat(chunks.Select(c => c.Text)));
         var reasons = chunks.Where(c => c.FinishReason.HasValue).Select(c => c.FinishReason).Distinct();
@@ -924,15 +944,15 @@ public sealed partial class ChatProtocolTests
         Assert.Equal((2L, 1L, 3L), (usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount));
     }
 
-    private static TrackedResponse Json(int status, string body) =>
+    protected static TrackedResponse Json(int status, string body) =>
         new((HttpStatusCode)status)
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         };
 
-    private static TrackedResponse Sse(string body) => Sse(new FragmentedStream(Encoding.UTF8.GetBytes(body)));
+    protected static TrackedResponse Sse(string body) => Sse(new FragmentedStream(Encoding.UTF8.GetBytes(body)));
 
-    private static TrackedResponse Sse(Stream source) => new(HttpStatusCode.OK)
+    protected static TrackedResponse Sse(Stream source) => new(HttpStatusCode.OK)
     {
         Content = new StreamContent(source)
         {
@@ -966,9 +986,10 @@ public sealed partial class ChatProtocolTests
         }
     }
 
-    internal sealed record Sent(HttpMethod Method, string Url, bool Authorized, string Route, string? MediaType, string Body);
+    protected sealed record Sent(HttpMethod Method, string Url, string? Authorization, string? ApiKey,
+        string Route, string? MediaType, string Body);
 
-    private sealed class TrackedResponse(HttpStatusCode code) : HttpResponseMessage(code)
+    protected sealed class TrackedResponse(HttpStatusCode code) : HttpResponseMessage(code)
     {
         internal bool Disposed
         {
@@ -991,7 +1012,7 @@ public sealed partial class ChatProtocolTests
         }
     }
 
-    private sealed class Transport(Func<int, TrackedResponse>? reply = null) : HttpMessageHandler
+    protected sealed class Transport(Func<int, TrackedResponse>? reply = null) : HttpMessageHandler
     {
         private readonly List<TrackedResponse> responses = [];
         private readonly HashSet<HttpRequestMessage> requests = [];
@@ -1003,7 +1024,8 @@ public sealed partial class ChatProtocolTests
         {
             Assert.True(requests.Add(request));
             Calls.Add(new Sent(request.Method, request.RequestUri!.AbsoluteUri,
-                request.Headers.Authorization is { Scheme: "Bearer", Parameter: "offline" },
+                request.Headers.Authorization?.ToString(),
+                request.Headers.TryGetValues("api-key", out var keys) ? Assert.Single(keys) : null,
                 request.Headers.GetValues("X-Route").Single(), request.Content!.Headers.ContentType?.MediaType,
                 await request.Content.ReadAsStringAsync(token)));
             var result = reply?.Invoke(Calls.Count) ?? Json(200, Success);

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
@@ -146,6 +147,52 @@ public sealed class ModelBoundaryTests
         Assert.Equal(1, result.Usage.Requests);
         Assert.Equal(1, result.Usage.SentRequests);
         Assert.Equal(0, result.Usage.ReservedRequests);
+        Assert.Equal(1, result.Usage.UnreportedRequests);
+        Assert.Equal(1m, result.Usage.Cost);
+    }
+
+    [Theory]
+    [InlineData("disconnect", 0)]
+    [InlineData("redirect", 1)]
+    [InlineData("transient", 1)]
+    [InlineData("no-usage", 1)]
+    [InlineData("refused", 1)]
+    public async Task T06_AzureAgentKeepsItsOwnRouteAndChargesOnlyOneAttempt(string reply, int sent)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AI:Providers:OpenAI:ApiKey"] = "offline-test",
+            ["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/v1/",
+            ["AzureCloud:CHAT:Resources:main:Endpoint"] = "https://main.azure.invalid",
+            ["AzureCloud:CHAT:Resources:main:Secret"] = "azure-key",
+            ["AzureCloud:CHAT:Models:offline:Resource"] = "main",
+            ["AzureCloud:CHAT:Models:offline:Deployment"] = "stock-deployment"
+        }).Build();
+        using var ordinary = new Transport(Help);
+        using var agent = new Transport(reply, Read);
+        var services = new ServiceCollection();
+        services.AddMicroserviceAI(configuration).AddOpenAI().AddAzure();
+        services.AddHttpClient(OpenAIProviderDefaults.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => ordinary);
+        services.AddHttpClient("MS.Microservice.AI.Azure").ConfigurePrimaryHttpMessageHandler(() => agent);
+        using var host = services.BuildServiceProvider();
+        var options = new AIChatOptions { Provider = "OpenAI", ModelId = "offline" };
+        await host.GetRequiredService<IChatClient>().GetResponseAsync("ordinary-prompt", options);
+
+        var scenario = new Scenario(providerName: "Azure");
+        var result = await scenario.Create(host, Limits with
+        {
+            MaxRequests = 1
+        },
+            new ModelPricing(1m, .01m, .02m)).RunAsync("item");
+
+        Assert.Equal("offline", Assert.Single(ordinary.Bodies).GetProperty("model").GetString());
+        var body = Assert.Single(agent.Bodies);
+        Assert.Equal("stock-deployment", body.GetProperty("model").GetString());
+        Assert.DoesNotContain("ordinary-prompt", body.GetRawText());
+        Assert.Empty(scenario.Tool.Queries);
+        Assert.Equal(1, result.Usage.Requests);
+        Assert.Equal(sent, result.Usage.SentRequests);
+        Assert.Equal(1 - sent, result.Usage.ReservedRequests);
         Assert.Equal(1, result.Usage.UnreportedRequests);
         Assert.Equal(1m, result.Usage.Cost);
     }
@@ -636,7 +683,7 @@ public sealed class ModelBoundaryTests
 
     private static JsonElement Messages(JsonElement body) => body.GetProperty("messages");
 
-    private sealed class Scenario(string value = "12") : IAgentAuthorization
+    private sealed class Scenario(string value = "12", string providerName = "OpenAI") : IAgentAuthorization
     {
         internal bool RevokeAfterRead
         {
@@ -651,8 +698,8 @@ public sealed class ModelBoundaryTests
 
         internal AgentLoop Create(IServiceProvider services, AgentLimits limits, ModelPricing? pricing = null)
         {
-            var provider = services.GetRequiredService<IAIProviderFactory>().GetRequiredChatProvider("OpenAI");
-            var model = new AIResolvedModel { Provider = "OpenAI", Model = "offline", MaxRetryAttempts = 5 };
+            var provider = services.GetRequiredService<IAIProviderFactory>().GetRequiredChatProvider(providerName);
+            var model = new AIResolvedModel { Provider = providerName, Model = "offline", MaxRetryAttempts = 5 };
             var gateway = new ChatModelGateway(provider, model, "核对库存。", pricing);
             var contract = new ToolContract("stock", "1", "按编号查询库存",
                 input => input is "item" or "outside", output => int.TryParse(output, out _))

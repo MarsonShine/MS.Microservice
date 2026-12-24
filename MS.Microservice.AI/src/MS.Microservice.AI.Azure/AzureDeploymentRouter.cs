@@ -80,9 +80,10 @@ internal readonly record struct AzureDeploymentTarget(
     AzureDeploymentOptions Deployment, AzureResourceOptions Resource, AzureDeploymentApi? DefaultApi = null)
 {
     public AzureDeploymentApi? Api => Deployment.Api ?? DefaultApi;
+    public Uri ApiBase => AzureDeploymentRouter.GetApiBase(Resource.Endpoint)!;
 
     public OpenAICompatibleRequestTarget CreateRequestTarget(string relativePath)
-        => new(new Uri(AzureDeploymentRouter.GetApiBase(Resource.Endpoint!)!, relativePath),
+        => new(new Uri(ApiBase, relativePath),
             Deployment.Deployment!, Resource.ApiKey, "api-key");
 
     public OpenAICompatibleRequestTarget CreateDeploymentRequestTarget(string operationPath)

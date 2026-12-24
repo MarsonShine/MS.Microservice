@@ -7,7 +7,7 @@
 | 范围 | 预期 | 实测 |
 |---|---|---|
 | 原版及新增回归 | 原有测试通过，数据库用例必须执行 | 原版常规 453 项通过。PostgreSQL 17.9 独立实例连续迁移两次，恢复 9/9。新增 65 项，最终全量 527/527，零跳过，见 `p0/all/` |
-| C01～C06 | 请求字段按键、数组按序，数值和实际模型不丢失 | [ChatProtocolTests](../../../MS.Microservice.AI/test/MS.Microservice.AI.OpenAI.Tests/ChatProtocolTests.cs) 检查 POST、地址、认证匹配、路由头、完整 JSON、文字、终止原因、用量、释放和次数。温度 1.99999999 原样发送，响应头 req-7 优先，无头时取 resp-9 |
+| C01～C06 | 请求字段按键、数组按序，数值和实际模型不丢失 | [ChatProtocolTests](../../../MS.Microservice.AI/test/Shared/ChatProtocolTests.cs) 检查 POST、地址、认证匹配、路由头、完整 JSON、文字、终止原因、用量、释放和次数。温度 1.99999999 原样发送，响应头 req-7 优先，无头时取 resp-9 |
 | C07～C08 | 200 内嵌错误和非成功状态都不伪造答案 | 200 内嵌错误不重试。缺失 choice 为 ResponseInvalid。400 格式能力、一般 400、401/403、429、5xx、内容安全按原分类区分 |
 | S01～S06 | 流中已读文字不重发，只有明确完成才交付终态 | 每次读 1 字节的 UTF-8、BOM、CRLF 和无尾换行样本返回“好”一次、stop 一次、2/1/3。仅 DONE 成功，只有 length 后 EOF 成功。截断或错误帧无终块。取消及超时分开捕获，随后可复用名额 |
 | R01～R05 | Azure Responses 的终态和请求字段独立校验 | [AzureResponsesChatTests](../../../MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests/AzureResponsesChatTests.cs) 21/21。仅 DONE 失败。有增量不重放终态全文，缺失增量补发一次，事件多行累计超限拒绝 |
@@ -61,7 +61,7 @@
 | `p2/sdk4/` | 增加发送中取消和真实 HTTP 处理器重定向测试，关闭自动跳转 | 27/27 | 0/13 | 13/17 | 41/41 | 216/250 |
 | `p2/final/` | 选定的标准入口与精简后的共享传输 | 27/27 | 13/13 | 17/17 | 41/41 | AI 全量 546/546 |
 
-C、S、T 按 [ChatProtocolTests](../../../MS.Microservice.AI/test/MS.Microservice.AI.OpenAI.Tests/ChatProtocolTests.cs) 中测试名的首个编号分组，每个数据行只计一次。SDK4 的 34 个失败中，13 个在 S 组，4 个在 T 组，另有 9 个 OpenAI 用例和 8 个 Core 用例。全部涉及流。最终 546 项另含 7 个 SDK 特征测试。特征测试通过表示复现了这些差异。候选代码和 TRX 留在本地 `p2/sdk*-provider.cs`、`p2/sdk*/`，汇总见 `p2/grouped.json`。未经修正的 SDK 结果见 `p2/probe.log`。
+C、S、T 按 [ChatProtocolTests](../../../MS.Microservice.AI/test/Shared/ChatProtocolTests.cs) 中测试名的首个编号分组，每个数据行只计一次。SDK4 的 34 个失败中，13 个在 S 组，4 个在 T 组，另有 9 个 OpenAI 用例和 8 个 Core 用例。全部涉及流。最终 546 项另含 7 个 SDK 特征测试。特征测试通过表示复现了这些差异。候选代码和 TRX 留在本地 `p2/sdk*-provider.cs`、`p2/sdk*/`，汇总见 `p2/grouped.json`。未经修正的 SDK 结果见 `p2/probe.log`。
 
 ### 协议及故障判定
 

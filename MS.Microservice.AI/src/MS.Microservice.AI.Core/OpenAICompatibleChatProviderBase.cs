@@ -10,7 +10,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
-internal abstract class OpenAICompatibleChatProviderBase : ChatCompletionsProviderBase
+internal abstract class OpenAICompatibleChatProviderBase : ChatCompletionsProviderBase, IAIChatProvider
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -28,24 +28,33 @@ internal abstract class OpenAICompatibleChatProviderBase : ChatCompletionsProvid
     {
     }
 
-    protected virtual string RelativeChatCompletionsPath => "chat/completions";
-
-    protected virtual (OpenAICompatibleRequestTarget Target, bool UseMaxCompletionTokens) ResolveTarget(
-        AIResolvedModel model, string relativePath)
-        => (new(new Uri(new Uri(GetBaseAddress()), relativePath), model.Model, ProviderOptions.ApiKey), false);
-
-    private HttpRequestMessage CreateHttpRequestMessage(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
-        AIChatOptions request, bool isStreaming)
+    protected abstract string DefaultBaseAddress
     {
-        var (target, useMaxCompletionTokens) = ResolveTarget(model, RelativeChatCompletionsPath);
+        get;
+    }
+
+    public ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions request, CancellationToken cancellationToken = default)
+        => ExecuteAsync(model, messages, request, CompleteAsync, cancellationToken);
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions request, CancellationToken cancellationToken = default)
+        => ExecuteStreamingAsync(model, messages, request, StreamAsync, cancellationToken);
+
+    private HttpRequestMessage CreateHttpRequestMessage(ChatCall call)
+    {
+        var model = call.Model;
+        var request = call.Request;
+        var isStreaming = call.IsStreaming;
+        var target = new OpenAICompatibleRequestTarget(new Uri(GetBaseAddress(DefaultBaseAddress), "chat/completions"),
+            model.Model, ProviderOptions.ApiKey);
         var payload = new
         {
             target.Model,
-            Messages = messages.Select(message => new { Role = message.Role.Value, Content = message.Text }).ToArray(),
+            Messages = call.Messages.Select(message => new { Role = message.Role.Value, Content = message.Text }).ToArray(),
             model.Temperature,
             model.TopP,
-            MaxTokens = useMaxCompletionTokens ? null : model.MaxOutputTokens,
-            MaxCompletionTokens = useMaxCompletionTokens ? model.MaxOutputTokens : null,
+            MaxTokens = model.MaxOutputTokens,
             Stream = isStreaming,
             StreamOptions = isStreaming ? new
             {
@@ -75,13 +84,11 @@ internal abstract class OpenAICompatibleChatProviderBase : ChatCompletionsProvid
         _ => throw new AIConfigurationException($"Unsupported chat response format '{format}'.")
     };
 
-    protected override async Task<ChatResponse> CompleteAsync(ChatCall call, IReadOnlyList<ChatMessage> messages,
-        CancellationToken cancellationToken)
+    private async Task<ChatResponse> CompleteAsync(ChatCall call, CancellationToken cancellationToken)
     {
         var model = call.Model;
         var request = call.Request;
-        var httpResponse = await call.SendAsync(() => CreateHttpRequestMessage(model, messages, request, call.IsStreaming),
-            cancellationToken).ConfigureAwait(false);
+        var httpResponse = await call.SendAsync(() => CreateHttpRequestMessage(call), cancellationToken).ConfigureAwait(false);
         var envelope = await httpResponse.Content.ReadFromJsonAsync<Completion>(SerializerOptions, cancellationToken).ConfigureAwait(false);
 
         var providerRequestId = AIProviderErrors.GetProviderRequestId(httpResponse) ?? envelope?.Id;
@@ -102,13 +109,12 @@ internal abstract class OpenAICompatibleChatProviderBase : ChatCompletionsProvid
             choice.Message?.Content ?? string.Empty, choice.FinishReason, envelope.Usage?.ToUsageDetails());
     }
 
-    protected override async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(ChatCall call, IReadOnlyList<ChatMessage> messages,
+    private async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(ChatCall call,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var model = call.Model;
         var request = call.Request;
-        var httpResponse = await call.SendAsync(() => CreateHttpRequestMessage(model, messages, request, call.IsStreaming),
-            cancellationToken).ConfigureAwait(false);
+        var httpResponse = await call.SendAsync(() => CreateHttpRequestMessage(call), cancellationToken).ConfigureAwait(false);
         var responseStream = await httpResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var reader = new StreamReader(responseStream, leaveOpen: true);
         var lines = new AIResponseReader.BoundedLineReader(reader, ProviderOptions.MaxStreamLineCharacters);
