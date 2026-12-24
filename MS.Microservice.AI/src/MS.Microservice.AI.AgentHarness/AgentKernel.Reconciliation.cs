@@ -104,8 +104,15 @@ public sealed partial class AgentKernel
                 definition.CheckWrite(actor, new WriteTool(request.Tool, request.Argument)) is null;
     }
 
-    // 下游要求稍后再查时，提前调用不扣次数。即使用完查询次数，也不能认定写入失败。
     private async ValueTask<RunState> LookupAsync(RunState state, AgentIdentity inspector, CancellationToken token)
+    {
+        var workflow = new AgentWorkflow(runtime, state.Loop, null, this, state, continuous: false);
+        await workflow.RunAsync(token, inspector).ConfigureAwait(false);
+        return workflow.Saved ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
+    }
+
+    // 下游要求稍后再查时，提前调用不扣次数。即使用完查询次数，也不能认定写入失败。
+    internal async ValueTask<RunState?> ClaimLookupAsync(RunState state, AgentIdentity inspector, CancellationToken token)
     {
         if (!CanLookup(state, inspector))
         {
@@ -130,9 +137,8 @@ public sealed partial class AgentKernel
                     Status = WriteStatus.Uncertain,
                     CheckAfter = null
                 });
-                state = await journal.TrySaveAsync(expired, RunEventKind.LookupRecorded, token, lookupDispatched: false)
-                    .ConfigureAwait(false)
-                    ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
+                return await journal.TrySaveAsync(expired, RunEventKind.LookupRecorded, token, lookupDispatched: false)
+                    .ConfigureAwait(false);
             }
 
             return state;
@@ -150,8 +156,7 @@ public sealed partial class AgentKernel
         {
             Owner = new Execution(Guid.NewGuid(), now, action.Request.Tool, inspector)
         };
-        var result = await IssueAsync(reserved, inspector, token).ConfigureAwait(false);
-        return result ?? await journal.LoadAsync(state.Key, token).ConfigureAwait(false);
+        return await journal.TryClaimAsync(reserved, RunEventKind.LookupReserved, token).ConfigureAwait(false);
     }
 
     /// <summary>为当前任务提交人工核实的结果，返回最新进度。</summary>

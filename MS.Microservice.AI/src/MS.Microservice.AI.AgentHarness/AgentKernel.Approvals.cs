@@ -52,6 +52,11 @@ public sealed partial class AgentKernel
         }
 
         await runtime.LoadInputAsync(requestId, state.Input, token).ConfigureAwait(false);
+        if (clock.GetUtcNow() < approval.ExpiresAt)
+        {
+            choice = await ApprovalWorkflow.DecideAsync(state.Wait!, approval, choice, token).ConfigureAwait(false);
+        }
+
         if (!CanApprove(reviewer, action.Request))
         {
             throw new UnauthorizedAccessException("当前身份无权决定这份申请。");

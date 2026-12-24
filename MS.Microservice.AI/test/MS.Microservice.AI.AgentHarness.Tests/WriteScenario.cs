@@ -14,6 +14,7 @@ internal sealed class WriteScenario : IWriteHandler, IResultReview, IGoalVerifie
         };
 
     private readonly TestDirectory directory = new();
+    internal string SnapshotPath => directory.SnapshotPath(new RunKey("write", Actor, Id));
     internal readonly TestAccess Access = new();
     internal readonly ManualClock Clock = new();
     internal readonly Dictionary<Guid, string> Records = [];

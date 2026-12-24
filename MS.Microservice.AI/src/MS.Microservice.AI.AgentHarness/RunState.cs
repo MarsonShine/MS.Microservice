@@ -44,7 +44,8 @@ internal sealed record RunState(
     long Version = 0,
     Execution? Owner = null,
     bool Paused = false,
-    bool CancelRequested = false)
+    bool CancelRequested = false,
+    ApprovalWait? Wait = null)
 {
     public AgentInputReference? Input
     {

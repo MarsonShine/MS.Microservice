@@ -78,7 +78,7 @@ public sealed partial class AgentKernel
             ?? definition.CheckWrite(actor, proposal);
 
     // 审批通过后，目标可能已经变了。例如，供应商可能在审批期间调价，下单前还要再查一次报价。
-    internal async Task<RunState?> DispatchAsync(RunState state, WriteAction action, CancellationToken token)
+    internal async Task<RunState?> ClaimWriteAsync(RunState state, WriteAction action, CancellationToken token)
     {
         var request = action.Request;
         var proposal = new WriteTool(request.Tool, request.Argument);
@@ -114,19 +114,14 @@ public sealed partial class AgentKernel
         var policy = ((MutationTool)definition.Tools[request.Tool]).Policy;
         var owner = new Execution(Guid.NewGuid(), clock.GetUtcNow(), request.Tool);
         var reserved = state.ReserveWrite(action, policy.LookupWindow, now, owner);
-        return await IssueAsync(reserved, inspector: null, token).ConfigureAwait(false);
+        return await journal.TryClaimAsync(reserved, RunEventKind.WriteReserved, token).ConfigureAwait(false);
     }
 
     // 写入和查询结果使用不同的权限和期限。即使采购人已不能下单，获授权的财务人员仍可能需要查单。
-    private async Task<RunState?> IssueAsync(RunState reserved, AgentIdentity? inspector, CancellationToken token)
+    internal async Task<RunState?> IssueAsync(RunState current, CancellationToken token)
     {
+        var inspector = current.Owner!.Inspector;
         var lookup = inspector is not null;
-        var intent = lookup ? RunEventKind.LookupReserved : RunEventKind.WriteReserved;
-        var current = await journal.TryClaimAsync(reserved, intent, token).ConfigureAwait(false);
-        if (current is null)
-        {
-            return null;
-        }
 
         var action = current.Pending!;
         var request = action.Request;

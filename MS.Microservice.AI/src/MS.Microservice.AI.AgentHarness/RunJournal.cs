@@ -22,6 +22,12 @@ internal sealed class RunJournal(IRunStore store, TimeProvider clock, TimeSpan r
             throw new InvalidDataException("运行快照与请求范围或版本不一致。");
         }
 
+        if (state.Pending is { Status: WriteStatus.WaitingApproval, Approval: { } approval } &&
+            !state.Loop.StopReason.HasValue && state.Wait?.ApprovalId != approval.ApprovalId)
+        {
+            throw new InvalidDataException("缺少与当前审批申请匹配的检查点。");
+        }
+
         return state;
     }
 
@@ -41,9 +47,17 @@ internal sealed class RunJournal(IRunStore store, TimeProvider clock, TimeSpan r
     internal async ValueTask<RunState?> TrySaveAsync(RunState state, RunEventKind kind,
         CancellationToken token, Execution? completed = null, bool? lookupDispatched = null)
     {
+        ApprovalWait? wait = null;
+        if (!state.Loop.StopReason.HasValue && state.Pending is { Status: WriteStatus.WaitingApproval, Approval: { } approval })
+        {
+            wait = state.Wait?.ApprovalId == approval.ApprovalId ? state.Wait :
+                await ApprovalWorkflow.StartAsync(approval, token).ConfigureAwait(false);
+        }
+
         var now = clock.GetUtcNow();
         var next = state with
         {
+            Wait = wait,
             Version = checked(state.Version + 1)
         };
         var entry = next.CreateEvent(kind, now, completed ?? next.Owner, lookupDispatched);

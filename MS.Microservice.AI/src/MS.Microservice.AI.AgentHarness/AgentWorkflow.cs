@@ -13,6 +13,7 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
     private AgentContext? presented;
     private AgentProposal? proposal;
     private CancellationToken caller;
+    private AgentIdentity? inspector;
 
     internal LoopState State { get; private set; } = initial;
     internal RunState? Saved { get; private set; } = saved;
@@ -22,11 +23,12 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
     private bool Continue => continuous && Running;
     private bool CanExecute => Running || Saved?.Owner is not null;
 
-    internal async Task RunAsync(CancellationToken token)
+    internal async Task RunAsync(CancellationToken token, AgentIdentity? inspector = null)
     {
         // 并发执行环境的节点令牌可能晚于宿主取消。节点直接观察宿主令牌，防止取消后继续调用工具。
         token.ThrowIfCancellationRequested();
         caller = token;
+        this.inspector = inspector;
         await using var run = await InProcessExecution.Concurrent.RunAsync(Graph, this).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (run.OutgoingEvents.OfType<WorkflowErrorEvent>().FirstOrDefault() is { Exception: { } error })
@@ -46,6 +48,8 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
     {
         var reserve = Node("reserve", (w, t) => w.ReserveAsync(t));
         var prepare = Node("prepare", (w, t) => w.PrepareAsync(t));
+        var claim = Node("claimWrite", (w, t) => w.ClaimWriteAsync(t));
+        var lookup = Node("lookupOriginal", (w, t) => w.DispatchAsync(t));
         var dispatch = Node("dispatch", (w, t) => w.DispatchAsync(t));
         var read = Node("read", (w, t) => w.ExecuteAsync(w.ReadAsync, t));
         var required = Node("required", (w, t) => w.ExecuteAsync(w.RequiredAsync, t));
@@ -62,8 +66,9 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
 
         return new WorkflowBuilder(reserve)
             .AddSwitch(reserve, branches => branches
-                .AddCase<AgentWorkflow>(w => !w!.CanExecute, [finish])
-                .AddCase<AgentWorkflow>(w => w!.Saved?.Pending is not null, [dispatch])
+                .AddCase<AgentWorkflow>(w => w!.inspector is not null && w.Saved?.Owner is not null, [lookup])
+                .AddCase<AgentWorkflow>(w => w!.inspector is not null || !w.CanExecute, [finish])
+                .AddCase<AgentWorkflow>(w => w!.Saved?.Pending is not null, [claim])
                 .AddCase<AgentWorkflow>(w => w!.State.PendingWrite is not null, [prepare])
                 .AddCase<AgentWorkflow>(w => w!.State.PendingRead is not null, [read])
                 .AddCase<AgentWorkflow>(w => w!.State.Required is not null, [required])
@@ -79,6 +84,11 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
             .AddEdge(read, save)
             .AddSwitch(save, Next)
             .AddSwitch(prepare, Next)
+            .AddSwitch(claim, branches => branches
+                .AddCase<AgentWorkflow>(w => w!.Saved?.Owner is not null, [dispatch])
+                .AddCase<AgentWorkflow>(w => w!.Continue, [reserve])
+                .WithDefault([finish]))
+            .AddEdge(lookup, finish)
             .AddSwitch(dispatch, Next)
             .WithOutputFrom(finish)
             .Build();
@@ -107,6 +117,12 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
             return;
         }
 
+        if (inspector is not null)
+        {
+            Saved = await kernel.ClaimLookupAsync(Saved!, inspector, token).ConfigureAwait(false);
+            return;
+        }
+
         Saved = await kernel.ClaimAsync(Saved!, original, token).ConfigureAwait(false);
         if (Saved is not null)
         {
@@ -120,9 +136,14 @@ internal sealed class AgentWorkflow(AgentRuntime runtime, LoopState initial, Age
         Saved = await kernel!.PrepareAsync(Saved!, State.PendingWrite!, original, token).ConfigureAwait(false);
     }
 
+    private async ValueTask ClaimWriteAsync(CancellationToken token)
+    {
+        Saved = await kernel!.ClaimWriteAsync(Saved!, Saved!.Pending!, token).ConfigureAwait(false);
+    }
+
     private async ValueTask DispatchAsync(CancellationToken token)
     {
-        Saved = await kernel!.DispatchAsync(Saved!, Saved!.Pending!, token).ConfigureAwait(false);
+        Saved = await kernel!.IssueAsync(Saved!, token).ConfigureAwait(false);
     }
 
     private async ValueTask ExecuteAsync(Func<CancellationToken, ValueTask<LoopState>> action, CancellationToken token)

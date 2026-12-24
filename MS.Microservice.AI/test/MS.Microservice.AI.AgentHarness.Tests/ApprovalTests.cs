@@ -36,6 +36,35 @@ public sealed class ApprovalTests : IApprovalGate, IDisposable
         return await Open().GetApprovalAsync(Id, Reviewer);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingOrMismatchedPortCannotAuthorizeWrite(bool missing)
+    {
+        var preview = await RequestAsync();
+        var file = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(scenario.SnapshotPath))!;
+        var state = file["State"]!;
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(state["Payload"]!.GetValue<string>())!;
+        var wait = payload["Wait"]!;
+        Assert.Equal(preview.ApprovalId, wait["ApprovalId"]!.GetValue<Guid>());
+        Assert.DoesNotContain(preview.Request.Plan.Preview, wait["Payload"]!.ToJsonString());
+        if (missing)
+        {
+            payload["Wait"] = null;
+        }
+        else
+        {
+            wait["RequestId"] = Guid.NewGuid().ToString();
+        }
+
+        state["Payload"] = payload.ToJsonString();
+        await File.WriteAllTextAsync(scenario.SnapshotPath, file.ToJsonString());
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Open().DecideAsync(Id, Reviewer, preview, ApprovalChoice.Approve));
+        Assert.Empty(scenario.Sends);
+        Assert.Equal(0, checks);
+    }
+
     [Fact]
     public async Task ApprovalSurvivesReopeningAndOnlyOneDecisionIsConsumed()
     {
