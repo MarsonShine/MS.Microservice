@@ -3,6 +3,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>保存 Azure 资源及部署映射。场景使用模型别名，实际请求使用所选部署的名称。</summary>
 internal sealed class AzureOptions
 {
     public const string ProviderName = "Azure";
@@ -50,6 +51,7 @@ internal sealed class AzureDeploymentOptions
     {
         get; set;
     }
+    /// <summary>指定 Chat Completions 的输出上限字段。Responses 使用自己的 <c>max_output_tokens</c> 字段。</summary>
     public string? MaxTokenParameter
     {
         get; set;

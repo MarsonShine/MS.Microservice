@@ -6,7 +6,7 @@ AI.Core 是调用基础设施：模型配置解析、按能力路由、限流/�
 
 宿主通过 AddMicroserviceAI(configuration) 注册，再选择 AddOpenAI/AddDeepSeek/AddQwen 等 Provider。
 凭据、模型、超时和配额由宿主提供；不支持的能力会明确失败。
-按能力使用 IAIChatClient、IAITtsClient 等接口，不把业务规则塞进通用 Provider。
+按能力使用 IChatClient、IAITtsClient 等接口，不把业务规则塞进通用 Provider。
 
 `ConcurrencyLimit` 是同一 DI 容器内同名内置 Provider 的总并发上限，普通聊天、流式聊天、TTS、ASR 和图像能力共享名额。Provider 名称不区分大小写，不同 Provider 和不同根容器各自计数；此限制不跨进程共享，配置也不会动态调整已创建的名额。
 

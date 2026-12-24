@@ -2,6 +2,11 @@
   <Folder Name="/docs/"><File Path="README.md" /><File Path="docs/design.md" /><File Path="docs/azure.md" /><File Path="docs/azure-configuration.md" /></Folder>
   <Folder Name="/src/">
     <Project Path="src/MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />
+    <Project Path="src/MS.Microservice.AI.AgentHarness.Abstractions/MS.Microservice.AI.AgentHarness.Abstractions.csproj" />
+    <Project Path="src/MS.Microservice.AI.AgentHarness/MS.Microservice.AI.AgentHarness.csproj" />
+    <Project Path="src/MS.Microservice.AI.AgentHarness.DatabaseMigrator/MS.Microservice.AI.AgentHarness.DatabaseMigrator.csproj" />
+    <Project Path="src/MS.Microservice.AI.AgentHarness.Adapters/MS.Microservice.AI.AgentHarness.Adapters.csproj" />
+    <Project Path="src/MS.Microservice.AI.AgentHarness.PostgreSql/MS.Microservice.AI.AgentHarness.PostgreSql.csproj" />
     <Project Path="src/MS.Microservice.AI.Azure/MS.Microservice.AI.Azure.csproj" />
     <Project Path="src/MS.Microservice.AI.Core/MS.Microservice.AI.Core.csproj" />
     <Project Path="src/MS.Microservice.AI.DeepSeek/MS.Microservice.AI.DeepSeek.csproj" />
@@ -10,6 +15,8 @@
     <Project Path="src/MS.Microservice.AI.Qwen/MS.Microservice.AI.Qwen.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentHarness.Tests.csproj" />
+    <Project Path="test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests/MS.Microservice.AI.AgentHarness.PostgreSql.Tests.csproj" />
     <Project Path="test/MS.Microservice.AI.Azure.Tests/MS.Microservice.AI.Azure.Tests.csproj" />
     <Project Path="test/MS.Microservice.AI.Core.Tests/MS.Microservice.AI.Core.Tests.csproj" />
     <Project Path="test/MS.Microservice.AI.DeepSeek.Tests/MS.Microservice.AI.DeepSeek.Tests.csproj" />

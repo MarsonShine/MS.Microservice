@@ -8,6 +8,7 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers' or
                         '$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers.Tests'">
     <PackageVersion Include="Microsoft.CodeAnalysis.Features" Version="4.8.0" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers'" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="4.8.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers' or
@@ -56,6 +57,9 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
+    <PackageVersion Include="OpenAI" Version="2.15.0" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />

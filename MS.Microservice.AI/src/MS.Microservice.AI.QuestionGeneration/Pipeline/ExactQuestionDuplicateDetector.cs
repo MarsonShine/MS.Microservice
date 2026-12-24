@@ -4,8 +4,10 @@ using MS.Microservice.AI.QuestionGeneration.Contracts;
 
 namespace MS.Microservice.AI.QuestionGeneration.Pipeline;
 
+/// <summary>在已有题目和本批已采纳的题目中，按指纹或规范化后的文本查找重复项。</summary>
 public sealed class ExactQuestionDuplicateDetector : IQuestionDuplicateDetector
 {
+    /// <summary>先查上下文，再查批内记录。返回首个匹配项，未匹配时返回空值。</summary>
     public QuestionDuplicateMatch? FindDuplicate(
         QuestionCandidate candidate,
         IQuestionDefinition definition,
@@ -29,6 +31,7 @@ public sealed class ExactQuestionDuplicateDetector : IQuestionDuplicateDetector
             : new(existing.Fingerprint, "An exact normalized question already exists.");
     }
 
+    /// <summary>按题型定义提取比较文本，去除首尾空白、转为小写并合并连续空格后生成题目指纹。</summary>
     public static QuestionReference CreateReference(
         QuestionCandidate candidate,
         IQuestionDefinition definition)

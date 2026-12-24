@@ -5,6 +5,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>用 multipart 上传音频并解析转写结果。响应必须包含非空的全文，分段文本和时间戳按上游返回情况填充。</summary>
 internal abstract class OpenAICompatibleAsrProviderBase : OpenAICompatibleMediaProviderBase, IAIAsrProvider
 {
     protected OpenAICompatibleAsrProviderBase(

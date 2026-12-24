@@ -8,17 +8,21 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class OpenAIBuilderExtensions
 {
-    public static AIBuilder AddOpenAI(this AIBuilder builder)
+    extension(AIBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
+        /// <summary>注册 OpenAI 的聊天和媒体服务。默认 HTTP 处理器不跟随重定向，宿主应配置最终服务地址。</summary>
+        public AIBuilder AddOpenAI()
+        {
+            ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.AddHttpClient(OpenAIProviderDefaults.HttpClientName);
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIChatProvider, OpenAIChatProvider>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAITtsProvider, OpenAITtsProvider>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIAsrProvider, OpenAIAsrProvider>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIImageGenerationProvider, OpenAIImageGenerationProvider>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIImageEditProvider, OpenAIImageEditProvider>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AIOptions>, OpenAIOptionsValidator>());
-        return builder;
+            builder.AddProviderHttpClient(OpenAIProviderDefaults.HttpClientName);
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIChatProvider, OpenAIChatProvider>());
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAITtsProvider, OpenAITtsProvider>());
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIAsrProvider, OpenAIAsrProvider>());
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIImageGenerationProvider, OpenAIImageGenerationProvider>());
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAIImageEditProvider, OpenAIImageEditProvider>());
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AIOptions>, OpenAIOptionsValidator>());
+            return builder;
+        }
     }
 }

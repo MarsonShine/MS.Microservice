@@ -24,6 +24,21 @@
 
 `Responses` 调用 `/openai/v1/responses`，`ChatCompletions` 调用 `/openai/v1/chat/completions`。两者都把 Azure 部署名写入请求的 `model`，并支持非流式响应和 SSE。
 
+两种聊天接口使用 `OpenAI 2.15.0` 和 `Microsoft.Extensions.AI.OpenAI 11.0.1`。Chat Completions 使用 `ChatClient.AsIChatClient()`，Responses 使用 `ResponsesClient.AsIChatClient(部署名)`。SDK 自动重试已关闭。一次调用在进入并发队列前选定目标，握手失败重试时复用同一份请求正文。收到成功响应后解析失败不会触发重发。
+
+升级 SDK 时重点复核以下行为。
+
+| 最小输入 | 使用的扩展与原因 | 复验用例 |
+|---|---|---|
+| 两个资源分别使用不同的密钥 | 默认客户端使用 Bearer。`OpenAIChatCompletions.CreateClient` 用 `ApiKeyAuthenticationPolicy` 只写 `api-key`。自定义认证构造函数标有 `OPENAI001` | `AzureCloudChatRoutingTests`、`RetryKeepsOriginalDeploymentUntilTheNextCall` |
+| `MaxOutputTokens = 128` 且部署要求 `max_tokens` | SDK 的公开上限属性写入 `max_completion_tokens`。`OpenAIChatCompletions.CreateOptions` 用 SDK 的 `Patch` 写入指定字段，并省略默认字段。该扩展标有 `SCME0001` | `AzureCloudChatRoutingTests` 和普通、流式重试测试 |
+| 可选 Schema 字段、`strict=false` 或场景温度 `1.99999999` | MEAI 可能改写 Schema，SDK 采样属性的单精度会令此值变为 2。两个接口的 `CreateOptions` 都传递原始 Schema。`OpenAIChatOptions.Create` 仅在有精度损失时用 `Patch` 写入数值 | `AzureChatProtocolTests` 的 C02、C03 |
+| Chat Completions 的 200 中带错误、只收到 `[DONE]`、空流或超长行 | SDK 映射后可能丢失错误或唯一完成信号。`OpenAIChatTransport.Inspect` 在映射前检查，`OpenAIChatStream.ReadAsync` 在 SDK 合并数据前执行单行预算 | `AzureChatProtocolTests` 的 C07、S01～S06、T02～T03 |
+| Responses 请求包含历史和具名 Schema | MEAI 默认省略 `store`。用 `CreateResponseOptions.StoredOutputEnabled = false` 明确关闭存储。使用 `text.format` 的原生选项保留可选字段与 `strict`。Responses 类型和适配入口标有 `OPENAI001` | `AzureResponsesChatTests` 的 R01、R02 |
+| 仅终态带全文、多个消息、拒答与文字混合 | 通用更新可能省略终态文本，普通响应可能在多条消息间添加换行。`AzureResponses` 在交付前先检查原生拒答，再按 SDK 输出顺序拼接。仅在未发送增量时补发全文 | R03、R05 |
+| 只有 `[DONE]`、未完成事件、多行 `data:` | SDK 枚举结束无法证明收到终态。检查 `response.completed` 或 `response.incomplete` 的原生状态和用量。SDK 合并数据前按行和事件分别限制字符数 | R04、`AzureResponsesTransportTests` 的 T03 |
+| 终态输出缺少 `output`、消息缺少 `content` 或 `role` | SDK 会把缺失集合当作空集合，无角色消息也可能不产生文字。`AzureResponsesTransport` 检查字段是否存在，拒绝不明角色。[Azure 输出消息契约](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/responses?view=rest-microsoft-foundry-v1)要求角色为 `assistant` | R04、R05 |
+
 图像 `Deployment` 调用 `/openai/deployments/<部署名>/images/generations` 或 `/openai/deployments/<部署名>/images/edits`，查询参数 `api-version` 使用 `ApiVersion`。编辑通过 multipart 字段 `image` 上传源图。`OpenAIV1` 调用 `/openai/v1/images/generations` 或 `/openai/v1/images/edits`，把部署名写入 `model`，编辑通过 multipart 字段 `image[]` 上传源图。两种编辑接口都可传 `mask`。适配器将 Azure 的 Base64 图像解码为 PNG。[部署级图像 API](https://learn.microsoft.com/en-us/azure/foundry/openai/reference-preview) · [资源级图像 API](https://learn.microsoft.com/en-us/azure/foundry/openai/reference-preview-latest)
 
 ## `AzureCloud.TTS` 的语音合成
@@ -59,7 +74,7 @@
 
 并发名额覆盖同一调用的重试过程，也覆盖流的消费期间。等待名额受调用方取消控制。网络错误、请求超时、HTTP 429 和大部分 HTTP 5xx 响应会进入重试判断。框架在重试前优先采用服务端给出的重试等待时间，缺省时按 500 毫秒、1 秒、2 秒退避，随后保持 2 秒。同一次调用的重试沿用选中的部署。流式调用只在建立流时重试，成功建立后由调用方处理流读取失败。
 
-底层 `HttpClient.Timeout` 默认 100 秒，也会限制建立请求和接收响应头的时间。只提高 `TimeoutSeconds` 时，底层 100 秒时限仍可能先触发。需要由 AI 请求时限统一管理时，可在宿主配置名为 `MS.Microservice.AI.Azure` 的 HTTP 客户端，将 `HttpClient.Timeout` 设为 `Timeout.InfiniteTimeSpan`。
+`AddAzure()` 为命名客户端 `MS.Microservice.AI.Azure` 设置 `Timeout.InfiniteTimeSpan`，由模型和 Provider 的时限控制每次尝试。聊天、Responses 和媒体共用该客户端。若宿主另设较短的 `HttpClient.Timeout`，它仍可能提前中止请求。
 
 ### 旧式资源与部署映射
 

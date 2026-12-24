@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Domain-neutral contracts for read-only agent decisions, observations and goal verification.</Description>
+  </PropertyGroup>
+</Project>

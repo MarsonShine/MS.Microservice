@@ -3,6 +3,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>检查提示词和出图参数后选择图像生成服务。启用治理管线时，同一请求的内部重试只计作一次调用。</summary>
 public sealed class RoutingAIImageGenerationClient : IAIImageGenerationClient
 {
     private readonly IAIModelResolver _modelResolver;
@@ -22,6 +23,7 @@ public sealed class RoutingAIImageGenerationClient : IAIImageGenerationClient
         _pipeline = pipeline;
     }
 
+    /// <inheritdoc/>
     public async ValueTask<AIImageResponse> GenerateAsync(AIImageGenerationRequest request, CancellationToken cancellationToken = default)
     {
         AIRequestValidator.ValidateImageGenerationRequest(request, _payloadLimits?.Value);

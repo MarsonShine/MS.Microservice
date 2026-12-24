@@ -4,6 +4,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>用 multipart 提交原图、编辑指令和可选蒙版，沿用图像生成接口的结果解析规则。</summary>
 internal abstract class OpenAICompatibleImageEditProviderBase : OpenAICompatibleImageGenerationProviderBase, IAIImageEditProvider
 {
     protected OpenAICompatibleImageEditProviderBase(

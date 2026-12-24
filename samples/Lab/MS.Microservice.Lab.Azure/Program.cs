@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
@@ -86,7 +87,7 @@ var runName = $"Azure-Lab-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss'Z'}-{Guid.NewGu
 var output = Directory.CreateDirectory(Path.Combine(Path.GetFullPath(parent), runName)).FullName;
 Console.WriteLine($"Artifacts: {output}");
 
-var lab = new AzureLabScenario(provider.GetRequiredService<IAIChatClient>(), provider.GetRequiredService<IAITtsClient>(),
+var lab = new AzureLabScenario(provider.GetRequiredService<IChatClient>(), provider.GetRequiredService<IAITtsClient>(),
     provider.GetRequiredService<IAIImageGenerationClient>(), output, cancellation.Token);
 return assistantMode
     ? await lab.RunAssistantAsync(provider.GetRequiredService<IAIModelResolver>())

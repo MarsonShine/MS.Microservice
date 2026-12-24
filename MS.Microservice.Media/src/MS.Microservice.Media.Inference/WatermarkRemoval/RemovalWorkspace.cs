@@ -37,6 +37,19 @@ internal sealed class RemovalWorkspace
         }
     }
 
+    internal void DeleteAfterFailure(Exception failure)
+    {
+        try
+        {
+            Delete();
+        }
+        catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException)
+        {
+            // 保留原始异常和取消语义，同时记录未能清理的目录。
+            failure.Data[DirectoryPath] = cleanupError;
+        }
+    }
+
     internal static async Task SnapshotAsync(Stream source, string destination, int maximumBytes, CancellationToken cancellationToken)
     {
         if (!source.CanRead)

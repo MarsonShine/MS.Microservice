@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MS.Microservice.AI.Abstractions;
@@ -8,7 +9,7 @@ namespace MS.Microservice.Samples.EducationalImages;
 
 /// <summary>
 /// Default implementation of <see cref="IPlanGeneratorClient"/> that uses
-/// <see cref="IAIChatClient"/> to call an LLM for visual plan generation.
+/// <see cref="IChatClient"/> to call an LLM for visual plan generation.
 /// The prompts are designed for educational flashcard illustrations.
 /// </summary>
 /// <remarks>
@@ -28,7 +29,7 @@ public partial class PlanGeneratorClient : IPlanGeneratorClient
     /// <summary>The default scenario key for image prompt planning model resolution.</summary>
     public const string DefaultScenario = "ImagePromptPlanning";
 
-    private readonly IAIChatClient chatClient;
+    private readonly IChatClient chatClient;
     private readonly ILogger<PlanGeneratorClient> logger;
     private readonly string scenario;
 
@@ -50,7 +51,7 @@ public partial class PlanGeneratorClient : IPlanGeneratorClient
     /// <c>AI:Models:Chat:{scenario}</c> in application configuration.
     /// Defaults to <see cref="DefaultScenario"/>.
     /// </param>
-    public PlanGeneratorClient(IAIChatClient chatClient, ILogger<PlanGeneratorClient> logger, string scenario = DefaultScenario)
+    public PlanGeneratorClient(IChatClient chatClient, ILogger<PlanGeneratorClient> logger, string scenario = DefaultScenario)
     {
         this.chatClient = chatClient;
         this.logger = logger;
@@ -65,23 +66,19 @@ public partial class PlanGeneratorClient : IPlanGeneratorClient
         // Otherwise, rely on scenario-based resolution via IAIModelResolver.
         var hasModelOverride = !string.IsNullOrWhiteSpace(model);
 
-        var request = new AIChatRequest
+        ChatMessage[] messages = [new(ChatRole.System, systemPrompt), new(ChatRole.User, userMessage)];
+        var options = new AIChatOptions
         {
-            Messages =
-            [
-                new AIChatMessage("system", systemPrompt),
-                new AIChatMessage("user", userMessage)
-            ],
-            Model = hasModelOverride ? model : null,
+            ModelId = hasModelOverride ? model : null,
             Scenario = hasModelOverride ? null : scenario
         };
 
         var label = hasModelOverride ? model! : $"scenario:{scenario}";
 
-        AIChatResponse response;
+        ChatResponse response;
         try
         {
-            response = await chatClient.GetResponseAsync(request, ct).ConfigureAwait(false);
+            response = await chatClient.GetResponseAsync(messages, options, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

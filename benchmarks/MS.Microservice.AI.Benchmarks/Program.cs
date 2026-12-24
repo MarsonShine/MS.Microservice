@@ -6,9 +6,8 @@ using MS.Microservice.AI.DeepSeek;
 
 const int iterations = 200_000;
 const int rounds = 5;
-var request = new AIChatRequest
+var request = new AIChatOptions
 {
-    Messages = [new AIChatMessage("user", "hello")],
     Scenario = "target",
 };
 

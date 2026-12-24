@@ -1,5 +1,6 @@
 namespace MS.Microservice.AI.Core;
 
+/// <summary>忽略大小写查找供应商和场景配置。场景匹配后保留配置中的原始键名。</summary>
 internal static class AIOptionsLookup
 {
     public static bool TryGetProvider(

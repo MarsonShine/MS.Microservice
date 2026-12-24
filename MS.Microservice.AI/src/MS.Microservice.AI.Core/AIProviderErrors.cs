@@ -2,11 +2,13 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
-internal static class AIProviderErrors
+/// <summary>将非成功 HTTP 响应映射为 AI 异常，供执行层判断是否重试、业务层判断能否切换输出格式。</summary>
+internal static partial class AIProviderErrors
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
     internal static async Task<AIProviderException> CreateAsync(string name,
@@ -21,24 +23,23 @@ internal static class AIProviderErrors
         var retryAfter = GetRetryAfter(httpResponse.Headers.RetryAfter);
         var statusCode = (int)httpResponse.StatusCode;
 
-        // Try OpenAI-compatible error envelope first: { error: { message, type, code } }
         var envelope = TryDeserializeError(responseText);
         var message = envelope?.Error?.Message?.Trim();
         var providerCode = envelope?.Error?.Code?.Trim() ?? envelope?.Error?.Type?.Trim();
 
-        // Fall back to provider top-level error: { code, message, request_id }
+        // 部分端点只返回顶层错误。补读请求号和错误信息时，保留 error 对象里已有的错误码。
         if (string.IsNullOrWhiteSpace(message))
         {
             var topLevel = TryDeserializeTopLevelError(responseText);
             if (topLevel is not null)
             {
                 message = topLevel.Message?.Trim();
-                providerCode = topLevel.Code?.Trim();
+                providerCode ??= topLevel.Code?.Trim();
                 providerRequestId ??= topLevel.RequestId?.Trim();
             }
         }
 
-        if (IsContentSafetyError(providerCode, message))
+        if (IsContentSafetyError(capability, providerCode, message))
         {
             return new AIContentSafetyException(
                 message ?? $"AI provider '{name}' filtered the request or response content.",
@@ -65,8 +66,10 @@ internal static class AIProviderErrors
                 retryAfter: retryAfter);
         }
 
-        var errorCode = capability == AICapability.Chat && IsUnsupportedResponseFormat(httpResponse.StatusCode, providerCode, message) ? AIErrorCodes.UnsupportedResponseFormat : httpResponse.StatusCode switch
+        var errorCode = httpResponse.StatusCode switch
         {
+            HttpStatusCode.BadRequest when capability == AICapability.Chat &&
+                IsUnsupportedResponseFormat(providerCode, envelope?.Error?.Parameter, message) => AIErrorCodes.UnsupportedResponseFormat,
             HttpStatusCode.BadRequest => AIErrorCodes.InvalidRequest,
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AIErrorCodes.ProviderAuthenticationFailed,
             HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout => AIErrorCodes.ProviderTimeout,
@@ -99,27 +102,25 @@ internal static class AIProviderErrors
             ?? GetHeaderValue(response.Headers, "x-dashscope-request-id");
     }
 
-    private static bool IsUnsupportedResponseFormat(
-        HttpStatusCode statusCode,
-        string? providerCode,
-        string? message)
-    {
-        if (statusCode != HttpStatusCode.BadRequest)
+    // 先看错误码和参数名。把 Schema 关键字错误当成模型限制，会让后续出题跳过可用的格式。
+    private static bool IsUnsupportedResponseFormat(string? code, JsonElement? parameter, string? message) =>
+        code?.ToLowerInvariant() switch
         {
-            return false;
-        }
+            AIErrorCodes.UnsupportedResponseFormat => true,
+            "invalid_json_schema" => false,
+            "unsupported_parameter" or "unknown_parameter" when parameter is { ValueKind: JsonValueKind.String } name =>
+                name.GetString() is "response_format" or "text.format",
+            _ => message is not null && UnsupportedFormatMessage().IsMatch(message),
+        };
 
-        var value = $"{providerCode} {message}";
-        var mentionsFormat = value.Contains("response_format", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("text.format", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("json_schema", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("json object", StringComparison.OrdinalIgnoreCase);
-        var unsupported = value.Contains("unsupported", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("not support", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("unknown", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("invalid type", StringComparison.OrdinalIgnoreCase);
-        return mentionsFormat && unsupported;
-    }
+    // 仅有错误描述时，匹配 “unsupported response_format” 和 “json_schema is not supported” 这两类表述，排除子字段路径。
+    private const string FormatName = @"(?<![\w.])(?:response_format|text\.format|json_schema|json[ _]object)\b(?!\.\w)";
+
+    [GeneratedRegex(
+        """\b(?:unsupported(?: parameter)?|unknown parameter|not support)\b:?\s*(?:the\s+)?['"`]?""" + FormatName +
+        "|" + FormatName + """['"`]?\s+(?:is\s+)?(?:unsupported|not supported)\b""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UnsupportedFormatMessage();
 
     private static OpenAICompatibleErrorEnvelope? TryDeserializeError(string responseText)
     {
@@ -155,8 +156,13 @@ internal static class AIProviderErrors
         }
     }
 
-    private static bool IsContentSafetyError(string? providerCode, string? message)
+    private static bool IsContentSafetyError(AICapability capability, string? providerCode, string? message)
     {
+        if (capability == AICapability.Chat && providerCode is "DataInspectionFailed" or "data_inspection_failed")
+        {
+            return true;
+        }
+
         var value = $"{providerCode} {message}";
         return value.Contains("content_filter", StringComparison.OrdinalIgnoreCase)
             || value.Contains("content policy", StringComparison.OrdinalIgnoreCase)
@@ -207,6 +213,12 @@ internal static class AIProviderErrors
     {
         [JsonPropertyName("message")]
         public string? Message
+        {
+            get; init;
+        }
+
+        [JsonPropertyName("param")]
+        public JsonElement Parameter
         {
             get; init;
         }

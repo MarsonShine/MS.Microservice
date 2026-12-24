@@ -2,8 +2,10 @@ using Microsoft.Extensions.Options;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>校验各供应商共用的配置约束。连接凭据、部署和能力限制由对应的供应商校验器检查。</summary>
 public sealed class AIOptionsValidator : IValidateOptions<AIOptions>
 {
+    /// <summary>检查默认供应商和场景的引用、超时、重试次数与响应大小限制，汇总配置错误。</summary>
     public ValidateOptionsResult Validate(string? name, AIOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

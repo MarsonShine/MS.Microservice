@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>为媒体请求绑定目标地址、模型和认证方式。默认使用 Bearer，Azure 部署使用指定的密钥请求头。</summary>
 internal readonly struct OpenAICompatibleRequestTarget(Uri endpoint, string model, string? credential, string? apiKeyHeader = null)
 {
     public string Model { get; } = model;

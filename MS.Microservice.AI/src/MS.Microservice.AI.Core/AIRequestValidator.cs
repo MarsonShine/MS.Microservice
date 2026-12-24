@@ -1,85 +1,104 @@
+using Microsoft.Extensions.AI;
 using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
 internal static class AIRequestValidator
 {
-    public static void ValidateChatRequest(AIChatRequest request, AIPayloadLimitOptions? payloadLimits = null, bool isStreaming = false)
+    public static (ChatMessage[] Messages, AIChatOptions Options) ValidateChatRequest(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, AIPayloadLimitOptions? payloadLimits = null,
+        bool isStreaming = false)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        if (request.Messages is null || request.Messages.Count == 0)
-        {
-            throw new AIConfigurationException("AI chat request must include at least one message.");
-        }
-
-        for (var index = 0; index < request.Messages.Count; index++)
-        {
-            var message = request.Messages[index];
-            if (string.IsNullOrWhiteSpace(message.Role))
-            {
-                throw new AIConfigurationException($"AI chat message at index {index} must specify a role.");
-            }
-
-            if (string.IsNullOrWhiteSpace(message.Content))
-            {
-                throw new AIConfigurationException($"AI chat message at index {index} must specify content.");
-            }
-        }
-
-        var maxCharacters = isStreaming ? payloadLimits?.MaxStreamingChatCharacters : payloadLimits?.MaxChatCharacters;
-        ValidateCharacterLimit(request.Messages.Sum(message => message.Content.Length), maxCharacters, "AI chat request content");
-
-        if (request.Temperature is < 0 or >= 2)
+        ArgumentNullException.ThrowIfNull(messages);
+        var request = SnapshotOptions(options);
+        ValidateCommonRequestFields(request.Provider, request.ModelId, request.Scenario);
+        ValidateTimeout(request.Timeout);
+        if (request.Temperature is { } temperature && (!float.IsFinite(temperature) || temperature is < 0 or >= 2))
         {
             throw new AIConfigurationException("AI chat request temperature must be within [0, 2).");
         }
-
-        if (request.TopP is <= 0 or > 1)
+        if (request.TopP is { } topP && (!float.IsFinite(topP) || topP is <= 0 or > 1))
         {
             throw new AIConfigurationException("AI chat request top_p must be within (0, 1].");
         }
-
         if (request.MaxOutputTokens is <= 0)
         {
-            throw new AIConfigurationException("AI chat request max output tokens must be greater than 0 when provided.");
+            throw new AIConfigurationException("AI chat request max output tokens must be greater than 0.");
         }
-
-        if (request.Timeout.HasValue && request.Timeout.Value <= TimeSpan.Zero)
-        {
-            throw new AIConfigurationException("AI chat request timeout must be greater than 0 when provided.");
-        }
-
-        if (request.Provider is not null && string.IsNullOrWhiteSpace(request.Provider))
-        {
-            throw new AIConfigurationException("AI chat request provider cannot be empty.");
-        }
-
-        if (request.Model is not null && string.IsNullOrWhiteSpace(request.Model))
-        {
-            throw new AIConfigurationException("AI chat request model cannot be empty.");
-        }
-
-        if (request.Scenario is not null && string.IsNullOrWhiteSpace(request.Scenario))
-        {
-            throw new AIConfigurationException("AI chat request scenario cannot be empty.");
-        }
-
-        if (isStreaming &&
-            request.ResponseFormat?.Kind is AIChatResponseFormatKind.JsonObject or AIChatResponseFormatKind.JsonSchema)
+        if (isStreaming && request.ResponseFormat is ChatResponseFormatJson)
         {
             throw new AIConfigurationException("Structured chat response formats are not supported for streaming requests.");
         }
 
-        if (request.ResponseFormat?.Kind == AIChatResponseFormatKind.JsonSchema)
+        // 枚举和复制都在发送前完成，避免调用方在等待限流或读取流时改变消息内容。
+        var input = messages.Select(SnapshotMessage).ToArray();
+        if (input.Length == 0)
         {
-            if (string.IsNullOrWhiteSpace(request.ResponseFormat.SchemaName) ||
-                request.ResponseFormat.Schema is null ||
-                request.ResponseFormat.Schema.Value.ValueKind != System.Text.Json.JsonValueKind.Object)
-            {
-                throw new AIConfigurationException("JSON Schema response formats require a name and an object schema.");
-            }
+            throw new AIConfigurationException("AI chat request must include at least one message.");
         }
+        var maxCharacters = isStreaming ? payloadLimits?.MaxStreamingChatCharacters : payloadLimits?.MaxChatCharacters;
+        ValidateCharacterLimit(input.Sum(message => message.Text.Length), maxCharacters, "AI chat request content");
+        return (input, request);
+    }
+
+    private static ChatMessage SnapshotMessage(ChatMessage message, int index)
+    {
+        if (message is null || string.IsNullOrWhiteSpace(message.Role.Value))
+        {
+            throw new AIConfigurationException($"AI chat message at index {index} must specify a role.");
+        }
+        if (message.Role == ChatRole.Tool || message.AuthorName is not null || message.CreatedAt is not null ||
+            message.MessageId is not null || message.RawRepresentation is not null || message.AdditionalProperties is { Count: > 0 } ||
+            message.Contents is not [TextContent text] || text.RawRepresentation is not null ||
+            text.AdditionalProperties is { Count: > 0 } || text.Annotations is { Count: > 0 })
+        {
+            throw new AIConfigurationException("Only a single plain text content per message is supported.");
+        }
+        if (string.IsNullOrWhiteSpace(text.Text))
+        {
+            throw new AIConfigurationException($"AI chat message at index {index} must specify content.");
+        }
+        return new ChatMessage(message.Role, text.Text);
+    }
+
+    private static AIChatOptions SnapshotOptions(ChatOptions? options)
+    {
+        if (options is null)
+        {
+            return new AIChatOptions();
+        }
+        if (options.ConversationId is not null || options.Instructions is not null || options.TopK is not null ||
+            options.FrequencyPenalty is not null || options.PresencePenalty is not null || options.Seed is not null ||
+            options.Reasoning is not null || options.StopSequences is { Count: > 0 } || options.Tools is { Count: > 0 } ||
+            options.ToolMode is not null || options.AllowMultipleToolCalls is not null || options.AllowBackgroundResponses is not null ||
+            options.ContinuationToken is not null || options.RawRepresentationFactory is not null ||
+            options.AdditionalProperties is { Count: > 0 })
+        {
+            throw new AIConfigurationException("Unsupported chat options. Only text and structured text generation are supported.");
+        }
+        var snapshot = options is AIChatOptions service ? service.Clone() : new AIChatOptions
+        {
+            ModelId = options.ModelId,
+            Temperature = options.Temperature,
+            TopP = options.TopP,
+            MaxOutputTokens = options.MaxOutputTokens,
+            ResponseFormat = options.ResponseFormat
+        };
+        if (snapshot.ResponseFormat is ChatResponseFormatJson { Schema: { } schema } json)
+        {
+            if (string.IsNullOrWhiteSpace(json.SchemaName) || schema.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                json.SchemaDescription is not null)
+            {
+                throw new AIConfigurationException("JSON Schema requires a name and an object schema without a description.");
+            }
+            snapshot.ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.Clone(), json.SchemaName.Trim());
+        }
+        else if (snapshot.ResponseFormat is not (null or ChatResponseFormatText or ChatResponseFormatJson
+        { SchemaName: null, SchemaDescription: null }) || !snapshot.Strict)
+        {
+            throw new AIConfigurationException("Unsupported chat response format or strict mode.");
+        }
+        return snapshot;
     }
 
     public static void ValidateTtsRequest(AITtsRequest request, AIPayloadLimitOptions? payloadLimits = null)

@@ -26,6 +26,7 @@ internal sealed class AzureSpeechTtsOptions
 
     public static bool IsSpeechModel(string model) => string.Equals(model, ModelAlias, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>解析语音合成地址。区域或地址无效时返回空值，供配置校验器报告错误。</summary>
     public Uri? GetSynthesisEndpoint()
     {
         var region = Region?.Trim().ToLowerInvariant();
@@ -47,6 +48,7 @@ internal sealed class AzureSpeechTtsOptions
             return null;
         }
 
+        // 获取令牌和合成语音使用不同主机。只有令牌地址与配置区域匹配时，才能推导该区域的合成地址。
         if (endpoint.Host.EndsWith(TokenHostSuffix, StringComparison.OrdinalIgnoreCase))
         {
             return endpoint.IsDefaultPort && endpoint.Host.Equals($"{region}{TokenHostSuffix}", StringComparison.OrdinalIgnoreCase)

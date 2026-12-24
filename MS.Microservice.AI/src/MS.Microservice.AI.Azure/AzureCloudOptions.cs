@@ -3,6 +3,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>保存宿主按能力提供的 AzureCloud 配置。聊天和图像路由通过分组是否为空决定使用哪组部署映射。</summary>
 internal sealed class AzureCloudOptions
 {
     public AzureCloudModelOptions? Chat
@@ -35,6 +36,7 @@ internal sealed class AzureCloudResourceOptions : AzureResourceOptions
     }
 }
 
+/// <summary>为使用 AzureCloud 的宿主补齐 Azure 注册。启用语音合成时保留宿主已有的默认 TTS 场景。</summary>
 internal sealed class AzureCloudRegistration(IOptions<AzureOptions> azure) : IPostConfigureOptions<AIOptions>
 {
     public void PostConfigure(string? name, AIOptions options)

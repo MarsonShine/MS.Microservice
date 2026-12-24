@@ -92,7 +92,7 @@ flowchart TD
 
 ### 2.3 LLM 视觉计划生成 (`GeneratePlanAsync`)
 
-`PlanGeneratorClient` 调用 LLM (`IAIChatClient`)，使用精心设计的 System Prompt 让模型输出结构化的视觉计划 JSON。
+`PlanGeneratorClient` 调用 LLM (`IChatClient`)，使用精心设计的 System Prompt 让模型输出结构化的视觉计划 JSON。
 
 **核心概念**：
 - LLM 返回 `WordImageVisualPlan`（原始 JSON），包含视觉含义、主体、动作、场景等

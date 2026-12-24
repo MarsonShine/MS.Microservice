@@ -1,67 +1,77 @@
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
-public sealed class RoutingAIChatClient : IAIChatClient
+/// <summary>按模型和场景选择供应商，并在每次聊天调用外层执行一次治理管线。</summary>
+public sealed class RoutingAIChatClient(
+    IAIModelResolver modelResolver,
+    IAIProviderFactory providerFactory,
+    IOptions<AIPayloadLimitOptions>? payloadLimits = null,
+    AIProductionPipeline? pipeline = null) : IChatClient
 {
-    private readonly IAIModelResolver _modelResolver;
-    private readonly IAIProviderFactory _providerFactory;
-    private readonly IOptions<AIPayloadLimitOptions>? _payloadLimits;
-    private readonly AIProductionPipeline? _pipeline;
-
-    public RoutingAIChatClient(
-        IAIModelResolver modelResolver,
-        IAIProviderFactory providerFactory,
-        IOptions<AIPayloadLimitOptions>? payloadLimits = null,
-        AIProductionPipeline? pipeline = null)
+    /// <inheritdoc/>
+    public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
-        _modelResolver = modelResolver;
-        _providerFactory = providerFactory;
-        _payloadLimits = payloadLimits;
-        _pipeline = pipeline;
-    }
-
-    public async ValueTask<AIChatResponse> GetResponseAsync(AIChatRequest request, CancellationToken cancellationToken = default)
-    {
-        AIRequestValidator.ValidateChatRequest(request, _payloadLimits?.Value);
-        var model = _modelResolver.ResolveChatModel(request);
-        var provider = _providerFactory.GetRequiredChatProvider(model.Provider);
-        if (_pipeline is null)
-        {
-            return await provider.GetResponseAsync(model, request, cancellationToken).ConfigureAwait(false);
-        }
-
-        return await _pipeline.ExecuteAsync(
-            CreateContext(model, request),
-            token => provider.GetResponseAsync(model, request, token),
-            response => response.Usage,
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    public IAsyncEnumerable<AIChatStreamChunk> StreamAsync(AIChatRequest request, CancellationToken cancellationToken = default)
-    {
-        AIRequestValidator.ValidateChatRequest(request, _payloadLimits?.Value, isStreaming: true);
-        var model = _modelResolver.ResolveChatModel(request);
-        var provider = _providerFactory.GetRequiredChatProvider(model.Provider);
-        return _pipeline is null
-            ? provider.StreamAsync(model, request, cancellationToken)
-            : _pipeline.ExecuteStreamAsync(
+        var (input, request, model, provider) = Resolve(messages, options, false);
+        return pipeline is null
+            ? await provider.GetResponseAsync(model, input, request, cancellationToken).ConfigureAwait(false)
+            : await pipeline.ExecuteAsync(
                 CreateContext(model, request),
-                token => provider.StreamAsync(model, request, token),
-                chunk => chunk.IsFinal ? chunk.Usage : null,
+                token => provider.GetResponseAsync(model, input, request, token),
+                response => ForAccounting(response.Usage) ?? AIUsage.Zero,
+                cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var (input, request, model, provider) = Resolve(messages, options, true);
+        return pipeline is null
+            ? provider.GetStreamingResponseAsync(model, input, request, cancellationToken)
+            : pipeline.ExecuteStreamAsync(
+                CreateContext(model, request),
+                token => provider.GetStreamingResponseAsync(model, input, request, token),
+                update => ForAccounting(update.Contents.OfType<UsageContent>().LastOrDefault()?.Details),
                 cancellationToken);
     }
 
-    private static AIRequestContext CreateContext(AIResolvedModel model, AIChatRequest request)
+    /// <inheritdoc/>
+    public object? GetService(Type serviceType, object? serviceKey = null)
     {
-        return new AIRequestContext
-        {
-            Provider = model.Provider,
-            Model = model.Model,
-            Capability = AICapability.Chat,
-            Scenario = model.Scenario,
-            RequestId = request.RequestId,
-        };
+        ArgumentNullException.ThrowIfNull(serviceType);
+        return serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
     }
+
+    /// <summary>路由器不持有独占资源，供应商和治理服务的生命周期由宿主管理。</summary>
+    public void Dispose()
+    {
+    }
+
+    private (ChatMessage[], AIChatOptions, AIResolvedModel, IAIChatProvider) Resolve(
+        IEnumerable<ChatMessage> messages, ChatOptions? options, bool streaming)
+    {
+        var (input, request) = AIRequestValidator.ValidateChatRequest(messages, options, payloadLimits?.Value, streaming);
+        var model = modelResolver.ResolveChatModel(request);
+        return (input, request, model, providerFactory.GetRequiredChatProvider(model.Provider));
+    }
+
+    private static AIUsage? ForAccounting(UsageDetails? usage) => usage is null ? null : new AIUsage
+    {
+        InputTokens = checked((int)(usage.InputTokenCount ?? 0)),
+        OutputTokens = checked((int)(usage.OutputTokenCount ?? 0)),
+        TotalTokens = checked((int)(usage.TotalTokenCount ?? 0))
+    };
+
+    private static AIRequestContext CreateContext(AIResolvedModel model, AIChatOptions request) => new()
+    {
+        Provider = model.Provider,
+        Model = model.Model,
+        Capability = AICapability.Chat,
+        Scenario = model.Scenario,
+        RequestId = request.RequestId,
+    };
 }

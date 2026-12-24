@@ -74,6 +74,37 @@ jobs:
       - name: Restore local tools
         run: dotnet tool restore
 
+      - name: Verify Agent Harness recovery on isolated PostgreSQL
+        id: harness-postgres
+        shell: bash
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          db=$(docker run --detach --rm --publish 127.0.0.1::5432 \
+            --env POSTGRES_PASSWORD --env POSTGRES_DB=agent_harness_test postgres:16)
+          trap 'docker stop "$db" >/dev/null' EXIT
+          for attempt in {1..30}; do
+            if docker exec "$db" pg_isready -q -h 127.0.0.1 -U postgres -d agent_harness_test; then
+              port=$(docker port "$db" 5432/tcp)
+              export AGENT_HARNESS_TEST_POSTGRES="Host=127.0.0.1;Port=${port##*:};Database=agent_harness_test;Username=postgres;Password=$POSTGRES_PASSWORD"
+              pwsh -NoProfile -File ./build/test-agent-harness-postgres.ps1
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::PostgreSQL did not become ready."
+          exit 1
+
+      - name: Upload Agent Harness PostgreSQL test results
+        if: ${{ !cancelled() && (steps.harness-postgres.outcome == 'success' || steps.harness-postgres.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-harness-postgres
+          path: artifacts/agent-harness-postgres/*.trx
+          if-no-files-found: error
+
       - name: Test with coverage
         id: tests
         run: >-

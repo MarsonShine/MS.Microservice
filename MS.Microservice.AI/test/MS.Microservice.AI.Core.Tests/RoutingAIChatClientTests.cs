@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using FluentAssertions;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.Core;
@@ -19,12 +20,9 @@ public sealed class RoutingAIChatClientTests
             }),
             new FakeProviderFactory(provider));
 
-        var response = await client.GetResponseAsync(new AIChatRequest
-        {
-            Messages = [new AIChatMessage("user", "hello")],
-        });
+        var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]);
 
-        response.Provider.Should().Be("OpenAI");
+        response.AdditionalProperties![AIChatMetadata.Provider].Should().Be("OpenAI");
         response.Text.Should().Be("provider-response");
         provider.GetResponseCallCount.Should().Be(1);
     }
@@ -42,17 +40,14 @@ public sealed class RoutingAIChatClientTests
             }),
             new FakeProviderFactory(provider));
 
-        var chunks = new List<AIChatStreamChunk>();
-        await foreach (var chunk in client.StreamAsync(new AIChatRequest
-        {
-            Messages = [new AIChatMessage("user", "hello")],
-        }))
+        var chunks = new List<ChatResponseUpdate>();
+        await foreach (var chunk in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hello")]))
         {
             chunks.Add(chunk);
         }
 
         chunks.Should().HaveCount(2);
-        chunks.Last().IsFinal.Should().BeTrue();
+        chunks.Last().FinishReason.HasValue.Should().BeTrue();
         provider.StreamCallCount.Should().Be(1);
     }
 
@@ -68,10 +63,7 @@ public sealed class RoutingAIChatClientTests
             }),
             new FakeProviderFactory(new FakeChatProvider("OpenAI")));
 
-        Func<Task> action = async () => await client.GetResponseAsync(new AIChatRequest
-        {
-            Messages = [],
-        });
+        Func<Task> action = async () => await client.GetResponseAsync(Array.Empty<ChatMessage>());
 
         action.Should().ThrowAsync<AIConfigurationException>()
             .WithMessage("*at least one message*");
@@ -86,7 +78,7 @@ public sealed class RoutingAIChatClientTests
             _resolvedModel = resolvedModel;
         }
 
-        public AIResolvedModel ResolveChatModel(AIChatRequest request) => _resolvedModel;
+        public AIResolvedModel ResolveChatModel(AIChatOptions request) => _resolvedModel;
 
         public AIResolvedModel ResolveTtsModel(AITtsRequest request) => _resolvedModel;
 
@@ -139,36 +131,20 @@ public sealed class RoutingAIChatClientTests
             get; private set;
         }
 
-        public ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
+        public ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
         {
             GetResponseCallCount++;
-            return ValueTask.FromResult(new AIChatResponse
-            {
-                Provider = Name,
-                Model = model.Model,
-                Text = "provider-response",
-            });
+            return ValueTask.FromResult(ChatResult.Response(Name, model.Model, null, null, "provider-response", null, null));
         }
 
-        public async IAsyncEnumerable<AIChatStreamChunk> StreamAsync(AIResolvedModel model, AIChatRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             StreamCallCount++;
-            yield return new AIChatStreamChunk
-            {
-                Provider = Name,
-                Model = model.Model,
-                DeltaText = "hello",
-            };
+            yield return ChatResult.Update(Name, model.Model, null, null, text: "hello");
 
             await Task.Yield();
 
-            yield return new AIChatStreamChunk
-            {
-                Provider = Name,
-                Model = model.Model,
-                IsFinal = true,
-                FinishReason = "stop",
-            };
+            yield return ChatResult.Update(Name, model.Model, null, null, finish: "stop");
         }
     }
 }

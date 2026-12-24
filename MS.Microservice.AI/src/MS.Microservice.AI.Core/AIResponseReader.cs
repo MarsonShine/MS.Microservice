@@ -3,6 +3,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>按实际字节数限制完整响应和错误正文，按字符数限制流式响应的每一行。</summary>
 internal static class AIResponseReader
 {
     public static async Task BufferAsync(HttpResponseMessage response, AIProviderRegistrationOptions options,
@@ -32,6 +33,7 @@ internal static class AIResponseReader
             providerRequestId: providerRequestId, statusCode: (int)response.StatusCode,
             isTransient: false, innerException: exception);
 
+    // 必须在拼接长行的过程中检查上限。先用 StreamReader.ReadLineAsync 读完整行再检查，无法限制无换行输入占用的内存。
     internal sealed class BoundedLineReader(StreamReader reader, int maximumCharacters)
     {
         private readonly char[] _buffer = new char[1024];

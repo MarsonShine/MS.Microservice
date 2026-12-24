@@ -1,5 +1,6 @@
 namespace MS.Microservice.AI.QuestionGeneration.Contracts;
 
+/// <summary>定义一种题型的候选结构、适用条件、校验规则、评分标准和去重方式。</summary>
 public interface IQuestionDefinition
 {
     QuestionTypeId QuestionType
@@ -17,6 +18,7 @@ public interface IQuestionDefinition
         get;
     }
 
+    /// <summary>列出修复时禁止改动的顶层 JSON 字段名。蓝图标识和题型始终受保护。</summary>
     IReadOnlySet<string> ImmutableFields
     {
         get;
@@ -31,9 +33,11 @@ public interface IQuestionDefinition
         QuestionBlueprint blueprint,
         QuestionContextSnapshot context);
 
+    /// <summary>提取用于判断重复的题目内容。相同题目应产生稳定的比较文本。</summary>
     string BuildComparableText(QuestionCandidate candidate);
 }
 
+/// <summary>按题型标识索引宿主提供的定义。重复注册同一题型会在构造时引发 <see cref="InvalidOperationException"/>。</summary>
 public sealed class QuestionDefinitionRegistry
 {
     private readonly IReadOnlyDictionary<QuestionTypeId, IQuestionDefinition> definitions;

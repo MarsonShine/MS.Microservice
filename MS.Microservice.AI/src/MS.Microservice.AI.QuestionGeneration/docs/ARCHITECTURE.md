@@ -28,7 +28,7 @@ flowchart TD
 flowchart LR
     Host["Application Host<br/>Planner / Context / Persistence"]
     QG["QuestionGeneration<br/>Contracts / Harness / Strict JSON"]
-    Gateway["MS.Microservice.AI<br/>IAIChatClient / Routing / Policies"]
+    Gateway["MS.Microservice.AI<br/>IChatClient / Routing / Policies"]
     Provider["OpenAI / DeepSeek / Qwen"]
     DB["Database / Task Store"]
     Resource["TTS / Image / Object Storage"]
@@ -235,11 +235,7 @@ Repair 前后按运行时 Candidate 类型序列化为 JSON，对所有顶层字
 
 ### 7.1 公共 Chat 契约
 
-`AIChatRequest.ResponseFormat` 支持：
-
-- `Text`
-- `JsonObject`
-- `JsonSchema`
+`ChatOptions.ResponseFormat` 支持 `ChatResponseFormat.Text`、`ChatResponseFormat.Json` 和 `ChatResponseFormat.ForJsonSchema(schema, name)`。
 
 OpenAI-compatible Provider 将它映射为标准 `response_format`。结构化格式只允许非流式请求。
 

@@ -3,6 +3,8 @@ using MS.Microservice.AI.QuestionGeneration.Contracts;
 
 namespace MS.Microservice.AI.QuestionGeneration.Pipeline;
 
+/// <summary>在一次出题预算内生成、校验、审查和修复候选题目。</summary>
+/// <remarks>批内去重记录属于当前实例。同一批题目应复用此实例，并在采纳结果时调用 <see cref="CommitAccepted"/>。</remarks>
 public sealed class QuestionGenerationHarness(
     IQuestionModelClient modelClient,
     QuestionDefinitionRegistry definitions,
@@ -13,6 +15,7 @@ public sealed class QuestionGenerationHarness(
     private readonly object batchGate = new();
     private readonly List<QuestionReference> acceptedInBatch = [];
 
+    /// <inheritdoc/>
     public Task<QuestionGenerationResult> GenerateAsync(
         QuestionContextSnapshot context,
         QuestionBlueprint blueprint,
@@ -25,6 +28,7 @@ public sealed class QuestionGenerationHarness(
             observer: null,
             cancellationToken);
 
+    /// <inheritdoc/>
     public async Task<QuestionGenerationResult> RunAsync(
         QuestionContextSnapshot context,
         QuestionBlueprint blueprint,
@@ -84,6 +88,7 @@ public sealed class QuestionGenerationHarness(
             var repairIssues = validation.Issues.Where(issue => issue.IsBlocking).ToArray();
             QuestionEvaluation? evaluation = null;
 
+            // 先执行题型规则。存在阻断性问题时直接判断能否修复，避免让模型的审查意见覆盖校验结果。
             if (validation.IsValid)
             {
                 var reviewRequest = new QuestionReviewRequest
@@ -198,6 +203,7 @@ public sealed class QuestionGenerationHarness(
                 .Where(field => !string.IsNullOrWhiteSpace(field))
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
+            // 只有候选内容和阻断问题都与上一轮相同时才停止。问题顺序变化不代表修复取得了进展。
             var signature = CreateProgressSignature(candidate, repairIssues);
             if (string.Equals(signature, previousProgressSignature, StringComparison.Ordinal))
             {
@@ -264,6 +270,7 @@ public sealed class QuestionGenerationHarness(
         }
     }
 
+    /// <inheritdoc/>
     public bool CommitAccepted(QuestionGenerationResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -454,6 +461,7 @@ public sealed class QuestionGenerationHarness(
         where T : class
     {
         QuestionModelResult<T>? result = null;
+        // 这里重试的是无法解析的模型输出。供应商不支持某种格式时的降级由模型客户端处理，计为同一次调用。
         for (var formatAttempt = 0; formatAttempt <= state.Budget.MaxFormatRetriesPerStage; formatAttempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -522,6 +530,7 @@ public sealed class QuestionGenerationHarness(
             .ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal);
         var afterProperties = afterJson.EnumerateObject()
             .ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal);
+        // 模型可能改动未授权字段。按顶层 JSON 字段比较增删和修改，即使允许列表包含不可变字段也要拒绝改动。
         var immutable = new HashSet<string>(
             definition.ImmutableFields
                 .Concat(["blueprintId", "questionType"]),

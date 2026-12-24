@@ -7,6 +7,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'module-tools.ps1')
+$root = Split-Path $PSScriptRoot -Parent
+[xml]$properties = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
+$aiVersion = [version]$properties.SelectSingleNode('//AIChatVersionPrefix').InnerText
 
 if (-not $GitHubPackages) {
     # Use one spelling for each NuGet version. Build metadata and case differences do not make a version unique.
@@ -17,39 +21,28 @@ if (-not $GitHubPackages) {
         throw "Invalid NuGet release tag '$Tag'. Use nuget-v1.2.3 or nuget-v1.2.3-rc.1."
     }
     $version = $Matches.version
+    # 标签会覆盖所有项目版本，不能把 MEAI 契约发布到旧主版本。
+    if (([version]$version.Split('-')[0]).Major -lt $aiVersion.Major) {
+        throw "The AI packages require a release tag with major version $($aiVersion.Major) or higher."
+    }
     $isPrerelease = $Matches.ContainsKey('prerelease')
     if ($null -ne $Prerelease -and $Prerelease -ne $isPrerelease) {
         throw "The GitHub Release prerelease setting must match the version in '$Tag'."
     }
 }
 
-$modules = @(
-    'MS.Microservice.AI.Abstractions'
-    'MS.Microservice.AI.Azure'
-    'MS.Microservice.AI.Core'
-    'MS.Microservice.AI.DeepSeek'
-    'MS.Microservice.AI.OpenAI'
-    'MS.Microservice.AI.QuestionGeneration'
-    'MS.Microservice.AI.Qwen'
-    'MS.Microservice.AspNetCore'
-    'MS.Microservice.AspNetCore.Encryption'
-    'MS.Microservice.Caching'
-    'MS.Microservice.Caching.Redis'
-    'MS.Microservice.Core.Reactive'
-    'MS.Microservice.EventBus'
-    'MS.Microservice.Logging.AspNetCore'
-    'MS.Microservice.Logging.Core'
-    'MS.Microservice.Logging.NLog'
-    'MS.Microservice.Logging.Serilog'
-)
+$modules = @(Get-ReleaseModules)
 
 if ($GitHubPackages) {
     & (Join-Path $PSScriptRoot 'pack-modules.ps1') -Modules $modules -OutputDirectory $OutputDirectory -GitHubPackages
+    foreach ($module in $modules -like 'MS.Microservice.AI.*') {
+        if (-not (Test-Path -LiteralPath (Join-Path $OutputDirectory "$module.$aiVersion.nupkg") -PathType Leaf)) {
+            throw "Expected $module at the shared AI package version $aiVersion."
+        }
+    }
     return
 }
 
-. (Join-Path $PSScriptRoot 'module-tools.ps1')
-$root = Split-Path $PSScriptRoot -Parent
 $projects = @(Get-ModuleProjects $root $modules)
 & (Join-Path $PSScriptRoot 'pack-modules.ps1') -Modules $modules -OutputDirectory $OutputDirectory -Version $version
 

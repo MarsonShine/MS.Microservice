@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <VersionPrefix>$(AIChatVersionPrefix)</VersionPrefix>
     <PackageId>MS.Microservice.AI.DeepSeek</PackageId>
     <Title>MS.Microservice AI DeepSeek Provider</Title>
     <Description>DeepSeek provider implementation for MS.Microservice AI.</Description>
@@ -9,6 +10,12 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MS.Microservice.AI.DeepSeek.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/BearerChatProvider.cs" Link="OpenAIChat/BearerChatProvider.cs" />
+    <Compile Include="../Shared/OpenAIChat/*.cs" Link="OpenAIChat/%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />

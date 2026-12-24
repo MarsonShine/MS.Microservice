@@ -1,10 +1,11 @@
+using Microsoft.Extensions.AI;
 using System.Diagnostics;
 using System.Text.Json;
 using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.Lab.Azure;
 
-internal sealed class AzureLabScenario(IAIChatClient chat, IAITtsClient speech, IAIImageGenerationClient images,
+internal sealed class AzureLabScenario(IChatClient chat, IAITtsClient speech, IAIImageGenerationClient images,
     string output, CancellationToken cancellationToken)
 {
     private const string Sol = "gpt-6.1-sol";
@@ -18,8 +19,8 @@ internal sealed class AzureLabScenario(IAIChatClient chat, IAITtsClient speech, 
     public async Task<int> RunAsync()
     {
         var prompt = CreatePrompt();
-        var sol = RunChatAsync(Sol, DirectChatRequest(Sol, prompt));
-        var terra = RunChatAsync(Terra, DirectChatRequest(Terra, prompt));
+        var sol = RunChatAsync(Sol, prompt, DirectChatOptions(Sol));
+        var terra = RunChatAsync(Terra, prompt, DirectChatOptions(Terra));
         var audio = RunCallAsync("speech", SpeechModel, null, SynthesizeAsync);
         var image = RunCallAsync("image", ImageModel, null, GenerateImageAsync);
         await Task.WhenAll(sol, terra, audio, image);
@@ -41,14 +42,13 @@ internal sealed class AzureLabScenario(IAIChatClient chat, IAITtsClient speech, 
 
     public async Task<int> RunAssistantAsync(IAIModelResolver modelResolver)
     {
-        var request = new AIChatRequest
+        var request = new AIChatOptions
         {
             Scenario = "Assistant",
-            Messages = [new AIChatMessage("user", CreatePrompt())],
         };
         var resolved = modelResolver.ResolveChatModel(request);
         Console.WriteLine($"Scenario {resolved.Scenario} -> {resolved.Provider}/{resolved.Model} (MaxOutputTokens={resolved.MaxOutputTokens})");
-        var calls = await RunChatAsync(resolved.Model, request);
+        var calls = await RunChatAsync(resolved.Model, CreatePrompt(), request);
         await WriteReportsAsync(calls, new
         {
             CompletedAtUtc = DateTimeOffset.UtcNow,
@@ -80,15 +80,14 @@ internal sealed class AzureLabScenario(IAIChatClient chat, IAITtsClient speech, 
         string.Join('\n', Enumerable.Range(1, 90).Select(row =>
             $"Inventory manifest row {row:D3}: The fictional harbor warehouse stores copper coils, paper lanterns, painted flour barrels, green canvas and numbered wooden crates."));
 
-    private static AIChatRequest DirectChatRequest(string model, string prompt) => new()
+    private static AIChatOptions DirectChatOptions(string model) => new()
     {
         Provider = "Azure",
-        Model = model,
-        Messages = [new AIChatMessage("user", prompt)],
+        ModelId = model,
         MaxOutputTokens = 384,
     };
 
-    private async Task<List<CallResult>> RunChatAsync(string model, AIChatRequest request)
+    private async Task<List<CallResult>> RunChatAsync(string model, string prompt, AIChatOptions request)
     {
         var results = new List<CallResult>(capacity: 2);
         for (var attempt = 1; attempt <= 2; attempt++)
@@ -96,10 +95,11 @@ internal sealed class AzureLabScenario(IAIChatClient chat, IAITtsClient speech, 
             var file = $"{request.Scenario ?? model}-{attempt:00}.txt";
             var result = await RunCallAsync("chat", model, attempt, async () =>
             {
-                var response = await chat.GetResponseAsync(request, cancellationToken);
+                var response = await chat.GetResponseAsync(prompt, request, cancellationToken);
                 await File.WriteAllTextAsync(Path.Combine(output, file), response.Text, cancellationToken);
                 return new Artifact(file, new FileInfo(Path.Combine(output, file)).Length, "text/plain",
-                    response.Model, response.FinishReason, response.ProviderRequestId);
+                    response.ModelId ?? model, response.FinishReason?.Value,
+                    response.AdditionalProperties?.GetValueOrDefault(AIChatMetadata.ProviderRequestId) as string);
             });
             results.Add(result);
             if (result.Error is not null)

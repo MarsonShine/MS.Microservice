@@ -42,7 +42,8 @@ module-manifest.json 记录源提交、文件 SHA-256 和项目闭包。
 <PackageVersion>0.1.1</PackageVersion>
 ```
 
-- **多个包一起升级**时，修改 [GitHub.Packages.props](../../build/GitHub.Packages.props) 中的 `VersionPrefix`。使用共享版本的项目会一起升级。已经设置 `PackageVersion` 的项目继续使用自己的版本。
+- **七个 AI 包统一升级**。在 [Directory.Build.props](../../Directory.Build.props) 修改 `AIChatVersionPrefix`。Abstractions、Core、QuestionGeneration、OpenAI、Azure、DeepSeek、Qwen 共用此版本。首个 MEAI 主版本定为 `1.0.0`。发布脚本会核对这七个包的版本，AgentHarness 和 Threading 不随它们改版。旧宿主还需按[迁移指南](../../MS.Microservice.AI/README.md#chat-api-migration)改源码并重新编译。
+- **调整其他包的默认版本**时，修改 [GitHub.Packages.props](../../build/GitHub.Packages.props) 中的 `VersionPrefix`。项目中显式设置的 `VersionPrefix` 或 `PackageVersion` 优先。
 - 包名、作者和说明可以在组件的 `.csproj` 中分别用 `PackageId`、`Authors`、`Description` 设置。若某个上层包必须依赖新版的内部组件，请同时提升上层包的版本，让它重新生成依赖版本。
 
 ### 2. 把改动合入 master
@@ -83,7 +84,7 @@ git push origin master
 ## 从 GitHub Release 发布到 NuGet.org
 
 `Publish NuGet packages` 在 GitHub Release 发布时运行。它使用标签指向的提交，将 `nuget-v1.0.0` 转成 NuGet 版本 `1.0.0`。
-每次发布使用同一标签版本打包 AI、AspNetCore、Caching、Logging 的 15 个组件、Core.Reactive、EventBus，以及共享依赖 Core、Domain.Primitives、Threading，共 20 个包。依赖 Core 的 Rx 扩展或旧进程内总线的调用方可分别查看[Rx 迁移说明](../../src/MS.Microservice.Core/README.md#rx-扩展迁移)和[事件总线迁移对照](../../src/MS.Microservice.Core/README.md#迁移旧进程内事件总线)。
+[发布脚本](../../build/pack-release-modules.ps1)按[组件清单](../../build/module-tools.ps1)使用同一标签版本打包 AI、AspNetCore、Caching、Logging 的 15 个组件、Core.Reactive、EventBus，以及共享依赖 Core、Domain.Primitives、Threading，共 20 个包。标签覆盖项目中的版本，包括预发布后缀。为防止把 MEAI 契约发回旧版本，标签主版本至少应达到 `AIChatVersionPrefix` 的主版本。依赖 Core 的 Rx 扩展或旧进程内总线的调用方可分别查看[Rx 迁移说明](../../src/MS.Microservice.Core/README.md#rx-扩展迁移)和[事件总线迁移对照](../../src/MS.Microservice.Core/README.md#迁移旧进程内事件总线)。
 
 首次发布前完成以下配置。
 

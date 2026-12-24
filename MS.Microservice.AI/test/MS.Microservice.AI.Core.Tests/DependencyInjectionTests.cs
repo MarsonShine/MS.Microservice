@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,31 @@ namespace MS.Microservice.AI.Core.Tests;
 
 public sealed class DependencyInjectionTests
 {
+    [Fact]
+    public void HostRegistrationWinsAndDisposalDoesNotAffectOtherContainers()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var first = new ServiceCollection();
+        first.AddMicroserviceAI(configuration);
+        using var source = first.BuildServiceProvider();
+        var client = source.GetRequiredService<IChatClient>();
+
+        var second = new ServiceCollection();
+        second.AddSingleton(client);
+        second.AddMicroserviceAI(configuration);
+        using (var other = second.BuildServiceProvider())
+        {
+            Assert.Same(client, Assert.Single(other.GetServices<IChatClient>()));
+        }
+
+        Assert.Same(client, client.GetService(typeof(IChatClient)));
+        Assert.Null(client.GetService(typeof(IChatClient), "other"));
+        Assert.Null(client.GetService(typeof(IAIChatProvider)));
+        Assert.Throws<ArgumentNullException>(() => client.GetService(null!));
+        using var independent = first.BuildServiceProvider();
+        Assert.NotSame(client, independent.GetRequiredService<IChatClient>());
+    }
+
     [Fact]
     public void GenericCoreDoesNotReferenceScenarioOrLegacyCoreAssemblies()
     {
@@ -50,7 +76,7 @@ public sealed class DependencyInjectionTests
             .AddOpenAI();
 
         using var provider = services.BuildServiceProvider();
-        var chatClient = provider.GetRequiredService<IAIChatClient>();
+        var chatClient = provider.GetRequiredService<IChatClient>();
         var ttsClient = provider.GetRequiredService<IAITtsClient>();
         var asrClient = provider.GetRequiredService<IAIAsrClient>();
         var imageGenerationClient = provider.GetRequiredService<IAIImageGenerationClient>();

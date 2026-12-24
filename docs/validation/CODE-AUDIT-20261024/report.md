@@ -12,7 +12,7 @@
 
 ### 1. P1：AI 的 Provider 并发预算没有跨能力共享
 
-**证据。** [AIOptions.cs](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/AIOptions.cs) 第 77–78 行将 ConcurrencyLimit 定义为每个 Provider 的最大并发，默认 8；[Chat 基类](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs) 第 48 行和 [Media 基类](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/OpenAICompatibleMediaProviderBase.cs) 第 47 行各自创建实例私有 SemaphoreSlim。[OpenAI 注册](../../../MS.Microservice.AI/src/MS.Microservice.AI.OpenAI/OpenAIBuilderExtensions.cs) 第 16–20 行为 Chat、TTS、ASR、生成图片、编辑图片注册五个不同的单例。
+**证据。** [AIOptions.cs](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/AIOptions.cs) 第 77–78 行将 ConcurrencyLimit 定义为每个 Provider 的最大并发，默认 8；基线的 Chat 基类（`git show 883b907c:MS.Microservice.AI/src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs`）第 48 行和 [Media 基类](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/OpenAICompatibleMediaProviderBase.cs) 第 47 行各自创建实例私有 SemaphoreSlim。[OpenAI 注册](../../../MS.Microservice.AI/src/MS.Microservice.AI.OpenAI/OpenAIBuilderExtensions.cs) 第 16–20 行为 Chat、TTS、ASR、生成图片、编辑图片注册五个不同的单例。
 
 **影响与根因。** 配置归属是 Provider，执行预算归属却是能力实例。同时使用上述五种能力时，代码结构允许合计占用 40 个名额，而非 Provider 总计 8；实际并发还受外部限制影响。窗口限流和熔断不能替代这个并发契约。
 

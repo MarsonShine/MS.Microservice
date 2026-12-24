@@ -3,8 +3,10 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.DeepSeek;
 
+/// <summary>检查 DeepSeek 的连接配置，并拒绝将语音或图像场景绑定到只提供聊天的 DeepSeek 服务。</summary>
 public sealed class DeepSeekOptionsValidator : IValidateOptions<AIOptions>
 {
+    /// <summary>先检查供应商配置，检查通过后汇总不受支持的媒体场景。</summary>
     public ValidateOptionsResult Validate(string? name, AIOptions options)
     {
         var baseResult = AIProviderRegistrationValidation.ValidateProvider(options, DeepSeekProviderDefaults.ProviderName, DeepSeekProviderDefaults.DefaultBaseAddress);

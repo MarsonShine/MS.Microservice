@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Offline contract review demo.</Description>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MS.Microservice.Samples.Contracts.Domain/MS.Microservice.Samples.Contracts.Domain.csproj" />
+    <ProjectReference Include="../MS.Microservice.Samples.AgentHarness.Hosting/MS.Microservice.Samples.AgentHarness.Hosting.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness/MS.Microservice.AI.AgentHarness.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,7 +1,63 @@
 # 当前状态
-更新：2026-12-16
-Status: idle
-Task: none
+更新：2026-12-24
+Status: blocked
+Task: T-20261224-MEAI-P5-REGRESSION
+Blocker: 用户禁止启动 Docker，容器构建、健康检查与消息恢复无法执行。缺少独立 Redis 实例。
+Next: 补齐受阻验证后，再评估第 5 项回退演练。暂不发布。
+
+P5 第 4 项[全仓回归](validation/T-20261224-MEAI-P5-REGRESSION/summary.md)部分完成。独立副本 4,713 通过、0 失败、160 跳过，历史 13 项失败全部通过。视频去水印 4 项已修复，原 160 项跳过中累计 146 项通过、14 项受阻。分析器高危依赖已修复，全仓 138 个项目审计无命中。PostgreSQL 16 和 17 恢复各 9/9。修复 Excel 性能测试管道等待，启用基线后 191/191。
+
+2026-12-24 T-20261224-MEAI-P5-CONSUMER 已完成 P5 第 3 项。七包分别按 `1.0.0` 和 `1.0.0-rc.1` 在干净宿主验证，使用 `1.0.0` 批次包内 DLL 的相关测试 714/714。P0 旧契约不兼容。全仓回归和回退演练待做，尚未发布。见[验收记录](validation/T-20261224-MEAI-P5-CONSUMER/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P5-API 已完成 P5 第 1、2 项。七个 AI 包统一到 `1.0.0`，两种本地打包各 20 包。当前 API 门禁 22/22，原始基线仍检出三包的 18 条破坏性差异。独立消费、全仓回归和回退演练待做，尚未发布。见[验收记录](validation/T-20261224-MEAI-P5-API/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P4 已完成。修复 Schema 错误导致的格式误降级，补齐出题 HTTP 计数、Agent 重开存储和两代快照恢复验收。AI 943/943，示例与架构 394/394，历史快照 8/8，七包对照 P3 清理版通过。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md#p4)。
+
+2026-12-24 T-20261224-AI-CHAT-COMMENTS 已完成。补充 BearerChatProvider、SDK 传输、供应商路由、媒体和出题流程的中文注释，修正 Qwen 端点的 XML 引用。58 个 C# 文件仅改注释。启用 XML 文档生成的 AI Release 构建零警告、零错误，四个供应商、Core 和出题模块测试 662/662。
+
+2026-12-24 T-20261224-MEAI-P3-CLEANUP 已完成。DeepSeek（`5d2b424`）和 Qwen（`2ff4b1c`）的普通与流式聊天已切换到 OpenAI 官方 SDK 与 MEAI，旧聊天基类已删除。两家 C01～C08、S01～S06、T01～T06 均通过。清理后 AI 890/890，示例和架构 394/394，七包对照通过。保留迁移前的 Provider 而只替换 Core 会导致类型加载失败。未连接真实云端。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P3-DEEPSEEK 与 T-20261224-MEAI-P3-QWEN 已分别验收并提交。前者通过 AI 793/793，后者通过 AI 890/890，含 12 项媒体测试。
+
+2026-12-24 T-20261224-MEAI-P3-AZURE-RESPONSES 已完成。Azure Responses 普通和流式调用已切换到 OpenAI SDK 和 MEAI，删除原适配器。R01～R05、T01～T06 离线通过。AI 706/706，示例与架构 394/394，七包对照 8498d5c 通过。未验证真实云端。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P3-AZURE-CHAT 已完成。Azure Chat Completions 普通和流式请求已切换到官方 OpenAI SDK 和 MEAI，重试固定部署。AI 649/649，示例和架构 394/394，七包对照 P2.2 通过。固定 API 基线和全仓 13 项非 AI 测试仍失败。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P22 已完成。OpenAI Chat Completions 的普通及流式调用已切换到官方 SDK 与 MEAI。AI 566/566，样例与架构 394/394，七包与 P2 的 API 对照通过。固定 API 基线与 13 项非 AI 测试仍失败。见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P21 已完成。按可观察行为验收官方 SDK 和 MEAI，AI 549/549（含数据库恢复 9 项），六种故障均被捕获。下一步 P2.2，生产代码仍为 P2。 见[验收记录](validation/T-20261224-MEAI-SDK/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P2 已完成。AI 546 项通过，生产代码较 P0 减少 348 行。保留单一 HTTP 实现，SDK 仅作离线对照，暂停 P3。固定 API 基线和全仓 13 项非 AI 测试未通过。见[实施记录](validation/T-20261224-MEAI/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P1 已完成。Chat 入口和调用方已直接切换到 IChatClient，AI 全量 533 项、两组样例和架构 394 项通过。三个 AI 包有破坏性 API 变更。见[实施记录](validation/T-20261224-MEAI/summary.md)。
+
+2026-12-24 T-20261224-MEAI-P0 已完成。七包 API、旧调用方及 527 项测试通过，含 PostgreSQL 恢复 9 项。见[实施记录](validation/T-20261224-MEAI/summary.md)。
+
+2026-12-24 [Microsoft.Extensions.AI 改造设计](../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md) 已整理 P0～P5 和 25 条验收用例。该提案中的工作量和精简收益是实施前估算。
+
+2026-12-23 [离线快照替换](../MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.Adapters/LocalRunStore.cs) 仅遇到 Windows 错误 1175 时才在持锁期间重试替换，最多三次。工作盘和系统盘临时目录各跑三轮，每轮 249 项全部通过。
+
+2026-12-23 [Agent Harness V1.1 复审修复](validation/T-20261223-AGENT-HARNESS-FOLLOWUP/summary.md) 六个阶段完成。Harness 250 项全部通过，全仓 4,224 项通过、160 项原有跳过、0 项失败。旧版离线存储写回会丢失新增审计标记，回退前须验证。
+
+2026-12-23 [Agent Harness V1.1 P4](validation/T-20261223-AGENT-HARNESS-V11-P4/summary.md) 已用合同审核验证三领域复用，共享代码与 519aeef 一致。194 项 Harness 测试全部通过，全仓 4,167 项通过、160 项按原有条件跳过，0 项失败。
+
+2026-12-23 [Agent Harness V1.1 P3](validation/T-20261223-AGENT-HARNESS-V11-P3/summary.md) 已通过内核重构验收。474 项测试全部通过，8 条运行轨迹一致，旧调用方可加载新库并恢复 4 类 V1 历史运行。
+
+2026-12-23 [Agent Harness V1.1 P2](validation/T-20261223-AGENT-HARNESS-V11-P2/summary.md) 已通过领域契约验收。冻结版本输入、按步号选择证据、DTO 参数与脱敏审计已接入，471 项测试通过。
+
+2026-12-23 [Agent Harness V1.1 P1](validation/T-20261223-AGENT-HARNESS-V11-P1/summary.md) 已通过运行安全验收。外层事务回滚不再造成重复写入，授权核对不恢复采购权限。AI、示例及架构测试共 444 项通过。
+
+2026-12-22 [Agent Harness V1 P6](validation/T-20261222-AGENT-HARNESS-P6/summary.md) 客服和采购已独立接入，内核与 P5 保持一致。112 项相关测试全部通过，全仓 4,085 项通过、160 项跳过、0 项失败。
+
+2026-12-22 [Agent Harness V1 P5](validation/T-20261222-AGENT-HARNESS-P5/summary.md) 已通过高风险写入验收。四次并发批准仅生效一次，两次进程退出后只保留一笔外部记录。
+
+2026-12-22 [Agent Harness V1 P4](validation/T-20261222-AGENT-HARNESS-P4/summary.md) 已通过安全写入验收。三个进程退出点恢复后都只有一次外部写入，无法确定结果时保持待核对。
+
+2026-12-22 [Agent Harness V1 P3](validation/T-20261222-AGENT-HARNESS-P3/summary.md) 已通过持久化和恢复验收。PostgreSQL 16.4 上验证了进程退出、并发领取、旧回执隔离与事务回滚。
+
+2026-12-22 [Agent Harness V1 P2](validation/T-20261222-AGENT-HARNESS-P2/summary.md) 已通过模型与工具边界验收。AI 解决方案 302 项测试和 46 项架构测试通过。
+
+2026-12-22 [Agent Harness V1](agent-harness-v1/README.md) 已完成[第一阶段验收](validation/T-20261222-AGENT-HARNESS-P1/summary.md)。脚本模型、只读工具和独立验收器在内存中跑通，AI 解决方案 285 项测试通过，含新增的 24 项。
 
 2026-12-16 项目和 Copilot 入口已同步 Harness v4。出题模块的生成、审查与修复共用[输入边界](../MS.Microservice.AI/src/MS.Microservice.AI.QuestionGeneration/docs/ARCHITECTURE.md#8-prompt-数据边界)。AI 解决方案 Release 测试 261 项通过，含出题模块 29 项。测试使用模拟请求验证消息分离，未测真实模型的抗注入效果。
 
@@ -14,7 +70,7 @@ Task: none
 2026-12-14 [构建规则与 CI 验收](validation/T-20261214-CI/summary.md) 已通过本地检查。全解 3,928 项通过、160 项跳过，行覆盖率 84.8%，分支覆盖率 80.1%。C# CodeQL 默认设置已在 GitHub 启用，首次扫描的 4 条高危、2 条中危告警待核实。覆盖率工作流和 Dependabot 周更配置已完成本地验收。
 
 2026-12-14 [仓库排查与回归](validation/T-20261214-AUDIT/summary.md) 修复 Core 取消传播、Lab 用户更新、ZIP 发布和 Windows Job 测试。Rendering 和 Notifications 使用 C 盘独立输出目录，系统 dotnet 加载测试宿主。全解 Release 构建通过，3,928 项通过、0 项失败、160 项跳过。原 15 项失败全部复验通过。
-Next: 发布方确认替代 EventBus 在消费者包源可用后，安排弃用窗口与破坏性版本评审。[发布后续](framework-optimization-roadmap.md#旧进程内总线的删除窗口)
+历史后续：发布方确认替代 EventBus 在消费者包源可用后，安排弃用窗口与破坏性版本评审。[发布后续](framework-optimization-roadmap.md#旧进程内总线的删除窗口)
 
 2026-12-14 [技能分发](../.github/skills/README.md)保留 C# 审查入口、参考资料和采集脚本，评测集只在 ai-skills 维护。隔离用户目录下 Copilot 离线发现 6 个项目技能，采集器自检和 net11.0 样例通过。
 Baseline: 51392897

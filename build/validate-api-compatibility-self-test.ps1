@@ -2,7 +2,7 @@ param(
     [string]$ReportPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts/validation/api-compatibility-self-test.json')
 )
 $ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'module-tools.ps1')
 $root = Split-Path $PSScriptRoot -Parent
 $working = Join-Path ([IO.Path]::GetTempPath()) ('ms-api-self-test-' + [Guid]::NewGuid().ToString('N'))
 $results = [Collections.Generic.List[object]]::new()
@@ -17,11 +17,13 @@ try {
     $projectText = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>' + $framework +
         '</TargetFramework><PackageId>ApiCompatibilityFixture</PackageId><Version>1.0.0</Version></PropertyGroup></Project>'
     $cases = [ordered]@{
-        baseline = 'public class Contract { public void Existing() { } }'
-        unchanged = 'public class Contract { public void Existing() { } }'
-        additive = 'public class Contract { public void Existing() { } public void Added() { } }'
+        baseline = 'public class Contract { public void Existing(string value) { } }'
+        unchanged = 'public class Contract { public void Existing(string value) { } }'
+        additive = 'public class Contract { public void Existing(string value) { } public void Added() { } }'
         removed = 'public class Contract { }'
+        renamed = 'public class Contract { public void Existing(string renamed) { } }'
     }
+    $expectedErrors = @{ removed = 'CP0002'; renamed = 'CP0017' }
     Push-Location $working
     try {
         foreach ($case in $cases.GetEnumerator()) {
@@ -31,20 +33,19 @@ try {
             $projectText | Set-Content -LiteralPath $project
             $case.Value | Set-Content -LiteralPath (Join-Path $directory 'Contract.cs')
             $arguments = @('pack', $project, '-c', 'Release', '--artifacts-path', (Join-Path $directory 'artifacts'),
-                '--output', (Join-Path $directory 'packages'), '--verbosity', 'quiet')
+                '--output', (Join-Path $directory 'packages'), '--verbosity', 'minimal')
             if ($case.Key -ne 'baseline') {
                 $contract = Join-Path $working 'baseline/packages/ApiCompatibilityFixture.1.0.0.nupkg'
-                $arguments += @('-p:EnablePackageValidation=true', '-p:RunApiCompat=true',
-                    "-p:PackageValidationBaselinePath=$contract", '-p:EnableStrictModeForBaselineValidation=false',
-                    '-p:ApiCompatEnableRuleCannotChangeParameterName=true')
+                $arguments += Get-ApiValidationArguments $contract
             }
             $output = @(& dotnet @arguments 2>&1 | ForEach-Object { $_.ToString() })
             $exitCode = $LASTEXITCODE
             $log = Join-Path $directory 'pack.log'
             $output | Set-Content -LiteralPath $log
-            if ($case.Key -eq 'removed') {
-                if ($exitCode -eq 0 -or ($output -join "`n") -notmatch '\bCP0002\b') {
-                    throw "Removing a public member must fail with CP0002; exit=$exitCode. Inspect $log"
+            $expected = $expectedErrors[$case.Key]
+            if ($expected) {
+                if ($exitCode -eq 0 -or ($output -join "`n") -notmatch "\b$expected\b") {
+                    throw "Fixture '$($case.Key)' must fail with $expected; exit=$exitCode. Inspect $log"
                 }
             }
             elseif ($exitCode -ne 0) { throw "Fixture '$($case.Key)' failed unexpectedly; exit=$exitCode. Inspect $log" }
@@ -53,7 +54,7 @@ try {
     }
     finally { Pop-Location }
     $report.status = 'passed'
-    Write-Output "API validation self-test passed: unchanged/additive packages accepted; removed member rejected with CP0002. Report: $ReportPath"
+    Write-Output "API validation self-test passed: unchanged/additive packages accepted; removed member (CP0002) and renamed parameter (CP0017) rejected. Report: $ReportPath"
 }
 catch {
     $report.status = 'failed'
@@ -66,3 +67,6 @@ finally {
     New-Item -ItemType Directory -Force (Split-Path $reportFile -Parent) | Out-Null
     $report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportFile
 }
+
+# 最后一次打包可能是预期失败的反例。所有断言和报告写入都成功后，向调用方返回自检结果。
+exit 0

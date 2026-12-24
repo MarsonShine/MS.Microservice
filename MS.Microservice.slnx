@@ -62,6 +62,13 @@
   </Folder>
   <Folder Name="/samples/" />
   <Folder Name="/samples/AI/">
+    <Project Path="samples/AI/MS.Microservice.Samples.AgentHarness.Hosting/MS.Microservice.Samples.AgentHarness.Hosting.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Contracts/MS.Microservice.Samples.Contracts.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Contracts.Domain/MS.Microservice.Samples.Contracts.Domain.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Procurement/MS.Microservice.Samples.Procurement.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Procurement.Domain/MS.Microservice.Samples.Procurement.Domain.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Warranty/MS.Microservice.Samples.Warranty.csproj" />
+    <Project Path="samples/AI/MS.Microservice.Samples.Warranty.Domain/MS.Microservice.Samples.Warranty.Domain.csproj" />
     <Project Path="samples/AI/MS.Microservice.Samples.EducationalImages/MS.Microservice.Samples.EducationalImages.csproj" />
   </Folder>
   <Folder Name="/test/">
@@ -82,6 +89,7 @@
     <Project Path="test/MS.Microservice.ValueObjects.Tests/MS.Microservice.ValueObjects.Tests.csproj" />
     <Project Path="test/MS.Microservice.Reference.Persistence.Tests/MS.Microservice.Reference.Persistence.Tests.csproj" />
     <Project Path="test/MS.Microservice.Reference.Web.Tests/MS.Microservice.Reference.Web.Tests.csproj" />
+    <Project Path="test/MS.Microservice.Samples.AgentHarness.Tests/MS.Microservice.Samples.AgentHarness.Tests.csproj" />
     <Project Path="test/MS.Microservice.Samples.EducationalImages.Tests/MS.Microservice.Samples.EducationalImages.Tests.csproj" />
     <Project Path="test/MS.Microservice.Search.Tests/MS.Microservice.Search.Tests.csproj" />
     <Project Path="test/MS.Microservice.Storage.S3.Tests/MS.Microservice.Storage.S3.Tests.csproj" />
@@ -119,6 +127,11 @@
   <Folder Name="/MS.Microservice.AI/" />
   <Folder Name="/MS.Microservice.AI/src/">
     <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />
+    <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.Abstractions/MS.Microservice.AI.AgentHarness.Abstractions.csproj" />
+    <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness/MS.Microservice.AI.AgentHarness.csproj" />
+    <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.DatabaseMigrator/MS.Microservice.AI.AgentHarness.DatabaseMigrator.csproj" />
+    <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.Adapters/MS.Microservice.AI.AgentHarness.Adapters.csproj" />
+    <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.AgentHarness.PostgreSql/MS.Microservice.AI.AgentHarness.PostgreSql.csproj" />
     <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.Azure/MS.Microservice.AI.Azure.csproj" />
     <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.Core/MS.Microservice.AI.Core.csproj" />
     <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.DeepSeek/MS.Microservice.AI.DeepSeek.csproj" />
@@ -127,6 +140,8 @@
     <Project Path="MS.Microservice.AI/src/MS.Microservice.AI.Qwen/MS.Microservice.AI.Qwen.csproj" />
   </Folder>
   <Folder Name="/MS.Microservice.AI/test/">
+    <Project Path="MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests/MS.Microservice.AI.AgentHarness.Tests.csproj" />
+    <Project Path="MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.PostgreSql.Tests/MS.Microservice.AI.AgentHarness.PostgreSql.Tests.csproj" />
     <Project Path="MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests/MS.Microservice.AI.Azure.Tests.csproj" />
     <Project Path="MS.Microservice.AI/test/MS.Microservice.AI.Core.Tests/MS.Microservice.AI.Core.Tests.csproj" />
     <Project Path="MS.Microservice.AI/test/MS.Microservice.AI.DeepSeek.Tests/MS.Microservice.AI.DeepSeek.Tests.csproj" />

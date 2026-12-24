@@ -1,5 +1,25 @@
 Set-StrictMode -Version Latest
 
+function Get-ReleaseModules {
+    'MS.Microservice.AI.Abstractions'
+    'MS.Microservice.AI.Azure'
+    'MS.Microservice.AI.Core'
+    'MS.Microservice.AI.DeepSeek'
+    'MS.Microservice.AI.OpenAI'
+    'MS.Microservice.AI.QuestionGeneration'
+    'MS.Microservice.AI.Qwen'
+    'MS.Microservice.AspNetCore'
+    'MS.Microservice.AspNetCore.Encryption'
+    'MS.Microservice.Caching'
+    'MS.Microservice.Caching.Redis'
+    'MS.Microservice.Core.Reactive'
+    'MS.Microservice.EventBus'
+    'MS.Microservice.Logging.AspNetCore'
+    'MS.Microservice.Logging.Core'
+    'MS.Microservice.Logging.NLog'
+    'MS.Microservice.Logging.Serilog'
+}
+
 # Shared projects may be small root components or members of an independently opened module family.
 # Classification depends on source roots, never on an assembly-name prefix or on the main solution.
 function Get-SharedProjects {
@@ -43,6 +63,15 @@ function Get-ModuleProjects {
     }
     $ordered.ToArray()
 }
+# 门禁和自检使用同一组选项，确保两者都会拒绝参数改名，并允许兼容的新增成员。
+function Get-ApiValidationArguments([string]$BaselinePackage) {
+    '-p:EnablePackageValidation=true'
+    '-p:RunApiCompat=true'
+    "-p:PackageValidationBaselinePath=$BaselinePackage"
+    '-p:EnableStrictModeForBaselineValidation=false'
+    '-p:ApiCompatEnableRuleCannotChangeParameterName=true'
+}
+
 function Invoke-CheckedDotnet {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
     & dotnet @Arguments

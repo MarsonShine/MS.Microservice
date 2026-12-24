@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System;
 using FluentAssertions;
 using MS.Microservice.AI.Abstractions;
@@ -11,14 +12,13 @@ public sealed class AIRequestValidatorTests
     [Fact]
     public void ValidateChatRequest_ShouldRejectStructuredFormatForStreaming()
     {
-        var request = new AIChatRequest
+        var request = new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
-            ResponseFormat = AIChatResponseFormat.JsonObject,
+            ResponseFormat = ChatResponseFormat.Json,
         };
 
         Action action = () => AIRequestValidator.ValidateChatRequest(
-            request,
+            [new(ChatRole.User, "hello")], request,
             isStreaming: true);
 
         action.Should().Throw<AIConfigurationException>()
@@ -28,7 +28,7 @@ public sealed class AIRequestValidatorTests
     [Fact]
     public void ValidateChatRequest_ShouldThrow_WhenMessagesAreEmpty()
     {
-        var request = new AIChatRequest { Messages = [] };
+        ChatMessage[] request = [];
 
         Action action = () => AIRequestValidator.ValidateChatRequest(request);
 
@@ -39,7 +39,7 @@ public sealed class AIRequestValidatorTests
     [Fact]
     public void ValidateChatRequest_ShouldThrow_WhenMessageRoleIsEmpty()
     {
-        var request = new AIChatRequest { Messages = [new AIChatMessage("", "hello")] };
+        ChatMessage[] request = [new(default, "hello")];
 
         Action action = () => AIRequestValidator.ValidateChatRequest(request);
 
@@ -50,7 +50,7 @@ public sealed class AIRequestValidatorTests
     [Fact]
     public void ValidateChatRequest_ShouldThrow_WhenMessageContentIsEmpty()
     {
-        var request = new AIChatRequest { Messages = [new AIChatMessage("user", "")] };
+        ChatMessage[] request = [new(ChatRole.User, "")];
 
         Action action = () => AIRequestValidator.ValidateChatRequest(request);
 
@@ -61,14 +61,11 @@ public sealed class AIRequestValidatorTests
     [Fact]
     public void ValidateChatRequest_ShouldThrow_WhenCharacterLimitIsExceeded()
     {
-        var request = new AIChatRequest
-        {
-            Messages = [new AIChatMessage("user", "abcd")]
-        };
+        ChatMessage[] request = [new(ChatRole.User, "abcd")];
         var limits = new AIPayloadLimitOptions { MaxChatCharacters = 3, MaxStreamingChatCharacters = 2 };
 
-        Action normal = () => AIRequestValidator.ValidateChatRequest(request, limits);
-        Action streaming = () => AIRequestValidator.ValidateChatRequest(request, limits, isStreaming: true);
+        Action normal = () => AIRequestValidator.ValidateChatRequest(request, payloadLimits: limits);
+        Action streaming = () => AIRequestValidator.ValidateChatRequest(request, payloadLimits: limits, isStreaming: true);
 
         normal.Should().Throw<AIConfigurationException>().WithMessage("*configured limit*");
         streaming.Should().Throw<AIConfigurationException>().WithMessage("*configured limit*");
@@ -77,66 +74,64 @@ public sealed class AIRequestValidatorTests
     [Fact]
     public void ValidateChatRequest_ShouldThrow_WhenNumericFieldsAreInvalid()
     {
-        var request = new AIChatRequest
+        var request = new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
-            Temperature = -0.1
+            Temperature = -0.1f
         };
 
-        Action temperature = () => AIRequestValidator.ValidateChatRequest(request);
+        Action temperature = () => AIRequestValidator.ValidateChatRequest([new(ChatRole.User, "hello")], request);
         temperature.Should().Throw<AIConfigurationException>().WithMessage("*temperature*");
 
-        request = request with
+        request = new AIChatOptions
         {
-            Temperature = 0.5,
-            TopP = 1.1
+            Temperature = 0.5f,
+            TopP = 1.1f
         };
-        Action topP = () => AIRequestValidator.ValidateChatRequest(request);
+        Action topP = () => AIRequestValidator.ValidateChatRequest([new(ChatRole.User, "hello")], request);
         topP.Should().Throw<AIConfigurationException>().WithMessage("*top_p*");
 
-        request = request with
+        request = new AIChatOptions
         {
-            TopP = 0.5,
+            TopP = 0.5f,
             MaxOutputTokens = 0
         };
-        Action maxOutput = () => AIRequestValidator.ValidateChatRequest(request);
+        Action maxOutput = () => AIRequestValidator.ValidateChatRequest([new(ChatRole.User, "hello")], request);
         maxOutput.Should().Throw<AIConfigurationException>().WithMessage("*max output tokens*");
 
-        request = request with
+        request = new AIChatOptions
         {
             MaxOutputTokens = 16,
             Timeout = TimeSpan.Zero
         };
-        Action timeout = () => AIRequestValidator.ValidateChatRequest(request);
+        Action timeout = () => AIRequestValidator.ValidateChatRequest([new(ChatRole.User, "hello")], request);
         timeout.Should().Throw<AIConfigurationException>().WithMessage("*timeout*");
     }
 
     [Fact]
     public void ValidateChatRequest_ShouldThrow_WhenOptionalStringsAreWhitespace()
     {
-        var request = new AIChatRequest
+        var request = new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
             Provider = " "
         };
 
-        Action provider = () => AIRequestValidator.ValidateChatRequest(request);
+        Action provider = () => AIRequestValidator.ValidateChatRequest([new(ChatRole.User, "hello")], request);
         provider.Should().Throw<AIConfigurationException>().WithMessage("*provider*");
 
-        request = request with
+        request = new AIChatOptions
         {
             Provider = "openai",
-            Model = " "
+            ModelId = " "
         };
-        Action model = () => AIRequestValidator.ValidateChatRequest(request);
+        Action model = () => AIRequestValidator.ValidateChatRequest([new(ChatRole.User, "hello")], request);
         model.Should().Throw<AIConfigurationException>().WithMessage("*model*");
 
-        request = request with
+        request = new AIChatOptions
         {
-            Model = "gpt-4o-mini",
+            ModelId = "gpt-4o-mini",
             Scenario = " "
         };
-        Action scenario = () => AIRequestValidator.ValidateChatRequest(request);
+        Action scenario = () => AIRequestValidator.ValidateChatRequest([new(ChatRole.User, "hello")], request);
         scenario.Should().Throw<AIConfigurationException>().WithMessage("*scenario*");
     }
 

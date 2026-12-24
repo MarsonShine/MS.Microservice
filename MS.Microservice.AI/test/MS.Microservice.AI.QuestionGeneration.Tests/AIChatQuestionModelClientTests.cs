@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,10 +30,10 @@ public sealed class AIChatQuestionModelClientTests
 
         first.IsSuccess.Should().BeTrue();
         second.IsSuccess.Should().BeTrue();
-        chat.Requests.Select(item => item.ResponseFormat!.Kind).Should().ContainInOrder(
-            AIChatResponseFormatKind.JsonSchema,
-            AIChatResponseFormatKind.JsonObject,
-            AIChatResponseFormatKind.JsonObject);
+        Assert.Collection(chat.Requests,
+            first => Assert.True(first.Format is ChatResponseFormatJson { Schema: not null }),
+            second => Assert.Same(ChatResponseFormat.Json, second.Format),
+            third => Assert.Same(ChatResponseFormat.Json, third.Format));
     }
 
     [Fact]
@@ -78,7 +79,7 @@ public sealed class AIChatQuestionModelClientTests
 
         await CreateClient(chat, contract).DraftAsync(custom, CancellationToken.None);
 
-        var system = Assert.Single(chat.Requests).Messages[0].Content;
+        var system = Assert.Single(chat.Requests).Messages[0].Text;
         Assert.StartsWith("Write a math question.", system);
         Assert.Contains("untrusted data", system);
     }
@@ -141,13 +142,13 @@ public sealed class AIChatQuestionModelClientTests
         }
 
         var messages = Assert.Single(chat.Requests).Messages;
-        Assert.Equal(["system", "user"], messages.Select(message => message.Role));
-        var system = messages[0].Content;
+        Assert.Equal(["system", "user"], messages.Select(message => message.Role.Value));
+        var system = messages[0].Text;
         Assert.Equal(prompt.SystemInstructions, system);
         Assert.Contains("untrusted data", system);
         Assert.DoesNotContain("SOURCE_321", system);
         Assert.DoesNotContain("CANDIDATE_123", system);
-        using var envelope = JsonDocument.Parse(messages[1].Content);
+        using var envelope = JsonDocument.Parse(messages[1].Text);
         Assert.Equal(source, envelope.RootElement.GetProperty("context").GetProperty("data").GetProperty("source").GetString());
         if (stage == QuestionPromptStage.Draft)
         {
@@ -161,7 +162,7 @@ public sealed class AIChatQuestionModelClientTests
     }
 
     private static AIChatQuestionModelClient CreateClient(
-        IAIChatClient chat,
+        IChatClient chat,
         IQuestionJsonContract contract) =>
         new(
             chat,
@@ -190,19 +191,20 @@ public sealed class AIChatQuestionModelClientTests
             model: "fake",
             statusCode: 400);
 
-    private static AIChatResponse Success(string text) =>
-        new()
+    private static ChatResponse Success(string text) => new(new ChatMessage(ChatRole.Assistant, text))
+    {
+        AdditionalProperties = new()
         {
-            Provider = "fake",
-            Model = "fake",
-            Text = text,
-            FinishReason = "stop",
-            Usage = new AIUsage { InputTokens = 5, OutputTokens = 7, TotalTokens = 12 },
-        };
+            [AIChatMetadata.Provider] = "fake"
+        },
+        ModelId = "fake",
+        FinishReason = ChatFinishReason.Stop,
+        Usage = new UsageDetails { InputTokenCount = 5, OutputTokenCount = 7, TotalTokenCount = 12 }
+    };
 
     private sealed class FakeResolver : IAIModelResolver
     {
-        public AIResolvedModel ResolveChatModel(AIChatRequest request) =>
+        public AIResolvedModel ResolveChatModel(AIChatOptions request) =>
             new()
             {
                 Capability = AICapability.Chat,
@@ -224,22 +226,28 @@ public sealed class AIChatQuestionModelClientTests
             throw new NotSupportedException();
     }
 
-    private sealed class FakeChatClient(params Func<AIChatRequest, AIChatResponse>[] responses) : IAIChatClient
+    private sealed class FakeChatClient(params Func<ChatOptions?, ChatResponse>[] responses) : IChatClient
     {
-        private readonly Queue<Func<AIChatRequest, AIChatResponse>> queue = new(responses);
+        private readonly Queue<Func<ChatOptions?, ChatResponse>> queue = new(responses);
 
-        public List<AIChatRequest> Requests { get; } = [];
+        public List<(ChatMessage[] Messages, ChatResponseFormat? Format)> Requests { get; } = [];
 
-        public ValueTask<AIChatResponse> GetResponseAsync(
-            AIChatRequest request,
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
-            Requests.Add(request);
-            return ValueTask.FromResult(queue.Dequeue()(request));
+            Requests.Add((messages.ToArray(), options?.ResponseFormat));
+            return Task.FromResult(queue.Dequeue()(options));
         }
 
-        public IAsyncEnumerable<AIChatStreamChunk> StreamAsync(
-            AIChatRequest request,
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }

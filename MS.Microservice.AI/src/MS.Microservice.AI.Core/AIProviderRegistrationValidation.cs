@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>检查使用 Bearer 认证的供应商是否启用、已配置密钥并具有有效的绝对地址。</summary>
 internal static class AIProviderRegistrationValidation
 {
     public static ValidateOptionsResult ValidateProvider(
@@ -17,6 +18,7 @@ internal static class AIProviderRegistrationValidation
             || options.Models.Chat.Values.Any(model => string.Equals(model.Provider, providerName, StringComparison.OrdinalIgnoreCase))
             || AIOptionsLookup.TryGetProvider(options, providerName, out _);
 
+        // 宿主可以同时注册多个供应商。只有默认供应商、聊天场景引用或显式配置的供应商才在这里要求密钥。
         if (!isReferenced)
         {
             return ValidateOptionsResult.Success;

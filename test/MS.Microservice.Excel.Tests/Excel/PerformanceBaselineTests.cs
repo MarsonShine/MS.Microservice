@@ -2,6 +2,7 @@ using MS.Microservice.Infrastructure.Utils;
 using MS.Microservice.Infrastructure.Utils.Diagnostics;
 using MS.Microservice.Infrastructure.Utils.Excel;
 using NPOI.XSSF.UserModel;
+using System.Buffers;
 using System.Data;
 using System.IO.Pipelines;
 using Xunit;
@@ -309,19 +310,21 @@ public class PerformanceBaselineTests : IClassFixture<PerformanceReportFixture>
     {
         byte[] workbookBytes = GenerateImportWorkbookBytes(rowCount, colCount: 5);
 
-        // Write data into pipe (outside measurement)
-        var pipe = new Pipe();
-        await pipe.Writer.WriteAsync(workbookBytes);
-        await pipe.Writer.CompleteAsync();
-
-        // Measurement
-        var probe = new PerformanceProbe().Start();
-        var helper = new ExcelHelper { DiagnosticProbe = probe }
-            .InitSheetIndex(0)
-            .InitStartReadRowIndex(0, 1);
-        var result = await helper.ImportAsync<ImportDto5>("test.xlsx", pipe.Reader);
-        Assert.Equal(rowCount, result.Count);
-        return probe.Stop();
+        var reader = PipeReader.Create(new ReadOnlySequence<byte>(workbookBytes));
+        try
+        {
+            var probe = new PerformanceProbe().Start();
+            var helper = new ExcelHelper { DiagnosticProbe = probe }
+                .InitSheetIndex(0)
+                .InitStartReadRowIndex(0, 1);
+            var result = await helper.ImportAsync<ImportDto5>("test.xlsx", reader);
+            Assert.Equal(rowCount, result.Count);
+            return probe.Stop();
+        }
+        finally
+        {
+            await reader.CompleteAsync();
+        }
     }
 
     private static PerformanceReport ImportNonSeekableCore(int rowCount)

@@ -5,6 +5,7 @@ using MS.Microservice.AI.Core;
 
 namespace MS.Microservice.AI.Azure;
 
+/// <summary>将音频发往 Azure 转写部署。只接受能由共享解析器读取的 json 和 verbose_json 响应格式。</summary>
 internal sealed class AzureAsrProvider(
     IHttpClientFactory httpClientFactory,
     IOptions<AIOptions> options,

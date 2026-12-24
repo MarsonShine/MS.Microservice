@@ -1,16 +1,19 @@
 using System.Net;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
+using System.Text;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
+using MS.Microservice.AI.OpenAI;
 
 namespace MS.Microservice.AI.Core.Tests;
 
 public sealed class AIConcurrencyLeaseTests
 {
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(5);
-    private static readonly AIResolvedModel Model = new() { Provider = "test", Model = "test" };
-    private static readonly AIChatRequest Request = new() { Messages = [] };
-    private const string ChatJson = """{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}""";
+    private static readonly AIResolvedModel Model = new() { Provider = OpenAIProviderDefaults.ProviderName, Model = "test" };
+    private static ChatMessage[] Messages => [new(ChatRole.User, "hello")];
+    private const string ChatJson = """{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}""";
     private const string StreamText = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
 
     [Theory]
@@ -20,32 +23,41 @@ public sealed class AIConcurrencyLeaseTests
     public async Task FailureAfterAcquiringSlotBeforeRequestStillReleasesSlot(string path)
     {
         var clock = new FailFirstTimestamp();
-        using var handler = new ResponseHandler(_ => Response(path == "stream" ? StreamText : ChatJson));
-        using var client = new HttpClient(handler);
-        var factory = new ClientFactory(client);
-        var chat = new ChatProvider(factory, clock);
-        var media = new MediaProvider(factory, clock);
+        using var handler = new ResponseHandler(_ => path == "media"
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([42]) }
+            : Response(path == "stream"));
+        using var host = CreateHost(handler, clock);
 
         async Task Invoke(CancellationToken token)
         {
             if (path == "media")
             {
-                Assert.Equal(42, await media.Execute(token));
+                var speech = host.GetRequiredService<IAITtsProvider>();
+                var model = Model with
+                {
+                    Capability = AICapability.Tts,
+                    Voice = "alloy"
+                };
+                var result = await speech.SynthesizeAsync(model, new AITtsRequest { Input = "hello" }, token);
+                Assert.Equal(42, Assert.Single(result.Audio.Content));
+                return;
             }
-            else if (path == "chat")
+
+            var chat = host.GetRequiredService<IAIChatProvider>();
+            if (path == "chat")
             {
-                Assert.Equal("ok", (await chat.GetResponseAsync(Model, Request, token)).Text);
+                Assert.Equal("ok", (await chat.GetResponseAsync(Model, Messages, new(), token)).Text);
             }
             else
             {
-                var chunks = new List<AIChatStreamChunk>();
-                await foreach (var chunk in chat.StreamAsync(Model, Request, token))
+                var chunks = new List<ChatResponseUpdate>();
+                await foreach (var chunk in chat.GetStreamingResponseAsync(Model, Messages, new(), token))
                 {
                     chunks.Add(chunk);
                 }
 
-                Assert.Equal("ok", chunks[0].DeltaText);
-                Assert.True(chunks[^1].IsFinal);
+                Assert.Equal("ok", chunks[0].Text);
+                Assert.True(chunks[^1].FinishReason.HasValue);
             }
         }
 
@@ -56,42 +68,79 @@ public sealed class AIConcurrencyLeaseTests
         Assert.Equal(1, handler.Calls);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.OK, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task S06_ProviderFailureTakesPrecedenceOverResponseDisposal(HttpStatusCode status, bool streaming)
+    {
+        var cleanup = new InvalidOperationException("response disposal failed");
+        using var handler = new ResponseHandler(call => call == 1
+            ? new ThrowingResponse(cleanup)
+            {
+                StatusCode = status,
+                Content = streaming && status == HttpStatusCode.OK
+                    ? new StringContent("data: {\"error\":{}}\n\n", Encoding.UTF8, "text/event-stream")
+                    : new StringContent("{\"error\":{}}", Encoding.UTF8, "application/json")
+            }
+            : Response());
+        using var host = CreateHost(handler);
+        var provider = host.GetRequiredService<IAIChatProvider>();
+        using var deadline = new CancellationTokenSource(TestTimeout);
+        AIProviderException error;
+        if (streaming)
+        {
+            await using var stream = provider.GetStreamingResponseAsync(Model, Messages, new(), deadline.Token).GetAsyncEnumerator();
+            error = await Assert.ThrowsAsync<AIProviderException>(() => stream.MoveNextAsync().AsTask());
+        }
+        else
+        {
+            error = await Assert.ThrowsAsync<AIProviderException>(() => provider.GetResponseAsync(Model, Messages, new(), deadline.Token).AsTask());
+        }
+        Assert.Equal(AIErrorCodes.ProviderUnavailable, error.ErrorCode);
+        Assert.Equal((int)status, error.StatusCode);
+
+        Assert.Equal("ok", (await provider.GetResponseAsync(Model, Messages, new(), deadline.Token)).Text);
+        Assert.Equal(2, handler.Calls);
+    }
+
     [Fact]
     public async Task StreamDisposalFailureStillReleasesSlotForNextRequest()
     {
         var failure = new InvalidOperationException("response disposal failed");
         using var handler = new ResponseHandler(call => call == 1
-            ? new ThrowingResponse(failure) { Content = new StringContent(StreamText) }
-            : Response(ChatJson));
-        using var client = new HttpClient(handler);
-        var provider = new ChatProvider(new ClientFactory(client), TimeProvider.System);
+            ? new ThrowingResponse(failure) { Content = new StringContent(StreamText, Encoding.UTF8, "text/event-stream") }
+            : Response());
+        using var host = CreateHost(handler);
+        var provider = host.GetRequiredService<IAIChatProvider>();
         using var deadline = new CancellationTokenSource(TestTimeout);
-        var stream = provider.StreamAsync(Model, Request, deadline.Token).GetAsyncEnumerator();
+        var stream = provider.GetStreamingResponseAsync(Model, Messages, new(), deadline.Token).GetAsyncEnumerator();
         Assert.True(await stream.MoveNextAsync());
 
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => stream.DisposeAsync().AsTask()));
 
-        Assert.Equal("ok", (await provider.GetResponseAsync(Model, Request, deadline.Token)).Text);
+        Assert.Equal("ok", (await provider.GetResponseAsync(Model, Messages, new(), deadline.Token)).Text);
         Assert.Equal(2, handler.Calls);
     }
 
     [Fact]
     public async Task StreamHoldsSlotUntilDisposedAndCanceledWaiterDoesNotReleaseIt()
     {
-        using var handler = new ResponseHandler(call => Response(call == 1 ? StreamText : ChatJson));
-        using var client = new HttpClient(handler);
-        var provider = new ChatProvider(new ClientFactory(client), TimeProvider.System);
+        using var handler = new ResponseHandler(call => Response(streaming: call == 1));
+        using var host = CreateHost(handler);
+        var provider = host.GetRequiredService<IAIChatProvider>();
         using var deadline = new CancellationTokenSource(TestTimeout);
-        await using var stream = provider.StreamAsync(Model, Request, deadline.Token).GetAsyncEnumerator();
+        await using var stream = provider.GetStreamingResponseAsync(Model, Messages, new(), deadline.Token).GetAsyncEnumerator();
         Assert.True(await stream.MoveNextAsync());
 
         using var canceledWaiter = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-        var waiting = provider.GetResponseAsync(Model, Request, canceledWaiter.Token).AsTask();
+        var waiting = provider.GetResponseAsync(Model, Messages, new(), canceledWaiter.Token).AsTask();
         Assert.False(waiting.IsCompleted);
         canceledWaiter.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
 
-        var next = provider.GetResponseAsync(Model, Request, deadline.Token).AsTask();
+        var next = provider.GetResponseAsync(Model, Messages, new(), deadline.Token).AsTask();
         Assert.False(next.IsCompleted);
         Assert.Equal(1, handler.Calls);
 
@@ -100,47 +149,27 @@ public sealed class AIConcurrencyLeaseTests
         Assert.Equal(2, handler.Calls);
     }
 
-    private static HttpResponseMessage Response(string content)
+    private static HttpResponseMessage Response(bool streaming = false)
         => new(HttpStatusCode.OK)
         {
-            Content = new StringContent(content)
+            Content = streaming
+                ? new StringContent(StreamText, Encoding.UTF8, "text/event-stream")
+                : new StringContent(ChatJson, Encoding.UTF8, "application/json")
         };
 
-    private static IOptions<AIOptions> CreateOptions()
+    private static ServiceProvider CreateHost(HttpMessageHandler handler, TimeProvider? clock = null)
     {
-        var options = new AIOptions();
-        options.Providers["test"] = new()
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ConcurrencyLimit = 1,
-            ApiKey = "test"
-        };
-        return Options.Create(options);
-    }
-
-    private sealed class ChatProvider(IHttpClientFactory factory, TimeProvider clock)
-        : OpenAICompatibleChatProviderBase(factory, CreateOptions(), new AIProviderConcurrency(CreateOptions()), clock, NullLogger.Instance)
-    {
-        public override string Name => "test";
-        protected override string HttpClientName => "test";
-        protected override string DefaultBaseAddress => "https://test.invalid/";
-    }
-
-    private sealed class MediaProvider(IHttpClientFactory factory, TimeProvider clock)
-        : OpenAICompatibleMediaProviderBase(factory, CreateOptions(), new AIProviderConcurrency(CreateOptions()), clock, NullLogger.Instance)
-    {
-        public override string Name => "test";
-        protected override string HttpClientName => "test";
-        protected override string DefaultBaseAddress => "https://test.invalid/";
-
-        public Task<int> Execute(CancellationToken token) => ExecuteAsync(
-            AICapability.ImageGeneration, "image", Model, null,
-            () => CreateJsonRequest(ResolveTarget(Model, "images/generations"), new { prompt = "test" }),
-            (_, _) => Task.FromResult(42), token);
-    }
-
-    private sealed class ClientFactory(HttpClient client) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => client;
+            ["AI:Providers:OpenAI:ApiKey"] = "offline",
+            ["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/v1/",
+            ["AI:Providers:OpenAI:ConcurrencyLimit"] = "1"
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton(clock ?? TimeProvider.System);
+        services.AddMicroserviceAI(configuration).AddOpenAI();
+        services.AddHttpClient(OpenAIProviderDefaults.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+        return services.BuildServiceProvider();
     }
 
     private sealed class ResponseHandler(Func<int, HttpResponseMessage> response) : HttpMessageHandler

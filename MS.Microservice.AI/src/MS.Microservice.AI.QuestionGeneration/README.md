@@ -33,7 +33,7 @@ flowchart TD
 - Repair 字段 allowlist 和不可变字段保护。
 - Attempt 记录、Invocation Reservation 和停止原因。
 - 精确指纹去重，以及可替换的重复检测接口。
-- 通过现有 `IAIChatClient` 使用 JSON Schema、JSON Object 或严格 JSON。
+- 通过现有 `IChatClient` 使用 JSON Schema、JSON Object 或严格 JSON。
 
 模块不负责：
 
@@ -59,7 +59,7 @@ flowchart TD
 
 | 目录 | 职责 |
 | --- | --- |
-| `AIChat/` | `IAIChatClient` 适配、模型场景与格式能力缓存 |
+| `AIChat/` | `IChatClient` 适配、模型场景与格式能力缓存 |
 | `Contracts/` | 公共领域契约和宿主扩展点 |
 | `DependencyInjection/` | DI 注册入口 |
 | `Pipeline/` | Harness、预算、Attempt 和去重 |

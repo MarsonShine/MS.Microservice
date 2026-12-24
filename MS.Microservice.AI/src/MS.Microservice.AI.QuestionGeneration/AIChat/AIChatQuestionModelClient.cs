@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
@@ -10,8 +11,11 @@ using MS.Microservice.AI.QuestionGeneration.Serialization;
 
 namespace MS.Microservice.AI.QuestionGeneration.AIChat;
 
+/// <summary>按出题、审查和修复场景调用聊天模型，并按宿主指定的 JSON 契约解析结果。</summary>
+/// <remarks>仅当供应商明确表示不支持当前格式时，才从 JSON Schema 依次降级到 JSON 对象和纯文本。切换格式会发起新的模型请求，
+/// 即使使用纯文本，返回内容也必须满足原来的 JSON 契约。</remarks>
 public sealed class AIChatQuestionModelClient(
-    IAIChatClient chatClient,
+    IChatClient chatClient,
     IAIModelResolver modelResolver,
     IQuestionJsonContract jsonContract,
     IOptions<QuestionGenerationOptions> options,
@@ -21,6 +25,7 @@ public sealed class AIChatQuestionModelClient(
     private readonly ConcurrentDictionary<string, StructuredFormatCapability> capabilities =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>根据出题蓝图和上下文生成候选题目，交由后续步骤校验。</summary>
     public Task<QuestionModelResult<QuestionCandidate>> DraftAsync(
         QuestionDraftRequest request,
         CancellationToken cancellationToken) =>
@@ -34,6 +39,7 @@ public sealed class AIChatQuestionModelClient(
             },
             cancellationToken);
 
+    /// <summary>将候选题目、校验结果和评分规则发送给审查模型，返回审查意见。</summary>
     public Task<QuestionModelResult<QuestionEvaluation>> ReviewAsync(
         QuestionReviewRequest request,
         CancellationToken cancellationToken) =>
@@ -51,6 +57,7 @@ public sealed class AIChatQuestionModelClient(
             },
             cancellationToken);
 
+    /// <summary>将问题清单和允许修改的字段发送给修复模型，返回仍需校验的候选题目。</summary>
     public Task<QuestionModelResult<QuestionCandidate>> RepairAsync(
         QuestionRepairRequest request,
         CancellationToken cancellationToken) =>
@@ -79,17 +86,18 @@ public sealed class AIChatQuestionModelClient(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(scenario);
 
-        var baseRequest = new AIChatRequest
+        ChatMessage[] messages =
+        [
+            new(ChatRole.System, DefaultQuestionPromptProvider.WithInputBoundary(request.Prompt.SystemInstructions)),
+            new(ChatRole.User, jsonContract.Serialize(envelope))
+        ];
+        var options = new AIChatOptions
         {
             Scenario = scenario,
-            Messages =
-            [
-                new AIChatMessage("system", DefaultQuestionPromptProvider.WithInputBoundary(request.Prompt.SystemInstructions)),
-                new AIChatMessage("user", jsonContract.Serialize(envelope)),
-            ],
-            RequestId = $"{request.Blueprint.BlueprintId}:{request.Prompt.Id}",
+            RequestId = $"{request.Blueprint.BlueprintId}:{request.Prompt.Id}"
         };
-        var resolved = modelResolver.ResolveChatModel(baseRequest);
+        // 此处解析模型只为确定缓存键。不同场景可能共用同一模型，同名模型在不同供应商上的格式支持也可能不同。
+        var resolved = modelResolver.ResolveChatModel(options);
         var capabilityKey = $"{resolved.Provider}:{resolved.Model}";
         var capability = capabilities.GetOrAdd(
             capabilityKey,
@@ -100,32 +108,18 @@ public sealed class AIChatQuestionModelClient(
         {
             while (true)
             {
-                var responseFormat = capability switch
+                var attempt = options.Clone();
+                attempt.ResponseFormat = capability switch
                 {
-                    StructuredFormatCapability.JsonSchema => AIChatResponseFormat.JsonSchema(
-                        request.Prompt.SchemaName,
-                        jsonContract.GetStrictSchema(request.ResponseType)),
-                    StructuredFormatCapability.JsonObject => AIChatResponseFormat.JsonObject,
-                    StructuredFormatCapability.Text => AIChatResponseFormat.Text,
+                    StructuredFormatCapability.JsonSchema => ChatResponseFormat.ForJsonSchema(
+                        jsonContract.GetStrictSchema(request.ResponseType), request.Prompt.SchemaName),
+                    StructuredFormatCapability.JsonObject => ChatResponseFormat.Json,
+                    StructuredFormatCapability.Text => ChatResponseFormat.Text,
                     _ => throw new InvalidOperationException("Unknown structured output capability."),
                 };
                 try
                 {
-                    var response = await chatClient.GetResponseAsync(
-                        new AIChatRequest
-                        {
-                            Provider = resolved.Provider,
-                            Model = resolved.Model,
-                            Scenario = scenario,
-                            Messages = baseRequest.Messages,
-                            RequestId = baseRequest.RequestId,
-                            Temperature = resolved.Temperature,
-                            TopP = resolved.TopP,
-                            MaxOutputTokens = resolved.MaxOutputTokens,
-                            Timeout = resolved.Timeout,
-                            ResponseFormat = responseFormat,
-                        },
-                        cancellationToken).ConfigureAwait(false);
+                    var response = await chatClient.GetResponseAsync(messages, attempt, cancellationToken).ConfigureAwait(false);
                     capabilities[capabilityKey] = capability;
                     return ParseResponse<T>(request.ResponseType, response, startedAt);
                 }
@@ -171,12 +165,12 @@ public sealed class AIChatQuestionModelClient(
 
     private QuestionModelResult<T> ParseResponse<T>(
         Type responseType,
-        AIChatResponse response,
+        ChatResponse response,
         long startedAt)
         where T : class
     {
         var metadata = Metadata(response, startedAt);
-        if (string.Equals(response.FinishReason, "length", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(response.FinishReason?.Value, "length", StringComparison.OrdinalIgnoreCase))
         {
             return QuestionModelResult<T>.Failed(
                 new(
@@ -187,8 +181,8 @@ public sealed class AIChatQuestionModelClient(
                 metadata);
         }
 
-        if (response.FinishReason?.Contains("content_filter", StringComparison.OrdinalIgnoreCase) == true ||
-            response.FinishReason?.Contains("safety", StringComparison.OrdinalIgnoreCase) == true)
+        if (response.FinishReason?.Value.Contains("content_filter", StringComparison.OrdinalIgnoreCase) == true ||
+            response.FinishReason?.Value.Contains("safety", StringComparison.OrdinalIgnoreCase) == true)
         {
             return QuestionModelResult<T>.Failed(
                 new(
@@ -228,8 +222,8 @@ public sealed class AIChatQuestionModelClient(
             logger.LogWarning(
                 exception,
                 "AI provider {Provider} model {Model} returned invalid structured question output.",
-                response.Provider,
-                response.Model);
+                response.AdditionalProperties?.GetValueOrDefault(AIChatMetadata.Provider) as string,
+                response.ModelId);
             return QuestionModelResult<T>.Failed(
                 new(
                     QuestionModelFailureKind.InvalidStructuredOutput,
@@ -259,14 +253,14 @@ public sealed class AIChatQuestionModelClient(
                 0,
                 timeProvider.GetElapsedTime(startedAt)));
 
-    private QuestionModelCallMetadata Metadata(AIChatResponse response, long startedAt) =>
+    private QuestionModelCallMetadata Metadata(ChatResponse response, long startedAt) =>
         new(
-            response.ProviderRequestId,
-            response.Provider,
-            response.Model,
-            response.FinishReason,
-            response.Usage.InputTokens,
-            response.Usage.OutputTokens,
+            response.AdditionalProperties?.GetValueOrDefault(AIChatMetadata.ProviderRequestId) as string,
+            response.AdditionalProperties?.GetValueOrDefault(AIChatMetadata.Provider) as string,
+            response.ModelId,
+            response.FinishReason?.Value,
+            checked((int)(response.Usage?.InputTokenCount ?? 0)),
+            checked((int)(response.Usage?.OutputTokenCount ?? 0)),
             timeProvider.GetElapsedTime(startedAt));
 
     private enum StructuredFormatCapability

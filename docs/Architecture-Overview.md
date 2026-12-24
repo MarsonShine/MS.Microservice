@@ -151,7 +151,7 @@ Inbox 的租约表、Outbox 状态值是自研内部模型，不强迫 Wolverine
 | 为什么最外层提交、入队时复制消息 | SelfManagedUnitOfWork |
 | 为什么租约续期不能并发使用业务 DbContext | LeaseGuard 与 SelfManagedReceiver |
 | 为什么业务 Handler 不能再被原生框架发现一次 | WolverineMessagingExtensions |
-| 为什么取消和重试共享逻辑，而流式解析独立 | AIHttpExecution、OpenAICompatibleChatProviderBase |
+| 聊天请求在哪里重试，如何处理流式取消和提前结束 | [AIHttpExecution](../MS.Microservice.AI/src/MS.Microservice.AI.Core/AIHttpExecution.cs)、[ChatCompletionsProviderBase](../MS.Microservice.AI/src/MS.Microservice.AI.Core/ChatCompletionsProviderBase.cs)、[OpenAIChatStream](../MS.Microservice.AI/src/Shared/OpenAIChat/OpenAIChatStream.cs) |
 | 为什么审计接口分别判断、客户端按 scope 创建 | AuditTimestampExtensions、SqlSugarPersistenceServiceCollectionExtensions |
 | 为什么日志不负责决定业务身份或暴露正文 | Logging 模块设计与 HTTP 日志中间件 |
 

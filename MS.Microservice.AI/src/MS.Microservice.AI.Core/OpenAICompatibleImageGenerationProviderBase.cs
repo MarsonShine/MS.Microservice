@@ -5,6 +5,7 @@ using MS.Microservice.AI.Abstractions;
 
 namespace MS.Microservice.AI.Core;
 
+/// <summary>发送图像生成请求并解析图像地址或 Base64 数据。所有条目都缺少可用图像时，整次调用失败。</summary>
 internal abstract class OpenAICompatibleImageGenerationProviderBase : OpenAICompatibleMediaProviderBase, IAIImageGenerationProvider
 {
     protected OpenAICompatibleImageGenerationProviderBase(
@@ -36,6 +37,7 @@ internal abstract class OpenAICompatibleImageGenerationProviderBase : OpenAIComp
 
     protected virtual string? GetImageResponseFormat(AIResolvedModel model) => model.ResponseFormat ?? "b64_json";
 
+    /// <summary>选择请求目标、正文中的模型名和编辑接口的图片字段名。部署已由路径指定时，正文模型名可以为空。</summary>
     protected virtual (OpenAICompatibleRequestTarget Target, string? BodyModel, string ImagePartName) ResolveImageTarget(
         AIResolvedModel model, string relativePath)
     {
