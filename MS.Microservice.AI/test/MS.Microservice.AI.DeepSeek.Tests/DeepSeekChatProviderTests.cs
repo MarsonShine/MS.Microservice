@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text;
 using FluentAssertions;
@@ -24,9 +25,9 @@ public sealed class DeepSeekChatProviderTests
             """));
         var provider = CreateProvider(handler);
 
-        var response = await provider.GetResponseAsync(CreateResolvedModel(), CreateRequest());
+        var response = await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions());
 
-        response.Provider.Should().Be(DeepSeekProviderDefaults.ProviderName);
+        response.AdditionalProperties![AIChatMetadata.Provider].Should().Be(DeepSeekProviderDefaults.ProviderName);
         response.Text.Should().Be("deepseek ok");
         handler.Requests.Should().ContainSingle();
         handler.Requests[0].RequestUri!.ToString().Should().Be("https://api.deepseek.com/chat/completions");
@@ -49,18 +50,18 @@ public sealed class DeepSeekChatProviderTests
                 "text/event-stream"),
         });
         var provider = CreateProvider(handler);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
 
-        await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+        await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
         {
             chunks.Add(chunk);
         }
 
         chunks.Should().HaveCount(3);
-        chunks[0].DeltaText.Should().Be("deep ");
-        chunks[1].DeltaText.Should().Be("stream");
-        chunks[2].IsFinal.Should().BeTrue();
-        chunks[2].Usage.Should().BeNull();
+        chunks[0].Text.Should().Be("deep ");
+        chunks[1].Text.Should().Be("stream");
+        chunks[2].FinishReason.HasValue.Should().BeTrue();
+        chunks[2].Contents.OfType<UsageContent>().Should().BeEmpty();
     }
 
     [Fact]
@@ -75,12 +76,10 @@ public sealed class DeepSeekChatProviderTests
             }
             """));
         var provider = CreateProvider(handler);
-        var request = CreateRequest() with
-        {
-            ResponseFormat = AIChatResponseFormat.JsonObject
-        };
+        var request = CreateOptions();
+        request.ResponseFormat = ChatResponseFormat.Json;
 
-        await provider.GetResponseAsync(CreateResolvedModel(), request);
+        await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], request);
 
         handler.RequestBodies.Should().ContainSingle()
             .Which.Should().Contain("\"response_format\":{\"type\":\"json_object\"");
@@ -114,9 +113,8 @@ public sealed class DeepSeekChatProviderTests
         MaxRetryAttempts = 0,
     };
 
-    private static AIChatRequest CreateRequest() => new()
+    private static AIChatOptions CreateOptions() => new()
     {
-        Messages = [new AIChatMessage("user", "hello")],
         RequestId = "req-deepseek-1",
     };
 

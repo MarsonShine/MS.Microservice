@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.Configuration;
@@ -58,9 +59,9 @@ public sealed class AIResponseBudgetTests
         {
             ["MaxResponseBytes"] = "128"
         });
-        var client = services.GetRequiredService<IAIChatClient>();
+        var client = services.GetRequiredService<IChatClient>();
 
-        var error = await Assert.ThrowsAsync<AIProviderException>(() => client.GetResponseAsync(ChatRequest()).AsTask());
+        var error = await Assert.ThrowsAsync<AIProviderException>(() => client.GetResponseAsync("hello", ChatOptionsForTest()));
 
         Assert.Equal(AIErrorCodes.ResponseInvalid, error.ErrorCode);
         Assert.False(error.IsTransient);
@@ -158,7 +159,7 @@ public sealed class AIResponseBudgetTests
             {
                 ["MaxResponseBytes"] = budget.ToString()
             });
-            var request = services.GetRequiredService<IAIChatClient>().GetResponseAsync(ChatRequest()).AsTask();
+            var request = services.GetRequiredService<IChatClient>().GetResponseAsync("hello", ChatOptionsForTest());
 
             if (budget == bytes.Length)
             {
@@ -191,15 +192,15 @@ public sealed class AIResponseBudgetTests
             ["MaxStreamLineCharacters"] = line.Length.ToString()
         });
 
-        var chunks = new List<AIChatStreamChunk>();
-        await foreach (var chunk in services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest()))
+        var chunks = new List<ChatResponseUpdate>();
+        await foreach (var chunk in services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("hello", ChatOptionsForTest()))
         {
             chunks.Add(chunk);
         }
 
         Assert.Equal(2, chunks.Count);
-        Assert.Equal("你好🙂", chunks[0].DeltaText);
-        Assert.True(chunks[1].IsFinal);
+        Assert.Equal("你好🙂", chunks[0].Text);
+        Assert.True(chunks[1].FinishReason.HasValue);
         Assert.True(response.Disposed);
         Assert.Equal(1, handler.Calls);
     }
@@ -240,11 +241,11 @@ public sealed class AIResponseBudgetTests
             ["MaxStreamLineCharacters"] = line.Length.ToString()
         });
         using var deadline = new CancellationTokenSource(TestTimeout);
-        await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest(), deadline.Token).GetAsyncEnumerator();
+        await using var stream = services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("hello", ChatOptionsForTest(), deadline.Token).GetAsyncEnumerator();
 
         Assert.True(await stream.MoveNextAsync());
-        Assert.Equal("first", stream.Current.DeltaText);
-        Assert.False(stream.Current.IsFinal);
+        Assert.Equal("first", stream.Current.Text);
+        Assert.False(stream.Current.FinishReason.HasValue);
         var error = await Assert.ThrowsAsync<AIProviderException>(() => stream.MoveNextAsync().AsTask());
 
         Assert.Equal(AIErrorCodes.ResponseInvalid, error.ErrorCode);
@@ -267,10 +268,10 @@ public sealed class AIResponseBudgetTests
             ["MaxStreamLineCharacters"] = "2048"
         });
         using var deadline = new CancellationTokenSource(TestTimeout);
-        await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest(), deadline.Token).GetAsyncEnumerator();
+        await using var stream = services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("hello", ChatOptionsForTest(), deadline.Token).GetAsyncEnumerator();
 
         Assert.True(await stream.MoveNextAsync());
-        Assert.Equal("first", stream.Current.DeltaText);
+        Assert.Equal("first", stream.Current.Text);
         Assert.False(source.Stalled.Task.IsCompleted);
         await stream.DisposeAsync();
 
@@ -372,10 +373,7 @@ public sealed class AIResponseBudgetTests
     {
         if (capability == "chat")
         {
-            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(ChatRequest() with
-            {
-                Timeout = timeout
-            }, token);
+            await services.GetRequiredService<IChatClient>().GetResponseAsync("hello", ChatOptionsForTest(timeout), token);
         }
         else if (capability == "tts")
         {
@@ -391,20 +389,17 @@ public sealed class AIResponseBudgetTests
         }
         else
         {
-            await foreach (var _ in services.GetRequiredService<IAIChatClient>().StreamAsync(ChatRequest() with
-            {
-                Timeout = timeout
-            }, token))
+            await foreach (var _ in services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("hello", ChatOptionsForTest(timeout), token))
             {
             }
         }
     }
 
-    private static AIChatRequest ChatRequest() => new()
+    private static AIChatOptions ChatOptionsForTest(TimeSpan? timeout = null) => new()
     {
         Provider = "OpenAI",
-        Model = "test",
-        Messages = [new("user", "hello")],
+        ModelId = "test",
+        Timeout = timeout,
         RequestId = "caller-id"
     };
 

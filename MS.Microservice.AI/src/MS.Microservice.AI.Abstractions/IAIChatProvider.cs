@@ -1,33 +1,21 @@
+using Microsoft.Extensions.AI;
+
 namespace MS.Microservice.AI.Abstractions;
 
-/// <summary>
-/// Contract for a concrete chat provider implementation.
-/// Each provider (OpenAI, DeepSeek, Qwen, etc.) implements this interface
-/// and is registered via its own <c>Add*</c> extension method.
-/// </summary>
+/// <summary>按已解析的路由发送聊天请求，供通用路由和自行管理请求预算的 Agent 使用。</summary>
 public interface IAIChatProvider
 {
-    /// <summary>The unique provider name (e.g. "OpenAI", "DeepSeek").</summary>
+    /// <summary>返回在 AI:Providers 中配置的供应商名称。</summary>
     string Name
     {
         get;
     }
 
-    /// <summary>
-    /// Sends a non-streaming chat completion request to the provider.
-    /// </summary>
-    /// <param name="model">Fully resolved model configuration.</param>
-    /// <param name="request">The original chat request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The complete chat response.</returns>
-    ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default);
+    /// <summary>使用指定模型和重试上限发送消息，返回模型的完整回复。</summary>
+    ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions options, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Streams a chat completion from the provider.
-    /// </summary>
-    /// <param name="model">Fully resolved model configuration.</param>
-    /// <param name="request">The original chat request.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>An async stream of chat chunks.</returns>
-    IAsyncEnumerable<AIChatStreamChunk> StreamAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default);
+    /// <summary>按到达顺序返回文本和终态信息。调用方须在完成或提前退出时释放枚举器。</summary>
+    IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions options, CancellationToken cancellationToken = default);
 }

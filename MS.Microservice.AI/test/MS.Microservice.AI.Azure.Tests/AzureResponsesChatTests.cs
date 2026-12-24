@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -53,22 +54,22 @@ public sealed class AzureResponsesChatTests
         });
         using var services = BuildServices(handler);
 
-        var response = await services.GetRequiredService<IAIChatClient>().GetResponseAsync(new AIChatRequest
-        {
-            Provider = "Azure",
-            Model = ModelName,
-            Messages = [new AIChatMessage("system", "Give a short answer"), new AIChatMessage("user", "Hello")],
-            ResponseFormat = AIChatResponseFormat.JsonSchema("response", data.RootElement),
-            MaxOutputTokens = 128,
-        });
+        var response = await services.GetRequiredService<IChatClient>().GetResponseAsync(
+            [new(ChatRole.System, "Give a short answer"), new(ChatRole.User, "Hello")], new AIChatOptions
+            {
+                Provider = "Azure",
+                ModelId = ModelName,
+                ResponseFormat = ChatResponseFormat.ForJsonSchema(data.RootElement, "response"),
+                MaxOutputTokens = 128,
+            });
 
         Assert.Equal("{\"answer\":\"ok\"}", response.Text);
-        Assert.Equal("actual-model", response.Model);
-        Assert.Equal("apim-1", response.ProviderRequestId);
-        Assert.Equal("stop", response.FinishReason);
-        Assert.Equal(8, response.Usage.InputTokens);
-        Assert.Equal(4, response.Usage.OutputTokens);
-        Assert.Equal(12, response.Usage.TotalTokens);
+        Assert.Equal("actual-model", response.ModelId);
+        Assert.Equal("apim-1", response.AdditionalProperties![AIChatMetadata.ProviderRequestId]);
+        Assert.Equal("stop", response.FinishReason?.Value);
+        Assert.Equal(8, response.Usage!.InputTokenCount);
+        Assert.Equal(4, response.Usage!.OutputTokenCount);
+        Assert.Equal(12, response.Usage!.TotalTokenCount);
     }
 
     [Fact]
@@ -88,21 +89,21 @@ public sealed class AzureResponsesChatTests
         });
         using var services = BuildServices(handler);
 
-        var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest());
-        var chunks = new List<AIChatStreamChunk>();
+        var stream = services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("Hello", CreateOptions());
+        var chunks = new List<ChatResponseUpdate>();
         await foreach (var chunk in stream)
         {
             chunks.Add(chunk);
         }
 
         Assert.Equal(2, chunks.Count);
-        Assert.Equal("partial", chunks[0].DeltaText);
-        Assert.False(chunks[0].IsFinal);
-        Assert.True(chunks[1].IsFinal);
-        Assert.Equal("length", chunks[1].FinishReason);
-        Assert.Equal(5, chunks[1].Usage!.TotalTokens);
-        Assert.Equal("actual-model", chunks[1].Model);
-        Assert.Equal("response-stream", chunks[1].ProviderRequestId);
+        Assert.Equal("partial", chunks[0].Text);
+        Assert.False(chunks[0].FinishReason.HasValue);
+        Assert.True(chunks[1].FinishReason.HasValue);
+        Assert.Equal("length", chunks[1].FinishReason?.Value);
+        Assert.Equal(5, chunks[1].Contents.OfType<UsageContent>().Single().Details.TotalTokenCount);
+        Assert.Equal("actual-model", chunks[1].ModelId);
+        Assert.Equal("response-stream", chunks[1].AdditionalProperties![AIChatMetadata.ProviderRequestId]);
     }
 
     [Theory]
@@ -114,10 +115,10 @@ public sealed class AzureResponsesChatTests
         using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(
             Event("""{"type":"response.output_text.delta","delta":"partial"}""") + suffix)));
         using var services = BuildServices(handler);
-        await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest()).GetAsyncEnumerator();
+        await using var stream = services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("Hello", CreateOptions()).GetAsyncEnumerator();
 
         Assert.True(await stream.MoveNextAsync());
-        Assert.Equal("partial", stream.Current.DeltaText);
+        Assert.Equal("partial", stream.Current.Text);
         var error = await Assert.ThrowsAsync<AIProviderException>(async () => { await stream.MoveNextAsync(); });
 
         Assert.Equal(errorCode, error.ErrorCode);
@@ -130,7 +131,7 @@ public sealed class AzureResponsesChatTests
         using var handler = new RecordingHandler((_, _) => Task.FromResult(JsonResponse("{")));
         using var services = BuildServices(handler);
         var failure = await Assert.ThrowsAsync<AIProviderException>(async () =>
-            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest()));
+            await services.GetRequiredService<IChatClient>().GetResponseAsync("Hello", CreateOptions()));
 
         Assert.Equal(AIErrorCodes.ResponseInvalid, failure.ErrorCode);
         Assert.Equal((int)HttpStatusCode.OK, failure.StatusCode);
@@ -146,7 +147,7 @@ public sealed class AzureResponsesChatTests
         using var services = BuildServices(handler);
 
         var error = await Assert.ThrowsAsync<AIContentSafetyException>(async () =>
-            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest()));
+            await services.GetRequiredService<IChatClient>().GetResponseAsync("Hello", CreateOptions()));
 
         Assert.Equal("refusal-1", error.ProviderRequestId);
     }
@@ -159,10 +160,7 @@ public sealed class AzureResponsesChatTests
         using var services = BuildServices(handler);
 
         var error = await Assert.ThrowsAsync<AIProviderException>(async () =>
-            await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest() with
-            {
-                ResponseFormat = AIChatResponseFormat.JsonObject
-            }));
+            await services.GetRequiredService<IChatClient>().GetResponseAsync("Hello", CreateOptions(ChatResponseFormat.Json)));
 
         Assert.Equal(AIErrorCodes.UnsupportedResponseFormat, error.ErrorCode);
         Assert.Equal(1, handler.Calls);
@@ -188,10 +186,7 @@ public sealed class AzureResponsesChatTests
             return JsonResponse("""{"status":"completed","output":[]}""");
         });
         using var services = BuildServices(handler);
-        await services.GetRequiredService<IAIChatClient>().GetResponseAsync(CreateRequest() with
-        {
-            ResponseFormat = json ? AIChatResponseFormat.JsonObject : AIChatResponseFormat.Text
-        });
+        await services.GetRequiredService<IChatClient>().GetResponseAsync("Hello", CreateOptions(json ? ChatResponseFormat.Json : ChatResponseFormat.Text));
         Assert.Equal(1, handler.Calls);
     }
 
@@ -206,14 +201,14 @@ public sealed class AzureResponsesChatTests
             """);
         using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(delta + completed)));
         using var services = BuildServices(handler);
-        var chunks = new List<AIChatStreamChunk>();
-        await foreach (var chunk in services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest()))
+        var chunks = new List<ChatResponseUpdate>();
+        await foreach (var chunk in services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("Hello", CreateOptions()))
         {
             chunks.Add(chunk);
         }
-        Assert.Equal("你好", string.Concat(chunks.Select(chunk => chunk.DeltaText)));
-        Assert.Equal("stop", Assert.Single(chunks, chunk => chunk.IsFinal).FinishReason);
-        Assert.Equal(3, chunks.Last().Usage!.TotalTokens);
+        Assert.Equal("你好", string.Concat(chunks.Select(chunk => chunk.Text)));
+        Assert.Equal("stop", Assert.Single(chunks, chunk => chunk.FinishReason.HasValue).FinishReason?.Value);
+        Assert.Equal(3, chunks.Last().Contents.OfType<UsageContent>().Single().Details.TotalTokenCount);
         Assert.Equal(1, handler.Calls);
     }
 
@@ -230,7 +225,7 @@ public sealed class AzureResponsesChatTests
     {
         using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(Event(frame))));
         using var services = BuildServices(handler);
-        await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest()).GetAsyncEnumerator();
+        await using var stream = services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("Hello", CreateOptions()).GetAsyncEnumerator();
         var error = await Assert.ThrowsAnyAsync<AIProviderException>(async () =>
         {
             await stream.MoveNextAsync();
@@ -245,7 +240,7 @@ public sealed class AzureResponsesChatTests
         var body = "data: {\"type\":\"response.output_text.delta\",\ndata: \"delta\":\"123456789012345678901234567890\"}\n\n";
         using var handler = new RecordingHandler((_, _) => Task.FromResult(SseResponse(body)));
         using var services = BuildServices(handler, maxLine: 60);
-        await using var stream = services.GetRequiredService<IAIChatClient>().StreamAsync(CreateRequest()).GetAsyncEnumerator();
+        await using var stream = services.GetRequiredService<IChatClient>().GetStreamingResponseAsync("Hello", CreateOptions()).GetAsyncEnumerator();
         var error = await Assert.ThrowsAsync<AIProviderException>(async () =>
         {
             await stream.MoveNextAsync();
@@ -254,11 +249,11 @@ public sealed class AzureResponsesChatTests
         Assert.Equal(1, handler.Calls);
     }
 
-    private static AIChatRequest CreateRequest() => new()
+    private static AIChatOptions CreateOptions(ChatResponseFormat? format = null) => new()
     {
+        ResponseFormat = format,
         Provider = "Azure",
-        Model = ModelName,
-        Messages = [new AIChatMessage("user", "Hello")],
+        ModelId = ModelName,
     };
 
     private static ServiceProvider BuildServices(RecordingHandler handler, int maxLine = 1024 * 1024)

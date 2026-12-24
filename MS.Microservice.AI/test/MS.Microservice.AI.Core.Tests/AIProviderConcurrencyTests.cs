@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,8 +93,8 @@ public sealed class AIProviderConcurrencyTests
         using var deadline = new CancellationTokenSource(TestTimeout);
         using var handler = new RecordingHandler(streamChat: true);
         using var container = CreateContainer(handler);
-        await using var stream = container.GetRequiredService<IAIChatClient>()
-            .StreamAsync(ChatRequest(), deadline.Token).GetAsyncEnumerator();
+        await using var stream = container.GetRequiredService<IChatClient>()
+            .GetStreamingResponseAsync("hello", ChatOptionsForTest(), deadline.Token).GetAsyncEnumerator();
         Assert.True(await stream.MoveNextAsync());
         var waiting = Invoke(container, "tts", deadline.Token);
         try
@@ -183,16 +184,16 @@ public sealed class AIProviderConcurrencyTests
         return options;
     }
 
-    private static AIChatRequest ChatRequest() => new()
+    private static AIChatOptions ChatOptionsForTest(TimeSpan? timeout = null) => new()
     {
         Provider = "openai",
-        Model = "test",
-        Messages = [new("user", "hello")]
+        ModelId = "test",
+        Timeout = timeout,
     };
 
     private static Task Invoke(IServiceProvider services, string capability, CancellationToken token) => capability switch
     {
-        "chat" => services.GetRequiredService<IAIChatClient>().GetResponseAsync(ChatRequest(), token).AsTask(),
+        "chat" => services.GetRequiredService<IChatClient>().GetResponseAsync("hello", ChatOptionsForTest(), token),
         "tts" => services.GetRequiredService<IAITtsClient>().SynthesizeAsync(new()
         {
             Provider = "OPENAI",

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -138,7 +139,7 @@ public sealed class PlanGeneratorClientTests
         await client.SendAsJsonAsync<WordImageVisualPlan>(
             "sys", "usr", "custom-model");
 
-        chatClient.LastRequest!.Model.Should().Be("custom-model");
+        chatClient.LastOptions!.ModelId.Should().Be("custom-model");
     }
 
     [Fact]
@@ -150,11 +151,11 @@ public sealed class PlanGeneratorClientTests
         await client.SendAsJsonAsync<WordImageVisualPlan>(
             "sys-prompt", "user-prompt", "model");
 
-        chatClient.LastRequest!.Messages.Should().HaveCount(2);
-        chatClient.LastRequest!.Messages[0].Role.Should().Be("system");
-        chatClient.LastRequest!.Messages[0].Content.Should().Be("sys-prompt");
-        chatClient.LastRequest!.Messages[1].Role.Should().Be("user");
-        chatClient.LastRequest!.Messages[1].Content.Should().Be("user-prompt");
+        chatClient.Messages.Should().HaveCount(2);
+        chatClient.Messages[0].Role.Value.Should().Be("system");
+        chatClient.Messages[0].Text.Should().Be("sys-prompt");
+        chatClient.Messages[1].Role.Value.Should().Be("user");
+        chatClient.Messages[1].Text.Should().Be("user-prompt");
     }
 
     [Fact]
@@ -164,12 +165,7 @@ public sealed class PlanGeneratorClientTests
             (_, ct) =>
             {
                 ct.ThrowIfCancellationRequested();
-                return new AIChatResponse
-                {
-                    Provider = "test",
-                    Model = "test",
-                    Text = "<Output>{}</Output>"
-                };
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant, "<Output>{}</Output>"));
             });
         var client = CreateClient(chatClient);
         using var cts = new CancellationTokenSource();
@@ -253,13 +249,8 @@ public sealed class PlanGeneratorClientTests
         string? capturedUserMessage = null;
         var chatClient = new FakeChatClient((req, _) =>
         {
-            capturedUserMessage = req.Messages[1].Content;
-            return new AIChatResponse
-            {
-                Provider = "test",
-                Model = "test",
-                Text = "<Output>{}</Output>"
-            };
+            capturedUserMessage = req[1].Text;
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "<Output>{}</Output>"));
         });
         var client = CreateClient(chatClient);
 
@@ -316,8 +307,8 @@ public sealed class PlanGeneratorClientTests
         await client.SendAsJsonAsync<WordImageVisualPlan>(
             "sys", "usr", model: null);
 
-        chatClient.LastRequest!.Scenario.Should().Be("TestScenario");
-        chatClient.LastRequest!.Model.Should().BeNull();
+        chatClient.LastOptions!.Scenario.Should().Be("TestScenario");
+        chatClient.LastOptions!.ModelId.Should().BeNull();
     }
 
     [Fact]
@@ -329,14 +320,14 @@ public sealed class PlanGeneratorClientTests
         await client.SendAsJsonAsync<WordImageVisualPlan>(
             "sys", "usr", "direct-model-override");
 
-        chatClient.LastRequest!.Model.Should().Be("direct-model-override");
+        chatClient.LastOptions!.ModelId.Should().Be("direct-model-override");
     }
 
     // ═══════════════════════════════════════════════════════════════
     // Test doubles
     // ═══════════════════════════════════════════════════════════════
 
-    private static PlanGeneratorClient CreateClient(IAIChatClient chatClient, string scenario = "test-scenario")
+    private static PlanGeneratorClient CreateClient(IChatClient chatClient, string scenario = "test-scenario")
     {
         return new PlanGeneratorClient(chatClient, NullLogger<PlanGeneratorClient>.Instance, scenario);
     }
@@ -347,7 +338,7 @@ public sealed class PlanGeneratorClientTests
     private sealed class TestablePlanGeneratorClient : PlanGeneratorClient
     {
         public TestablePlanGeneratorClient(
-            IAIChatClient chatClient, ILogger<PlanGeneratorClient> logger, string scenario = PlanGeneratorClient.DefaultScenario)
+            IChatClient chatClient, ILogger<PlanGeneratorClient> logger, string scenario = PlanGeneratorClient.DefaultScenario)
             : base(chatClient, logger, scenario) { }
 
         public string? ResolveModelPublic() => ResolveModel();
@@ -364,13 +355,14 @@ public sealed class PlanGeneratorClientTests
         }
     }
 
-    private sealed class FakeChatClient : IAIChatClient
+    private sealed class FakeChatClient : IChatClient
     {
         private readonly string? _staticResponse;
         private readonly Exception? _exception;
-        private readonly Func<AIChatRequest, CancellationToken, AIChatResponse>? _factory;
+        private readonly Func<IReadOnlyList<ChatMessage>, CancellationToken, ChatResponse>? _factory;
 
-        public AIChatRequest? LastRequest
+        public ChatMessage[] Messages { get; private set; } = [];
+        public AIChatOptions? LastOptions
         {
             get; private set;
         }
@@ -385,15 +377,16 @@ public sealed class PlanGeneratorClientTests
             _exception = exception;
         }
 
-        public FakeChatClient(Func<AIChatRequest, CancellationToken, AIChatResponse> factory)
+        public FakeChatClient(Func<IReadOnlyList<ChatMessage>, CancellationToken, ChatResponse> factory)
         {
             _factory = factory;
         }
 
-        public ValueTask<AIChatResponse> GetResponseAsync(
-            AIChatRequest request, CancellationToken cancellationToken = default)
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
-            LastRequest = request;
+            Messages = messages.ToArray();
+            LastOptions = options as AIChatOptions;
 
             if (_exception is not null)
             {
@@ -402,19 +395,20 @@ public sealed class PlanGeneratorClientTests
 
             if (_factory is not null)
             {
-                return ValueTask.FromResult(_factory(request, cancellationToken));
+                return Task.FromResult(_factory(Messages, cancellationToken));
             }
 
-            return ValueTask.FromResult(new AIChatResponse
-            {
-                Provider = "fake",
-                Model = request.Model ?? request.Scenario ?? "unknown",
-                Text = _staticResponse ?? string.Empty
-            });
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, _staticResponse ?? string.Empty)));
         }
 
-        public IAsyncEnumerable<AIChatStreamChunk> StreamAsync(
-            AIChatRequest request, CancellationToken cancellationToken = default)
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException("Streaming not used by PlanGeneratorClient");
     }
 }

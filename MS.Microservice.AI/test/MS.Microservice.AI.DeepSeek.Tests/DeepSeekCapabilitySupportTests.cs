@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using MS.Microservice.AI.Abstractions;
@@ -108,7 +109,7 @@ public sealed class DeepSeekCapabilitySupportTests
 
     private sealed class FakeModelResolver : IAIModelResolver
     {
-        public AIResolvedModel ResolveChatModel(AIChatRequest request) => throw new NotSupportedException();
+        public AIResolvedModel ResolveChatModel(AIChatOptions request) => throw new NotSupportedException();
 
         public AIResolvedModel ResolveTtsModel(AITtsRequest request) => new()
         {
@@ -131,12 +132,12 @@ public sealed class DeepSeekCapabilitySupportTests
     {
         public string Name => DeepSeekProviderDefaults.ProviderName;
 
-        public ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
+        public ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
 
-        public IAsyncEnumerable<AIChatStreamChunk> StreamAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

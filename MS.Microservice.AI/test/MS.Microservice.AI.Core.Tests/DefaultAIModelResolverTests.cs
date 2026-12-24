@@ -22,9 +22,8 @@ public sealed class DefaultAIModelResolverTests
 
         var resolver = new DefaultAIModelResolver(Options.Create(options));
 
-        var resolved = resolver.ResolveChatModel(new AIChatRequest
+        var resolved = resolver.ResolveChatModel(new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
             Scenario = "CustomerSupport",
         });
 
@@ -41,12 +40,11 @@ public sealed class DefaultAIModelResolverTests
     {
         var resolver = new DefaultAIModelResolver(Options.Create(CreateOptions()));
 
-        var resolved = resolver.ResolveChatModel(new AIChatRequest
+        var resolved = resolver.ResolveChatModel(new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
             Provider = "Qwen",
-            Model = "qwen-plus",
-            Temperature = 0.8,
+            ModelId = "qwen-plus",
+            Temperature = 0.8f,
             MaxOutputTokens = 128,
             Timeout = TimeSpan.FromSeconds(30),
         });
@@ -64,9 +62,8 @@ public sealed class DefaultAIModelResolverTests
     {
         var resolver = new DefaultAIModelResolver(Options.Create(CreateOptions()));
 
-        Action action = () => resolver.ResolveChatModel(new AIChatRequest
+        Action action = () => resolver.ResolveChatModel(new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
             Provider = "OpenAI",
         });
 
@@ -81,9 +78,8 @@ public sealed class DefaultAIModelResolverTests
         options.Models.Chat.Clear();
         var resolver = new DefaultAIModelResolver(Options.Create(options));
 
-        Action action = () => resolver.ResolveChatModel(new AIChatRequest
+        Action action = () => resolver.ResolveChatModel(new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
         });
 
         action.Should().Throw<AIConfigurationException>()

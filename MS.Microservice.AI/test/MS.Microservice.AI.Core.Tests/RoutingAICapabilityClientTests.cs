@@ -112,7 +112,7 @@ public sealed class RoutingAICapabilityClientTests
             _model = model;
         }
 
-        public AIResolvedModel ResolveChatModel(AIChatRequest request) => _model;
+        public AIResolvedModel ResolveChatModel(AIChatOptions request) => _model;
 
         public AIResolvedModel ResolveTtsModel(AITtsRequest request) => _model;
 

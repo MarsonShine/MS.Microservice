@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -125,10 +126,7 @@ public sealed class AIProductionReadinessTests
             new FakeProviderFactory(new FakeChatProvider()),
             Options.Create(new AIPayloadLimitOptions { MaxChatCharacters = 2 }));
 
-        Func<Task> action = async () => await client.GetResponseAsync(new AIChatRequest
-        {
-            Messages = [new AIChatMessage("user", "hello")],
-        });
+        Func<Task> action = async () => await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]);
 
         await action.Should().ThrowAsync<AIConfigurationException>().WithMessage("*configured limit*");
     }
@@ -143,12 +141,9 @@ public sealed class AIProductionReadinessTests
         services.AddSingleton<IAIChatProvider>(new FakeChatProvider());
 
         using var provider = services.BuildServiceProvider();
-        var client = provider.GetRequiredService<IAIChatClient>();
+        var client = provider.GetRequiredService<IChatClient>();
 
-        await client.GetResponseAsync(new AIChatRequest
-        {
-            Messages = [new AIChatMessage("user", "hello")],
-        });
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]);
 
         reporter.Records.Should().ContainSingle();
         var record = reporter.Records[0];
@@ -277,7 +272,7 @@ public sealed class AIProductionReadinessTests
             Timeout = TimeSpan.FromSeconds(10),
         };
 
-        public AIResolvedModel ResolveChatModel(AIChatRequest request) => Model;
+        public AIResolvedModel ResolveChatModel(AIChatOptions request) => Model;
         public AIResolvedModel ResolveTtsModel(AITtsRequest request) => Model;
         public AIResolvedModel ResolveAsrModel(AIAsrRequest request) => Model;
         public AIResolvedModel ResolveImageGenerationModel(AIImageGenerationRequest request) => Model;
@@ -297,21 +292,17 @@ public sealed class AIProductionReadinessTests
     {
         public string Name => "OpenAI";
 
-        public ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
+        public ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
         {
-            return ValueTask.FromResult(new AIChatResponse
-            {
-                Provider = Name,
-                Model = model.Model,
-                Text = "ok",
-                Usage = new AIUsage { InputTokens = 3, OutputTokens = 4, TotalTokens = 7 },
-            });
+            return ValueTask.FromResult(ChatResult.Response(Name, model.Model, null, null, "ok", "stop",
+                new UsageDetails { InputTokenCount = 3, OutputTokenCount = 4, TotalTokenCount = 7 }));
         }
 
-        public async IAsyncEnumerable<AIChatStreamChunk> StreamAsync(AIResolvedModel model, AIChatRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.Yield();
-            yield return new AIChatStreamChunk { IsFinal = true, Usage = new AIUsage { InputTokens = 1, OutputTokens = 1, TotalTokens = 2 } };
+            yield return ChatResult.Update(Name, model.Model, null, null, finish: "stop",
+                usage: new UsageDetails { InputTokenCount = 1, OutputTokenCount = 1, TotalTokenCount = 2 });
         }
     }
 

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -47,7 +48,7 @@ public static class AIServiceCollectionExtensions
         services.TryAddSingleton<AIProductionPipeline>();
         services.TryAddSingleton<IAIModelResolver, DefaultAIModelResolver>();
         services.TryAddSingleton<IAIProviderFactory, DefaultAIProviderFactory>();
-        services.TryAddSingleton<IAIChatClient, RoutingAIChatClient>();
+        services.TryAddSingleton<IChatClient, RoutingAIChatClient>();
         services.TryAddSingleton<IAITtsClient, RoutingAITtsClient>();
         services.TryAddSingleton<IAIAsrClient, RoutingAIAsrClient>();
         services.TryAddSingleton<IAIImageGenerationClient, RoutingAIImageGenerationClient>();

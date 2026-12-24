@@ -8,7 +8,7 @@ public interface IAIModelResolver
 {
     /// <summary>Resolves the model for a chat request.</summary>
     /// <exception cref="AIConfigurationException">No matching configuration found.</exception>
-    AIResolvedModel ResolveChatModel(AIChatRequest request);
+    AIResolvedModel ResolveChatModel(AIChatOptions request);
 
     /// <summary>Resolves the model for a text-to-speech request.</summary>
     /// <exception cref="AIConfigurationException">No matching configuration found.</exception>

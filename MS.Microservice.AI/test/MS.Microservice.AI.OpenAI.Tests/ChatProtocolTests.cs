@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -27,23 +28,16 @@ public sealed class ChatProtocolTests
         "data: {\"choices\":[{\"delta\":{}}]}\r\n\r\n" +
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\n" +
         "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":1,\"total_tokens\":3}}\r\n\r\n" + Done;
-    private static readonly AIChatRequest Request = new()
-    {
-        Messages = [new("system", "规则"), new("user", "题"), new("assistant", "答"), new("user", "续")],
-    };
+    private static ChatMessage[] Messages =>
+        [new(ChatRole.System, "规则"), new(ChatRole.User, "题"), new(ChatRole.Assistant, "答"), new(ChatRole.User, "续")];
 
-    private static void Register(AIBuilder builder) => builder.AddOpenAI();
-
-    private static Task<AIChatResponse> Complete(IServiceProvider services, AIChatRequest request,
+    private static Task<ChatResponse> Complete(IServiceProvider services, ChatOptions? options = null,
         CancellationToken token = default) =>
-        services.GetRequiredService<IAIChatClient>().GetResponseAsync(request, token).AsTask();
-
-    private static IAsyncEnumerable<AIChatStreamChunk> Stream(IServiceProvider services, AIChatRequest request,
-        CancellationToken token = default) =>
-        services.GetRequiredService<IAIChatClient>().StreamAsync(request, token);
+        services.GetRequiredService<IChatClient>().GetResponseAsync(Messages, options, token);
 
     private static ServiceProvider Host(Transport transport, bool custom = false, int retries = 0,
-        int? maxBytes = null, int? maxLine = null, int? timeout = null)
+        int? maxBytes = null, int? maxLine = null, int? timeout = null, string? temperature = null,
+        IAICostReporter? reporter = null, bool circuit = false)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -57,6 +51,10 @@ public sealed class ChatProtocolTests
             ["AI:Models:Chat:Exam:Provider"] = "OpenAI",
             ["AI:Models:Chat:Exam:Model"] = "scenario-model"
         };
+        if (temperature is not null)
+        {
+            settings["AI:Models:Chat:Default:Temperature"] = temperature;
+        }
         if (custom)
         {
             settings["AI:Providers:OpenAI:BaseAddress"] = "https://offline.invalid/proxy/v2";
@@ -76,7 +74,15 @@ public sealed class ChatProtocolTests
         }
 
         var services = new ServiceCollection();
-        Register(services.AddMicroserviceAI(new ConfigurationBuilder().AddInMemoryCollection(settings).Build()));
+        if (reporter is not null)
+        {
+            services.AddSingleton(reporter);
+            settings["AI:RateLimiting:Enabled"] = (!circuit).ToString();
+            settings["AI:RateLimiting:RequestsPerWindow"] = "1";
+            settings["AI:CircuitBreaker:Enabled"] = circuit.ToString();
+            settings["AI:CircuitBreaker:FailureThreshold"] = "1";
+        }
+        services.AddMicroserviceAI(new ConfigurationBuilder().AddInMemoryCollection(settings).Build()).AddOpenAI();
         services.AddHttpClient(OpenAIProviderDefaults.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => transport);
         return services.BuildServiceProvider();
@@ -92,17 +98,18 @@ public sealed class ChatProtocolTests
         var transport = new Transport();
         var custom = format != "text";
         using var host = Host(transport, custom);
-        var request = Request with
+        var request = new AIChatOptions
         {
-            Model = custom ? "override" : null,
-            Temperature = custom ? 0.3 : null,
-            TopP = custom ? 0.75 : null,
+            ModelId = custom ? "override" : null,
+            Temperature = custom ? 0.3f : null,
+            TopP = custom ? 0.75f : null,
             MaxOutputTokens = custom ? 128 : null,
+            Strict = format != "schema" || strict,
             ResponseFormat = format switch
             {
-                "json" => AIChatResponseFormat.JsonObject,
-                "schema" => AIChatResponseFormat.JsonSchema("answer", JsonSerializer.Deserialize<JsonElement>(Schema), strict),
-                _ => AIChatResponseFormat.Text
+                "json" => ChatResponseFormat.Json,
+                "schema" => ChatResponseFormat.ForJsonSchema(JsonSerializer.Deserialize<JsonElement>(Schema), "answer"),
+                _ => ChatResponseFormat.Text
             }
         };
 
@@ -131,9 +138,10 @@ public sealed class ChatProtocolTests
                 };
         }
         AssertRequest(transport, expected, custom);
-        Assert.Equal(("OpenAI", "actual", "好", "stop", "req-7"),
-            (result.Provider, result.Model, result.Text, result.FinishReason, result.ProviderRequestId));
-        Assert.Equal(new AIUsage { InputTokens = 2, OutputTokens = 1, TotalTokens = 3 }, result.Usage);
+        Assert.Equal(("actual", "好", "stop", "resp-9"), (result.ModelId, result.Text, result.FinishReason?.Value, result.ResponseId));
+        Assert.Equal("OpenAI", result.AdditionalProperties![AIChatMetadata.Provider]);
+        Assert.Equal("req-7", result.AdditionalProperties![AIChatMetadata.ProviderRequestId]);
+        Assert.Equal((2L, 1L, 3L), (result.Usage!.InputTokenCount, result.Usage.OutputTokenCount, result.Usage.TotalTokenCount));
     }
 
     [Theory]
@@ -144,10 +152,10 @@ public sealed class ChatProtocolTests
     {
         var transport = new Transport();
         using var host = Host(transport);
-        await Complete(host, Request with
+        await Complete(host, new AIChatOptions
         {
             Scenario = scenario,
-            Model = model
+            ModelId = model
         });
         AssertRequest(transport, ExpectedBody(expected));
     }
@@ -158,21 +166,21 @@ public sealed class ChatProtocolTests
         var transport = new Transport();
         using var host = Host(transport);
         var schema = JsonSerializer.Deserialize<JsonElement>(Schema);
-        Assert.Throws<ArgumentException>(() => AIChatResponseFormat.JsonSchema("", schema));
-        Assert.Throws<ArgumentException>(() => AIChatResponseFormat.JsonSchema("name", schema.GetProperty("required")));
-        await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, Request with { Provider = "OpenAI" }));
+        foreach (var format in new[] { ChatResponseFormat.ForJsonSchema(schema),
+            ChatResponseFormat.ForJsonSchema(schema.GetProperty("required"), "name") })
+        {
+            await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, new ChatOptions { ResponseFormat = format }));
+        }
+        await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, new AIChatOptions { Provider = "OpenAI" }));
         Assert.Empty(transport.Calls);
     }
 
     [Fact]
-    public async Task C02_SamplingPreservesDoublePrecisionAtUpperBoundary()
+    public async Task C02_ConfiguredSamplingPreservesDoublePrecisionAtUpperBoundary()
     {
         var transport = new Transport();
-        using var host = Host(transport);
-        await Complete(host, Request with
-        {
-            Temperature = 1.99999999
-        });
+        using var host = Host(transport, temperature: "1.99999999");
+        await Complete(host);
         var expected = ExpectedBody("default-model");
         expected["temperature"] = 1.99999999;
         AssertRequest(transport, expected);
@@ -183,20 +191,22 @@ public sealed class ChatProtocolTests
     {
         var transport = new Transport();
         using var host = Host(transport);
+        await Assert.ThrowsAsync<AIConfigurationException>(() => host.GetRequiredService<IChatClient>().GetResponseAsync(Array.Empty<ChatMessage>()));
         foreach (var invalid in new[]
         {
-            Request with { Messages = [] },
-            Request with { Temperature = 2 },
-            Request with { TopP = 0 },
-            Request with { MaxOutputTokens = -1 }
+            new AIChatOptions { Temperature = float.NaN },
+            new AIChatOptions { TopP = float.PositiveInfinity },
+            new AIChatOptions { Temperature = 2 },
+            new AIChatOptions { TopP = 0 },
+            new AIChatOptions { MaxOutputTokens = -1 }
         })
         {
             await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, invalid));
         }
         await Assert.ThrowsAsync<AIConfigurationException>(() =>
-            ReadStream(host, [], Request with
+            ReadStream(host, [], new AIChatOptions
             {
-                ResponseFormat = AIChatResponseFormat.JsonObject
+                ResponseFormat = ChatResponseFormat.Json
             }));
         Assert.Empty(transport.Calls);
     }
@@ -211,8 +221,11 @@ public sealed class ChatProtocolTests
             (total == 0 ? "}" : ",\"usage\":" + usage + "}");
         var transport = new Transport(_ => Json(200, body)) { RequestId = null };
         using var host = Host(transport);
-        var reply = await Complete(host, Request);
-        Assert.Equal(("resp-9", "length", total), (reply.ProviderRequestId, reply.FinishReason, reply.Usage.TotalTokens));
+        var reply = await Complete(host);
+        Assert.Equal("resp-9", reply.AdditionalProperties![AIChatMetadata.ProviderRequestId]);
+        Assert.Equal("resp-9", reply.ResponseId);
+        Assert.Equal(ChatFinishReason.Length, reply.FinishReason);
+        Assert.Equal(total == 0 ? (long?)null : total, reply.Usage?.TotalTokenCount);
         Assert.Single(transport.Calls);
         Assert.True(transport.Disposed);
     }
@@ -222,7 +235,7 @@ public sealed class ChatProtocolTests
     {
         var transport = new Transport(_ => Json(200, Success.Replace("\"total_tokens\":3", "\"total_tokens\":2147483648")));
         using var host = Host(transport, retries: 2);
-        await Assert.ThrowsAsync<JsonException>(() => Complete(host, Request));
+        await Assert.ThrowsAsync<JsonException>(() => Complete(host));
         Assert.Single(transport.Calls);
         Assert.True(transport.Disposed);
     }
@@ -238,7 +251,7 @@ public sealed class ChatProtocolTests
     {
         var transport = new Transport(_ => Json(200, json));
         using var host = Host(transport, retries: 2);
-        var error = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host, Request));
+        var error = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host));
         Assert.Equal((code, 200, "req-7", false), (error.ErrorCode, error.StatusCode, error.ProviderRequestId, error.IsTransient));
         Assert.DoesNotContain("partial", error.ToString());
         Assert.Single(transport.Calls);
@@ -269,7 +282,7 @@ public sealed class ChatProtocolTests
             return response;
         });
         using var host = Host(transport, retries: transient ? 0 : 2);
-        var error = await Assert.ThrowsAnyAsync<AIProviderException>(() => Complete(host, Request));
+        var error = await Assert.ThrowsAnyAsync<AIProviderException>(() => Complete(host));
         Assert.Equal((code, status, "req-7", transient), (error.ErrorCode, error.StatusCode, error.ProviderRequestId, error.IsTransient));
         if (status == 429)
         {
@@ -289,7 +302,7 @@ public sealed class ChatProtocolTests
     {
         var transport = new Transport(_ => Sse(StreamBody));
         using var host = Host(transport);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
         await ReadStream(host, chunks);
         var expected = ExpectedBody("default-model");
         expected["stream"] = true;
@@ -308,12 +321,12 @@ public sealed class ChatProtocolTests
     {
         var transport = new Transport(_ => Sse(body));
         using var host = Host(transport);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
         await ReadStream(host, chunks);
         var last = Assert.Single(chunks);
-        Assert.True(last.IsFinal);
-        Assert.Equal(reason, last.FinishReason);
-        Assert.Null(last.Usage);
+        Assert.True(last.FinishReason.HasValue);
+        Assert.Equal(reason, last.FinishReason?.Value);
+        Assert.Empty(last.Contents.OfType<UsageContent>());
         Assert.True(transport.Disposed);
     }
 
@@ -329,13 +342,13 @@ public sealed class ChatProtocolTests
     {
         var transport = new Transport(_ => Sse(body));
         using var host = Host(transport, retries: 2);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
         var error = await Assert.ThrowsAsync<AIProviderException>(() => ReadStream(host, chunks));
         Assert.Equal(code, error.ErrorCode);
         Assert.False(error.IsTransient);
         Assert.Equal("req-7", error.ProviderRequestId);
-        Assert.Equal(delivered, string.Concat(chunks.Select(c => c.DeltaText)));
-        Assert.DoesNotContain(chunks, c => c.IsFinal);
+        Assert.Equal(delivered, string.Concat(chunks.Select(c => c.Text)));
+        Assert.DoesNotContain(chunks, c => c.FinishReason.HasValue);
         Assert.Single(transport.Calls);
         Assert.True(transport.Disposed);
     }
@@ -368,17 +381,141 @@ public sealed class ChatProtocolTests
         using var host = Host(transport, retries: 2);
         if (status == 429)
         {
-            Assert.Equal("好", (await Complete(host, Request)).Text);
+            Assert.Equal("好", (await Complete(host)).Text);
         }
         else
         {
-            var failure = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host, Request));
+            var failure = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host));
             Assert.True(failure.IsTransient);
             Assert.Equal(503, failure.StatusCode);
         }
         Assert.Equal(count, transport.Calls.Count);
         Assert.All(transport.Calls, call => Assert.Equal(transport.Calls[0], call));
         Assert.True(transport.Disposed);
+    }
+
+    [Fact]
+    public async Task UnsupportedContentOrOptionsAreRejectedWithoutSending()
+    {
+        var transport = new Transport();
+        using var host = Host(transport);
+        foreach (var options in new ChatOptions[]
+        {
+            new() { Instructions = "system" },
+            new() { Tools = [AIFunctionFactory.Create(() => 1, "test")] },
+            new() { ConversationId = "untrusted" },
+            new() { AdditionalProperties = new() { ["endpoint"] = "https://other.invalid" } },
+            new() { RawRepresentationFactory = _ => throw new InvalidOperationException() },
+            new AIChatOptions { Strict = false }
+        })
+        {
+            await Assert.ThrowsAsync<AIConfigurationException>(() => Complete(host, options));
+        }
+        var client = host.GetRequiredService<IChatClient>();
+        foreach (var message in new ChatMessage[]
+        {
+            new(ChatRole.User, [new TextContent("a"), new TextContent("b")]),
+            new(ChatRole.User, [new UriContent(new Uri("https://media.invalid"), "image/png")]),
+            new(ChatRole.Tool, "result"),
+            new(ChatRole.User, "a") { AuthorName = "untrusted" }
+        })
+        {
+            await Assert.ThrowsAsync<AIConfigurationException>(() => client.GetResponseAsync([message]));
+        }
+        Assert.Empty(transport.Calls);
+    }
+
+    [Fact]
+    public async Task T01_T06_CallerCancellationBeforeDispatchNeverSends()
+    {
+        var transport = new Transport();
+        using var host = Host(transport, retries: 2);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Complete(host, token: cancellation.Token));
+        Assert.Empty(transport.Calls);
+    }
+
+    [Fact]
+    public async Task T04_T06_WaitingCallsUseIndependentInputSnapshots()
+    {
+        var stalled = new PausingStream();
+        var transport = new Transport(n => n == 1 ? new(HttpStatusCode.OK) { Content = new StreamContent(stalled) } : Json(200, Success));
+        using var host = Host(transport);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var stream = ReadStream(host, [], token: stop.Token);
+        await stalled.Started.Task.WaitAsync(deadline.Token);
+
+        var options = new ChatOptions { ModelId = "first", Temperature = 0.3f };
+        var messages = Messages;
+        var client = host.GetRequiredService<IChatClient>();
+        var waiting = client.GetResponseAsync(messages, options, deadline.Token);
+        options.ModelId = "second";
+        options.Temperature = null;
+        messages[1] = new ChatMessage(ChatRole.User, "changed");
+        Assert.Single(transport.Calls);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stream);
+        await waiting;
+        await client.GetResponseAsync(messages, options, deadline.Token);
+
+        Assert.Equal(3, transport.Calls.Count);
+        var first = JsonSerializer.Deserialize<JsonElement>(transport.Calls[1].Body);
+        var second = JsonSerializer.Deserialize<JsonElement>(transport.Calls[2].Body);
+        Assert.Equal("first", first.GetProperty("model").GetString());
+        Assert.Equal(0.3, first.GetProperty("temperature").GetDouble());
+        Assert.Equal("题", first.GetProperty("messages")[1].GetProperty("content").GetString());
+        Assert.Equal("second", second.GetProperty("model").GetString());
+        Assert.False(second.TryGetProperty("temperature", out _));
+        Assert.Equal("changed", second.GetProperty("messages")[1].GetProperty("content").GetString());
+        Assert.True(transport.Disposed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task T05_OneReportPerLogicalCallAndNoSendsAfterRejection(bool circuit)
+    {
+        var reporter = new FailingReporter();
+        var transport = new Transport(attempt =>
+        {
+            if (!circuit && attempt == 2)
+            {
+                return Json(200, Success);
+            }
+            var response = Json(circuit ? 503 : 429, "{}");
+            response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
+            return response;
+        });
+        using var host = Host(transport, retries: 2, reporter: reporter, circuit: circuit);
+        if (circuit)
+        {
+            var failure = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host));
+            Assert.Equal(503, failure.StatusCode);
+        }
+        else
+        {
+            Assert.Equal("好", (await Complete(host)).Text);
+        }
+        var denied = await Assert.ThrowsAnyAsync<AIProviderException>(() => Complete(host));
+        Assert.Equal(circuit ? AIErrorCodes.CircuitOpen : AIErrorCodes.RateLimited, denied.ErrorCode);
+        Assert.Equal(circuit ? 3 : 2, transport.Calls.Count);
+        var record = Assert.Single(reporter.Records);
+        Assert.Equal(("OpenAI", "default-model", !circuit, circuit ? 0 : 3),
+            (record.Provider, record.Model, record.Succeeded, record.TotalTokens));
+        Assert.True(transport.Disposed);
+    }
+
+    private sealed class FailingReporter : IAICostReporter
+    {
+        internal List<AICostRecord> Records { get; } = [];
+
+        public ValueTask ReportAsync(AICostRecord record, CancellationToken cancellationToken = default)
+        {
+            Records.Add(record);
+            throw new InvalidOperationException("offline reporter");
+        }
     }
 
     [Fact]
@@ -391,7 +528,7 @@ public sealed class ChatProtocolTests
             return response;
         });
         using var host = Host(transport);
-        var error = await Assert.ThrowsAsync<AIRateLimitException>(() => Complete(host, Request));
+        var error = await Assert.ThrowsAsync<AIRateLimitException>(() => Complete(host));
         Assert.InRange(error.RetryAfter!.Value, TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(5));
         Assert.Single(transport.Calls);
     }
@@ -415,12 +552,12 @@ public sealed class ChatProtocolTests
         using var host = Host(transport, retries: 2, maxBytes: Encoding.UTF8.GetByteCount(body) - (exact ? 0 : 1));
         if (exact && status == 200)
         {
-            Assert.Equal("好", (await Complete(host, Request)).Text);
+            Assert.Equal("好", (await Complete(host)).Text);
         }
         else
         {
             var error = await Assert.ThrowsAsync<AIProviderException>(() =>
-                streaming ? ReadStream(host, []) : Complete(host, Request));
+                streaming ? ReadStream(host, []) : Complete(host));
             Assert.Equal(exact ? AIErrorCodes.InvalidRequest : AIErrorCodes.ResponseInvalid, error.ErrorCode);
             Assert.False(error.IsTransient);
         }
@@ -439,7 +576,7 @@ public sealed class ChatProtocolTests
             var line = prefix.PadRight(Delta.Length + (over ? 1 : 0));
             var transport = new Transport(_ => Sse(line + "\r\n\r\n" + Done));
             using var host = Host(transport, maxLine: Delta.Length);
-            var chunks = new List<AIChatStreamChunk>();
+            var chunks = new List<ChatResponseUpdate>();
             if (over)
             {
                 var error = await Assert.ThrowsAsync<AIProviderException>(() => ReadStream(host, chunks));
@@ -449,7 +586,7 @@ public sealed class ChatProtocolTests
             else
             {
                 await ReadStream(host, chunks);
-                Assert.True(chunks.Last().IsFinal);
+                Assert.True(chunks.Last().FinishReason.HasValue);
             }
             Assert.True(transport.Disposed);
         }
@@ -477,14 +614,14 @@ public sealed class ChatProtocolTests
         }
         Assert.True(stalled.Disposed);
         Assert.Single(transport.Calls);
-        Assert.Equal("好", (await Complete(host, Request).WaitAsync(TimeSpan.FromSeconds(5))).Text);
+        Assert.Equal("好", (await Complete(host).WaitAsync(TimeSpan.FromSeconds(5))).Text);
         Assert.Equal(2, transport.Calls.Count);
     }
 
-    private static async Task ReadStream(IServiceProvider host, List<AIChatStreamChunk> chunks, AIChatRequest? request = null,
+    private static async Task ReadStream(IServiceProvider host, List<ChatResponseUpdate> chunks, ChatOptions? request = null,
         CancellationToken token = default)
     {
-        await foreach (var chunk in Stream(host, request ?? Request, token))
+        await foreach (var chunk in host.GetRequiredService<IChatClient>().GetStreamingResponseAsync(Messages, request, token))
         {
             chunks.Add(chunk);
         }
@@ -493,7 +630,7 @@ public sealed class ChatProtocolTests
     private static Dictionary<string, object> ExpectedBody(string model) => new()
     {
         ["model"] = model,
-        ["messages"] = Request.Messages.Select(m => new { role = m.Role, content = m.Content }),
+        ["messages"] = Messages.Select(m => new { role = m.Role.Value, content = m.Text }),
         ["stream"] = false
     };
 
@@ -510,21 +647,22 @@ public sealed class ChatProtocolTests
         Assert.True(transport.Disposed);
     }
 
-    private static void AssertCompleted(List<AIChatStreamChunk> chunks)
+    private static void AssertCompleted(List<ChatResponseUpdate> chunks)
     {
         Assert.Collection(chunks, text =>
         {
-            Assert.False(text.IsFinal);
-            Assert.Equal("好", text.DeltaText);
+            Assert.False(text.FinishReason.HasValue);
+            Assert.Equal("好", text.Text);
         }, last =>
         {
-            Assert.True(last.IsFinal);
-            Assert.Empty(last.DeltaText);
-            Assert.Equal("stop", last.FinishReason);
-            Assert.Equal(new AIUsage { InputTokens = 2, OutputTokens = 1, TotalTokens = 3 }, last.Usage);
+            Assert.True(last.FinishReason.HasValue);
+            Assert.Empty(last.Text);
+            Assert.Equal("stop", last.FinishReason?.Value);
+            var usage = Assert.Single(last.Contents.OfType<UsageContent>()).Details;
+            Assert.Equal((2L, 1L, 3L), (usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount));
         });
         Assert.All(chunks, chunk => Assert.Equal(("OpenAI", "default-model", "req-7"),
-            (chunk.Provider, chunk.Model, chunk.ProviderRequestId)));
+            (chunk.AdditionalProperties![AIChatMetadata.Provider] as string, chunk.ModelId, chunk.AdditionalProperties[AIChatMetadata.ProviderRequestId] as string)));
     }
 
     private static TrackedResponse Json(int status, string body) =>

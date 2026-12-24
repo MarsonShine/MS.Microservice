@@ -3,6 +3,8 @@
 Status: idle
 Task: none
 
+2026-12-24 T-20261224-MEAI-P1 已完成。Chat 入口和调用方已直接切换到 IChatClient，AI 全量 533 项、两组样例和架构 394 项通过。三个 AI 包有破坏性 API 变更。见[实施记录](validation/T-20261224-MEAI/summary.md)。
+
 2026-12-24 T-20261224-MEAI-P0 已完成。七包 API、旧调用方及 527 项测试通过，含 PostgreSQL 恢复 9 项。见[实施记录](validation/T-20261224-MEAI/summary.md)。
 
 2026-12-24 [Microsoft.Extensions.AI 改造设计](../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md) 已整理 P0～P5 和 25 条验收用例。尚未引入依赖或切换供应商，代码量收益待原型验证。

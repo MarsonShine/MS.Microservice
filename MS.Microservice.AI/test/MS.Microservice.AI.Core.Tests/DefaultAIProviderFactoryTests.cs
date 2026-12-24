@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using FluentAssertions;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.Core;
@@ -35,12 +36,12 @@ public sealed class DefaultAIProviderFactoryTests
             get;
         }
 
-        public ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
+        public ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
 
-        public IAsyncEnumerable<AIChatStreamChunk> StreamAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

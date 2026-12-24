@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -40,11 +41,11 @@ public sealed class AzureCloudChatRoutingTests
         }
 
         using var services = BuildServices(settings, handler);
-        var client = services.GetRequiredService<IAIChatClient>();
+        var client = services.GetRequiredService<IChatClient>();
 
-        var response = await client.GetResponseAsync(CreateRequest(model, 256));
+        var response = await client.GetResponseAsync("Hello", CreateOptions(model, 256));
 
-        Assert.Equal("Azure", response.Provider);
+        Assert.Equal("Azure", response.AdditionalProperties![AIChatMetadata.Provider]);
         Assert.Equal("Hello from Azure", response.Text);
         Assert.Equal(1, handler.RequestCount);
     }
@@ -60,10 +61,10 @@ public sealed class AzureCloudChatRoutingTests
 
         using var handler = new RecordingHandler();
         using var services = BuildServices(settings, handler);
-        var client = services.GetRequiredService<IAIChatClient>();
+        var client = services.GetRequiredService<IChatClient>();
 
         var error = await Assert.ThrowsAsync<AIConfigurationException>(async () =>
-            await client.GetResponseAsync(CreateRequest("legacy-only")));
+            await client.GetResponseAsync("Hello", CreateOptions("legacy-only")));
 
         Assert.Contains("legacy-only", error.Message);
         Assert.Equal(0, handler.RequestCount);
@@ -100,12 +101,11 @@ public sealed class AzureCloudChatRoutingTests
         [Chat + ":Models:DeepSeek-V4.1-Flash-1017:Deployment"] = "deepseek-deployment",
     };
 
-    private static AIChatRequest CreateRequest(string model, int? maxOutputTokens = null) => new()
+    private static AIChatOptions CreateOptions(string model, int? maxOutputTokens = null) => new()
     {
         Provider = "Azure",
-        Model = model,
+        ModelId = model,
         MaxOutputTokens = maxOutputTokens,
-        Messages = [new AIChatMessage("user", "Hello")],
     };
 
     private static ServiceProvider BuildServices(Dictionary<string, string?> settings, RecordingHandler handler)

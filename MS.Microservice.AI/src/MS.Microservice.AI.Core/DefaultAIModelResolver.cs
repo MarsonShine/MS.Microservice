@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Options;
 using MS.Microservice.AI.Abstractions;
 
@@ -13,13 +14,13 @@ public sealed class DefaultAIModelResolver : IAIModelResolver
         _options = options;
     }
 
-    public AIResolvedModel ResolveChatModel(AIChatRequest request)
+    public AIResolvedModel ResolveChatModel(AIChatOptions request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var options = _options.Value;
         var explicitProvider = request.Provider?.Trim();
-        var explicitModel = request.Model?.Trim();
+        var explicitModel = request.ModelId?.Trim();
 
         if (explicitProvider is not null && explicitModel is null)
         {
@@ -68,13 +69,18 @@ public sealed class DefaultAIModelResolver : IAIModelResolver
             Provider = providerName,
             Model = modelName,
             Scenario = scenario ?? DefaultScenario,
-            Temperature = request.Temperature ?? configuredModel?.Temperature,
-            TopP = request.TopP ?? configuredModel?.TopP,
+            Temperature = ToWireValue(request.Temperature) ?? configuredModel?.Temperature,
+            TopP = ToWireValue(request.TopP) ?? configuredModel?.TopP,
             MaxOutputTokens = request.MaxOutputTokens ?? configuredModel?.MaxOutputTokens,
             Timeout = request.Timeout ?? TimeSpan.FromSeconds(configuredModel?.TimeoutSeconds ?? providerOptions.TimeoutSeconds),
             MaxRetryAttempts = configuredModel?.MaxRetryAttempts ?? providerOptions.MaxRetryAttempts,
         };
     }
+
+    // 先取单精度的最短往返表示，避免把 0.3f 扩成 0.30000001192092896 发给供应商。
+    private static double? ToWireValue(float? value) => value is { } number
+        ? double.Parse(number.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
+        : null;
 
     public AIResolvedModel ResolveTtsModel(AITtsRequest request)
     {

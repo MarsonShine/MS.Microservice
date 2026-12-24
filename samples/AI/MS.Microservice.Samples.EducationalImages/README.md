@@ -57,7 +57,7 @@ flowchart TD
 |---|---|---|
 | **编排层** | `ImageGenerationOrchestrator` | 一站式：文本 → prompt → 图片（教育图片应用层） |
 | **Prompt 层** | `WordImagePromptPipeline` | LLM 视觉规划 + prompt 构建 |
-| **Chat 路由** | `IAIChatClient` → `RoutingAIChatClient` | 通过 scenario `ImagePromptPlanning` 解析 LLM 模型 |
+| **Chat 路由** | `IChatClient` → `RoutingAIChatClient` | 通过 scenario `ImagePromptPlanning` 解析 LLM 模型 |
 | **Image 路由** | `IAIImageGenerationClient` → `RoutingAIImageGenerationClient` | 通过 scenario `Default` 解析生图模型 |
 | **参考图编辑** | `IReferenceImageEditClient` → provider adapter | 参考图编辑需 provider adapter（当前由 Qwen 提供） |
 | **Provider 层** | `OpenAICompatibleImageGenerationProviderBase` | 调用 `/v1/images/generations` API |
@@ -288,7 +288,7 @@ var results = await batchOrchestrator.GenerateBatchAsync(rows);
 
 ### 1. 为什么使用 Scenario 而非硬编码 Model
 
-`PlanGeneratorClient` 通过 `AIChatRequest.Scenario` 触发框架的 `IAIModelResolver` 模型解析，而非硬编码模型名。这意味着：
+`PlanGeneratorClient` 通过 `AIChatOptions.Scenario` 触发框架的 `IAIModelResolver` 模型解析，而非硬编码模型名。这意味着：
 
 - 与框架其他 capability（Chat, TTS, ImageGeneration）使用**同一配置模式**
 - 模型切换只需修改 `appsettings.json`，无需重新编译
@@ -450,7 +450,8 @@ flowchart TD
 | 包 | 用途 |
 |---|---|
 | `Microsoft.Extensions.Logging.Abstractions` | 日志 |
-| `MS.Microservice.AI.Abstractions` | `IAIChatClient`, `IAIImageGenerationClient`, `AIImageGenerationRequest`, etc. |
+| `Microsoft.Extensions.AI.Abstractions` | `IChatClient`, `ChatMessage`, `ChatOptions` |
+| `MS.Microservice.AI.Abstractions` | `AIChatOptions`, `IAIImageGenerationClient`, `AIImageGenerationRequest`, etc. |
 | `MS.Microservice.AI.Core` | `RoutingAIChatClient`, `RoutingAIImageGenerationClient`, `IAIModelResolver` |
 
 `IPlanGeneratorClient` 的默认实现 `PlanGeneratorClient` 已内置在 Core 项目中。宿主项目无需额外提供实现。

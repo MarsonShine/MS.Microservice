@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
@@ -74,9 +75,11 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
     protected virtual OpenAICompatibleRequestTarget ResolveTarget(AIResolvedModel model, string relativePath)
         => new(new Uri(new Uri(GetBaseAddress()), relativePath), model.Model, _providerOptions.ApiKey);
 
-    public async ValueTask<AIChatResponse> GetResponseAsync(AIResolvedModel model, AIChatRequest request, CancellationToken cancellationToken = default)
+    public async ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(request);
 
         using var lease = await _concurrencyGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
@@ -86,8 +89,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         try
         {
             var response = await SendWithRetryAsync(
-                    model,
-                    request,
+                    model, messages, request,
                     isStreaming: false,
                     async (httpClient, httpRequest, requestCancellationToken) =>
                     {
@@ -114,10 +116,12 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         }
     }
 
-    public async IAsyncEnumerable<AIChatStreamChunk> StreamAsync(AIResolvedModel model, AIChatRequest request,
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(request);
         using var lease = await _concurrencyGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
         var startedAt = TimeProvider.GetTimestamp();
@@ -130,7 +134,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         {
             try
             {
-                stream = await SendWithRetryAsync(model, request, true, async (client, message, token) =>
+                stream = await SendWithRetryAsync(model, messages, request, true, async (client, message, token) =>
                 {
                     var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                     return await EnsureStreamingResponseAsync(response, model, request, token).ConfigureAwait(false);
@@ -174,7 +178,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         }
     }
 
-    private AITimeoutException StreamTimeout(AIResolvedModel model, AIChatRequest request, Exception exception)
+    private AITimeoutException StreamTimeout(AIResolvedModel model, AIChatOptions request, Exception exception)
         => new($"AI provider '{Name}' stream timed out.", provider: Name, model: model.Model,
             scenario: model.Scenario, requestId: request.RequestId, innerException: exception);
     [LoggerMessage(
@@ -183,11 +187,11 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         Message = "AI provider {Provider} chat stream completed in {ElapsedMilliseconds}ms for model {Model}.")]
     private static partial void ChatCompleted(ILogger logger, string provider, double elapsedMilliseconds, string model);
 
-    protected virtual void CustomizeRequest(OpenAICompatibleChatCompletionRequest payload, AIChatRequest request, AIResolvedModel model)
+    protected virtual void CustomizeRequest(OpenAICompatibleChatCompletionRequest payload, AIChatOptions request, AIResolvedModel model)
     {
     }
 
-    private Activity? StartActivity(AIResolvedModel model, AIChatRequest request, bool isStreaming)
+    private Activity? StartActivity(AIResolvedModel model, AIChatOptions request, bool isStreaming)
     {
         var activity = AIActivitySource.Instance.StartActivity("ai.chat", ActivityKind.Client);
         if (activity is null)
@@ -204,31 +208,33 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         return activity;
     }
 
-    private Task<TResult> SendWithRetryAsync<TResult>(AIResolvedModel model, AIChatRequest request, bool isStreaming,
+    private Task<TResult> SendWithRetryAsync<TResult>(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions request, bool isStreaming,
         Func<HttpClient, HttpRequestMessage, CancellationToken, Task<TResult>> sendAsync, CancellationToken cancellationToken)
         => AIHttpExecution.ExecuteAsync(Name, AICapability.Chat, model, request.RequestId, TimeProvider, async token =>
         {
             var client = _httpClientFactory.CreateClient(HttpClientName);
-            using var message = CreateHttpRequestMessage(model, request, isStreaming);
+            using var message = CreateHttpRequestMessage(model, messages, request, isStreaming);
             return await sendAsync(client, message, token).ConfigureAwait(false);
         }, cancellationToken);
-    private HttpRequestMessage CreateHttpRequestMessage(AIResolvedModel model, AIChatRequest request, bool isStreaming)
+    private HttpRequestMessage CreateHttpRequestMessage(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions request, bool isStreaming)
     {
         var target = ResolveTarget(model, RelativeChatCompletionsPath);
         var payload = new OpenAICompatibleChatCompletionRequest
         {
             Model = target.Model,
-            Messages = request.Messages.Select(message => new OpenAICompatibleChatMessage
+            Messages = messages.Select(message => new OpenAICompatibleChatMessage
             {
-                Role = message.Role,
-                Content = message.Content,
+                Role = message.Role.Value,
+                Content = message.Text,
             }).ToList(),
             Temperature = model.Temperature,
             TopP = model.TopP,
             MaxTokens = model.MaxOutputTokens,
             Stream = isStreaming,
             StreamOptions = isStreaming ? new OpenAICompatibleStreamOptions { IncludeUsage = true } : null,
-            ResponseFormat = MapResponseFormat(request.ResponseFormat),
+            ResponseFormat = MapResponseFormat(request.ResponseFormat, request.Strict),
         };
 
         CustomizeRequest(payload, request, model);
@@ -238,33 +244,33 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         return requestMessage;
     }
 
-    private static OpenAICompatibleResponseFormat? MapResponseFormat(AIChatResponseFormat? format)
+    private static OpenAICompatibleResponseFormat? MapResponseFormat(ChatResponseFormat? format, bool strict)
     {
-        return format?.Kind switch
+        return format switch
         {
-            null or AIChatResponseFormatKind.Text => null,
-            AIChatResponseFormatKind.JsonObject => new OpenAICompatibleResponseFormat
+            null or ChatResponseFormatText => null,
+            ChatResponseFormatJson { Schema: null } => new OpenAICompatibleResponseFormat
             {
                 Type = "json_object",
             },
-            AIChatResponseFormatKind.JsonSchema => new OpenAICompatibleResponseFormat
+            ChatResponseFormatJson json => new OpenAICompatibleResponseFormat
             {
                 Type = "json_schema",
                 JsonSchema = new OpenAICompatibleJsonSchema
                 {
-                    Name = format.SchemaName!,
-                    Strict = format.Strict,
-                    Schema = format.Schema!.Value,
+                    Name = json.SchemaName!,
+                    Strict = strict,
+                    Schema = json.Schema!.Value,
                 },
             },
-            _ => throw new AIConfigurationException($"Unsupported chat response format '{format.Kind}'."),
+            _ => throw new AIConfigurationException($"Unsupported chat response format '{format}'."),
         };
     }
 
-    private async Task<AIChatResponse> ParseChatCompletionResponseAsync(
+    private async Task<ChatResponse> ParseChatCompletionResponseAsync(
         HttpResponseMessage httpResponse,
         AIResolvedModel model,
-        AIChatRequest request,
+        AIChatOptions request,
         CancellationToken cancellationToken)
     {
         if (!httpResponse.IsSuccessStatusCode)
@@ -298,21 +304,14 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                 statusCode: (int)httpResponse.StatusCode);
         }
 
-        return new AIChatResponse
-        {
-            Provider = Name,
-            Model = envelope.Model ?? model.Model,
-            Text = choice.Message?.Content ?? string.Empty,
-            FinishReason = choice.FinishReason,
-            Usage = MapUsage(envelope.Usage),
-            ProviderRequestId = providerRequestId,
-        };
+        return ChatResult.Response(Name, envelope.Model ?? model.Model, providerRequestId, envelope.Id,
+            choice.Message?.Content ?? string.Empty, choice.FinishReason, MapUsage(envelope.Usage));
     }
 
     private async Task<StreamingResponse> EnsureStreamingResponseAsync(
         HttpResponseMessage httpResponse,
         AIResolvedModel model,
-        AIChatRequest request,
+        AIChatOptions request,
         CancellationToken cancellationToken)
     {
         if (!httpResponse.IsSuccessStatusCode)
@@ -328,10 +327,10 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         return new StreamingResponse(httpResponse, GetProviderRequestId(httpResponse));
     }
 
-    private async IAsyncEnumerable<AIChatStreamChunk> ParseStreamAsync(
+    private async IAsyncEnumerable<ChatResponseUpdate> ParseStreamAsync(
         StreamingResponse streamingResponse,
         AIResolvedModel model,
-        AIChatRequest request,
+        AIChatOptions request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var httpResponse = streamingResponse.Response;
@@ -340,7 +339,8 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         var lines = new AIResponseReader.BoundedLineReader(reader, _providerOptions.MaxStreamLineCharacters);
 
         var sawDone = false;
-        AIUsage? usage = null;
+        UsageDetails? usage = null;
+        string? responseId = null;
         string? finishReason = null;
         var providerRequestId = streamingResponse.ProviderRequestId;
         var resolvedModelName = model.Model;
@@ -383,6 +383,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                     scenario: model.Scenario,
                     requestId: request.RequestId,
                     providerRequestId: providerRequestId);
+            responseId ??= envelope.Id;
             providerRequestId ??= envelope.Id;
             resolvedModelName = envelope.Model ?? resolvedModelName;
             usage = envelope.Usage is null ? usage : MapUsage(envelope.Usage);
@@ -401,13 +402,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                 continue;
             }
 
-            yield return new AIChatStreamChunk
-            {
-                DeltaText = deltaText,
-                Provider = Name,
-                Model = resolvedModelName,
-                ProviderRequestId = providerRequestId,
-            };
+            yield return ChatResult.Update(Name, resolvedModelName, providerRequestId, responseId, text: deltaText);
         }
 
         if (!sawDone && string.IsNullOrWhiteSpace(finishReason))
@@ -417,19 +412,12 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                         requestId: request.RequestId, providerRequestId: providerRequestId);
         }
 
-        yield return new AIChatStreamChunk
-        {
-            IsFinal = true,
-            FinishReason = finishReason ?? "stop",
-            Usage = usage,
-            Provider = Name,
-            Model = resolvedModelName,
-            ProviderRequestId = providerRequestId,
-        };
+        yield return ChatResult.Update(Name, resolvedModelName, providerRequestId, responseId,
+            finish: finishReason ?? "stop", usage: usage);
     }
 
     private OpenAICompatibleChoice? ReadChoice(OpenAICompatibleChatCompletionEnvelope envelope, AIResolvedModel model,
-        AIChatRequest request, HttpStatusCode statusCode, string? providerRequestId)
+        AIChatOptions request, HttpStatusCode statusCode, string? providerRequestId)
     {
         var choices = envelope.Choices;
         var choice = choices is { Count: > 0 } ? choices[0] : null;
@@ -451,7 +439,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
     }
 
     private Task<AIProviderException> CreateProviderExceptionAsync(HttpResponseMessage response, AIResolvedModel model,
-        AIChatRequest request, CancellationToken cancellationToken)
+        AIChatOptions request, CancellationToken cancellationToken)
         => AIProviderErrors.CreateAsync(Name, response, AICapability.Chat, model, request.RequestId, cancellationToken);
     private string GetBaseAddress()
     {
@@ -462,15 +450,15 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         return baseAddress.EndsWith('/') ? baseAddress : $"{baseAddress}/";
     }
 
-    private static AIUsage MapUsage(OpenAICompatibleUsage? usage)
+    private static UsageDetails? MapUsage(OpenAICompatibleUsage? usage)
     {
         return usage is null
-            ? AIUsage.Zero
-            : new AIUsage
+            ? null
+            : new UsageDetails
             {
-                InputTokens = usage.PromptTokens,
-                OutputTokens = usage.CompletionTokens,
-                TotalTokens = usage.TotalTokens,
+                InputTokenCount = usage.PromptTokens,
+                OutputTokenCount = usage.CompletionTokens,
+                TotalTokenCount = usage.TotalTokens,
             };
     }
 

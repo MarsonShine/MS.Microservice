@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text.Json;
 using MS.Microservice.AI.Abstractions;
@@ -71,26 +72,22 @@ public sealed class ChatModelGateway : IModelGateway
             return new ModelReply(null, ModelFailure.InputTooLarge) { WasSent = false };
         }
 
-        var request = new AIChatRequest
+        ChatMessage[] messages = [new(ChatRole.System, instructions), new(ChatRole.User, data)];
+        var options = new AIChatOptions
         {
-            Scenario = model.Scenario,
-            Provider = model.Provider,
-            Model = model.Model,
-            MaxOutputTokens = model.MaxOutputTokens,
-            Messages = [new AIChatMessage("system", instructions), new AIChatMessage("user", data)],
             ResponseFormat = input.Format switch
             {
-                ModelFormat.Schema => AIChatResponseFormat.JsonSchema("agent_action", ModelProposal.Schema),
-                ModelFormat.Json => AIChatResponseFormat.JsonObject,
-                ModelFormat.Text => AIChatResponseFormat.Text,
+                ModelFormat.Schema => ChatResponseFormat.ForJsonSchema(ModelProposal.Schema, "agent_action"),
+                ModelFormat.Json => ChatResponseFormat.Json,
+                ModelFormat.Text => ChatResponseFormat.Text,
                 _ => throw new ArgumentOutOfRangeException(nameof(input))
             }
         };
 
-        AIChatResponse reply;
+        ChatResponse reply;
         try
         {
-            reply = await provider.GetResponseAsync(model, request, cancellationToken).ConfigureAwait(false);
+            reply = await provider.GetResponseAsync(model, messages, options, cancellationToken).ConfigureAwait(false);
         }
         catch (JsonException error)
         {
@@ -112,24 +109,29 @@ public sealed class ChatModelGateway : IModelGateway
         }
 
         var proposal = ModelProposal.Parse(reply.Text);
-        var usage = reply.Usage;
-        // 有些服务用零表示没有提供用量。输入和输出都大于零，且两者之和等于总数时，才按这份记录计费。
-        var known = usage.InputTokens > 0 && usage.OutputTokens > 0 &&
-            (long)usage.InputTokens + usage.OutputTokens == usage.TotalTokens;
+        // 缺失用量不能据以退费。只有完整且一致的计数才能写入内核的 Int32 预算。
+        var inputTokens = reply.Usage?.InputTokenCount;
+        var outputTokens = reply.Usage?.OutputTokenCount;
+        var totalTokens = reply.Usage?.TotalTokenCount;
+        if (inputTokens is > int.MaxValue or < 0 || outputTokens is > int.MaxValue or < 0 || totalTokens is > int.MaxValue or < 0)
+        {
+            return new ModelReply(null, ModelFailure.InvalidUsage) { WasSent = true };
+        }
+        var known = inputTokens is > 0 && outputTokens is > 0 && inputTokens + outputTokens == totalTokens;
         decimal? cost;
         try
         {
             cost = known && pricing is not null
-                ? usage.InputTokens * pricing.InputPrice + usage.OutputTokens * pricing.OutputPrice
+                ? inputTokens * pricing.InputPrice + outputTokens * pricing.OutputPrice
                 : null;
         }
         catch (OverflowException)
         {
-            return new ModelReply(null, ModelFailure.InvalidUsage, usage.TotalTokens) { WasSent = true };
+            return new ModelReply(null, ModelFailure.InvalidUsage, (int?)totalTokens) { WasSent = true };
         }
 
         return new ModelReply(proposal, proposal is null ? ModelFailure.InvalidOutput : null,
-            known ? usage.TotalTokens : null, cost)
+            known ? (int?)totalTokens : null, cost)
         {
             WasSent = true
         };

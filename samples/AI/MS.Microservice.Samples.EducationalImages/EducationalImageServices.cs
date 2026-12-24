@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using MS.Microservice.AI.Abstractions;
@@ -17,7 +18,7 @@ public static class EducationalImageServices
     /// Registers the word-image prompt generation pipeline, the end-to-end
     /// <see cref="ImageGenerationOrchestrator"/>, and the scene grouping agent.
     /// Requires <c>AddMicroserviceAI</c> to have been called first (provides
-    /// <see cref="IAIChatClient"/> and <see cref="IAIImageGenerationClient"/>).
+    /// <see cref="IChatClient"/> and <see cref="IAIImageGenerationClient"/>).
     /// </summary>
     /// <param name="services">The application service collection.</param>
     /// <param name="scenario">
@@ -54,7 +55,7 @@ public static class EducationalImageServices
     {
         services.TryAddSingleton<IPlanGeneratorClient>(sp =>
             new PlanGeneratorClient(
-                sp.GetRequiredService<IAIChatClient>(),
+                sp.GetRequiredService<IChatClient>(),
                 sp.GetRequiredService<ILogger<PlanGeneratorClient>>(),
                 scenario ?? PlanGeneratorClient.DefaultScenario));
 

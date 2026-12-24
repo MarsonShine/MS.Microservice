@@ -32,23 +32,21 @@ dotnet run --project samples/Lab/MS.Microservice.Lab.Azure -c Release -- "$env:U
 | `AI:Models:Chat:Assistant:Model` | `gpt-6.1-sol` | 引用 `AzureCloud.CHAT.Models` 的键。该条目指向 `east2` 上的部署。 |
 | `AI:Models:Chat:Assistant:MaxOutputTokens` | `384` | 提供默认输出上限，与直接指定模型的示例相同。 |
 
-给同一组 `messages` 发起请求时，直接调用在 C# 里写出三个值。场景调用把这三个值交给配置。两种写法使用同一个 `IAIChatClient`。[调用代码](AzureLabScenario.cs)
+给同一组 `messages` 发起请求时，直接调用在 C# 里写出三个值。场景调用把这三个值交给配置。两种写法使用同一个 `IChatClient`。[调用代码](AzureLabScenario.cs)
 
 ```csharp
 // 直接调用
-await chat.GetResponseAsync(new AIChatRequest
+await chat.GetResponseAsync(messages, new AIChatOptions
 {
     Provider = "Azure",
-    Model = "gpt-6.1-sol",
+    ModelId = "gpt-6.1-sol",
     MaxOutputTokens = 384,
-    Messages = messages,
 }, cancellationToken);
 
 // 按场景调用
-await chat.GetResponseAsync(new AIChatRequest
+await chat.GetResponseAsync(messages, new AIChatOptions
 {
     Scenario = "Assistant",
-    Messages = messages,
 }, cancellationToken);
 ```
 

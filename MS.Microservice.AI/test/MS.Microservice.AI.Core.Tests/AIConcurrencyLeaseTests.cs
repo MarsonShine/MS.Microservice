@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -9,7 +10,7 @@ public sealed class AIConcurrencyLeaseTests
 {
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(5);
     private static readonly AIResolvedModel Model = new() { Provider = "test", Model = "test" };
-    private static readonly AIChatRequest Request = new() { Messages = [] };
+    private static readonly AIChatOptions OptionsForChat = new();
     private const string ChatJson = """{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}""";
     private const string StreamText = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
 
@@ -34,18 +35,18 @@ public sealed class AIConcurrencyLeaseTests
             }
             else if (path == "chat")
             {
-                Assert.Equal("ok", (await chat.GetResponseAsync(Model, Request, token)).Text);
+                Assert.Equal("ok", (await chat.GetResponseAsync(Model, [], OptionsForChat, token)).Text);
             }
             else
             {
-                var chunks = new List<AIChatStreamChunk>();
-                await foreach (var chunk in chat.StreamAsync(Model, Request, token))
+                var chunks = new List<ChatResponseUpdate>();
+                await foreach (var chunk in chat.GetStreamingResponseAsync(Model, [], OptionsForChat, token))
                 {
                     chunks.Add(chunk);
                 }
 
-                Assert.Equal("ok", chunks[0].DeltaText);
-                Assert.True(chunks[^1].IsFinal);
+                Assert.Equal("ok", chunks[0].Text);
+                Assert.True(chunks[^1].FinishReason.HasValue);
             }
         }
 
@@ -66,12 +67,12 @@ public sealed class AIConcurrencyLeaseTests
         using var client = new HttpClient(handler);
         var provider = new ChatProvider(new ClientFactory(client), TimeProvider.System);
         using var deadline = new CancellationTokenSource(TestTimeout);
-        var stream = provider.StreamAsync(Model, Request, deadline.Token).GetAsyncEnumerator();
+        var stream = provider.GetStreamingResponseAsync(Model, [], OptionsForChat, deadline.Token).GetAsyncEnumerator();
         Assert.True(await stream.MoveNextAsync());
 
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => stream.DisposeAsync().AsTask()));
 
-        Assert.Equal("ok", (await provider.GetResponseAsync(Model, Request, deadline.Token)).Text);
+        Assert.Equal("ok", (await provider.GetResponseAsync(Model, [], OptionsForChat, deadline.Token)).Text);
         Assert.Equal(2, handler.Calls);
     }
 
@@ -82,16 +83,16 @@ public sealed class AIConcurrencyLeaseTests
         using var client = new HttpClient(handler);
         var provider = new ChatProvider(new ClientFactory(client), TimeProvider.System);
         using var deadline = new CancellationTokenSource(TestTimeout);
-        await using var stream = provider.StreamAsync(Model, Request, deadline.Token).GetAsyncEnumerator();
+        await using var stream = provider.GetStreamingResponseAsync(Model, [], OptionsForChat, deadline.Token).GetAsyncEnumerator();
         Assert.True(await stream.MoveNextAsync());
 
         using var canceledWaiter = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-        var waiting = provider.GetResponseAsync(Model, Request, canceledWaiter.Token).AsTask();
+        var waiting = provider.GetResponseAsync(Model, [], OptionsForChat, canceledWaiter.Token).AsTask();
         Assert.False(waiting.IsCompleted);
         canceledWaiter.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
 
-        var next = provider.GetResponseAsync(Model, Request, deadline.Token).AsTask();
+        var next = provider.GetResponseAsync(Model, [], OptionsForChat, deadline.Token).AsTask();
         Assert.False(next.IsCompleted);
         Assert.Equal(1, handler.Calls);
 

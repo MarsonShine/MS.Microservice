@@ -99,7 +99,7 @@ Independent AI module family for MS.Microservice. It provides provider-neutral C
 
 | Package | Purpose |
 |---|---|
-| `MS.Microservice.AI.Abstractions` | Stable business-facing contracts such as `IAIChatClient`, `IAITtsClient`, `IAIAsrClient`, `IAIImageGenerationClient`, `IAIImageEditClient`, request/response DTOs, and unified exceptions. |
+| `MS.Microservice.AI.Abstractions` | Chat routing options and provider contracts built on `Microsoft.Extensions.AI.Abstractions`, plus `IAITtsClient`, `IAIAsrClient`, `IAIImageGenerationClient`, `IAIImageEditClient`, request/response DTOs, and unified exceptions. |
 | `MS.Microservice.AI.Core` | Options binding, model resolution, routing clients, DI entry point, shared resilience, OpenAI-compatible HTTP/SSE implementations for chat, audio, and image capabilities. Also includes **`Images/`** — educational flashcard image prompt planning, scene grouping, structured edit delta, and batch generation pipeline. |
 | `MS.Microservice.AI.QuestionGeneration` | Business-neutral question contracts and a bounded Draft → Validate → Review → Repair Harness, strict JSON Schema integration, Attempt auditing, budgets, repair allowlists, and pluggable question definitions. |
 | `MS.Microservice.AI.OpenAI` | OpenAI chat, TTS, ASR, image generation, and image edit provider registration and validation. |
@@ -174,7 +174,7 @@ The framework contains no fixed educational question codes or database projectio
 | DeepSeek | Yes | Yes, model-dependent | Requested with automatic fallback | No | No | No | No | No |
 | Qwen | Yes | Yes, model-dependent | Requested with automatic fallback | Yes | Yes | Yes | Yes | Yes |
 
-`AIChatRequest.ResponseFormat` supports `Text`, `JsonObject`, and `JsonSchema`. Structured formats are non-streaming only. A Provider must explicitly return `unsupported_response_format` before QuestionGeneration downgrades `JsonSchema → JsonObject → Text`; authentication, rate-limit, timeout, safety, and unrelated request errors never trigger format fallback.
+`ChatOptions.ResponseFormat` supports `ChatResponseFormat.Text`, `ChatResponseFormat.Json`, and `ChatResponseFormat.ForJsonSchema(schema, name)`. Structured formats are non-streaming only. A Provider must explicitly return `unsupported_response_format` before QuestionGeneration downgrades `JsonSchema → JsonObject → Text`. Authentication, rate-limit, timeout, safety, and unrelated request errors never trigger format fallback.
 
 > **架构说明**：
 > - `OpenAICompatible*ProviderBase` 是 provider HTTP 复用层（chat/completions, images/generations 等），不是参考图编辑通道。
@@ -182,9 +182,16 @@ The framework contains no fixed educational question codes or database projectio
 > - `AIImageEditRequest` 保持二进制编辑语义（inpainting / background removal），没有 `ReferenceImageUrl`。
 > - `MS.Microservice.Core` 是允许依赖的核心层。
 
+### Chat API migration
+
+This change requires consumers to recompile. Register providers as before and resolve `Microsoft.Extensions.AI.IChatClient`. If the host already registered one, that registration wins. Use `AIChatOptions` for a trusted provider, scenario, timeout, local request ID or `Strict = false` with a named schema. Set `ModelId` when choosing a provider. A scenario without a matching model falls back to `Default`. A single plain text part per message is supported. Tools, files, unsupported options and arbitrary provider properties fail before sending.
+
+Use `ChatResponse.ModelId`, `FinishReason?.Value` and nullable `Usage`. The response body ID is `ResponseId`. Read provider information from `AdditionalProperties` with `AIChatMetadata.Provider` and `AIChatMetadata.ProviderRequestId`. Read all updates from `GetStreamingResponseAsync` to receive trailing `UsageContent` and observe any late failure. Dispose the enumerator on early exit. Standard request sampling uses single precision. Configure the scenario for values requiring double precision.
+
 ### Quick Start
 
 ```csharp
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
@@ -201,16 +208,14 @@ services.AddMicroserviceAI(configuration)
     .AddQwen();
 
 using var provider = services.BuildServiceProvider();
-var chatClient = provider.GetRequiredService<IAIChatClient>();
+var chatClient = provider.GetRequiredService<IChatClient>();
 var ttsClient = provider.GetRequiredService<IAITtsClient>();
 var asrClient = provider.GetRequiredService<IAIAsrClient>();
 var imageClient = provider.GetRequiredService<IAIImageGenerationClient>();
 
-var response = await chatClient.GetResponseAsync(new AIChatRequest
-{
-    Messages = [new AIChatMessage("user", "Hello")],
-    Scenario = "Default",
-});
+var response = await chatClient.GetResponseAsync(
+    [new ChatMessage(ChatRole.User, "Hello")],
+    new AIChatOptions { Scenario = "Default" });
 
 var speech = await ttsClient.SynthesizeAsync(new AITtsRequest
 {

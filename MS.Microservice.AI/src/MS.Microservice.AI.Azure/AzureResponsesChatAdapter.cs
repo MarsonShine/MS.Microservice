@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -22,15 +23,15 @@ internal sealed class AzureResponsesChatAdapter(
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public async ValueTask<AIChatResponse> GetResponseAsync(OpenAICompatibleRequestTarget target, AIResolvedModel model,
-        AIChatRequest request, CancellationToken cancellationToken)
+    public async ValueTask<ChatResponse> GetResponseAsync(OpenAICompatibleRequestTarget target, AIResolvedModel model,
+        IReadOnlyList<ChatMessage> messages, AIChatOptions request, CancellationToken cancellationToken)
     {
         var registration = options.Value.Providers[Provider];
         using var lease = await concurrency.GetRequired(Provider).AcquireAsync(cancellationToken).ConfigureAwait(false);
         using var client = clients.CreateClient(AzureOptions.HttpClientName);
         return await AIHttpExecution.ExecuteAsync(Provider, AICapability.Chat, model, request.RequestId, clock, async token =>
         {
-            using var response = await SendAsync(client, target, registration, model, request, false, token).ConfigureAwait(false);
+            using var response = await SendAsync(client, target, registration, model, messages, request, false, token).ConfigureAwait(false);
             await AIResponseReader.BufferAsync(response, registration, Provider, AICapability.Chat,
                 model, request.RequestId, token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
@@ -54,8 +55,8 @@ internal sealed class AzureResponsesChatAdapter(
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    public async IAsyncEnumerable<AIChatStreamChunk> StreamAsync(OpenAICompatibleRequestTarget target, AIResolvedModel model,
-        AIChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(OpenAICompatibleRequestTarget target, AIResolvedModel model,
+        IReadOnlyList<ChatMessage> messages, AIChatOptions request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var registration = options.Value.Providers[Provider];
         using var lease = await concurrency.GetRequired(Provider).AcquireAsync(cancellationToken).ConfigureAwait(false);
@@ -88,7 +89,7 @@ internal sealed class AzureResponsesChatAdapter(
             {
                 return await AIHttpExecution.ExecuteAsync(Provider, AICapability.Chat, model, request.RequestId, clock, async token =>
                 {
-                    var result = await SendAsync(client, target, registration, model, request, true, token).ConfigureAwait(false);
+                    var result = await SendAsync(client, target, registration, model, messages, request, true, token).ConfigureAwait(false);
                     if (result.IsSuccessStatusCode)
                     {
                         return result;
@@ -111,18 +112,19 @@ internal sealed class AzureResponsesChatAdapter(
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, OpenAICompatibleRequestTarget target,
-        AIProviderRegistrationOptions registration, AIResolvedModel model, AIChatRequest request, bool streaming, CancellationToken token)
+        AIProviderRegistrationOptions registration, AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
+        AIChatOptions request, bool streaming, CancellationToken token)
     {
-        object? format = request.ResponseFormat?.Kind switch
+        object? format = request.ResponseFormat switch
         {
-            null or AIChatResponseFormatKind.Text => null,
-            AIChatResponseFormatKind.JsonObject => new { type = "json_object" },
-            AIChatResponseFormatKind.JsonSchema => new
+            null or ChatResponseFormatText => null,
+            ChatResponseFormatJson { Schema: null } => new { type = "json_object" },
+            ChatResponseFormatJson json => new
             {
                 type = "json_schema",
-                name = request.ResponseFormat.SchemaName,
-                schema = request.ResponseFormat.Schema,
-                strict = request.ResponseFormat.Strict,
+                name = json.SchemaName,
+                schema = json.Schema,
+                strict = request.Strict,
             },
             _ => throw new AIConfigurationException("Unsupported Azure Responses output format."),
         };
@@ -131,7 +133,7 @@ internal sealed class AzureResponsesChatAdapter(
         message.Content = JsonContent.Create(new
         {
             model = target.Model,
-            input = request.Messages.Select(item => new { role = item.Role, content = item.Content }),
+            input = messages.Select(item => new { role = item.Role.Value, content = item.Text }),
             temperature = model.Temperature,
             top_p = model.TopP,
             max_output_tokens = model.MaxOutputTokens,
@@ -145,11 +147,12 @@ internal sealed class AzureResponsesChatAdapter(
         return await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
     }
 
-    private static async IAsyncEnumerable<AIChatStreamChunk> ParseEventsAsync(HttpResponseMessage response, int limit,
-        AIResolvedModel model, AIChatRequest request, [EnumeratorCancellation] CancellationToken token)
+    private static async IAsyncEnumerable<ChatResponseUpdate> ParseEventsAsync(HttpResponseMessage response, int limit,
+        AIResolvedModel model, AIChatOptions request, [EnumeratorCancellation] CancellationToken token)
     {
         var providerRequestId = AIProviderErrors.GetProviderRequestId(response);
         var resolvedModel = model.Model;
+        string? responseId = null;
         var emittedText = false;
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false));
         var lines = new AIResponseReader.BoundedLineReader(reader, limit);
@@ -174,7 +177,8 @@ internal sealed class AzureResponsesChatAdapter(
             using var document = ParseEvent(data, model, request, providerRequestId);
             var json = document.RootElement;
             var envelope = GetProperty(json, "response");
-            providerRequestId ??= GetString(envelope, "id");
+            responseId ??= GetString(envelope, "id");
+            providerRequestId ??= responseId;
             resolvedModel = GetString(envelope, "model") ?? resolvedModel;
             switch (GetString(json, "type"))
             {
@@ -200,23 +204,14 @@ internal sealed class AzureResponsesChatAdapter(
                         yield return CreateChunk(terminal.Text);
                     }
 
-                    yield return CreateChunk(string.Empty) with
-                    {
-                        IsFinal = true,
-                        FinishReason = terminal.FinishReason,
-                        Usage = terminal.Usage,
-                    };
+                    yield return ChatResult.Update(Provider, resolvedModel, providerRequestId, responseId,
+                        finish: terminal.FinishReason?.Value, usage: terminal.Usage);
                     yield break;
             }
         }
 
-        AIChatStreamChunk CreateChunk(string text) => new()
-        {
-            DeltaText = text,
-            Provider = Provider,
-            Model = resolvedModel,
-            ProviderRequestId = providerRequestId,
-        };
+        ChatResponseUpdate CreateChunk(string text) =>
+            ChatResult.Update(Provider, resolvedModel, providerRequestId, responseId, text);
     }
 
     private static async ValueTask<string?> ReadSseDataAsync(AIResponseReader.BoundedLineReader lines, int limit, CancellationToken token)
@@ -254,7 +249,7 @@ internal sealed class AzureResponsesChatAdapter(
         return null;
     }
 
-    private static JsonDocument ParseEvent(string data, AIResolvedModel model, AIChatRequest request, string? responseId)
+    private static JsonDocument ParseEvent(string data, AIResolvedModel model, AIChatOptions request, string? responseId)
     {
         try
         {
@@ -266,7 +261,7 @@ internal sealed class AzureResponsesChatAdapter(
         }
     }
 
-    private static AIChatResponse ParseResponse(JsonElement json, AIResolvedModel model, AIChatRequest request, string? responseId)
+    private static ChatResponse ParseResponse(JsonElement json, AIResolvedModel model, AIChatOptions request, string? responseId)
     {
         responseId ??= GetString(json, "id");
         var status = GetString(json, "status");
@@ -319,20 +314,13 @@ internal sealed class AzureResponsesChatAdapter(
         }
 
         var usage = GetProperty(json, "usage");
-        return new AIChatResponse
-        {
-            Provider = Provider,
-            Model = GetString(json, "model") ?? model.Model,
-            Text = text.ToString(),
-            FinishReason = finish,
-            ProviderRequestId = responseId,
-            Usage = usage.ValueKind == JsonValueKind.Object ? new AIUsage
+        return ChatResult.Response(Provider, GetString(json, "model") ?? model.Model, responseId, GetString(json, "id"),
+            text.ToString(), finish, usage.ValueKind == JsonValueKind.Object ? new UsageDetails
             {
-                InputTokens = GetInt32(usage, "input_tokens"),
-                OutputTokens = GetInt32(usage, "output_tokens"),
-                TotalTokens = GetInt32(usage, "total_tokens"),
-            } : AIUsage.Zero,
-        };
+                InputTokenCount = GetInt32(usage, "input_tokens"),
+                OutputTokenCount = GetInt32(usage, "output_tokens"),
+                TotalTokenCount = GetInt32(usage, "total_tokens")
+            } : null);
     }
 
     private static JsonElement GetProperty(JsonElement parent, string name)
@@ -344,7 +332,7 @@ internal sealed class AzureResponsesChatAdapter(
     private static int GetInt32(JsonElement parent, string name)
         => GetProperty(parent, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var count) ? count : 0;
 
-    private static AIProviderException ResponseFailure(JsonElement error, AIResolvedModel model, AIChatRequest request, string? responseId)
+    private static AIProviderException ResponseFailure(JsonElement error, AIResolvedModel model, AIChatOptions request, string? responseId)
         => GetString(error, "code") switch
         {
             "content_filter" or "image_content_policy_violation" => Refusal(model, request, responseId),
@@ -356,11 +344,11 @@ internal sealed class AzureResponsesChatAdapter(
                 provider: Provider, model: model.Model, scenario: model.Scenario, requestId: request.RequestId, providerRequestId: responseId),
         };
 
-    private static AIContentSafetyException Refusal(AIResolvedModel model, AIChatRequest request, string? responseId)
+    private static AIContentSafetyException Refusal(AIResolvedModel model, AIChatOptions request, string? responseId)
         => new("Azure Responses refused or filtered the output.", provider: Provider, model: model.Model,
             scenario: model.Scenario, requestId: request.RequestId, providerRequestId: responseId);
 
-    private static AIProviderException InvalidResponse(AIResolvedModel model, AIChatRequest request, string? responseId,
+    private static AIProviderException InvalidResponse(AIResolvedModel model, AIChatOptions request, string? responseId,
         string message, Exception? inner = null, int? statusCode = null)
         => new(message, AIErrorCodes.ResponseInvalid, provider: Provider, model: model.Model,
             scenario: model.Scenario, requestId: request.RequestId, providerRequestId: responseId,

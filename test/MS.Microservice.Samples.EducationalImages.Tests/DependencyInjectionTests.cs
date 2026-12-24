@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,7 @@ public sealed class DependencyInjectionTests
     {
         var services = new ServiceCollection();
         RegisterLoggerStub(services);
-        services.AddSingleton<IAIChatClient>(new FakeChatClient());
+        services.AddSingleton<IChatClient>(new FakeChatClient());
 
         services.AddImagePromptPipeline();
 
@@ -35,7 +36,7 @@ public sealed class DependencyInjectionTests
     {
         var services = new ServiceCollection();
         RegisterLoggerStub(services);
-        services.AddSingleton<IAIChatClient>(new FakeChatClient());
+        services.AddSingleton<IChatClient>(new FakeChatClient());
 
         services.AddImagePromptPipeline();
 
@@ -53,7 +54,7 @@ public sealed class DependencyInjectionTests
         var fakeChat = new FakeChatClient();
         var services = new ServiceCollection();
         RegisterLoggerStub(services);
-        services.AddSingleton<IAIChatClient>(fakeChat);
+        services.AddSingleton<IChatClient>(fakeChat);
 
         services.AddImagePromptPipeline("MyPromptScenario");
 
@@ -73,7 +74,7 @@ public sealed class DependencyInjectionTests
         var fakeChat = new FakeChatClient();
         var services = new ServiceCollection();
         RegisterLoggerStub(services);
-        services.AddSingleton<IAIChatClient>(fakeChat);
+        services.AddSingleton<IChatClient>(fakeChat);
 
         services.AddImagePromptPipeline(scenario: null!);
 
@@ -91,7 +92,7 @@ public sealed class DependencyInjectionTests
     {
         var services = new ServiceCollection();
         RegisterLoggerStub(services);
-        services.AddSingleton<IAIChatClient>(new FakeChatClient());
+        services.AddSingleton<IChatClient>(new FakeChatClient());
 
         services.AddImagePromptPipeline();
 
@@ -108,7 +109,7 @@ public sealed class DependencyInjectionTests
     {
         var services = new ServiceCollection();
         RegisterLoggerStub(services);
-        services.AddSingleton<IAIChatClient>(new FakeChatClient());
+        services.AddSingleton<IChatClient>(new FakeChatClient());
         services.AddSingleton<IAIImageGenerationClient>(new FakeImageGenerationClient());
 
         services.AddImagePromptPipeline();
@@ -126,7 +127,7 @@ public sealed class DependencyInjectionTests
     {
         var services = new ServiceCollection();
         RegisterLoggerStub(services);
-        services.AddSingleton<IAIChatClient>(new FakeChatClient());
+        services.AddSingleton<IChatClient>(new FakeChatClient());
 
         services.AddImagePromptPipeline();
 
@@ -149,7 +150,7 @@ public sealed class DependencyInjectionTests
         services.AddSingleton<ILogger<SceneGroupingAgent>>(NullLogger<SceneGroupingAgent>.Instance);
     }
 
-    private sealed class FakeChatClient : IAIChatClient
+    private sealed class FakeChatClient : IChatClient
     {
         public string? LastModel
         {
@@ -160,21 +161,22 @@ public sealed class DependencyInjectionTests
             get; private set;
         }
 
-        public ValueTask<AIChatResponse> GetResponseAsync(
-            AIChatRequest request, CancellationToken cancellationToken = default)
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
-            LastModel = request.Model;
-            LastScenario = request.Scenario;
-            return ValueTask.FromResult(new AIChatResponse
-            {
-                Provider = "fake",
-                Model = "fake",
-                Text = "<Output>{\"mainSubject\":\"test\"}</Output>"
-            });
+            LastModel = options?.ModelId;
+            LastScenario = (options as AIChatOptions)?.Scenario;
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "<Output>{\"mainSubject\":\"test\"}</Output>")));
         }
 
-        public IAsyncEnumerable<AIChatStreamChunk> StreamAsync(
-            AIChatRequest request, CancellationToken cancellationToken = default)
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }
 

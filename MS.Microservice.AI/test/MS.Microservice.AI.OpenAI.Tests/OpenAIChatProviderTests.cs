@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -38,11 +39,11 @@ public sealed class OpenAIChatProviderTests
 
         var provider = CreateProvider(handler);
 
-        var response = await provider.GetResponseAsync(CreateResolvedModel(), CreateRequest());
+        var response = await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions());
 
         response.Text.Should().Be("hello world");
-        response.Usage.InputTokens.Should().Be(12);
-        response.Usage.OutputTokens.Should().Be(8);
+        response.Usage!.InputTokenCount.Should().Be(12);
+        response.Usage!.OutputTokenCount.Should().Be(8);
         handler.Requests.Should().ContainSingle();
         handler.Requests[0].RequestUri!.ToString().Should().Be("https://api.openai.com/v1/chat/completions");
         handler.Requests[0].Headers.Authorization!.Parameter.Should().Be("openai-key");
@@ -88,7 +89,7 @@ public sealed class OpenAIChatProviderTests
 
         var provider = CreateProvider(handler);
 
-        var response = await provider.GetResponseAsync(CreateResolvedModel(), CreateRequest());
+        var response = await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions());
 
         response.Text.Should().Be("retry success");
         handler.Requests.Should().HaveCount(2);
@@ -111,7 +112,7 @@ public sealed class OpenAIChatProviderTests
 
         var provider = CreateProvider(handler);
 
-        Func<Task> action = async () => await provider.GetResponseAsync(CreateResolvedModel(), CreateRequest());
+        Func<Task> action = async () => await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions());
 
         var exception = await action.Should().ThrowAsync<AIProviderException>();
         exception.Which.ErrorCode.Should().Be(AIErrorCodes.ProviderAuthenticationFailed);
@@ -135,14 +136,10 @@ public sealed class OpenAIChatProviderTests
         var provider = CreateProvider(handler);
         using var schema = JsonDocument.Parse(
             """{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}""");
-        var request = CreateRequest() with
-        {
-            ResponseFormat = AIChatResponseFormat.JsonSchema(
-                "answer_v1",
-                schema.RootElement),
-        };
+        var request = CreateOptions();
+        request.ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.RootElement, "answer_v1");
 
-        await provider.GetResponseAsync(CreateResolvedModel(), request);
+        await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], request);
 
         var body = await handler.Requests[0].Content!.ReadAsStringAsync();
         using var payload = JsonDocument.Parse(body);
@@ -167,13 +164,11 @@ public sealed class OpenAIChatProviderTests
                 }
                 """));
         var provider = CreateProvider(handler);
-        var request = CreateRequest() with
-        {
-            ResponseFormat = AIChatResponseFormat.JsonObject
-        };
+        var request = CreateOptions();
+        request.ResponseFormat = ChatResponseFormat.Json;
 
         Func<Task> action = async () =>
-            await provider.GetResponseAsync(CreateResolvedModel(), request);
+            await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], request);
 
         var exception = await action.Should().ThrowAsync<AIProviderException>();
         exception.Which.ErrorCode.Should().Be(AIErrorCodes.UnsupportedResponseFormat);
@@ -195,18 +190,18 @@ public sealed class OpenAIChatProviderTests
                 """));
 
         var provider = CreateProvider(handler);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
 
-        await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+        await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
         {
             chunks.Add(chunk);
         }
 
         chunks.Should().HaveCount(3);
-        chunks[0].DeltaText.Should().Be("hello ");
-        chunks[1].DeltaText.Should().Be("stream");
-        chunks[2].IsFinal.Should().BeTrue();
-        chunks[2].Usage!.TotalTokens.Should().Be(7);
+        chunks[0].Text.Should().Be("hello ");
+        chunks[1].Text.Should().Be("stream");
+        chunks[2].FinishReason.HasValue.Should().BeTrue();
+        chunks[2].Contents.OfType<UsageContent>().Single().Details.TotalTokenCount.Should().Be(7);
         handler.Requests[0].Headers.Accept.Should().Contain(header => header.MediaType == "text/event-stream");
     }
 
@@ -302,7 +297,7 @@ public sealed class OpenAIChatProviderTests
         var handler = new SequenceHttpMessageHandler(_ => CreateJsonResponse(HttpStatusCode.OK, body));
         var provider = CreateProvider(handler);
         var failure = await Assert.ThrowsAsync<AIProviderException>(async () =>
-            await provider.GetResponseAsync(CreateResolvedModel(), CreateRequest()));
+            await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()));
 
         Assert.Equal(AIErrorCodes.ProviderUnavailable, failure.ErrorCode);
         Assert.Equal(200, failure.StatusCode);
@@ -323,18 +318,18 @@ public sealed class OpenAIChatProviderTests
             $"data: {errorFrame}\n\ndata: [DONE]\n\n";
         var handler = new SequenceHttpMessageHandler(_ => CreateSseResponse(body));
         var provider = CreateProvider(handler);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
         var failure = await Assert.ThrowsAsync<AIProviderException>(async () =>
         {
-            await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+            await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
             {
                 chunks.Add(chunk);
             }
         });
 
         var delivered = Assert.Single(chunks);
-        Assert.Equal("hello", delivered.DeltaText);
-        Assert.False(delivered.IsFinal);
+        Assert.Equal("hello", delivered.Text);
+        Assert.False(delivered.FinishReason.HasValue);
         Assert.Equal(AIErrorCodes.ProviderUnavailable, failure.ErrorCode);
         Assert.Equal(200, failure.StatusCode);
         Assert.Equal("openai-stream-id", failure.ProviderRequestId);
@@ -350,15 +345,15 @@ public sealed class OpenAIChatProviderTests
     {
         var handler = new SequenceHttpMessageHandler(_ => CreateSseResponse(body));
         var provider = CreateProvider(handler);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
         await Assert.ThrowsAsync<AIProviderException>(async () =>
         {
-            await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+            await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
             {
                 chunks.Add(chunk);
             }
         });
-        Assert.DoesNotContain(chunks, chunk => chunk.IsFinal);
+        Assert.DoesNotContain(chunks, chunk => chunk.FinishReason.HasValue);
         Assert.Single(handler.Requests);
     }
 
@@ -369,13 +364,13 @@ public sealed class OpenAIChatProviderTests
     public async Task ExplicitCompletionSignalsAreAccepted(string body)
     {
         var provider = CreateProvider(new SequenceHttpMessageHandler(_ => CreateSseResponse(body)));
-        var chunks = new List<AIChatStreamChunk>();
-        await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+        var chunks = new List<ChatResponseUpdate>();
+        await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
         {
             chunks.Add(chunk);
         }
 
-        Assert.True(chunks.Last().IsFinal);
+        Assert.True(chunks.Last().FinishReason.HasValue);
     }
 
     [Theory]
@@ -392,7 +387,7 @@ public sealed class OpenAIChatProviderTests
         {
             Timeout = TimeSpan.FromMilliseconds(callerCancels ? 10000 : 200)
         };
-        var enumeration = provider.StreamAsync(model, CreateRequest(), cancellation.Token).GetAsyncEnumerator();
+        var enumeration = provider.GetStreamingResponseAsync(model, [new(ChatRole.User, "hello")], CreateOptions(), cancellation.Token).GetAsyncEnumerator();
         await using (enumeration)
         {
             var call = enumeration.MoveNextAsync().AsTask();
@@ -433,11 +428,10 @@ public sealed class OpenAIChatProviderTests
             base.Dispose(disposing);
         }
     }
-    private static AIChatRequest CreateRequest()
+    private static AIChatOptions CreateOptions()
     {
-        return new AIChatRequest
+        return new AIChatOptions
         {
-            Messages = [new AIChatMessage("user", "hello")],
             RequestId = "req-openai-1",
         };
     }

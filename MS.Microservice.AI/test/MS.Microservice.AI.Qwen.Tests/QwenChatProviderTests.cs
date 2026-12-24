@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text;
 using FluentAssertions;
@@ -30,9 +31,9 @@ public sealed class QwenChatProviderTests
         });
         var provider = CreateProvider(handler);
 
-        var response = await provider.GetResponseAsync(CreateResolvedModel(), CreateRequest());
+        var response = await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions());
 
-        response.Provider.Should().Be(QwenProviderDefaults.ProviderName);
+        response.AdditionalProperties![AIChatMetadata.Provider].Should().Be(QwenProviderDefaults.ProviderName);
         response.Text.Should().Be("qwen ok");
         handler.Requests.Should().ContainSingle();
         handler.Requests[0].RequestUri!.ToString().Should().Be("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions");
@@ -57,21 +58,21 @@ public sealed class QwenChatProviderTests
                 "text/event-stream"),
         });
         var provider = CreateProvider(handler);
-        var chunks = new List<AIChatStreamChunk>();
+        var chunks = new List<ChatResponseUpdate>();
 
-        await foreach (var chunk in provider.StreamAsync(CreateResolvedModel(), CreateRequest()))
+        await foreach (var chunk in provider.GetStreamingResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], CreateOptions()))
         {
             chunks.Add(chunk);
         }
 
         chunks.Should().HaveCount(3);
-        chunks[0].DeltaText.Should().Be("千问");
-        chunks[1].DeltaText.Should().Be("流式");
-        chunks[2].IsFinal.Should().BeTrue();
-        var usage = chunks[2].Usage;
+        chunks[0].Text.Should().Be("千问");
+        chunks[1].Text.Should().Be("流式");
+        chunks[2].FinishReason.HasValue.Should().BeTrue();
+        var usage = chunks[2].Contents.OfType<UsageContent>().Single().Details;
         usage.Should().NotBeNull();
-        usage!.InputTokens.Should().Be(8);
-        usage.TotalTokens.Should().Be(11);
+        usage!.InputTokenCount.Should().Be(8);
+        usage.TotalTokenCount.Should().Be(11);
     }
 
     [Fact]
@@ -92,12 +93,10 @@ public sealed class QwenChatProviderTests
                 "application/json"),
         });
         var provider = CreateProvider(handler);
-        var request = CreateRequest() with
-        {
-            ResponseFormat = AIChatResponseFormat.JsonObject
-        };
+        var request = CreateOptions();
+        request.ResponseFormat = ChatResponseFormat.Json;
 
-        await provider.GetResponseAsync(CreateResolvedModel(), request);
+        await provider.GetResponseAsync(CreateResolvedModel(), [new(ChatRole.User, "hello")], request);
 
         handler.RequestBodies.Should().ContainSingle()
             .Which.Should().Contain("\"response_format\":{\"type\":\"json_object\"");
@@ -131,9 +130,8 @@ public sealed class QwenChatProviderTests
         MaxRetryAttempts = 0,
     };
 
-    private static AIChatRequest CreateRequest() => new()
+    private static AIChatOptions CreateOptions() => new()
     {
-        Messages = [new AIChatMessage("user", "hello")],
         RequestId = "req-qwen-1",
     };
 

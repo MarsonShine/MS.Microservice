@@ -1,3 +1,4 @@
+using Microsoft.Extensions.AI;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -32,11 +33,11 @@ public sealed class AzureChatRoutingTests
 
         using var handler = new RecordingHandler();
         using var services = BuildServices(settings, handler);
-        var client = services.GetRequiredService<IAIChatClient>();
+        var client = services.GetRequiredService<IChatClient>();
 
-        var response = await client.GetResponseAsync(CreateRequest());
+        var response = await client.GetResponseAsync("Hello");
 
-        Assert.Equal("Azure", response.Provider);
+        Assert.Equal("Azure", response.AdditionalProperties![AIChatMetadata.Provider]);
         Assert.Equal("hello", response.Text);
         var sent = Assert.Single(handler.Requests);
         AssertTarget(sent, host, apiKey, deployment);
@@ -65,27 +66,27 @@ public sealed class AzureChatRoutingTests
             Content = new StringContent(events, Encoding.UTF8, "text/event-stream"),
         });
         using var services = BuildServices(CreateSettings(), handler);
-        var client = services.GetRequiredService<IAIChatClient>();
-        var request = CreateRequest() with
+        var client = services.GetRequiredService<IChatClient>();
+        var request = new AIChatOptions
         {
             Provider = "azure",
-            Model = "reasoning",
+            ModelId = "reasoning",
             Scenario = "Default"
         };
 
-        var chunks = new List<AIChatStreamChunk>();
-        await foreach (var chunk in client.StreamAsync(request))
+        var chunks = new List<ChatResponseUpdate>();
+        await foreach (var chunk in client.GetStreamingResponseAsync("Hello", request))
         {
             chunks.Add(chunk);
         }
 
         Assert.Collection(chunks,
-            chunk => Assert.Equal("hello", chunk.DeltaText),
+            chunk => Assert.Equal("hello", chunk.Text),
             chunk =>
             {
-                Assert.True(chunk.IsFinal);
-                Assert.Equal("stop", chunk.FinishReason);
-                Assert.Equal(3, chunk.Usage?.TotalTokens);
+                Assert.True(chunk.FinishReason.HasValue);
+                Assert.Equal("stop", chunk.FinishReason?.Value);
+                Assert.Equal(3, chunk.Contents.OfType<UsageContent>().Single().Details.TotalTokenCount);
             });
         var sent = Assert.Single(handler.Requests);
         AssertTarget(sent, "secondary.openai.azure.com", "secondary-key", "reasoning-secondary");
@@ -102,9 +103,9 @@ public sealed class AzureChatRoutingTests
 
         using var handler = new RecordingHandler();
         using var services = BuildServices(settings, handler, "CustomAI", secretName, "resolved-key");
-        var client = services.GetRequiredService<IAIChatClient>();
+        var client = services.GetRequiredService<IChatClient>();
 
-        await client.GetResponseAsync(CreateRequest());
+        await client.GetResponseAsync("Hello");
 
         AssertTarget(Assert.Single(handler.Requests), "primary.openai.azure.com", "resolved-key", "assistant-primary");
     }
@@ -133,14 +134,14 @@ public sealed class AzureChatRoutingTests
     {
         using var handler = new RecordingHandler();
         using var services = BuildServices(CreateSettings(), handler);
-        var client = services.GetRequiredService<IAIChatClient>();
-        var request = CreateRequest() with
+        var client = services.GetRequiredService<IChatClient>();
+        var request = new AIChatOptions
         {
             Provider = "Azure",
-            Model = "missing-alias"
+            ModelId = "missing-alias"
         };
 
-        var error = await Assert.ThrowsAsync<AIConfigurationException>(async () => await client.GetResponseAsync(request));
+        var error = await Assert.ThrowsAsync<AIConfigurationException>(async () => await client.GetResponseAsync("Hello", request));
 
         Assert.Contains("missing-alias", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(handler.Requests);
@@ -183,11 +184,6 @@ public sealed class AzureChatRoutingTests
         services.AddHttpClient("MS.Microservice.AI.Azure").ConfigurePrimaryHttpMessageHandler(() => handler);
         return services.BuildServiceProvider();
     }
-
-    private static AIChatRequest CreateRequest() => new()
-    {
-        Messages = [new AIChatMessage("user", "Hello")],
-    };
 
     private static void AssertTarget(SentRequest sent, string host, string apiKey, string deployment)
     {
