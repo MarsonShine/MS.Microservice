@@ -282,6 +282,11 @@ public abstract class ChatProtocolTestsBase(string provider, string maxTokenPara
     [InlineData(400, "bad input", AIErrorCodes.InvalidRequest, false)]
     [InlineData(400, "Unknown format of response_format", AIErrorCodes.InvalidRequest, false)]
     [InlineData(400, "Invalid type in json_schema", AIErrorCodes.InvalidRequest, false)]
+    [InlineData(400, "Invalid schema for response_format: keyword 'oneOf' is not supported.", AIErrorCodes.InvalidRequest, false)]
+    [InlineData(400, "Unknown parameter: 'response_format.json_schema.strict'", AIErrorCodes.InvalidRequest, false)]
+    [InlineData(400, "Unsupported parameter: 'temperature'. Use response_format instead.", AIErrorCodes.InvalidRequest, false)]
+    [InlineData(400, "'response_format' of type 'json_schema' is not supported with this model.", AIErrorCodes.UnsupportedResponseFormat, false)]
+    [InlineData(400, "This model does not support response_format", AIErrorCodes.UnsupportedResponseFormat, false)]
     [InlineData(400, "Unknown parameter: 'response_format'", AIErrorCodes.UnsupportedResponseFormat, false)]
     [InlineData(400, "content_filter", AIErrorCodes.ContentFiltered, false)]
     [InlineData(401, "bad key", AIErrorCodes.ProviderAuthenticationFailed, false)]
@@ -316,6 +321,24 @@ public abstract class ChatProtocolTestsBase(string provider, string maxTokenPara
         {
             Assert.IsType<AIContentSafetyException>(error);
         }
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
+    }
+
+    [Theory]
+    [InlineData("""{"code":"unsupported_response_format"}""", AIErrorCodes.UnsupportedResponseFormat)]
+    [InlineData("""{"code":"unsupported_parameter","param":"response_format"}""", AIErrorCodes.UnsupportedResponseFormat)]
+    [InlineData("""{"code":"unknown_parameter","param":"response_format.json_schema.strict","message":"unsupported response_format"}""", AIErrorCodes.InvalidRequest)]
+    [InlineData("""{"code":"invalid_json_schema","param":"response_format","message":"unsupported response_format"}""", AIErrorCodes.InvalidRequest)]
+    [InlineData("""{"code":"unsupported_response_format","param":["response_format"]}""", AIErrorCodes.UnsupportedResponseFormat)]
+    public async Task C08_StructuredErrorIdentifiesTheUnsupportedParameter(string errorJson, string expected)
+    {
+        var transport = new Transport(_ => Json(400, $$"""{"error":{{errorJson}}}"""));
+        using var host = Host(transport, retries: 2);
+
+        var error = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host));
+
+        Assert.Equal(expected, error.ErrorCode);
         Assert.Single(transport.Calls);
         Assert.True(transport.Disposed);
     }

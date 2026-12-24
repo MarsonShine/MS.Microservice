@@ -1,8 +1,8 @@
 # MS.Microservice.AI 改造规划 · 优先使用官方 SDK
 
-2026-12-24 修订 · 清理前基线 `2ff4b1c`（Qwen） · `net11.0` · P3 聊天端点已完成离线验收
+2026-12-24 修订 · P4 检查基线 `71f7b67` · `net11.0` · P4 离线验收已完成
 
-**OpenAI、Azure、DeepSeek、Qwen 的 Chat Completions 和 Azure Responses 均已使用 OpenAI 官方 .NET SDK 与 Microsoft.Extensions.AI（MEAI），覆盖普通和流式请求。** 业务继续依赖 `IChatClient`。每个操作只有一条生产路径。[P2.1 至 P3 验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)列出 SDK 原生能力、需要补充的行为和仍未验证的范围。
+**OpenAI、Azure、DeepSeek、Qwen 的 Chat Completions 和 Azure Responses 均已使用 OpenAI 官方 .NET SDK 与 Microsoft.Extensions.AI（MEAI），覆盖普通和流式请求。** 业务继续依赖 `IChatClient`。每个操作只有一条生产路径。[P2.1 至 P4 验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)列出 SDK 原生能力、需要补充的行为和仍未验证的范围。
 
 本次修订取消代码行数、文件数及删除比例目标。即使接入后代码增加，只要业务约束全部满足、协议演进交给官方维护、变更影响范围清晰，就优先采用 SDK。各端点通过验收后直接替换旧路径。四个 Provider 现已共用 SDK 接入代码，旧的 Chat Completions 实现已删除。
 
@@ -93,7 +93,7 @@ flowchart TB
 | [P2.1](#p21) | 已完成 | 区分官方协议、项目保证与旧实现细节，先验证测试本身 |
 | [P2.2](#p22) | 已完成 | OpenAI 普通和流式通过 SDK、MEAI 和业务回归。阶段验收不代表具备发布条件 |
 | [P3](#p3) | 已完成 | Azure 两种聊天协议、DeepSeek 和 Qwen 已分批通过离线验收 |
-| [P4](#p4) | 随 P3 各批次验收 | 回归调用方、治理、费用与恢复，已移除旧聊天协议实现 |
+| [P4](#p4) | 已完成 | 已移除旧聊天协议实现，修正格式降级误判，验收出题、Agent、示例和历史快照恢复 |
 | [P5](#p5) | 发布前 | 处理破坏性升级、依赖、全仓门禁和回退演练 |
 
 每次只改一个可独立验证的操作。通过该操作的协议、治理和 P4 回归后再交付。发布准备可提前进行。P2.1 的断言变更与生产替换分别审查，避免实现和验收同时改变而掩盖回归。
@@ -170,7 +170,9 @@ Azure 调用在分派时确定资源、部署、认证和输出上限字段。�
 
 <a id="p4"></a>
 
-### P4　随每次切换验证业务与清理旧实现
+### P4　验证业务调用与恢复，清理旧实现
+
+**[P4 离线验收通过](../../docs/validation/T-20261224-MEAI-SDK/summary.md#p4)。** 出题和 Agent 共用 [AIProviderErrors](../src/MS.Microservice.AI.Core/AIProviderErrors.cs) 判断是否允许切换输出格式。对聊天请求的 HTTP 400，优先识别明确的错误码和参数名。只有文字描述时，必须能判断供应商拒绝的是格式本身。例如，供应商不支持当前 Schema 里的 `oneOf` 时，应返回 `InvalidRequest`。误判会让出题客户端缓存错误的模型能力，还会让 Agent 额外申请一次发送。
 
 [Core 并发测试](../test/MS.Microservice.AI.Core.Tests/AIConcurrencyLeaseTests.cs)通过 `AddOpenAI()` 获取聊天和 TTS 服务，只在 HTTP 处理器中模拟响应。9 项测试覆盖取得并发名额后、发送前发生异常，响应释放失败，提前结束流和取消等待。删除 `OpenAICompatibleChatProviderBase` 及其请求组装、JSON 类型和 SSE 解析代码后，四个 Provider 都只经 SDK 发送聊天请求。
 
@@ -186,6 +188,8 @@ Azure 调用在分派时确定资源、部署、认证和输出上限字段。�
 
 **验收。** 复跑 [模型客户端测试](../test/MS.Microservice.AI.QuestionGeneration.Tests/AIChatQuestionModelClientTests.cs)、[JSON 契约测试](../test/MS.Microservice.AI.QuestionGeneration.Tests/SystemTextJsonQuestionContractTests.cs)、`QuestionGenerationHarnessTests.cs` 和 `QuestionGenerationDependencyInjectionTests.cs`。连续两次调用同一模型时，第二次跳过已确认不支持的格式，另一模型不受影响。认证失败不降级。截断、拒答、未知字段、代码围栏和多余根内容不能成为成功候选。格式降级的 HTTP 次数与 Harness 的逻辑尝试数分开记录。审查结论不能覆盖阻断性问题，修复不得越过白名单。
 
+[出题路由测试](../test/MS.Microservice.AI.QuestionGeneration.Tests/QuestionGenerationRoutingTests.cs)使用生产环境的服务注册方式，通过 MEAI 和 OpenAI SDK 发出请求，只替换末端 HTTP 处理器。首次出题在两次降级后得到题干为空的候选，再经修复和审查，合计发送 5 次，Harness 记录 3 次调用。第二次出题复用同一模型的纯文本格式，审查模型仍用 Schema，合计发送 2 次、记录 2 次。场景重试上限为 0、Provider 上限为 2 时，首次 429 只发送 1 次。
+
 #### AgentHarness
 
 **涉及文件。** [ChatModelGateway.cs](../src/MS.Microservice.AI.AgentHarness.Adapters/ChatModelGateway.cs)、[ModelProposal.cs](../src/MS.Microservice.AI.AgentHarness.Adapters/ModelProposal.cs)、[RuntimeContracts.cs](../src/MS.Microservice.AI.AgentHarness.Abstractions/RuntimeContracts.cs)、[DemoModel.cs](../../samples/AI/MS.Microservice.Samples.AgentHarness.Hosting/DemoModel.cs)。不将 MEAI 类型写入内核契约或快照。
@@ -196,6 +200,7 @@ Azure 调用在分派时确定资源、部署、认证和输出上限字段。�
 |---|---|
 | 请求预算只剩 1 次，首次返回格式不支持或瞬时错误 | 传输只记录 1 次发送，工具调用 0 次，不能在客户端内重试 |
 | 依次返回格式不支持、瞬时错误、有效求助提案，每步重开存储 | 1 次逻辑决策，3 次单步，3 次发送，格式依次为 Schema、JSON、JSON |
+| 请求的 Schema 无效，错误描述中含有“不支持” | 只发送 1 次，以 `ModelFailed` 停止，不再申请降级，工具调用 0 次 |
 | 本地拒绝、发送后断连、已收到状态但 JSON 损坏 | 分别为确定未发、发送未知、确认已发。只有确定未发才可按现有规则释放本次预留 |
 | 无用量、矛盾用量、费用超过上界 | 无依据不得退费。超上界保留发送记录和可确认的实际金额，以 `ModelUsageInvalid` 停止 |
 | 历史证据撤权、投影失败、伪造控制字段 | 撤权或投影失败时不发送原文。非法提案不触发工具，纠错请求仍只包含允许字段 |
@@ -204,13 +209,13 @@ Azure 调用在分派时确定资源、部署、认证和输出上限字段。�
 
 #### 示例和宿主
 
-P1 已迁移受影响的调用点。P3 各批次均复验[教育图像](../../samples/AI/MS.Microservice.Samples.EducationalImages/)测试 290/290、Agent 示例 58/58、架构 46/46。[Azure Lab](../../samples/Lab/MS.Microservice.Lab.Azure/) 和 [AI Benchmarks](../../benchmarks/MS.Microservice.AI.Benchmarks/) 均已编译，未验证云端行为或性能收益。变更注册和模型选择时，复验 `EducationalImageServices.cs`、`PlanGeneratorClient.cs`、`AzureLabScenario.cs` 以及 Azure Lab 和 AI Benchmarks 的 `Program.cs`，覆盖显式模型、默认场景及媒体调用。
+P1 已迁移受影响的调用点。P4 复验[教育图像](../../samples/AI/MS.Microservice.Samples.EducationalImages/)测试 290/290、Agent 示例 58/58、架构 46/46。[Azure Lab](../../samples/Lab/MS.Microservice.Lab.Azure/) 和 [AI Benchmarks](../../benchmarks/MS.Microservice.AI.Benchmarks/) 均已编译，未验证云端行为或性能收益。变更注册和模型选择时，复验 `EducationalImageServices.cs`、`PlanGeneratorClient.cs`、`AzureLabScenario.cs` 以及 Azure Lab 和 AI Benchmarks 的 `Program.cs`，覆盖显式模型、默认场景及媒体调用。
 
 <a id="p5"></a>
 
 ### P5　发布前验证破坏性升级与回退
 
-**当前不能按兼容更新发布。** P2、P2.2 和 P3 各批次的七包 API 对照均已通过。已切换到 MEAI 契约的应用可参考[分阶段验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)。Azure、DeepSeek、Qwen 的独立消费程序在切换各自协议前编译，保留应用二进制、完整更新依赖后通过注册和普通、流式请求。P1 之前使用自研聊天契约的应用仍须修改源码并重新编译。P0 二进制加载 P2 时抛出 `TypeLoadException`。
+**当前不能按兼容更新发布。** P2、P2.2、P3 各批次及 P4 的七包 API 对照均已通过。P4 对照的是 P3 清理版。已切换到 MEAI 契约的应用可参考[分阶段验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)。Azure、DeepSeek、Qwen 的独立消费程序在切换各自协议前编译，保留应用二进制、完整更新依赖后通过注册和普通、流式请求。P1 之前使用自研聊天契约的应用仍须修改源码并重新编译。P0 二进制加载 P2 时抛出 `TypeLoadException`。
 
 **部署和回退须成组进行。** 迁移前的 OpenAI、Azure、DeepSeek 和 Qwen 包都引用了 Core 的内部聊天基类。保留这些 Provider 而仅替换 Core 时，四家的聊天类型加载都抛出 `TypeLoadException`。公开 API 对照无法覆盖这项内部依赖。更新 Core 时同步更新宿主已安装的 Provider，并还原完整的 SDK 和 MEAI 依赖。
 
@@ -257,7 +262,7 @@ Chat 迁移期间只做媒体回归。下一批按 TTS、ASR、图像生成与�
 | C05 | 设置输出上限为 128 | 根据目标端点、模型以及 Azure 部署配置，在 `max_tokens`、`max_completion_tokens` 之间选一项。不漏发、重复发送或误用 `max_output_tokens` |
 | C06 | 返回模型名、用量、`stop` 或 `length`，响应头和正文 ID 不同 | 文本、实际模型、结束原因、输入和输出 Token 一致。`ResponseId` 取正文 ID，`ProviderRequestId` 优先取响应头，缺失时回退正文 ID。缺用量为 `null`，合计冲突保留原值，计数超出计费范围必须明确失败，不能截断或回绕 |
 | C07 | HTTP 200，顶层 `error`、首个 choice 的 `error` 或 `finish_reason=error`，同时带部分文本 | 抛 `AIProviderException`，错误码 `ProviderUnavailable`，保留状态 200、请求标识，非瞬时，不返回部分答案、不重试。普通响应无有效 choice 单独按 `ResponseInvalid` 验收 |
-| C08 | HTTP 400 明确不支持格式、普通 400、401/403、429、5xx、内容安全拒绝。所有已接入 SDK 的 Chat Completions 端点另测 200 中带正文的拒答和 `content_filter` | 分别核对 `UnsupportedResponseFormat`、`InvalidRequest`、认证错误、限流、上游故障和内容安全异常。只有确认不支持格式才允许上层降级。保留状态、请求标识、瞬时标志和 `RetryAfter`，日志不输出正文或密钥。拒答不得交付同帧文字或执行工具 |
+| C08 | HTTP 400 明确不支持格式、普通 400、401/403、429、5xx、内容安全拒绝。所有已接入 SDK 的 Chat Completions 端点另测 200 中带正文的拒答和 `content_filter` | 分别核对 `UnsupportedResponseFormat`、`InvalidRequest`、认证错误、限流、上游故障和内容安全异常。只有确认不支持格式才允许上层降级。Schema 关键字、嵌套字段和无关参数出错时返回 `InvalidRequest`。保留状态、请求标识、瞬时标志和 `RetryAfter`，日志不输出正文或密钥。拒答不得交付同帧文字或执行工具 |
 
 例如 C03，下面只列出需要逐字段核对的请求片段。重复执行一次，将 `strict` 改为 `false`，检测适配器是否把它固定成默认值。
 

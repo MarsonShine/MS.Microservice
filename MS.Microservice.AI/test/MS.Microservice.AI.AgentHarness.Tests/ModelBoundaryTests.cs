@@ -407,6 +407,21 @@ public sealed class ModelBoundaryTests
     }
 
     [Fact]
+    public async Task InvalidSchemaCannotTriggerFormatFallback()
+    {
+        using var transport = new Transport("invalid-schema", Read);
+        using var services = CreateServices(transport);
+        var scenario = new Scenario();
+
+        var result = await scenario.Create(services, Limits).RunAsync("item");
+
+        Assert.Equal(AgentStopReason.ModelFailed, result.StopReason);
+        Assert.Equal(1, result.Usage.SentRequests);
+        Assert.Single(transport.Bodies);
+        Assert.Empty(scenario.Tool.Queries);
+    }
+
+    [Fact]
     public async Task EachFallbackOrRetryRequiresAnotherStepEvenAfterReopening()
     {
         using var directory = new TestDirectory();
@@ -421,6 +436,9 @@ public sealed class ModelBoundaryTests
         {
             state = await Open().StepAsync("fallback", state.Version);
             Assert.Equal(count, transport.Bodies.Count);
+            Assert.Equal(count == 1 ? "json_schema" : "json_object",
+                transport.Bodies[^1].GetProperty("response_format").GetProperty("type").GetString());
+            Assert.Equal(count, state.Usage.Requests);
             Assert.Equal(count, state.Usage.SentRequests);
             Assert.Equal(1, state.Usage.Decisions);
             Assert.Equal(0, state.Usage.ToolCalls);
@@ -860,6 +878,10 @@ public sealed class ModelBoundaryTests
                 "truncated" => new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent("{")
+                },
+                "invalid-schema" => new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"Invalid schema for response_format: oneOf is not supported"}}""")
                 },
                 "unsupported" => new HttpResponseMessage(HttpStatusCode.BadRequest)
                 {

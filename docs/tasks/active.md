@@ -2,6 +2,8 @@
 Status: idle
 Task: none
 
+2026-12-24 T-20261224-MEAI-P4 已完成。修复 Schema 错误导致的格式误降级，补齐出题 HTTP 计数、Agent 重开存储和两代快照恢复验收。AI 943/943，示例与架构 394/394，历史快照 8/8，七包对照 P3 清理版通过。见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md#p4)。
+
 2026-12-24 T-20261224-AI-CHAT-COMMENTS 已完成。补充 BearerChatProvider、SDK 传输、供应商路由、媒体和出题流程的中文注释，修正 Qwen 端点的 XML 引用。58 个 C# 文件仅改注释。启用 XML 文档生成的 AI Release 构建零警告、零错误，四个供应商、Core 和出题模块测试 662/662。
 
 2026-12-24 T-20261224-MEAI-P3-CLEANUP 已完成。DeepSeek（`5d2b424`）和 Qwen（`2ff4b1c`）的普通与流式聊天已切换到 OpenAI 官方 SDK 与 MEAI，旧聊天基类已删除。两家 C01～C08、S01～S06、T01～T06 均通过。清理后 AI 890/890，示例和架构 394/394，七包对照通过。保留迁移前的 Provider 而只替换 Core 会导致类型加载失败。未连接真实云端。见[验收记录](../validation/T-20261224-MEAI-SDK/summary.md)。

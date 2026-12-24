@@ -164,17 +164,24 @@ public sealed class AzureResponsesChatTests
         Assert.Equal("refusal-1", error.ProviderRequestId);
     }
 
-    [Fact]
-    public async Task UnsupportedTextFormatUsesTheStandardStructuredOutputError()
+    [Theory]
+    [InlineData("Unsupported parameter: 'text.format'", AIErrorCodes.UnsupportedResponseFormat)]
+    [InlineData("Unsupported parameter: 'text.format.schema'", AIErrorCodes.InvalidRequest)]
+    [InlineData("Invalid schema for text.format: oneOf is not supported", AIErrorCodes.InvalidRequest)]
+    public async Task OnlyUnsupportedTextFormatAllowsFallback(string message, string expected)
     {
-        using var handler = new RecordingHandler((_, _) => Task.FromResult(JsonResponse(
-            """{"code":"unsupported_parameter","message":"Unsupported parameter: 'text.format'"}""", HttpStatusCode.BadRequest)));
+        var body = JsonSerializer.Serialize(new
+        {
+            code = "unsupported_parameter",
+            message
+        });
+        using var handler = new RecordingHandler((_, _) => Task.FromResult(JsonResponse(body, HttpStatusCode.BadRequest)));
         using var services = BuildServices(handler);
 
         var error = await Assert.ThrowsAsync<AIProviderException>(async () =>
             await services.GetRequiredService<IChatClient>().GetResponseAsync("Hello", CreateOptions(ChatResponseFormat.Json)));
 
-        Assert.Equal(AIErrorCodes.UnsupportedResponseFormat, error.ErrorCode);
+        Assert.Equal(expected, error.ErrorCode);
         Assert.Equal(1, handler.Calls);
     }
 

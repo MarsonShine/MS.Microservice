@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/MS.Microservice.AI.Abstractions/MS.Microservice.AI.Abstractions.csproj" />
+    <ProjectReference Include="../../src/MS.Microservice.AI.OpenAI/MS.Microservice.AI.OpenAI.csproj" />
     <ProjectReference Include="../../src/MS.Microservice.AI.QuestionGeneration/MS.Microservice.AI.QuestionGeneration.csproj" />
   </ItemGroup>
 </Project>

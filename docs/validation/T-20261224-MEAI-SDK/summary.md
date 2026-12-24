@@ -238,3 +238,53 @@
 - 从清理后的 NuGet 包注册 DeepSeek 和 Qwen，使用默认 HTTP 处理器并发访问本机 Kestrel 的两个独立路径。各执行普通、实时流、截断流和 307 四种请求。服务端把首个汉字拆到两次写入中，收到调用方确认已读到“你好”后才发送“世界”、尾部用量和 `[DONE]`。两家均在尾帧前交付首段，累计用量只报告一次。截断时保留首段并返回 `ResponseInvalid`。合计 8 次 HTTP 请求，无重放、无重定向后的第二次请求。服务已关闭。见 `loopback-799f0cd0a2df48729e33e50e60711938/result.log`。
 
 **范围**　以上验证覆盖本地客户端和协议行为。未请求真实模型，未验证在线配额、计费、模型对 Schema 的支持或真实网络中的首段延迟。发布仍受 [P5](../../../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md#p5) 的固定 API 基线及全仓门禁约束。本轮未改发布基线，未执行发布。
+
+<a id="p4"></a>
+
+## P4　出题、Agent 和历史运行恢复
+
+2026-12-24，生产基线 `71f7b67`，候选为包含本节的 P4 提交。Windows、.NET SDK 11.0.101、Release、net11.0、OpenAI 2.15.0、Microsoft.Extensions.AI.OpenAI 11.0.1。使用合成输入和离线 HTTP 处理器，本阶段的测试报告与日志保存在本机 `artifacts/meai-20261224/p4/`。只统计最终运行，专项复测不累加。
+
+### 出错时能否切换格式
+
+之前只要同一条错误包含格式名和“不支持”，Core 就可能把 HTTP 400 判为 `UnsupportedResponseFormat`。例如，供应商指出 Schema 的 `oneOf` 不受支持时，出题流程会切换格式并缓存，甚至把本次出题判为成功。基线测试预期 `DraftFailed`，实测为 `Accepted`。OpenAI C08 还复现了嵌套字段、无关参数被误判，共 3 个失败。见 `schema-red/` 和 `c08-red/`。
+
+[AIProviderErrors](../../../MS.Microservice.AI/src/MS.Microservice.AI.Core/AIProviderErrors.cs) 现在优先读取错误码和参数名，只有明确拒绝输出格式才允许降级。当错误指向格式子字段或 Schema 关键字时，返回 `InvalidRequest`。可选的 `error.param` 只有在值为字符串时才作为参数名。首版修复在收到数组时丢失了错误码，见 `param-red/`。修正后，[C08](../../../MS.Microservice.AI/test/Shared/ChatProtocolTests.cs) 覆盖四个 Chat Completions 入口，核对错误分类、一次发送和响应释放。[Azure Responses](../../../MS.Microservice.AI/test/MS.Microservice.AI.Azure.Tests/AzureResponsesChatTests.cs) 区分 `text.format` 和 `text.format.schema`。
+
+### 出题的实际发送和逻辑调用
+
+[QuestionGenerationRoutingTests](../../../MS.Microservice.AI/test/MS.Microservice.AI.QuestionGeneration.Tests/QuestionGenerationRoutingTests.cs) 从依赖注入容器解析 Harness，经过默认路由、OpenAI Provider、MEAI 和 SDK，只替换末端 HTTP 处理器。出题、修复、审查分别配置 `draft`、`repair`、`review`，检查上下文标识只出现在用户消息中。每个成功响应给出 2 个输入和 1 个输出 Token，HTTP 错误不提供用量。将 Harness 的无效输出重试上限设为 0，便于单独观察格式降级和传输重试。
+
+| 输入和预期 | HTTP 发送 | Harness 调用 | 实测 |
+|---|---:|---:|---|
+| 首次出题，模型依次拒绝 Schema、JSON Object | 5 | 3 | 纯文本返回空题干，先修复再审查，两个模型均从 Schema 开始，最终采纳，9 Token |
+| 同一容器换一个 Harness 再次出题 | 2 | 2 | 出题直接用纯文本，审查仍用 Schema，采纳，6 Token |
+| Schema 关键字错误，不应改变模型能力缓存 | 1 | 1 | `InvalidRequest`，停止于草稿。下一次仍用 Schema，出题和审查各发送 1 次 |
+| 401、普通 400、首次 429。出题场景重试上限 0，Provider 上限 2 | 各 1 | 各 1 | 前两者为永久错误，429 为瞬时错误。均未重试或降级 |
+| 两次明确拒绝格式后，纯文本响应截断、拒答、含未知字段、带代码围栏或含第二个 JSON 根 | 各 3 | 各 1 | 分别记录截断、拒答或结构错误，无成功候选 |
+
+本轮保留两次模型解析，缓存键仍为供应商和模型。出题 39/39，含新增 10 项。原有领域测试继续验证阻断性问题不能被审查意见覆盖，修复不得越过字段白名单。见 `question-green2/`。
+
+### Agent 预算与历史恢复
+
+[ModelBoundaryTests](../../../MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests/ModelBoundaryTests.cs) 69/69。预算只剩一次时，格式不支持或瞬时错误都只发送一次。预算足够时，依次返回格式不支持、瞬时故障和求助提案，每步重开存储，观察到 Schema、JSON Object、JSON Object，一次决策、三步、三次发送、零工具调用。无效 Schema 只发送一次，停止于 `ModelFailed`。原有断言继续覆盖发送证据、费用上界、投影、撤权和非法提案。见 `model-green2/`。
+
+使用本轮 Release 程序集重新编译恢复程序，分别读取[上轮留存的两代样本](../T-20261223-AGENT-HARNESS-FOLLOWUP/summary.md)（`d2171a3`、`e2a2c8d`）的副本。对照版本、预算、操作键、审批消费、事件和独立账本，8/8 通过。见 `snapshot-a7b4c73bf76643e2a8a9345b6ceae689/`，加载目录 DLL 与构建产物的哈希一致。
+
+| 每代快照 | 结果 | 外部效果 |
+|---|---|---|
+| 暂停 v5 | 继续至成功 v10 | 沿用原请求，最终写入 1 笔 |
+| 待审批 v4 | 批准后成功 v11 | 复核目标 1 次，写入 1 笔 |
+| 已发出但未确认 v8 | 按原键查证后成功 v13 | 查询 1 次，未重发，账本内容未变 |
+| 已完成 v8 | 仍为成功 v8 | 无新决策、查询或写入 |
+
+逐条对照 50 条旧事件，顺序和原有字段值保持不变。继续推进的运行会把旧版本缺失的可空审计与计量字段写成 `null`，两个已完成文件逐字节不变。见 `history-check.log`。本轮未改内核、快照或恢复逻辑，未触发 22 条轨迹的复验条件。回退到旧程序仍需另行演练。
+
+### 交付检查
+
+- **AI 943/943，零跳过。** Release 构建零警告、零错误。OpenAI 135、Azure 214、DeepSeek 102、Qwen 107，四家覆盖 C01～C08、S01～S06、T01～T06，Azure 另有 R01～R05。Core 117，含 9 项并发与释放测试。出题 39、Agent 220、PostgreSQL 9。隔离 PostgreSQL 17 连续迁移两次，专用恢复脚本 9/9，数据库已关闭。见 `ai-build.log` 和 `run-e932067b2c7a475fbf4920aa2cb63ae7/`。
+- **示例与架构 394/394，零跳过。** Agent 示例 58、教育图像 290、架构 46。教育图像测试覆盖默认场景、显式模型和图像请求。Azure Lab、AI Benchmarks 编译通过。见 `samples/`。
+- **核对测试清单。** 按项目、用例 ID、名称和结果比对 P3 清理版。原有 890 项 AI 测试中 889 项一致，Azure Responses 的 1 个格式错误用例扩为 3 个。另增四家共 40 项 C08、10 项出题路由和 1 项 Agent 边界测试，净增 53 项。示例与架构测试清单一致。见 `acceptance-counts.log`。
+- **七包对照 7/7。** 使用 SDK ApiCompat 对照 P3 清理版 `1.0.0-p3cleanup` 与本地验证包 `1.0.0-p4check`，核对包、构建和测试目录中的程序集哈希。见 `packages-8dcf7819904048cebeda028a25627ef5/`、`package-api.json` 和 `verified-inputs.txt`。两个版本号仅用于离线对照。
+
+以上结果满足 [P4](../../../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md#p4) 的离线验收。未访问真实模型，未验证线上错误文案、计费或性能。未调整发布版本和固定 API 基线，未复跑 [P5](../../../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md#p5) 的全仓门禁。
