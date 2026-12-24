@@ -8,6 +8,7 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers' or
                         '$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers.Tests'">
     <PackageVersion Include="Microsoft.CodeAnalysis.Features" Version="4.8.0" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers'" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="4.8.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS.Microservice.StringSyntax.Analyzers' or

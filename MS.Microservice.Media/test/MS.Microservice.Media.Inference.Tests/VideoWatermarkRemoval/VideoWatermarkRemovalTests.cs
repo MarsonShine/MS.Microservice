@@ -85,6 +85,22 @@ public sealed class VideoWatermarkRemovalTests
     }
 
     [Fact]
+    public async Task EmptyInput_RemovesSnapshotsAndStagedResultWithoutPublishing()
+    {
+        using var root = new TestRoot();
+        await using var remover = new VideoWatermarkRemover(FakeOptions(root.Path));
+        var source = Path.Combine(root.Path, "empty.mkv");
+        await File.WriteAllBytesAsync(source, []);
+        var request = Frames(new VideoMaskKeyframe(TimeSpan.Zero, [new(0, 0, 1, 1)]));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            remover.RemoveAsync(source, Path.Combine(root.Path, "result"), request));
+
+        Assert.Empty(Directory.GetDirectories(root.Path));
+        Assert.True(File.Exists(source));
+    }
+
+    [Fact]
     public async Task PreCancelledAndDisposedRequestsDoNotCreateOutputOrWorkspace()
     {
         using var root = new TestRoot();

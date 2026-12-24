@@ -66,7 +66,7 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
         var maskRequest = request?.Snapshot(_options.Limits);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         RemovalWorkspace? workspace = null;
-        var failed = false;
+        RemovalWorkspace? staging = null;
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeRequested) != 0, this);
@@ -77,9 +77,11 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
             }
 
             Directory.CreateDirectory(parent);
+            // 从快照目录移出子目录再删除父目录，会导致 Windows 上的后续请求无法创建快照。
+            // 将结果暂存在同级目录，清理完快照后再原子发布。
             workspace = new RemovalWorkspace(parent);
-            var bundle = Path.Combine(workspace.DirectoryPath, "bundle");
-            Directory.CreateDirectory(bundle);
+            staging = new RemovalWorkspace(parent);
+            var bundle = staging.DirectoryPath;
             await using var source = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
             var originalInfo = new FileInfo(input);
             var originalTime = originalInfo.LastWriteTimeUtc;
@@ -161,8 +163,11 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
                 throw new IOException("The source changed while the video was processed; keep input files stable until completion.");
             }
 
+            workspace.Delete();
+            workspace = null;
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(bundle, output);
+            staging = null;
             return new(input, originalHash, output, summary.Width, summary.Height, summary.FrameCount, summary.SelectedPixelCount,
                 summary.EditedPixelCount, summary.FlowContributedPixelCount, summary.FirstVideoSeconds, summary.VideoDurationSeconds,
                 bytes, Array.AsReadOnly(summary.Audio), true, Array.AsReadOnly(new[] {
@@ -172,15 +177,15 @@ public sealed class VideoWatermarkRemover : IAsyncDisposable
                     automatic ? "Automatic repeated-text masks can select ordinary text, subtitles or scene logos and miss watermark ink; review masks before accepting the result." : "Manual masks define the selected region; inspect synthesized content before accepting the result."
                 }), automatic ? WatermarkRemovalMode.Automatic : WatermarkRemovalMode.Manual, summary.Detection);
         }
-        catch { failed = true; throw; }
+        catch (Exception failure)
+        {
+            workspace?.DeleteAfterFailure(failure);
+            staging?.DeleteAfterFailure(failure);
+            throw;
+        }
         finally
         {
-            try
-            {
-                workspace?.Delete();
-            }
-            catch when (failed) { }
-            finally { _gate.Release(); }
+            _gate.Release();
         }
     }
 

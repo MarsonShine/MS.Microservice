@@ -1,6 +1,10 @@
 # 当前任务
-Status: idle
-Task: none
+Status: blocked
+Task: T-20261224-MEAI-P5-REGRESSION
+Blocker: 用户禁止启动 Docker，容器构建、健康检查与消息恢复无法执行。缺少独立 Redis 实例。
+Next: 补齐受阻验证后，再评估第 5 项回退演练。暂不发布。
+
+P5 第 4 项[全仓回归](../validation/T-20261224-MEAI-P5-REGRESSION/summary.md)部分完成。独立副本 4,713 通过、0 失败、160 跳过，历史 13 项失败全部通过。视频去水印 4 项已修复，原 160 项跳过中累计 146 项通过、14 项受阻。分析器高危依赖已修复，全仓 138 个项目审计无命中。PostgreSQL 16 和 17 恢复各 9/9。修复 Excel 性能测试管道等待，启用基线后 191/191。
 
 2026-12-24 T-20261224-MEAI-P5-CONSUMER 已完成 P5 第 3 项。七包分别按 `1.0.0` 和 `1.0.0-rc.1` 在干净宿主验证，使用 `1.0.0` 批次包内 DLL 的相关测试 714/714。P0 旧契约不兼容。全仓回归和回退演练待做，尚未发布。见[验收记录](../validation/T-20261224-MEAI-P5-CONSUMER/summary.md)。
 
@@ -65,7 +69,7 @@ Task: none
 2026-12-14 [T-20261214-CI 验收](../validation/T-20261214-CI/summary.md) 完成。构建诊断、52 份覆盖率报告和 Dependabot 配置已在本地验证。GitHub C# CodeQL 已启用，6 条开放告警待核实。CI 工件上传和首批更新 PR 待配置进入默认分支后验证。
 
 2026-12-14 [仓库排查](../validation/T-20261214-AUDIT/summary.md) 原 15 项失败已全部复验通过。HTML 和 SMTP 的本机输出目录、测试宿主设置及对照证据已记录，未改仓库默认配置。
-Next: 第二档四项本地实现已归档。固定 SDK 基线限制、依赖告警和旧 API 的发布窗口见[集成验收](../validation/T-TIER2/summary.md)与[路线图](../framework-optimization-roadmap.md)。
+历史后续：第二档四项本地实现已归档。固定 SDK 基线限制、依赖告警和旧 API 的发布窗口见[集成验收](../validation/T-TIER2/summary.md)与[路线图](../framework-optimization-roadmap.md)。
 
 2026-12-14 [技能分发](../../.github/skills/README.md)保留 C# 审查入口、参考资料和采集脚本，评测集只在 ai-skills 维护。隔离用户目录下 Copilot 离线发现 6 个项目技能，采集器自检和 net11.0 样例通过。
 
