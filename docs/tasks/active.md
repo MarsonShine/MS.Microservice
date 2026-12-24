@@ -2,11 +2,13 @@
 Status: idle
 Task: none
 
+2026-12-24 T-20261224-MEAI-P2 已完成。AI 546 项通过，生产代码较 P0 减少 348 行。保留单一 HTTP 实现，SDK 仅作离线对照，暂停 P3。固定 API 基线和全仓 13 项非 AI 测试未通过。见[实施记录](../validation/T-20261224-MEAI/summary.md)。
+
 2026-12-24 T-20261224-MEAI-P1 已完成。Chat 入口和调用方已直接切换到 IChatClient，AI 全量 533 项、两组样例和架构 394 项通过。三个 AI 包有破坏性 API 变更。见[实施记录](../validation/T-20261224-MEAI/summary.md)。
 
 2026-12-24 T-20261224-MEAI-P0 已完成。七包 API、旧调用方及 527 项测试通过，含 PostgreSQL 恢复 9 项。见[实施记录](../validation/T-20261224-MEAI/summary.md)。
 
-2026-12-24 T-20261224-MEAI-DESIGN 已完成[分阶段设计](../../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md)。已核对本地链接、表格、用例编号和 JSON 样例。各阶段实现及协议对照测试待开展。
+2026-12-24 T-20261224-MEAI-DESIGN 已完成[分阶段设计](../../MS.Microservice.AI/docs/microsoft-extensions-ai-migration.md)。已核对本地链接、表格、用例编号和 JSON 样例。P0～P2 的实施情况见上方各阶段记录。
 
 2026-12-23 T-20261223-HARNESS-REPLACE 已完成。[8 项故障注入测试](../../MS.Microservice.AI/test/MS.Microservice.AI.AgentHarness.Tests/LocalRunStoreTests.cs) 验证替换次数、取消、读锁和审批后写入。工作盘和系统盘各三轮，内核 191 项、示例 58 项每轮全部通过，含原先失败的 9 项。
 

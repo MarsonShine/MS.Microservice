@@ -12,7 +12,7 @@ using Xunit;
 namespace MS.Microservice.AI.OpenAI.Tests;
 
 // 让每个入口使用同一组输入和断言。只在最后一个 HTTP 处理器替换网络，保留真实的序列化和重试。
-public sealed class ChatProtocolTests
+public sealed partial class ChatProtocolTests
 {
     private const string Schema = """
         {"type":"object","properties":{"answer":{"type":["string","null"],"enum":["好",null]}},
@@ -434,6 +434,22 @@ public sealed class ChatProtocolTests
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Complete(host, token: cancellation.Token));
         Assert.Empty(transport.Calls);
+    }
+
+    [Fact]
+    public async Task T01_CancellationDuringSendIsNotRetried()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var transport = new Transport(_ =>
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        });
+        using var host = Host(transport, retries: 2);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Complete(host, token: cancellation.Token));
+
+        Assert.Single(transport.Calls);
     }
 
     [Fact]

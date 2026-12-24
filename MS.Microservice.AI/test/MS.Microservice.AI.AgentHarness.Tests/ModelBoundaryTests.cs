@@ -150,6 +150,48 @@ public sealed class ModelBoundaryTests
     }
 
     [Fact]
+    public async Task T06_AgentDoesNotResendTheLastRequestOnRedirect()
+    {
+        var connections = 0;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AI:Providers:OpenAI:ApiKey"] = "offline-test",
+            ["AI:Providers:OpenAI:BaseAddress"] = "http://offline.invalid/v1/"
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddMicroserviceAI(configuration).AddOpenAI();
+        services.AddHttpClient(OpenAIProviderDefaults.HttpClientName).ConfigurePrimaryHttpMessageHandler((handler, _) =>
+        {
+            // 在连接层返回 307，让真实的 HTTP 处理器决定是否跟随重定向。每次响应后关闭连接。
+            var sockets = Assert.IsType<SocketsHttpHandler>(handler);
+            sockets.UseProxy = false;
+            sockets.ConnectCallback = (_, _) =>
+            {
+                var count = Interlocked.Increment(ref connections);
+                return ValueTask.FromResult<Stream>(new ScriptedConnection(count == 1));
+            };
+        });
+        using var host = services.BuildServiceProvider();
+
+        var result = await new Scenario().Create(host, Limits with
+        {
+            MaxRequests = 1
+        }).RunAsync("item");
+
+        Assert.Equal(1, connections);
+        Assert.Equal(1, result.Usage.SentRequests);
+        Assert.Equal(1, result.Usage.UnreportedRequests);
+    }
+
+    private sealed class ScriptedConnection(bool redirect) : MemoryStream(redirect
+        ? "HTTP/1.1 307 Temporary Redirect\r\nLocation: /again\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray()
+        : "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray())
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            => ValueTask.CompletedTask;
+    }
+
+    [Fact]
     public async Task PricingAboveTheDeclaredMaximumStillRecordsTheSendAndStops()
     {
         using var transport = new Transport(Read, Answer);

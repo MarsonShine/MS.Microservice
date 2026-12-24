@@ -16,6 +16,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
@@ -72,8 +73,9 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
 
     protected virtual string RelativeChatCompletionsPath => "chat/completions";
 
-    protected virtual OpenAICompatibleRequestTarget ResolveTarget(AIResolvedModel model, string relativePath)
-        => new(new Uri(new Uri(GetBaseAddress()), relativePath), model.Model, _providerOptions.ApiKey);
+    protected virtual (OpenAICompatibleRequestTarget Target, bool UseMaxCompletionTokens) ResolveTarget(
+        AIResolvedModel model, string relativePath)
+        => (new(new Uri(new Uri(GetBaseAddress()), relativePath), model.Model, _providerOptions.ApiKey), false);
 
     public async ValueTask<ChatResponse> GetResponseAsync(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
         AIChatOptions request, CancellationToken cancellationToken = default)
@@ -88,18 +90,9 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
 
         try
         {
-            var response = await SendWithRetryAsync(
-                    model, messages, request,
-                    isStreaming: false,
-                    async (httpClient, httpRequest, requestCancellationToken) =>
-                    {
-                        using var httpResponse = await httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, requestCancellationToken).ConfigureAwait(false);
-                        await AIResponseReader.BufferAsync(httpResponse, _providerOptions, Name, AICapability.Chat,
-                            model, request.RequestId, requestCancellationToken).ConfigureAwait(false);
-                        return await ParseChatCompletionResponseAsync(httpResponse, model, request, requestCancellationToken).ConfigureAwait(false);
-                    },
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var response = await SendWithRetryAsync(model, messages, request, isStreaming: false,
+                (httpResponse, token) => ParseChatCompletionResponseAsync(httpResponse, model, request, token),
+                cancellationToken).ConfigureAwait(false);
 
             activity?.SetStatus(ActivityStatusCode.Ok);
             return response;
@@ -128,17 +121,14 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         using var activity = StartActivity(model, request, isStreaming: true);
         using var timeout = new CancellationTokenSource(model.Timeout, TimeProvider);
         using var streamCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        StreamingResponse? stream = null;
-        var completed = false;
+        HttpResponseMessage? stream = null;
+        var readFailed = false;
         try
         {
             try
             {
-                stream = await SendWithRetryAsync(model, messages, request, true, async (client, message, token) =>
-                {
-                    var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-                    return await EnsureStreamingResponseAsync(response, model, request, token).ConfigureAwait(false);
-                }, streamCancellation.Token).ConfigureAwait(false);
+                stream = await SendWithRetryAsync(model, messages, request, isStreaming: true,
+                    static (response, _) => Task.FromResult(response), streamCancellation.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
             {
@@ -152,9 +142,14 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                 {
                     next = await parser.MoveNextAsync().ConfigureAwait(false);
                 }
-                catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
+                catch (Exception error)
                 {
-                    throw StreamTimeout(model, request, exception);
+                    readFailed = true;
+                    if (error is OperationCanceledException && !cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
+                    {
+                        throw StreamTimeout(model, request, error);
+                    }
+                    throw;
                 }
                 if (!next)
                 {
@@ -163,15 +158,17 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
 
                 yield return parser.Current;
             }
-            completed = true;
             activity?.SetStatus(ActivityStatusCode.Ok);
         }
         finally
         {
-            stream?.Response.Dispose();
-            if (!completed)
+            if (stream is null || readFailed)
             {
                 activity?.SetStatus(ActivityStatusCode.Error);
+            }
+            if (stream is not null)
+            {
+                DisposeResponse(stream, preserveFailure: readFailed);
             }
 
             ChatCompleted(_logger, Name, TimeProvider.GetElapsedTime(startedAt).TotalMilliseconds, model.Model);
@@ -186,10 +183,6 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         Level = LogLevel.Information,
         Message = "AI provider {Provider} chat stream completed in {ElapsedMilliseconds}ms for model {Model}.")]
     private static partial void ChatCompleted(ILogger logger, string provider, double elapsedMilliseconds, string model);
-
-    protected virtual void CustomizeRequest(OpenAICompatibleChatCompletionRequest payload, AIChatOptions request, AIResolvedModel model)
-    {
-    }
 
     private Activity? StartActivity(AIResolvedModel model, AIChatOptions request, bool isStreaming)
     {
@@ -209,63 +202,93 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
     }
 
     private Task<TResult> SendWithRetryAsync<TResult>(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
-        AIChatOptions request, bool isStreaming,
-        Func<HttpClient, HttpRequestMessage, CancellationToken, Task<TResult>> sendAsync, CancellationToken cancellationToken)
+        AIChatOptions request, bool isStreaming, Func<HttpResponseMessage, CancellationToken, Task<TResult>> read,
+        CancellationToken cancellationToken)
         => AIHttpExecution.ExecuteAsync(Name, AICapability.Chat, model, request.RequestId, TimeProvider, async token =>
         {
             var client = _httpClientFactory.CreateClient(HttpClientName);
             using var message = CreateHttpRequestMessage(model, messages, request, isStreaming);
-            return await sendAsync(client, message, token).ConfigureAwait(false);
+            var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            var succeeded = false;
+            try
+            {
+                if (!isStreaming || !response.IsSuccessStatusCode)
+                {
+                    await AIResponseReader.BufferAsync(response, _providerOptions, Name, AICapability.Chat,
+                        model, request.RequestId, token).ConfigureAwait(false);
+                }
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw await AIProviderErrors.CreateAsync(Name, response, AICapability.Chat, model, request.RequestId, token)
+                        .ConfigureAwait(false);
+                }
+
+                var result = await read(response, token).ConfigureAwait(false);
+                succeeded = true;
+                return result;
+            }
+            finally
+            {
+                // 只有流式握手成功后，响应的释放责任才交给枚举器。
+                if (!isStreaming || !succeeded)
+                {
+                    DisposeResponse(response, preserveFailure: !succeeded);
+                }
+            }
         }, cancellationToken);
+
+    private void DisposeResponse(HttpResponseMessage response, bool preserveFailure)
+    {
+        try
+        {
+            response.Dispose();
+        }
+        catch (Exception error) when (preserveFailure)
+        {
+            _logger.LogWarning("AI provider {Provider} failed to dispose a chat response: {FailureType}.", Name, error.GetType().Name);
+        }
+    }
+
     private HttpRequestMessage CreateHttpRequestMessage(AIResolvedModel model, IReadOnlyList<ChatMessage> messages,
         AIChatOptions request, bool isStreaming)
     {
-        var target = ResolveTarget(model, RelativeChatCompletionsPath);
-        var payload = new OpenAICompatibleChatCompletionRequest
+        var (target, useMaxCompletionTokens) = ResolveTarget(model, RelativeChatCompletionsPath);
+        var payload = new
         {
-            Model = target.Model,
-            Messages = messages.Select(message => new OpenAICompatibleChatMessage
-            {
-                Role = message.Role.Value,
-                Content = message.Text,
-            }).ToList(),
-            Temperature = model.Temperature,
-            TopP = model.TopP,
-            MaxTokens = model.MaxOutputTokens,
+            target.Model,
+            Messages = messages.Select(message => new { Role = message.Role.Value, Content = message.Text }).ToArray(),
+            model.Temperature,
+            model.TopP,
+            MaxTokens = useMaxCompletionTokens ? null : model.MaxOutputTokens,
+            MaxCompletionTokens = useMaxCompletionTokens ? model.MaxOutputTokens : null,
             Stream = isStreaming,
-            StreamOptions = isStreaming ? new OpenAICompatibleStreamOptions { IncludeUsage = true } : null,
-            ResponseFormat = MapResponseFormat(request.ResponseFormat, request.Strict),
+            StreamOptions = isStreaming ? new
+            {
+                IncludeUsage = true
+            } : null,
+            ResponseFormat = MapResponseFormat(request.ResponseFormat, request.Strict)
         };
-
-        CustomizeRequest(payload, request, model);
-
         var requestMessage = target.CreateRequest(isStreaming ? "text/event-stream" : "application/json", _providerOptions.Headers);
         requestMessage.Content = JsonContent.Create(payload, options: SerializerOptions);
         return requestMessage;
     }
 
-    private static OpenAICompatibleResponseFormat? MapResponseFormat(ChatResponseFormat? format, bool strict)
+    private static object? MapResponseFormat(ChatResponseFormat? format, bool strict) => format switch
     {
-        return format switch
+        null or ChatResponseFormatText => null,
+        ChatResponseFormatJson { Schema: null } => new { Type = "json_object" },
+        ChatResponseFormatJson json => new
         {
-            null or ChatResponseFormatText => null,
-            ChatResponseFormatJson { Schema: null } => new OpenAICompatibleResponseFormat
+            Type = "json_schema",
+            JsonSchema = new
             {
-                Type = "json_object",
-            },
-            ChatResponseFormatJson json => new OpenAICompatibleResponseFormat
-            {
-                Type = "json_schema",
-                JsonSchema = new OpenAICompatibleJsonSchema
-                {
-                    Name = json.SchemaName!,
-                    Strict = strict,
-                    Schema = json.Schema!.Value,
-                },
-            },
-            _ => throw new AIConfigurationException($"Unsupported chat response format '{format}'."),
-        };
-    }
+                Name = json.SchemaName,
+                Strict = strict,
+                json.Schema
+            }
+        },
+        _ => throw new AIConfigurationException($"Unsupported chat response format '{format}'.")
+    };
 
     private async Task<ChatResponse> ParseChatCompletionResponseAsync(
         HttpResponseMessage httpResponse,
@@ -273,15 +296,10 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         AIChatOptions request,
         CancellationToken cancellationToken)
     {
-        if (!httpResponse.IsSuccessStatusCode)
-        {
-            throw await CreateProviderExceptionAsync(httpResponse, model, request, cancellationToken).ConfigureAwait(false);
-        }
-
-        OpenAICompatibleChatCompletionEnvelope? envelope;
+        Completion? envelope;
         try
         {
-            envelope = await httpResponse.Content.ReadFromJsonAsync<OpenAICompatibleChatCompletionEnvelope>(SerializerOptions, cancellationToken).ConfigureAwait(false);
+            envelope = await httpResponse.Content.ReadFromJsonAsync<Completion>(SerializerOptions, cancellationToken).ConfigureAwait(false);
         }
         catch (JsonException error)
         {
@@ -290,7 +308,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             throw;
         }
 
-        var providerRequestId = GetProviderRequestId(httpResponse) ?? envelope?.Id;
+        var providerRequestId = AIProviderErrors.GetProviderRequestId(httpResponse) ?? envelope?.Id;
         if (envelope is null || ReadChoice(envelope, model, request, httpResponse.StatusCode, providerRequestId) is not { } choice)
         {
             throw new AIProviderException(
@@ -305,44 +323,24 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         }
 
         return ChatResult.Response(Name, envelope.Model ?? model.Model, providerRequestId, envelope.Id,
-            choice.Message?.Content ?? string.Empty, choice.FinishReason, MapUsage(envelope.Usage));
-    }
-
-    private async Task<StreamingResponse> EnsureStreamingResponseAsync(
-        HttpResponseMessage httpResponse,
-        AIResolvedModel model,
-        AIChatOptions request,
-        CancellationToken cancellationToken)
-    {
-        if (!httpResponse.IsSuccessStatusCode)
-        {
-            using (httpResponse)
-            {
-                await AIResponseReader.BufferAsync(httpResponse, _providerOptions, Name, AICapability.Chat,
-                    model, request.RequestId, cancellationToken).ConfigureAwait(false);
-                throw await CreateProviderExceptionAsync(httpResponse, model, request, cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        return new StreamingResponse(httpResponse, GetProviderRequestId(httpResponse));
+            choice.Message?.Content ?? string.Empty, choice.FinishReason, envelope.Usage?.ToUsageDetails());
     }
 
     private async IAsyncEnumerable<ChatResponseUpdate> ParseStreamAsync(
-        StreamingResponse streamingResponse,
+        HttpResponseMessage httpResponse,
         AIResolvedModel model,
         AIChatOptions request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var httpResponse = streamingResponse.Response;
-        await using var responseStream = await httpResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var reader = new StreamReader(responseStream);
+        var responseStream = await httpResponse.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var reader = new StreamReader(responseStream, leaveOpen: true);
         var lines = new AIResponseReader.BoundedLineReader(reader, _providerOptions.MaxStreamLineCharacters);
 
         var sawDone = false;
         UsageDetails? usage = null;
         string? responseId = null;
         string? finishReason = null;
-        var providerRequestId = streamingResponse.ProviderRequestId;
+        var providerRequestId = AIProviderErrors.GetProviderRequestId(httpResponse);
         var resolvedModelName = model.Model;
 
         while (true)
@@ -374,7 +372,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
                 break;
             }
 
-            var envelope = JsonSerializer.Deserialize<OpenAICompatibleChatCompletionEnvelope>(payload, SerializerOptions)
+            var envelope = JsonSerializer.Deserialize<Completion>(payload, SerializerOptions)
                 ?? throw new AIProviderException(
                     $"AI provider '{Name}' returned an invalid streaming payload.",
                     AIErrorCodes.ResponseInvalid,
@@ -386,7 +384,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             responseId ??= envelope.Id;
             providerRequestId ??= envelope.Id;
             resolvedModelName = envelope.Model ?? resolvedModelName;
-            usage = envelope.Usage is null ? usage : MapUsage(envelope.Usage);
+            usage = envelope.Usage?.ToUsageDetails() ?? usage;
 
             var choice = ReadChoice(envelope, model, request, httpResponse.StatusCode, providerRequestId);
             if (choice is null)
@@ -416,7 +414,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
             finish: finishReason ?? "stop", usage: usage);
     }
 
-    private OpenAICompatibleChoice? ReadChoice(OpenAICompatibleChatCompletionEnvelope envelope, AIResolvedModel model,
+    private Choice? ReadChoice(Completion envelope, AIResolvedModel model,
         AIChatOptions request, HttpStatusCode statusCode, string? providerRequestId)
     {
         var choices = envelope.Choices;
@@ -424,7 +422,7 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         if (envelope.Error.ValueKind == JsonValueKind.Object || choice?.Error.ValueKind == JsonValueKind.Object
             || choice?.FinishReason == "error")
         {
-            // A compatible provider can report a generation failure after it has committed successful HTTP headers.
+            // 上游可能先返回 200，再在正文或流中报告失败。此时不能把已经生成的片段当作成功结果。
             throw new AIProviderException($"AI provider '{Name}' reported a chat generation failure.",
                 AIErrorCodes.ProviderUnavailable, provider: Name, model: model.Model, scenario: model.Scenario,
                 requestId: request.RequestId, providerRequestId: providerRequestId, statusCode: (int)statusCode);
@@ -438,9 +436,6 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         return choice;
     }
 
-    private Task<AIProviderException> CreateProviderExceptionAsync(HttpResponseMessage response, AIResolvedModel model,
-        AIChatOptions request, CancellationToken cancellationToken)
-        => AIProviderErrors.CreateAsync(Name, response, AICapability.Chat, model, request.RequestId, cancellationToken);
     private string GetBaseAddress()
     {
         var baseAddress = string.IsNullOrWhiteSpace(_providerOptions.BaseAddress)
@@ -450,215 +445,39 @@ internal abstract partial class OpenAICompatibleChatProviderBase : IAIChatProvid
         return baseAddress.EndsWith('/') ? baseAddress : $"{baseAddress}/";
     }
 
-    private static UsageDetails? MapUsage(OpenAICompatibleUsage? usage)
+    private sealed class Completion
     {
-        return usage is null
-            ? null
-            : new UsageDetails
-            {
-                InputTokenCount = usage.PromptTokens,
-                OutputTokenCount = usage.CompletionTokens,
-                TotalTokenCount = usage.TotalTokens,
-            };
-    }
-
-    private static string? GetProviderRequestId(HttpResponseMessage response)
-        => AIProviderErrors.GetProviderRequestId(response);
-    private sealed record StreamingResponse(HttpResponseMessage Response, string? ProviderRequestId);
-
-    protected sealed class OpenAICompatibleChatCompletionRequest
-    {
-        [JsonPropertyName("model")]
-        public string Model { get; init; } = string.Empty;
-
-        [JsonPropertyName("messages")]
-        public List<OpenAICompatibleChatMessage> Messages { get; init; } = [];
-
-        [JsonPropertyName("temperature")]
-        public double? Temperature
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("top_p")]
-        public double? TopP
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("max_tokens")]
-        public int? MaxTokens
-        {
-            get; set;
-        }
-
-        [JsonPropertyName("max_completion_tokens")]
-        public int? MaxCompletionTokens
-        {
-            get; set;
-        }
-
-        [JsonPropertyName("stream")]
-        public bool Stream
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("stream_options")]
-        public OpenAICompatibleStreamOptions? StreamOptions
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("response_format")]
-        public OpenAICompatibleResponseFormat? ResponseFormat
-        {
-            get; init;
-        }
-    }
-
-    protected sealed class OpenAICompatibleResponseFormat
-    {
-        [JsonPropertyName("type")]
-        public string Type { get; init; } = string.Empty;
-
-        [JsonPropertyName("json_schema")]
-        public OpenAICompatibleJsonSchema? JsonSchema
-        {
-            get; init;
-        }
-    }
-
-    protected sealed class OpenAICompatibleJsonSchema
-    {
-        [JsonPropertyName("name")]
-        public string Name { get; init; } = string.Empty;
-
-        [JsonPropertyName("strict")]
-        public bool Strict
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("schema")]
-        public JsonElement Schema
-        {
-            get; init;
-        }
-    }
-
-    protected sealed class OpenAICompatibleChatMessage
-    {
-        [JsonPropertyName("role")]
-        public string Role { get; init; } = string.Empty;
-
-        [JsonPropertyName("content")]
-        public string Content { get; init; } = string.Empty;
-    }
-
-    protected sealed class OpenAICompatibleStreamOptions
-    {
-        [JsonPropertyName("include_usage")]
-        public bool IncludeUsage
-        {
-            get; init;
-        }
-    }
-
-    private sealed class OpenAICompatibleChatCompletionEnvelope
-    {
-        [JsonPropertyName("error")]
         public JsonElement Error
         {
             get; init;
         }
-
-        [JsonPropertyName("id")]
         public string? Id
         {
             get; init;
         }
-
-        [JsonPropertyName("model")]
         public string? Model
         {
             get; init;
         }
-
-        [JsonPropertyName("choices")]
-        public List<OpenAICompatibleChoice?>? Choices { get; init; } = [];
-
-        [JsonPropertyName("usage")]
-        public OpenAICompatibleUsage? Usage
+        public List<Choice?>? Choices { get; init; } = [];
+        public TokenUsage? Usage
         {
             get; init;
         }
     }
 
-    private sealed class OpenAICompatibleChoice
+    private sealed record Choice(TextPart? Message = null, TextPart? Delta = null,
+        string? FinishReason = null, JsonElement Error = default);
+
+    private sealed record TextPart(string? Content = null);
+
+    private sealed record TokenUsage(int PromptTokens = 0, int CompletionTokens = 0, int TotalTokens = 0)
     {
-        [JsonPropertyName("error")]
-        public JsonElement Error
+        public UsageDetails ToUsageDetails() => new()
         {
-            get; init;
-        }
-
-        [JsonPropertyName("message")]
-        public OpenAICompatibleResponseMessage? Message
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("delta")]
-        public OpenAICompatibleResponseDelta? Delta
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("finish_reason")]
-        public string? FinishReason
-        {
-            get; init;
-        }
+            InputTokenCount = PromptTokens,
+            OutputTokenCount = CompletionTokens,
+            TotalTokenCount = TotalTokens
+        };
     }
-
-    private sealed class OpenAICompatibleResponseMessage
-    {
-        [JsonPropertyName("content")]
-        public string? Content
-        {
-            get; init;
-        }
-    }
-
-    private sealed class OpenAICompatibleResponseDelta
-    {
-        [JsonPropertyName("content")]
-        public string? Content
-        {
-            get; init;
-        }
-    }
-
-    private sealed class OpenAICompatibleUsage
-    {
-        [JsonPropertyName("prompt_tokens")]
-        public int PromptTokens
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("completion_tokens")]
-        public int CompletionTokens
-        {
-            get; init;
-        }
-
-        [JsonPropertyName("total_tokens")]
-        public int TotalTokens
-        {
-            get; init;
-        }
-    }
-
 }

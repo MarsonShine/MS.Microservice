@@ -2,9 +2,11 @@
 
 设计提案 · 2026-12-24 · 源码基线 `effe971` · 目标框架 `net11.0`
 
-**实施决定（2026-12-24）**　P0 冻结测试基线。P1 直接用 `IChatClient` 取代旧入口，仓库内由此受影响的调用方一并迁移。P2 只选择一条通过验收的 OpenAI 生产路径。SDK 无法满足协议约束时保留必需的协议处理，并写明原因。旧实现仅通过基线提交和离线测试对照，不设置兼容开关、双发、失败回退或过渡适配层。
+**实施结论（2026-12-24）**　P0～P2 已完成。聊天入口直接改用 `IChatClient`，删除 7 个旧类型。生产 C# 从 13,674 行降到 13,326 行，净减 348 行（2.54%）。其中 176 行来自标准契约替换，172 行来自精简共享 HTTP 实现。调用方必须迁移并重新编译，固定历史 API 检查仍失败。
 
-按本次追加要求，原提案中的新旧 API 共存、双注册和兼容期安排已取消。旧程序和七包对照继续用于列明破坏性变更，源码和二进制不兼容的项目须明确披露。协议、错误、资源和请求次数仍须满足[第 4 节](#protocol)。各阶段的实际结果见[实施记录](../../docs/validation/T-20261224-MEAI/summary.md)。以下为原始评估，估算值仅作参考。
+**暂不进入 P3。** 用实际 SDK 验证 OpenAI Chat Completions 后，普通请求需修正字段并预检响应才通过 27 项测试。流式专测 13 项均未通过，枚举结果无法区分仅收到 `[DONE]` 与空流。生产保留一条能检查原始协议的路径，SDK 只在[对照测试](../test/MS.Microservice.AI.OpenAI.Tests/SdkChatParityTests.cs)中使用。详见[分阶段验收及发布条件](../../docs/validation/T-20261224-MEAI/summary.md)。
+
+以下为原始提案。按本次追加要求，旧入口共存、兼容期、双注册和运行期开关均已取消。P1 已同步迁移受影响的仓库调用方。P2 以[协议矩阵](#protocol)核验最终选定的实现。下文的估算与预定落点供复盘使用。
 
 [范围与收益](#scope) · [调用边界](#boundary) · [阶段总览](#plan) · [协议验收矩阵](#protocol) · [验证与回退](#verification) · [资料](#sources)
 
@@ -269,7 +271,7 @@ flowchart TB
 
 ### 4.1 Chat Completions 与结构化输出
 
-以 [当前请求映射](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs#L215)、[错误翻译](../src/MS.Microservice.AI.Core/AIProviderErrors.cs) 和 [请求校验](../src/MS.Microservice.AI.Core/AIRequestValidator.cs) 为基准。
+以 [当前请求映射](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs#L252)、[错误翻译](../src/MS.Microservice.AI.Core/AIProviderErrors.cs) 和 [请求校验](../src/MS.Microservice.AI.Core/AIRequestValidator.cs) 为基准。
 
 | 编号 | 输入或故障 | 必须断言 |
 |---|---|---|
@@ -306,7 +308,7 @@ flowchart TB
 
 ### 4.2 Chat Completions 流式 SSE
 
-样本取自 [流式解析入口](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs#L331) 所支持的协议。测试在 HTTP 层拆分字节，覆盖 Unicode、多字节边界、BOM、跨缓冲区 CRLF 和最后一行没有换行符。
+样本取自 [流式解析入口](../src/MS.Microservice.AI.Core/OpenAICompatibleChatProviderBase.cs#L329) 所支持的协议。测试在 HTTP 层拆分字节，覆盖 Unicode、多字节边界、BOM、跨缓冲区 CRLF 和最后一行没有换行符。
 
 ```text
 data: {"choices":[{"delta":{"content":"好"}}]}
@@ -331,7 +333,7 @@ data: [DONE]
 
 ### 4.3 Azure Responses
 
-[Responses 适配器](../src/MS.Microservice.AI.Azure/AzureResponsesChatAdapter.cs#L113) 使用单独的请求格式和事件模型。**同样是只收到 `[DONE]`，S02 应成功，R04 必须失败。**
+[Responses 适配器](../src/MS.Microservice.AI.Azure/AzureResponsesChatAdapter.cs#L114) 使用单独的请求格式和事件模型。**同样是只收到 `[DONE]`，S02 应成功，R04 必须失败。**
 
 | 编号 | 输入或故障 | 必须断言 |
 |---|---|---|

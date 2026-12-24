@@ -188,6 +188,8 @@ This change requires consumers to recompile. Register providers as before and re
 
 Use `ChatResponse.ModelId`, `FinishReason?.Value` and nullable `Usage`. The response body ID is `ResponseId`. Read provider information from `AdditionalProperties` with `AIChatMetadata.Provider` and `AIChatMetadata.ProviderRequestId`. Read all updates from `GetStreamingResponseAsync` to receive trailing `UsageContent` and observe any late failure. Dispose the enumerator on early exit. Standard request sampling uses single precision. Configure the scenario for values requiring double precision.
 
+`AddOpenAI()` disables automatic redirects on the default HTTP handler shared by OpenAI chat and media clients. Configure the final service URL. A custom handler must also prevent automatic redirects and retries when each physical send counts against an Agent request budget. The [migration report](../docs/validation/T-20261224-MEAI/summary.md) lists the breaking API changes and the results of the offline protocol tests.
+
 ### Quick Start
 
 ```csharp

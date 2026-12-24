@@ -45,17 +45,10 @@ internal sealed class AzureChatCompletionsAdapter(
     protected override string HttpClientName => AzureOptions.HttpClientName;
     protected override string DefaultBaseAddress => throw new InvalidOperationException("Azure requires a configured deployment endpoint.");
 
-    protected override OpenAICompatibleRequestTarget ResolveTarget(AIResolvedModel model, string relativePath)
-        => deployments.Resolve(model, relativePath);
-
-    protected override void CustomizeRequest(OpenAICompatibleChatCompletionRequest payload, AIChatOptions request, AIResolvedModel model)
+    protected override (OpenAICompatibleRequestTarget Target, bool UseMaxCompletionTokens) ResolveTarget(
+        AIResolvedModel model, string relativePath)
     {
-        if (payload.MaxTokens is null || deployments.ResolveDeployment(model).Deployment.MaxTokenParameter == "max_tokens")
-        {
-            return;
-        }
-
-        payload.MaxCompletionTokens = payload.MaxTokens;
-        payload.MaxTokens = null;
+        var target = deployments.ResolveDeployment(model);
+        return (target.CreateRequestTarget(relativePath), target.Deployment.MaxTokenParameter != "max_tokens");
     }
 }

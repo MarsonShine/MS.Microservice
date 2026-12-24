@@ -57,6 +57,45 @@ public sealed class AIConcurrencyLeaseTests
         Assert.Equal(1, handler.Calls);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.OK, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task S06_ProviderFailureTakesPrecedenceOverResponseDisposal(HttpStatusCode status, bool streaming)
+    {
+        var cleanup = new InvalidOperationException("response disposal failed");
+        using var handler = new ResponseHandler(call => call == 1
+            ? new ThrowingResponse(cleanup)
+            {
+                StatusCode = status,
+                Content = new StringContent(streaming && status == HttpStatusCode.OK ? "data: {\"error\":{}}\n\n" : "{\"error\":{}}")
+            }
+            : Response(ChatJson));
+        using var client = new HttpClient(handler);
+        var provider = new ChatProvider(new ClientFactory(client), TimeProvider.System);
+        using var deadline = new CancellationTokenSource(TestTimeout);
+        var model = Model with
+        {
+            MaxRetryAttempts = 0
+        };
+        AIProviderException error;
+        if (streaming)
+        {
+            await using var stream = provider.GetStreamingResponseAsync(model, [], OptionsForChat, deadline.Token).GetAsyncEnumerator();
+            error = await Assert.ThrowsAsync<AIProviderException>(() => stream.MoveNextAsync().AsTask());
+        }
+        else
+        {
+            error = await Assert.ThrowsAsync<AIProviderException>(() => provider.GetResponseAsync(model, [], OptionsForChat, deadline.Token).AsTask());
+        }
+        Assert.Equal(AIErrorCodes.ProviderUnavailable, error.ErrorCode);
+        Assert.Equal((int)status, error.StatusCode);
+
+        Assert.Equal("ok", (await provider.GetResponseAsync(model, [], OptionsForChat, deadline.Token)).Text);
+        Assert.Equal(2, handler.Calls);
+    }
+
     [Fact]
     public async Task StreamDisposalFailureStillReleasesSlotForNextRequest()
     {

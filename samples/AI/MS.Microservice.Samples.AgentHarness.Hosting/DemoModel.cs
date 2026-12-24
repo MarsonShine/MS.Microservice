@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
 using MS.Microservice.AI.AgentHarness.Abstractions;
 using MS.Microservice.AI.AgentHarness.Adapters;
-using MS.Microservice.AI.OpenAI;
 
 namespace MS.Microservice.Samples.AgentHarness.Hosting;
 
@@ -37,8 +36,6 @@ public sealed class DemoModel : IDisposable
         };
         var registrations = new ServiceCollection();
         registrations.AddMicroserviceAI(configuration).AddOpenAI();
-        registrations.AddHttpClient(OpenAIProviderDefaults.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services = registrations.BuildServiceProvider();
         var provider = services.GetRequiredService<IAIProviderFactory>().GetRequiredChatProvider(route.Provider);
         Gateway = new ChatModelGateway(provider, route, instructions);
