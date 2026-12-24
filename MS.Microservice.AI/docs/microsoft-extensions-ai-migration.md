@@ -1,6 +1,6 @@
 # MS.Microservice.AI 改造规划 · 优先使用官方 SDK
 
-2026-12-24 修订 · P4 检查基线 `71f7b67` · `net11.0` · P4 离线验收已完成
+2026-12-24 修订 · P5 检查起点 `5d81245` · `net11.0` · P5 第 1、2 项已验收，尚未发布
 
 **OpenAI、Azure、DeepSeek、Qwen 的 Chat Completions 和 Azure Responses 均已使用 OpenAI 官方 .NET SDK 与 Microsoft.Extensions.AI（MEAI），覆盖普通和流式请求。** 业务继续依赖 `IChatClient`。每个操作只有一条生产路径。[P2.1 至 P4 验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)列出 SDK 原生能力、需要补充的行为和仍未验证的范围。
 
@@ -94,7 +94,7 @@ flowchart TB
 | [P2.2](#p22) | 已完成 | OpenAI 普通和流式通过 SDK、MEAI 和业务回归。阶段验收不代表具备发布条件 |
 | [P3](#p3) | 已完成 | Azure 两种聊天协议、DeepSeek 和 Qwen 已分批通过离线验收 |
 | [P4](#p4) | 已完成 | 已移除旧聊天协议实现，修正格式降级误判，验收出题、Agent、示例和历史快照恢复 |
-| [P5](#p5) | 发布前 | 处理破坏性升级、依赖、全仓门禁和回退演练 |
+| [P5](#p5) | 部分完成 | 已统一七包版本并补齐 API 门禁。独立消费、全仓回归和回退演练待做 |
 
 每次只改一个可独立验证的操作。通过该操作的协议、治理和 P4 回归后再交付。发布准备可提前进行。P2.1 的断言变更与生产替换分别审查，避免实现和验收同时改变而掩盖回归。
 
@@ -215,17 +215,19 @@ P1 已迁移受影响的调用点。P4 复验[教育图像](../../samples/AI/MS.
 
 ### P5　发布前验证破坏性升级与回退
 
-**当前不能按兼容更新发布。** P2、P2.2、P3 各批次及 P4 的七包 API 对照均已通过。P4 对照的是 P3 清理版。已切换到 MEAI 契约的应用可参考[分阶段验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)。Azure、DeepSeek、Qwen 的独立消费程序在切换各自协议前编译，保留应用二进制、完整更新依赖后通过注册和普通、流式请求。P1 之前使用自研聊天契约的应用仍须修改源码并重新编译。P0 二进制加载 P2 时抛出 `TypeLoadException`。
+**按破坏性升级处理，暂不发布。** 七个包的首个 MEAI 主版本定为 `1.0.0`。已完成[版本和 API 验收](../../docs/validation/T-20261224-MEAI-P5-API/summary.md)，下一个检查点是第 3 项独立消费验证。
+
+P2、P2.2、P3 各批次及 P4 的七包 API 对照均已通过。P4 对照的是 P3 清理版。已切换到 MEAI 契约的应用可参考[分阶段验收记录](../../docs/validation/T-20261224-MEAI-SDK/summary.md)。Azure、DeepSeek、Qwen 的独立消费程序在切换各自协议前编译，保留应用二进制、完整更新依赖后通过注册和普通、流式请求。P1 之前使用自研聊天契约的应用仍须修改源码并重新编译。P0 二进制加载 P2 时抛出 `TypeLoadException`。
 
 **部署和回退须成组进行。** 迁移前的 OpenAI、Azure、DeepSeek 和 Qwen 包都引用了 Core 的内部聊天基类。保留这些 Provider 而仅替换 Core 时，四家的聊天类型加载都抛出 `TypeLoadException`。公开 API 对照无法覆盖这项内部依赖。更新 Core 时同步更新宿主已安装的 Provider，并还原完整的 SDK 和 MEAI 依赖。
 
-| 顺序与涉及文件 | 待办与验收标准 |
+| 顺序与涉及文件 | 验收结果和剩余工作 |
 |---|---|
-| 1. 版本与调用方 · [迁移指南](../README.md#chat-api-migration)、[发布清单](../../build/pack-release-modules.ps1) | 列出 Abstractions、Core、QuestionGeneration 的破坏性变更和受影响宿主。建议这三包与 OpenAI、Azure、DeepSeek、Qwen 协调主版本升级。评审版本策略、依赖范围和升级顺序，保留迁移前调用方使用新包时的失败证据 |
-| 2. API 门禁 · [审查规则](../../docs/components/api-compatibility.md)、[固定基线](../../build/api-baseline.json)、[检查脚本](../../build/validate-api-compatibility.ps1) | 基线 `3a48c1b` 在 Abstractions 停止，CP0001 有 7 项，CP0002、CP0006 各 3 项。其余包未由这次检查验证。按规则单独审查基线变更，保留原差异并复跑门禁。不得为消除失败直接刷新基线或关闭诊断 |
-| 3. 消费验证 · [AI 解决方案](../MS.Microservice.AI.slnx)、[出题客户端](../src/MS.Microservice.AI.QuestionGeneration/AIChat/AIChatQuestionModelClient.cs)、[路由客户端](../src/MS.Microservice.AI.Core/RoutingAIChatClient.cs) | 在干净消费项目还原七包，核对包内 DLL 和测试产物。迁移并重编译调用方，验证 DI、手动构造、自定义 `IAIChatProvider` 和 `IAIModelResolver`、出题构造及流式读取。确认 SDK 依赖仅出现在预期供应商包及其消费依赖图中，公共接口未暴露供应商类型，无旧入口 |
-| 4. 全仓验证 · [CI](../../.github/workflows/dotnet-ci.yml)、[数据库恢复脚本](../../build/test-agent-harness-postgres.ps1) | 按[验证清单](#verification)重跑适用门禁。Azure Chat Completions 阶段全仓 4,406 项通过（含专用库恢复 9 项）、13 项失败、160 项跳过。10 项 HTML 超时和 3 项 SMTP 证书访问失败的测试名与 P2.2 一致。跳过项、分析器依赖告警和容器检查仍需在发布前复核 |
-| 5. 回退演练 · [运行与升级指南](../../docs/agent-harness-v1/getting-started.md)、宿主发布产物 | 保存上一组已验证的应用、配置与依赖，用同一批故障样本验证整组回退。核对待审批、写入未确认、暂停和已完成的运行。确保预算、操作键与已发请求记录不丢失，未决操作不重复执行 |
+| 1. 版本与调用方 · [迁移指南](../README.md#chat-api-migration)、[版本策略](../../docs/decisions/0005-ai-chat-package-contracts.md)、[发布清单](../../build/module-tools.ps1) | 已完成。七包共用 `AIChatVersionPrefix`。GitHub 配置与预发布标签分别在本地打包，核对依赖范围和升级顺序。已保留旧源码编译失败和旧二进制加载失败的证据。宿主必须同步更新 Core 和已安装的 Provider |
+| 2. API 门禁 · [审查规则](../../docs/components/api-compatibility.md)、[固定基线](../../build/api-baseline.json)、[检查脚本](../../build/validate-api-compatibility.ps1) | 已完成。默认门禁 22/22，含全部七个 AI 包。保留 `3a48c1b`，单独审查后仅 Abstractions、Core、QuestionGeneration 对照 P1 的 `e925102`。使用 `-OriginalBaseline` 仍会失败并复现[18 条历史差异](../../docs/validation/T-20261224-MEAI-P5-API/summary.md#historical)。禁止为消除失败直接刷新基线或关闭诊断 |
+| 3. 消费验证 · [AI 解决方案](../MS.Microservice.AI.slnx)、[出题客户端](../src/MS.Microservice.AI.QuestionGeneration/AIChat/AIChatQuestionModelClient.cs)、[路由客户端](../src/MS.Microservice.AI.Core/RoutingAIChatClient.cs) | 待做。在干净消费项目还原七包，核对包内 DLL 和测试产物。迁移并重编译调用方，验证 DI、手动构造、自定义 `IAIChatProvider` 和 `IAIModelResolver`、出题构造及流式读取。确认 SDK 依赖仅出现在预期供应商包及其消费依赖图中，公共接口未暴露供应商类型，无旧入口 |
+| 4. 全仓验证 · [CI](../../.github/workflows/dotnet-ci.yml)、[数据库恢复脚本](../../build/test-agent-harness-postgres.ps1) | 待做。按[验证清单](#verification)重跑适用门禁。Azure Chat Completions 阶段全仓 4,406 项通过（含专用库恢复 9 项）、13 项失败、160 项跳过。10 项 HTML 超时和 3 项 SMTP 证书访问失败的测试名与 P2.2 一致。跳过项、分析器依赖告警和容器检查仍需在发布前复核 |
+| 5. 回退演练 · [运行与升级指南](../../docs/agent-harness-v1/getting-started.md)、宿主发布产物 | 待做。保存上一组已验证的应用、配置与依赖，用同一批故障样本验证整组回退。核对待审批、写入未确认、暂停和已完成的运行。确保预算、操作键与已发请求记录不丢失，未决操作不重复执行 |
 
 满足以上条件后再作发布决定。无需为发布再加兼容层、切换开关或备用传输。
 

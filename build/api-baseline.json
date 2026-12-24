@@ -1,11 +1,17 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "commit": "3a48c1b04d5783fef2d15f227e02f180e9779b97",
   "previousNet10Commit": "883b907c733d75093f79a0fa20639023ac3167fd",
   "modules": [
     "MS.Microservice.Core",
     "MS.Microservice.Core.Reactive",
+    "MS.Microservice.AI.Abstractions",
+    "MS.Microservice.AI.Azure",
     "MS.Microservice.AI.Core",
+    "MS.Microservice.AI.DeepSeek",
+    "MS.Microservice.AI.OpenAI",
+    "MS.Microservice.AI.QuestionGeneration",
+    "MS.Microservice.AI.Qwen",
     "MS.Microservice.AspNetCore",
     "MS.Microservice.Tasks.EFCore",
     "MS.Microservice.EventSourcing",
@@ -15,5 +21,16 @@
     "MS.Microservice.Threading",
     "MS.Microservice.Caching",
     "MS.Microservice.Http.Resilience"
+  ],
+  "contractChanges": [
+    {
+      "commit": "e9251026f88d5650aee417926d0c5b93b00aa6e9",
+      "modules": [
+        "MS.Microservice.AI.Abstractions",
+        "MS.Microservice.AI.Core",
+        "MS.Microservice.AI.QuestionGeneration"
+      ],
+      "review": "docs/decisions/0005-ai-chat-package-contracts.md"
+    }
   ]
 }

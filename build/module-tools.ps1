@@ -63,6 +63,15 @@ function Get-ModuleProjects {
     }
     $ordered.ToArray()
 }
+# 门禁和自检使用同一组选项，确保两者都会拒绝参数改名，并允许兼容的新增成员。
+function Get-ApiValidationArguments([string]$BaselinePackage) {
+    '-p:EnablePackageValidation=true'
+    '-p:RunApiCompat=true'
+    "-p:PackageValidationBaselinePath=$BaselinePackage"
+    '-p:EnableStrictModeForBaselineValidation=false'
+    '-p:ApiCompatEnableRuleCannotChangeParameterName=true'
+}
+
 function Invoke-CheckedDotnet {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
     & dotnet @Arguments
