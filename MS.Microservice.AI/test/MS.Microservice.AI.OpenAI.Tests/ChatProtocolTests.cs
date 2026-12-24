@@ -235,7 +235,7 @@ public sealed partial class ChatProtocolTests
     {
         var transport = new Transport(_ => Json(200, Success.Replace("\"total_tokens\":3", "\"total_tokens\":2147483648")));
         using var host = Host(transport, retries: 2);
-        await Assert.ThrowsAsync<JsonException>(() => Complete(host));
+        await Assert.ThrowsAnyAsync<JsonException>(() => Complete(host));
         Assert.Single(transport.Calls);
         Assert.True(transport.Disposed);
     }
@@ -301,7 +301,8 @@ public sealed partial class ChatProtocolTests
     public async Task S01_S05_FragmentedUtf8AndTrailingUsage()
     {
         var transport = new Transport(_ => Sse(StreamBody));
-        using var host = Host(transport);
+        var reporter = new FailingReporter();
+        using var host = Host(transport, reporter: reporter);
         var chunks = new List<ChatResponseUpdate>();
         await ReadStream(host, chunks);
         var expected = ExpectedBody("default-model");
@@ -312,6 +313,9 @@ public sealed partial class ChatProtocolTests
         };
         AssertRequest(transport, expected);
         AssertCompleted(chunks);
+        Assert.All(chunks, chunk => Assert.Equal(("OpenAI", "default-model", "req-7"),
+            (chunk.AdditionalProperties![AIChatMetadata.Provider] as string, chunk.ModelId, chunk.AdditionalProperties[AIChatMetadata.ProviderRequestId] as string)));
+        Assert.Equal(3, Assert.Single(reporter.Records).TotalTokens);
     }
 
     [Theory]
@@ -323,10 +327,9 @@ public sealed partial class ChatProtocolTests
         using var host = Host(transport);
         var chunks = new List<ChatResponseUpdate>();
         await ReadStream(host, chunks);
-        var last = Assert.Single(chunks);
-        Assert.True(last.FinishReason.HasValue);
-        Assert.Equal(reason, last.FinishReason?.Value);
-        Assert.Empty(last.Contents.OfType<UsageContent>());
+        Assert.Equal(reason, Assert.Single(chunks.Where(c => c.FinishReason.HasValue).Select(c => c.FinishReason?.Value).Distinct()));
+        Assert.Empty(chunks.SelectMany(c => c.Contents).OfType<UsageContent>());
+        Assert.All(chunks, c => Assert.Empty(c.Text));
         Assert.True(transport.Disposed);
     }
 
@@ -354,11 +357,30 @@ public sealed partial class ChatProtocolTests
     }
 
     [Fact]
+    public async Task S04_T05_ErrorAfterFinishReasonInvalidatesTheStream()
+    {
+        const string body = Delta + "\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
+            "data: {\"error\":{}}\n\n" + Done;
+        var transport = new Transport(_ => Sse(body));
+        var reporter = new FailingReporter();
+        using var host = Host(transport, retries: 2, reporter: reporter);
+        var chunks = new List<ChatResponseUpdate>();
+
+        var error = await Assert.ThrowsAsync<AIProviderException>(() => ReadStream(host, chunks));
+
+        Assert.Equal(AIErrorCodes.ProviderUnavailable, error.ErrorCode);
+        Assert.Equal("好", string.Concat(chunks.Select(c => c.Text)));
+        Assert.False(Assert.Single(reporter.Records).Succeeded);
+        Assert.Single(transport.Calls);
+        Assert.True(transport.Disposed);
+    }
+
+    [Fact]
     public async Task S05_MalformedJsonRetainsParserFailure()
     {
         var transport = new Transport(_ => Sse("data: {\n\n" + Done));
         using var host = Host(transport, retries: 2);
-        await Assert.ThrowsAsync<JsonException>(() => ReadStream(host, []));
+        await Assert.ThrowsAnyAsync<JsonException>(() => ReadStream(host, []));
         Assert.Single(transport.Calls);
         Assert.True(transport.Disposed);
     }
@@ -437,6 +459,30 @@ public sealed partial class ChatProtocolTests
     }
 
     [Fact]
+    public async Task T01_StreamRetriesOnlyTheHandshake()
+    {
+        var transport = new Transport(n =>
+        {
+            if (n > 1)
+            {
+                return Sse(StreamBody);
+            }
+            var busy = Json(429, "{}");
+            busy.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
+            return busy;
+        });
+        using var host = Host(transport, retries: 1);
+        var chunks = new List<ChatResponseUpdate>();
+
+        await ReadStream(host, chunks);
+
+        AssertCompleted(chunks);
+        Assert.Equal(2, transport.Calls.Count);
+        Assert.Equal(transport.Calls[0], transport.Calls[1]);
+        Assert.True(transport.Disposed);
+    }
+
+    [Fact]
     public async Task T01_CancellationDuringSendIsNotRetried()
     {
         using var cancellation = new CancellationTokenSource();
@@ -456,7 +502,7 @@ public sealed partial class ChatProtocolTests
     public async Task T04_T06_WaitingCallsUseIndependentInputSnapshots()
     {
         var stalled = new PausingStream();
-        var transport = new Transport(n => n == 1 ? new(HttpStatusCode.OK) { Content = new StreamContent(stalled) } : Json(200, Success));
+        var transport = new Transport(n => n == 1 ? Sse(stalled) : Json(200, Success));
         using var host = Host(transport);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
@@ -602,7 +648,7 @@ public sealed partial class ChatProtocolTests
             else
             {
                 await ReadStream(host, chunks);
-                Assert.True(chunks.Last().FinishReason.HasValue);
+                Assert.Contains(chunks, c => c.FinishReason == ChatFinishReason.Stop);
             }
             Assert.True(transport.Disposed);
         }
@@ -613,20 +659,26 @@ public sealed partial class ChatProtocolTests
     [InlineData(false)]
     public async Task S06_T04_CancellationAndTimeoutReleaseTheSlot(bool cancel)
     {
-        var stalled = new PausingStream();
-        var transport = new Transport(n => n == 1 ? new(HttpStatusCode.OK) { Content = new StreamContent(stalled) } : Json(200, Success));
+        var stalled = new PausingStream(Delta + "\n\n");
+        var transport = new Transport(n => n == 1 ? Sse(stalled) : Json(200, Success));
         using var host = Host(transport, retries: 2, timeout: cancel ? 30 : 1);
-        using var cancellation = new CancellationTokenSource();
-        var call = ReadStream(host, [], token: cancellation.Token);
-        await stalled.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        if (cancel)
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using (var stream = host.GetRequiredService<IChatClient>()
+            .GetStreamingResponseAsync(Messages, cancellationToken: cancellation.Token).GetAsyncEnumerator())
         {
-            cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
-        }
-        else
-        {
-            await Assert.ThrowsAsync<AITimeoutException>(() => call);
+            Assert.True(await stream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal("好", stream.Current.Text);
+            var next = stream.MoveNextAsync().AsTask();
+            await stalled.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (cancel)
+            {
+                cancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<AITimeoutException>(() => next);
+            }
         }
         Assert.True(stalled.Disposed);
         Assert.Single(transport.Calls);
@@ -658,27 +710,49 @@ public sealed partial class ChatProtocolTests
         Assert.True(call.Authorized);
         Assert.Equal("test", call.Route);
         Assert.Equal("application/json", call.MediaType);
-        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected), JsonSerializer.Deserialize<JsonElement>(call.Body)),
-            $"Expected {JsonSerializer.Serialize(expected)}, actual {call.Body}");
+        AssertBody(call.Body, expected);
         Assert.True(transport.Disposed);
+    }
+
+    private static void AssertBody(string body, Dictionary<string, object> expected)
+    {
+        var actual = JsonSerializer.Deserialize<JsonElement>(body);
+        Assert.Equal((bool)expected["stream"], actual.TryGetProperty("stream", out var stream) && stream.GetBoolean());
+        foreach (var field in new[] { "model", "messages", "temperature", "top_p", "response_format", "stream_options" })
+        {
+            if (expected.TryGetValue(field, out var value))
+            {
+                Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(value), actual.GetProperty(field)), field);
+            }
+            else if (field == "response_format" && actual.TryGetProperty(field, out var format))
+            {
+                Assert.Equal("text", format.GetProperty("type").GetString());
+            }
+            else
+            {
+                Assert.False(actual.TryGetProperty(field, out _), field);
+            }
+        }
+
+        var limits = actual.EnumerateObject().Where(p => p.Name is "max_tokens" or "max_completion_tokens").ToArray();
+        Assert.False(actual.TryGetProperty("max_output_tokens", out _));
+        if (expected.TryGetValue("max_tokens", out var limit))
+        {
+            Assert.Equal((int)limit, Assert.Single(limits).Value.GetInt32());
+        }
+        else
+        {
+            Assert.Empty(limits);
+        }
     }
 
     private static void AssertCompleted(List<ChatResponseUpdate> chunks)
     {
-        Assert.Collection(chunks, text =>
-        {
-            Assert.False(text.FinishReason.HasValue);
-            Assert.Equal("好", text.Text);
-        }, last =>
-        {
-            Assert.True(last.FinishReason.HasValue);
-            Assert.Empty(last.Text);
-            Assert.Equal("stop", last.FinishReason?.Value);
-            var usage = Assert.Single(last.Contents.OfType<UsageContent>()).Details;
-            Assert.Equal((2L, 1L, 3L), (usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount));
-        });
-        Assert.All(chunks, chunk => Assert.Equal(("OpenAI", "default-model", "req-7"),
-            (chunk.AdditionalProperties![AIChatMetadata.Provider] as string, chunk.ModelId, chunk.AdditionalProperties[AIChatMetadata.ProviderRequestId] as string)));
+        Assert.Equal("好", string.Concat(chunks.Select(c => c.Text)));
+        var reasons = chunks.Where(c => c.FinishReason.HasValue).Select(c => c.FinishReason).Distinct();
+        Assert.Equal(ChatFinishReason.Stop, Assert.Single(reasons));
+        var usage = Assert.Single(chunks.SelectMany(c => c.Contents).OfType<UsageContent>()).Details;
+        Assert.Equal((2L, 1L, 3L), (usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount));
     }
 
     private static TrackedResponse Json(int status, string body) =>
@@ -687,9 +761,11 @@ public sealed partial class ChatProtocolTests
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         };
 
-    private static TrackedResponse Sse(string body) => new(HttpStatusCode.OK)
+    private static TrackedResponse Sse(string body) => Sse(new FragmentedStream(Encoding.UTF8.GetBytes(body)));
+
+    private static TrackedResponse Sse(Stream source) => new(HttpStatusCode.OK)
     {
-        Content = new StreamContent(new FragmentedStream(Encoding.UTF8.GetBytes(body)))
+        Content = new StreamContent(source)
         {
             Headers = { ContentType = new MediaTypeHeaderValue("text/event-stream") }
         }
@@ -701,13 +777,20 @@ public sealed partial class ChatProtocolTests
             base.ReadAsync(buffer[..Math.Min(1, buffer.Length)], cancellationToken);
     }
 
-    private sealed class PausingStream : MemoryStream
+    private sealed class PausingStream(string prefix = "") : MemoryStream(Encoding.UTF8.GetBytes(prefix))
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool Disposed => !CanRead;
 
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            if (Position < Length)
+            {
+                return base.Read(buffer.Span);
+            }
             Started.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;

@@ -413,6 +413,6 @@ Chat 与 Media 共用 AIHttpExecution 的每次尝试超时、瞬时错误重试
 并共用 AIProviderErrors 解析 OpenAI 及顶层错误信封。每次重试重建请求和正文；
 调用方取消立即结束。流式数据开始返回后不自动重试，避免重复输出。
 
-流式 Chat 的 Timeout 覆盖请求建立及后续流读取。仅收到 [DONE] 或显式 finish_reason
-才产生最终成功块；提前断连返回 ResponseInvalid，已经交付的文本不会自动重试。
-调用方取消仍保留取消异常，超时返回 AITimeoutException。
+流式 Chat 的 Timeout 覆盖请求建立及后续读取。请按到达顺序拼接文本，读完整个枚举再确认成功。结束原因和用量可能分别到达，不能按更新条数、位置或第一条 `FinishReason` 判断读取完成。未收到用量时保留未知状态。提前退出时释放枚举器。
+
+Chat Completions 以 `[DONE]` 或有效的 `finish_reason` 为完成依据。缺少两者而断开时返回 `ResponseInvalid`，已交付的文本不重发。Azure Responses 必须收到其协议的终止事件。调用方取消保留取消异常，超时返回 `AITimeoutException`。

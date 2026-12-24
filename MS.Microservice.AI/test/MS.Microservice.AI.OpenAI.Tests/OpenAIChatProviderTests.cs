@@ -48,8 +48,9 @@ public sealed class OpenAIChatProviderTests
         handler.Requests[0].RequestUri!.ToString().Should().Be("https://api.openai.com/v1/chat/completions");
         handler.Requests[0].Headers.Authorization!.Parameter.Should().Be("openai-key");
         var body = await handler.Requests[0].Content!.ReadAsStringAsync();
-        body.Should().Contain("\"model\":\"gpt-4.1-mini\"");
-        body.Should().Contain("\"stream\":false");
+        var request = JsonSerializer.Deserialize<JsonElement>(body);
+        Assert.Equal("gpt-4.1-mini", request.GetProperty("model").GetString());
+        Assert.False(request.TryGetProperty("stream", out var stream) && stream.GetBoolean());
     }
 
     [Fact]
@@ -175,7 +176,7 @@ public sealed class OpenAIChatProviderTests
     }
 
     [Fact]
-    public async Task StreamAsync_ShouldParseSseDeltaEvents_AndFinalUsageChunk()
+    public async Task StreamAsync_ShouldPreserveOrderedTextAndTrailingUsage()
     {
         var handler = new SequenceHttpMessageHandler(
             _ => CreateSseResponse(
@@ -197,11 +198,9 @@ public sealed class OpenAIChatProviderTests
             chunks.Add(chunk);
         }
 
-        chunks.Should().HaveCount(3);
-        chunks[0].Text.Should().Be("hello ");
-        chunks[1].Text.Should().Be("stream");
-        chunks[2].FinishReason.HasValue.Should().BeTrue();
-        chunks[2].Contents.OfType<UsageContent>().Single().Details.TotalTokenCount.Should().Be(7);
+        Assert.Equal("hello stream", string.Concat(chunks.Select(c => c.Text)));
+        Assert.Equal(ChatFinishReason.Stop, Assert.Single(chunks.Where(c => c.FinishReason.HasValue).Select(c => c.FinishReason).Distinct()));
+        Assert.Equal(7, Assert.Single(chunks.SelectMany(c => c.Contents).OfType<UsageContent>()).Details.TotalTokenCount);
         handler.Requests[0].Headers.Accept.Should().Contain(header => header.MediaType == "text/event-stream");
     }
 
@@ -327,9 +326,8 @@ public sealed class OpenAIChatProviderTests
             }
         });
 
-        var delivered = Assert.Single(chunks);
-        Assert.Equal("hello", delivered.Text);
-        Assert.False(delivered.FinishReason.HasValue);
+        Assert.Equal("hello", string.Concat(chunks.Select(c => c.Text)));
+        Assert.DoesNotContain(chunks, c => c.FinishReason.HasValue);
         Assert.Equal(AIErrorCodes.ProviderUnavailable, failure.ErrorCode);
         Assert.Equal(200, failure.StatusCode);
         Assert.Equal("openai-stream-id", failure.ProviderRequestId);
@@ -370,7 +368,7 @@ public sealed class OpenAIChatProviderTests
             chunks.Add(chunk);
         }
 
-        Assert.True(chunks.Last().FinishReason.HasValue);
+        Assert.Contains(chunks, c => c.FinishReason.HasValue);
     }
 
     [Theory]
@@ -416,6 +414,9 @@ public sealed class OpenAIChatProviderTests
         {
             get; private set;
         }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             started.TrySetResult();

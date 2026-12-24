@@ -198,9 +198,8 @@ public sealed class AIResponseBudgetTests
             chunks.Add(chunk);
         }
 
-        Assert.Equal(2, chunks.Count);
-        Assert.Equal("你好🙂", chunks[0].Text);
-        Assert.True(chunks[1].FinishReason.HasValue);
+        Assert.Equal("你好🙂", string.Concat(chunks.Select(c => c.Text)));
+        Assert.Contains(chunks, c => c.FinishReason == ChatFinishReason.Stop);
         Assert.True(response.Disposed);
         Assert.Equal(1, handler.Calls);
     }

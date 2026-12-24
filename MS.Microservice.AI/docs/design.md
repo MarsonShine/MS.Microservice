@@ -1,6 +1,6 @@
 # AI 模块的设计思路
 
-计划接入标准聊天客户端时，参见 [Microsoft.Extensions.AI 分阶段改造设计](microsoft-extensions-ai-migration.md)。其中列出了现有接口的兼容要求、各供应商的协议验收用例和删除旧实现的条件。
+聊天入口使用 Microsoft.Extensions.AI 的 `IChatClient`。参见 [Microsoft.Extensions.AI 分阶段改造设计](microsoft-extensions-ai-migration.md)。其中列出了现有接口的兼容要求、各供应商的协议验收用例和删除旧实现的条件。
 
 ## 为什么区分 Abstractions、Core 和 Provider
 
@@ -34,6 +34,14 @@ Chat 与 Media 遇到超时、限流、网络故障时需要一致的重试规�
 成本报告失败也不应把成功响应改为失败；
 [AIProductionPipeline](../src/MS.Microservice.AI.Core/AIProductionPipeline.cs)将观测失败与模型调用结果分开。
 报告器是尽力而为的观测扩展，不是事务性计费账本。
+
+## 如何验证 Chat 协议
+
+[协议矩阵](microsoft-extensions-ai-migration.md#protocol)按操作约束请求与结果。普通请求中省略 `stream` 与显式 `false` 等价。输出上限必须由目标模型支持的一个字段传达。结构化请求逐项验证 Schema 和 `strict`，不能依赖序列化字段的排列顺序。
+
+消费流时按顺序读取文本，继续枚举到结束以接收尾部用量和错误。一次请求只结算一次。只有结束原因的更新与只有用量的更新可以分开。Chat Completions 还允许仅由 `[DONE]` 确认完成。空流、心跳或部分文字后没有完成信号时必须失败。Azure Responses 另按自己的终止事件判断。
+
+[协议测试](../test/MS.Microservice.AI.OpenAI.Tests/ChatProtocolTests.cs)通过受控传输验证生产行为。[SDK 对照](../test/MS.Microservice.AI.OpenAI.Tests/SdkChatParityTests.cs)用相同响应字节核对原生和 MEAI 接口可见的信息。后者记录特定版本的差异，升级时如果差异消失，应检查能否移除对应扩展。
 
 ## 收到 HTTP 200 后，生成仍可能失败
 

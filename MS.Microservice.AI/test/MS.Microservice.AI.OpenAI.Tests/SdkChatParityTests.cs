@@ -1,7 +1,6 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.AI.Abstractions;
@@ -14,7 +13,7 @@ namespace MS.Microservice.AI.OpenAI.Tests;
 // 这里记录锁定版本的 SDK 与生产协议的差异。升级后若差异消失，应重跑 P2 并重新评估替换条件。
 public sealed partial class ChatProtocolTests
 {
-    private static IChatClient SdkClient(HttpClient http)
+    private static ChatClient SdkClient(HttpClient http)
     {
         http.DefaultRequestHeaders.Add("X-Route", "test");
         return new ChatClient("default-model", new ApiKeyCredential("offline"), new OpenAIClientOptions
@@ -22,22 +21,22 @@ public sealed partial class ChatProtocolTests
             Endpoint = new Uri("https://offline.invalid/proxy/v2/"),
             RetryPolicy = new ClientRetryPolicy(0),
             Transport = new HttpClientPipelineTransport(http)
-        }).AsIChatClient();
+        });
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SdkParity_C03_C05_SchemaMatchesButTokenFieldAndStreamFlagDiffer(bool strict)
+    public async Task SdkParity_C03_C05_BothClientsHonorSchemaAndOutputLimit(bool strict)
     {
         var transport = new Transport();
         using var host = Host(transport, custom: true);
         using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient(OpenAIProviderDefaults.HttpClientName);
-        using var sdk = SdkClient(http);
+        using var sdk = SdkClient(http).AsIChatClient();
         var format = ChatResponseFormat.ForJsonSchema(JsonSerializer.Deserialize<JsonElement>(Schema), "answer");
 
         var local = await Complete(host, new AIChatOptions { ResponseFormat = format, Strict = strict, MaxOutputTokens = 128 });
-        var native = await sdk.GetResponseAsync(Messages, new ChatOptions
+        var adapted = await sdk.GetResponseAsync(Messages, new ChatOptions
         {
             ResponseFormat = format,
             AdditionalProperties = new() { ["strict"] = strict },
@@ -45,21 +44,21 @@ public sealed partial class ChatProtocolTests
         });
 
         Assert.Equal((local.Text, local.ModelId, local.ResponseId, local.FinishReason, local.Usage?.TotalTokenCount),
-            (native.Text, native.ModelId, native.ResponseId, native.FinishReason, native.Usage?.TotalTokenCount));
+            (adapted.Text, adapted.ModelId, adapted.ResponseId, adapted.FinishReason, adapted.Usage?.TotalTokenCount));
         Assert.Equal(2, transport.Calls.Count);
-        var first = transport.Calls[0];
-        var second = transport.Calls[1];
-        Assert.Equal(first with
+        var expected = ExpectedBody("default-model");
+        expected["max_tokens"] = 128;
+        expected["response_format"] = new
         {
-            Body = second.Body
-        }, second);
-        var expected = JsonNode.Parse(first.Body)!.AsObject();
-        var actual = JsonNode.Parse(second.Body)!.AsObject();
-        Assert.False(expected["stream"]!.GetValue<bool>());
-        Assert.True(expected.Remove("stream"));
-        Assert.True(expected.Remove("max_tokens", out var limit));
-        expected["max_completion_tokens"] = limit;
-        Assert.True(JsonNode.DeepEquals(expected, actual));
+            type = "json_schema",
+            json_schema = new
+            {
+                name = "answer",
+                strict,
+                schema = JsonSerializer.Deserialize<JsonElement>(Schema)
+            }
+        };
+        Assert.All(transport.Calls, call => AssertBody(call.Body, expected));
     }
 
     [Fact]
@@ -69,12 +68,28 @@ public sealed partial class ChatProtocolTests
         var transport = new Transport(_ => Json(200, body));
         using var host = Host(transport, custom: true);
         using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient(OpenAIProviderDefaults.HttpClientName);
-        using var sdk = SdkClient(http);
+        using var sdk = SdkClient(http).AsIChatClient();
 
         var error = await Assert.ThrowsAsync<AIProviderException>(() => Complete(host));
         Assert.Equal(AIErrorCodes.ProviderUnavailable, error.ErrorCode);
-        var native = await sdk.GetResponseAsync(Messages);
-        Assert.Equal("partial", native.Text);
+        var adapted = await sdk.GetResponseAsync(Messages);
+        Assert.Equal("partial", adapted.Text);
+        Assert.Equal(2, transport.Calls.Count);
+    }
+
+    [Fact]
+    public async Task SdkParity_S01_NativeAndAdaptedClientsPreserveTextFinishAndTrailingUsage()
+    {
+        var transport = new Transport(_ => Sse(StreamBody));
+        using var http = new HttpClient(transport);
+        var client = SdkClient(http);
+        var updates = await client.CompleteChatStreamingAsync("题").ToListAsync();
+        Assert.Equal("好", string.Concat(updates.SelectMany(u => u.ContentUpdate).Select(p => p.Text)));
+        Assert.Equal(global::OpenAI.Chat.ChatFinishReason.Stop, Assert.Single(updates, u => u.FinishReason.HasValue).FinishReason);
+        Assert.Equal(3, Assert.Single(updates, u => u.Usage is not null).Usage.TotalTokenCount);
+
+        using var adapted = client.AsIChatClient();
+        AssertCompleted(await adapted.GetStreamingResponseAsync(Messages).ToListAsync());
         Assert.Equal(2, transport.Calls.Count);
     }
 
@@ -86,7 +101,8 @@ public sealed partial class ChatProtocolTests
         var transport = new Transport(n => Sse(n % 2 == 1 ? prefix + Done + "\n\n" : prefix));
         using var host = Host(transport, custom: true);
         using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient(OpenAIProviderDefaults.HttpClientName);
-        using var sdk = SdkClient(http);
+        var raw = SdkClient(http);
+        using var sdk = raw.AsIChatClient();
 
         var completed = new List<ChatResponseUpdate>();
         await ReadStream(host, completed);
@@ -99,7 +115,15 @@ public sealed partial class ChatProtocolTests
         Assert.Equal(prefix.Length == 0 ? 0 : 1, normal.Count);
         Assert.Equal(normal.Select(u => (u.Text, u.FinishReason)), truncated.Select(u => (u.Text, u.FinishReason)));
         Assert.All(normal, u => Assert.Null(u.FinishReason));
-        Assert.Equal(4, transport.Calls.Count);
+
+        var rawNormal = await raw.CompleteChatStreamingAsync("题").ToListAsync();
+        var rawTruncated = await raw.CompleteChatStreamingAsync("题").ToListAsync();
+        Assert.Equal(normal.Count, rawNormal.Count);
+        Assert.Equal(rawNormal.Count, rawTruncated.Count);
+        Assert.Equal(rawNormal.SelectMany(u => u.ContentUpdate).Select(p => p.Text),
+            rawTruncated.SelectMany(u => u.ContentUpdate).Select(p => p.Text));
+        Assert.All(rawNormal.Concat(rawTruncated), update => Assert.Null(update.FinishReason));
+        Assert.Equal(6, transport.Calls.Count);
     }
 
     [Theory]
@@ -110,7 +134,7 @@ public sealed partial class ChatProtocolTests
         var transport = new Transport(_ => Json(status, """{"error":{"message":"busy"}}"""));
         using var host = Host(transport, custom: true);
         using var http = host.GetRequiredService<IHttpClientFactory>().CreateClient(OpenAIProviderDefaults.HttpClientName);
-        using var sdk = SdkClient(http);
+        using var sdk = SdkClient(http).AsIChatClient();
 
         var error = await Assert.ThrowsAnyAsync<ClientResultException>(() => sdk.GetResponseAsync(Messages));
 
