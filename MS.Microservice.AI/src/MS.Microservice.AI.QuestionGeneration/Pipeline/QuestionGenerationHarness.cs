@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Agents.AI.Workflows;
 using MS.Microservice.AI.QuestionGeneration.Contracts;
 
 namespace MS.Microservice.AI.QuestionGeneration.Pipeline;
@@ -11,7 +12,8 @@ public sealed class QuestionGenerationHarness(
     IQuestionPromptProvider prompts,
     IQuestionDuplicateDetector duplicateDetector) : IQuestionGenerationHarness
 {
-    private static readonly JsonSerializerOptions ComparisonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly Workflow Graph = BuildWorkflow();
+    private static readonly JsonSerializerOptions ComparisonOptions = JsonSerializerOptions.Web;
     private readonly object batchGate = new();
     private readonly List<QuestionReference> acceptedInBatch = [];
 
@@ -42,7 +44,7 @@ public sealed class QuestionGenerationHarness(
         cancellationToken.ThrowIfCancellationRequested();
 
         var definition = definitions.GetRequired(blueprint.QuestionType);
-        var state = new RunState(blueprint, budget, observer);
+        var state = new RunState(this, context, definition, blueprint, budget, observer, cancellationToken);
         var preflight = ValidatePreflight(context, blueprint);
         if (preflight.Count > 0)
         {
@@ -55,220 +57,206 @@ public sealed class QuestionGenerationHarness(
             return state.Result(QuestionGenerationStopReason.Ineligible, issues: eligibility.Issues);
         }
 
-        var draftRequest = new QuestionDraftRequest
+        await using var run = await InProcessExecution.Concurrent.RunAsync(Graph, state).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (run.OutgoingEvents.OfType<WorkflowErrorEvent>().FirstOrDefault() is { Exception: { } error })
         {
-            Blueprint = blueprint,
-            Context = context,
-            Prompt = prompts.Get(blueprint.QuestionType, QuestionPromptStage.Draft),
-            ResponseType = definition.CandidateType,
-        };
-        var draft = await CallWithFormatRetryAsync(
-            state,
-            QuestionGenerationAttemptStage.Draft,
-            repairAttempt: 0,
-            inputCandidate: null,
-            token => modelClient.DraftAsync(draftRequest, token),
-            cancellationToken).ConfigureAwait(false);
-        if (state.IsBudgetExceeded)
-        {
-            return state.Result(QuestionGenerationStopReason.BudgetExceeded);
+            var cause = error is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : error;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
         }
 
-        if (!draft.IsSuccess)
-        {
-            return state.Result(MapFailure(draft.Failure, QuestionGenerationStopReason.DraftFailed));
-        }
-
-        var candidate = draft.Value!;
-        string? previousProgressSignature = null;
-        for (var repairAttempt = 0; ; repairAttempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var validation = ValidateCandidate(candidate, definition, blueprint, context);
-            var repairIssues = validation.Issues.Where(issue => issue.IsBlocking).ToArray();
-            QuestionEvaluation? evaluation = null;
-
-            // 先执行题型规则。存在阻断性问题时直接判断能否修复，避免让模型的审查意见覆盖校验结果。
-            if (validation.IsValid)
-            {
-                var reviewRequest = new QuestionReviewRequest
-                {
-                    Blueprint = blueprint,
-                    Context = context,
-                    Prompt = prompts.Get(blueprint.QuestionType, QuestionPromptStage.Review),
-                    ResponseType = typeof(QuestionEvaluation),
-                    Candidate = candidate,
-                    Validation = validation,
-                    Rubric = definition.Rubric,
-                };
-                var review = await CallWithFormatRetryAsync(
-                    state,
-                    QuestionGenerationAttemptStage.Review,
-                    repairAttempt,
-                    candidate,
-                    token => modelClient.ReviewAsync(reviewRequest, token),
-                    cancellationToken).ConfigureAwait(false);
-                if (state.IsBudgetExceeded)
-                {
-                    return state.Result(
-                        QuestionGenerationStopReason.BudgetExceeded,
-                        candidate,
-                        validation);
-                }
-
-                if (!review.IsSuccess)
-                {
-                    return state.Result(
-                        MapFailure(review.Failure, QuestionGenerationStopReason.ReviewFailed),
-                        candidate,
-                        validation);
-                }
-
-                evaluation = review.Value!;
-                var reviewerIssues = evaluation.Issues ?? [];
-                var evaluationIssues = ValidateEvaluation(evaluation, definition.Rubric);
-                if (evaluation.Decision == QuestionEvaluationDecision.Accept && evaluationIssues.Count == 0
-                    && !reviewerIssues.Any(issue => issue.IsBlocking))
-                {
-                    QuestionDuplicateMatch? duplicate;
-                    lock (batchGate)
-                    {
-                        duplicate = duplicateDetector.FindDuplicate(
-                            candidate,
-                            definition,
-                            context,
-                            acceptedInBatch.ToArray());
-                    }
-
-                    return duplicate is null
-                        ? state.Result(
-                            QuestionGenerationStopReason.Accepted,
-                            candidate,
-                            validation,
-                            evaluation)
-                        : state.Result(
-                            QuestionGenerationStopReason.DuplicateDetected,
-                            candidate,
-                            validation,
-                            evaluation,
-                            [
-                                new(
-                                    "duplicate_question",
-                                    QuestionIssueSeverity.Error,
-                                    "candidate",
-                                    duplicate.Reason,
-                                    Repairable: false),
-                            ]);
-                }
-
-                if (evaluation.Decision == QuestionEvaluationDecision.Reject)
-                {
-                    return state.Result(
-                        QuestionGenerationStopReason.ReviewRejected,
-                        candidate,
-                        validation,
-                        evaluation,
-                        reviewerIssues.Concat(evaluationIssues).ToArray());
-                }
-
-                repairIssues = reviewerIssues
-                    .Concat(evaluationIssues)
-                    .Where(issue => issue.IsBlocking)
-                    .ToArray();
-            }
-
-            if (repairAttempt >= budget.MaxRepairAttempts)
-            {
-                return state.Result(
-                    QuestionGenerationStopReason.RepairExhausted,
-                    candidate,
-                    validation,
-                    evaluation,
-                    repairIssues);
-            }
-
-            var repairable = repairIssues.Where(issue => issue.Repairable).ToArray();
-            if (repairable.Length == 0)
-            {
-                return state.Result(
-                    QuestionGenerationStopReason.ValidationFailed,
-                    candidate,
-                    validation,
-                    evaluation,
-                    repairIssues);
-            }
-
-            var allowedFields = repairable
-                .Select(issue => TopLevelField(issue.Field))
-                .Where(field => !string.IsNullOrWhiteSpace(field))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            // 只有候选内容和阻断问题都与上一轮相同时才停止。问题顺序变化不代表修复取得了进展。
-            var signature = CreateProgressSignature(candidate, repairIssues);
-            if (string.Equals(signature, previousProgressSignature, StringComparison.Ordinal))
-            {
-                return state.Result(
-                    QuestionGenerationStopReason.NoProgress,
-                    candidate,
-                    validation,
-                    evaluation,
-                    repairIssues);
-            }
-
-            previousProgressSignature = signature;
-            var repairRequest = new QuestionRepairRequest
-            {
-                Blueprint = blueprint,
-                Context = context,
-                Prompt = prompts.Get(blueprint.QuestionType, QuestionPromptStage.Repair),
-                ResponseType = definition.CandidateType,
-                Candidate = candidate,
-                Issues = repairIssues,
-                Evaluation = evaluation,
-                RepairAttempt = repairAttempt + 1,
-                AllowedFields = allowedFields,
-            };
-            var repaired = await CallWithFormatRetryAsync(
-                state,
-                QuestionGenerationAttemptStage.Repair,
-                repairAttempt + 1,
-                candidate,
-                token => modelClient.RepairAsync(repairRequest, token),
-                cancellationToken).ConfigureAwait(false);
-            if (state.IsBudgetExceeded)
-            {
-                return state.Result(
-                    QuestionGenerationStopReason.BudgetExceeded,
-                    candidate,
-                    validation,
-                    evaluation);
-            }
-
-            if (!repaired.IsSuccess)
-            {
-                return state.Result(
-                    MapFailure(repaired.Failure, QuestionGenerationStopReason.RepairFailed),
-                    candidate,
-                    validation,
-                    evaluation);
-            }
-
-            var scopeViolation = FindRepairScopeViolation(
-                candidate,
-                repaired.Value!,
-                definition,
-                allowedFields);
-            if (scopeViolation is not null)
-            {
-                return state.Result(
-                    QuestionGenerationStopReason.ValidationFailed,
-                    repaired.Value,
-                    issues: [scopeViolation]);
-            }
-
-            candidate = repaired.Value!;
-        }
+        return run.OutgoingEvents.OfType<WorkflowOutputEvent>().Single().Data as QuestionGenerationResult
+            ?? throw new InvalidOperationException("出题工作流缺少结果。");
     }
+
+    private static Workflow BuildWorkflow()
+    {
+        Func<RunState, ValueTask<RunState>> draft = state => state.Host.DraftAsync(state);
+        Func<RunState, ValueTask<RunState>> review = state => state.Host.ReviewAsync(state);
+        Func<RunState, ValueTask<RunState>> repair = state => state.Host.RepairAsync(state);
+        Func<RunState, RunState> validate = Validate;
+        Func<RunState, QuestionGenerationResult> finish = state => state.Outcome!;
+        var draftStep = draft.BindAsExecutor("draft", threadsafe: true);
+        var checkStep = validate.BindAsExecutor("validate", threadsafe: true);
+        var reviewStep = review.BindAsExecutor("review", threadsafe: true);
+        var repairStep = repair.BindAsExecutor("repair", threadsafe: true);
+        var finishStep = finish.BindAsExecutor("finish", threadsafe: true);
+
+        void CheckOrStop(SwitchBuilder branches) => branches
+            .AddCase<RunState>(state => state!.Outcome is not null, [finishStep])
+            .WithDefault([checkStep]);
+
+        return new WorkflowBuilder(draftStep)
+            .AddSwitch(draftStep, CheckOrStop)
+            .AddSwitch(checkStep, branches => branches
+                .AddCase<RunState>(state => state!.Validation.IsValid, [reviewStep])
+                .WithDefault([repairStep]))
+            .AddSwitch(reviewStep, branches => branches
+                .AddCase<RunState>(state => state!.Outcome is not null, [finishStep])
+                .WithDefault([repairStep]))
+            .AddSwitch(repairStep, CheckOrStop)
+            .WithOutputFrom(finishStep)
+            .Build();
+    }
+
+    private async ValueTask<RunState> DraftAsync(RunState state)
+    {
+        var request = new QuestionDraftRequest
+        {
+            Blueprint = state.Blueprint,
+            Context = state.Context,
+            Prompt = prompts.Get(state.Blueprint.QuestionType, QuestionPromptStage.Draft),
+            ResponseType = state.Definition.CandidateType,
+        };
+        var draft = await CallWithFormatRetryAsync(state, QuestionGenerationAttemptStage.Draft, 0, null,
+            token => modelClient.DraftAsync(request, token), state.Token).ConfigureAwait(false);
+        if (state.IsBudgetExceeded || !draft.IsSuccess)
+        {
+            state.Outcome = state.Result(state.IsBudgetExceeded
+                ? QuestionGenerationStopReason.BudgetExceeded
+                : MapFailure(draft.Failure, QuestionGenerationStopReason.DraftFailed));
+        }
+        else
+        {
+            state.Candidate = draft.Value!;
+        }
+
+        return state;
+    }
+
+    private static RunState Validate(RunState state)
+    {
+        state.Token.ThrowIfCancellationRequested();
+        // 修复后的候选必须重新校验，上一版的审查意见不能用于验收新版本。
+        state.Evaluation = null;
+        state.Validation = ValidateCandidate(state.Candidate, state.Definition, state.Blueprint, state.Context);
+        state.Issues = state.Validation.Issues.Where(issue => issue.IsBlocking).ToArray();
+        return state;
+    }
+
+    private async ValueTask<RunState> ReviewAsync(RunState state)
+    {
+        var request = new QuestionReviewRequest
+        {
+            Blueprint = state.Blueprint,
+            Context = state.Context,
+            Prompt = prompts.Get(state.Blueprint.QuestionType, QuestionPromptStage.Review),
+            ResponseType = typeof(QuestionEvaluation),
+            Candidate = state.Candidate,
+            Validation = state.Validation,
+            Rubric = state.Definition.Rubric,
+        };
+        var review = await CallWithFormatRetryAsync(state, QuestionGenerationAttemptStage.Review,
+            state.RepairAttempt, state.Candidate, token => modelClient.ReviewAsync(request, token),
+            state.Token).ConfigureAwait(false);
+        if (state.IsBudgetExceeded || !review.IsSuccess)
+        {
+            return state.Stop(state.IsBudgetExceeded
+                ? QuestionGenerationStopReason.BudgetExceeded
+                : MapFailure(review.Failure, QuestionGenerationStopReason.ReviewFailed));
+        }
+
+        var evaluation = state.Evaluation = review.Value!;
+        var issues = (evaluation.Issues ?? []).Concat(ValidateEvaluation(evaluation, request.Rubric)).ToArray();
+        if (evaluation.Decision == QuestionEvaluationDecision.Reject)
+        {
+            return state.Stop(QuestionGenerationStopReason.ReviewRejected, issues);
+        }
+
+        state.Issues = issues.Where(issue => issue.IsBlocking).ToArray();
+        if (evaluation.Decision != QuestionEvaluationDecision.Accept || state.Issues.Count != 0)
+        {
+            return state;
+        }
+
+        QuestionDuplicateMatch? duplicate;
+        lock (batchGate)
+        {
+            duplicate = duplicateDetector.FindDuplicate(
+                state.Candidate, state.Definition, state.Context, acceptedInBatch.ToArray());
+        }
+
+        return duplicate is null
+            ? state.Stop(QuestionGenerationStopReason.Accepted)
+            : state.Stop(QuestionGenerationStopReason.DuplicateDetected,
+                [new("duplicate_question", QuestionIssueSeverity.Error, "candidate", duplicate.Reason, Repairable: false)]);
+    }
+
+    private async ValueTask<RunState> RepairAsync(RunState state)
+    {
+        state.Token.ThrowIfCancellationRequested();
+        if (state.RepairAttempt >= state.Budget.MaxRepairAttempts)
+        {
+            return state.Stop(QuestionGenerationStopReason.RepairExhausted, state.Issues);
+        }
+
+        var fields = AllowedFields(state);
+        if (fields.Length == 0)
+        {
+            return state.Stop(QuestionGenerationStopReason.ValidationFailed, state.Issues);
+        }
+
+        var signature = CreateProgressSignature(state.Candidate, state.Issues);
+        if (signature == state.PreviousSignature)
+        {
+            return state.Stop(QuestionGenerationStopReason.NoProgress, state.Issues);
+        }
+
+        state.PreviousSignature = signature;
+        state.RepairAttempt++;
+        var request = new QuestionRepairRequest
+        {
+            Blueprint = state.Blueprint,
+            Context = state.Context,
+            Prompt = prompts.Get(state.Blueprint.QuestionType, QuestionPromptStage.Repair),
+            ResponseType = state.Definition.CandidateType,
+            Candidate = state.Candidate,
+            // 修复只需要通过字段检查的阻断问题。审查摘要和其他建议留在审查记录中。
+            Issues = state.Issues,
+            RepairAttempt = state.RepairAttempt,
+            AllowedFields = Array.AsReadOnly(fields),
+        };
+        var repaired = await CallWithFormatRetryAsync(state, QuestionGenerationAttemptStage.Repair,
+            state.RepairAttempt, state.Candidate, token => modelClient.RepairAsync(request, token),
+            state.Token).ConfigureAwait(false);
+        if (state.IsBudgetExceeded || !repaired.IsSuccess)
+        {
+            return state.Stop(state.IsBudgetExceeded
+                ? QuestionGenerationStopReason.BudgetExceeded
+                : MapFailure(repaired.Failure, QuestionGenerationStopReason.RepairFailed));
+        }
+
+        var violation = FindRepairScopeViolation(state.Candidate, repaired.Value!, state.Definition, fields);
+        if (violation is not null)
+        {
+            state.Outcome = state.Result(QuestionGenerationStopReason.ValidationFailed, repaired.Value, issues: [violation]);
+        }
+        else
+        {
+            state.Candidate = repaired.Value!;
+        }
+
+        return state;
+    }
+
+    // 审查模型只能提出修改建议。只要有一个阻断问题无法在题型允许的范围内修复，就不发送修复请求。
+    private static string[] AllowedFields(RunState state)
+    {
+        if (state.Issues.Count == 0 || state.Issues.Any(issue => !issue.Repairable || string.IsNullOrWhiteSpace(issue.Field)))
+        {
+            return [];
+        }
+
+        var fields = state.Issues.Select(issue => TopLevelField(issue.Field)).Distinct(StringComparer.Ordinal).ToArray();
+        var contract = ComparisonOptions.GetTypeInfo(state.Definition.CandidateType);
+        return fields.All(field => !IsImmutable(state.Definition, field) &&
+            contract.Properties.Any(property => property.Name == field && property.Get is not null))
+            ? fields
+            : [];
+    }
+
+    private static bool IsImmutable(IQuestionDefinition definition, string field) =>
+        field is "blueprintId" or "questionType" || definition.ImmutableFields.Contains(field);
 
     /// <inheritdoc/>
     public bool CommitAccepted(QuestionGenerationResult result)
@@ -487,6 +475,7 @@ public sealed class QuestionGenerationHarness(
                     .ConfigureAwait(false);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             result = await invoke(cancellationToken).ConfigureAwait(false);
             var attempt = new QuestionGenerationAttempt(
                 sequence,
@@ -531,10 +520,6 @@ public sealed class QuestionGenerationHarness(
         var afterProperties = afterJson.EnumerateObject()
             .ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal);
         // 模型可能改动未授权字段。按顶层 JSON 字段比较增删和修改，即使允许列表包含不可变字段也要拒绝改动。
-        var immutable = new HashSet<string>(
-            definition.ImmutableFields
-                .Concat(["blueprintId", "questionType"]),
-            StringComparer.Ordinal);
         var allowed = new HashSet<string>(allowedFields, StringComparer.Ordinal);
         var changedOutsideScope = beforeProperties.Keys
             .Union(afterProperties.Keys, StringComparer.Ordinal)
@@ -543,7 +528,7 @@ public sealed class QuestionGenerationHarness(
                 var changed = !beforeProperties.TryGetValue(field, out var beforeValue) ||
                     !afterProperties.TryGetValue(field, out var afterValue) ||
                     !JsonElement.DeepEquals(beforeValue, afterValue);
-                return changed && (immutable.Contains(field) || !allowed.Contains(field));
+                return changed && (IsImmutable(definition, field) || !allowed.Contains(field));
             })
             .Order(StringComparer.Ordinal)
             .ToArray();
@@ -586,12 +571,56 @@ public sealed class QuestionGenerationHarness(
         };
 
     private sealed class RunState(
+        QuestionGenerationHarness host,
+        QuestionContextSnapshot context,
+        IQuestionDefinition definition,
         QuestionBlueprint blueprint,
         QuestionGenerationBudget budget,
-        IGenerationAttemptObserver? observer)
+        IGenerationAttemptObserver? observer,
+        CancellationToken token)
     {
         private readonly List<QuestionGenerationAttempt> attempts = [];
         private int sequence;
+
+        public QuestionGenerationHarness Host { get; } = host;
+        public QuestionContextSnapshot Context { get; } = context;
+        public IQuestionDefinition Definition { get; } = definition;
+        public CancellationToken Token { get; } = token;
+        public QuestionCandidate Candidate
+        {
+            get => field ?? throw new InvalidOperationException("校验前必须先生成候选题目。");
+            set;
+        }
+        public QuestionValidationResult Validation
+        {
+            get; set;
+        } = QuestionValidationResult.Success;
+        public QuestionEvaluation? Evaluation
+        {
+            get; set;
+        }
+        public IReadOnlyList<QuestionValidationIssue> Issues
+        {
+            get; set;
+        } = [];
+        public int RepairAttempt
+        {
+            get; set;
+        }
+        public string? PreviousSignature
+        {
+            get; set;
+        }
+        public QuestionGenerationResult? Outcome
+        {
+            get; set;
+        }
+
+        public RunState Stop(QuestionGenerationStopReason reason, IReadOnlyList<QuestionValidationIssue>? issues = null)
+        {
+            Outcome = Result(reason, Candidate, Validation, Evaluation, issues);
+            return this;
+        }
 
         public QuestionBlueprint Blueprint { get; } = blueprint;
 

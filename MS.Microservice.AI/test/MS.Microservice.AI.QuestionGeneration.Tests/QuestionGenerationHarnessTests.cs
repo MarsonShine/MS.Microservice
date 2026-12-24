@@ -247,7 +247,124 @@ public sealed class QuestionGenerationHarnessTests
 
         Assert.True(result.Accepted);
         Assert.Equal(corrected, result.Candidate);
+        var repair = Assert.Single(model.Repairs);
+        Assert.Equal(["stem"], repair.AllowedFields);
+        Assert.Equal(issue, Assert.Single(repair.Issues));
+        Assert.Null(repair.Evaluation);
         Assert.Equal(4, result.ModelCalls);
+    }
+
+    [Theory]
+    [InlineData("answer")]
+    [InlineData("blueprintId")]
+    [InlineData("questionType")]
+    [InlineData("unknown")]
+    public async Task ReviewerCannotAuthorizeProtectedOrUnknownFields(string field)
+    {
+        var review = TestData.AcceptEvaluation() with
+        {
+            Issues = [new("change", QuestionIssueSeverity.Error, field, "Please change it.", Repairable: true)]
+        };
+        var model = new ScriptedModelClient(
+            drafts: [QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate())],
+            reviews: [QuestionModelResult<QuestionEvaluation>.Success(review)]);
+        var harness = CreateHarness(model);
+
+        var result = await harness.GenerateAsync(TestData.Context(), TestData.Blueprint());
+
+        Assert.Equal(QuestionGenerationStopReason.ValidationFailed, result.StopReason);
+        Assert.Equal(2, result.ModelCalls);
+        Assert.Equal(0, result.RepairAttempts);
+        Assert.False(harness.CommitAccepted(result));
+    }
+
+    [Fact]
+    public async Task CancellationAfterDraftStopsBeforeReview()
+    {
+        using var source = new CancellationTokenSource();
+        var observer = new RecordingObserver(source.Cancel);
+        var model = new ScriptedModelClient(
+            drafts: [QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate())]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateHarness(model).RunAsync(
+            TestData.Context(), TestData.Blueprint(), QuestionGenerationBudget.Balanced, observer, source.Token));
+
+        Assert.Equal(["start:1", "attempt:1"], observer.Events);
+    }
+
+    [Fact]
+    public async Task InvalidPreflightCannotSpendTheBudgetOrSubmit()
+    {
+        var harness = CreateHarness(new ScriptedModelClient());
+        var result = await harness.GenerateAsync(TestData.Context(), TestData.Blueprint() with
+        {
+            ContextHash = "other"
+        });
+
+        Assert.Equal(QuestionGenerationStopReason.Ineligible, result.StopReason);
+        Assert.Equal(0, result.ModelCalls);
+        Assert.False(harness.CommitAccepted(result));
+    }
+
+    [Fact]
+    public async Task OverlappingRunsDoNotShareBudgetsOrCommitBeforeTheHost()
+    {
+        var model = new ScriptedModelClient(
+            drafts: [QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate()),
+                QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate())],
+            reviews: [QuestionModelResult<QuestionEvaluation>.Success(TestData.AcceptEvaluation())]);
+        var harness = CreateHarness(model);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var observer = new PauseAfterDraft();
+        var pending = harness.RunAsync(TestData.Context(), TestData.Blueprint(),
+            QuestionGenerationBudget.Balanced, observer, timeout.Token);
+        await observer.Paused.Task.WaitAsync(timeout.Token);
+        var limited = await harness.GenerateAsync(TestData.Context(), TestData.Blueprint(),
+            new QuestionGenerationBudget(maxModelCalls: 1), timeout.Token);
+        observer.Resume.SetResult();
+        var accepted = await pending;
+
+        Assert.Equal(QuestionGenerationStopReason.BudgetExceeded, limited.StopReason);
+        Assert.Equal(1, limited.ModelCalls);
+        Assert.False(harness.CommitAccepted(limited));
+        Assert.Equal(2, accepted.ModelCalls);
+        Assert.True(harness.CommitAccepted(accepted));
+        Assert.False(harness.CommitAccepted(accepted));
+    }
+
+    private sealed class PauseAfterDraft : IGenerationAttemptObserver
+    {
+        public TaskCompletionSource Paused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask OnInvocationStartingAsync(QuestionGenerationInvocation invocation, CancellationToken cancellationToken) =>
+            ValueTask.CompletedTask;
+
+        public async ValueTask OnAttemptRecordedAsync(QuestionGenerationAttempt attempt, CancellationToken cancellationToken)
+        {
+            if (attempt.Stage == QuestionGenerationAttemptStage.Draft)
+            {
+                Paused.SetResult();
+                await Resume.Task.WaitAsync(cancellationToken);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ASecondRepairRequiresANewAllowance()
+    {
+        var model = new ScriptedModelClient(
+            drafts: [QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate(stem: ""))],
+            repairs: [QuestionModelResult<QuestionCandidate>.Success(TestData.Candidate(stem: " "))]);
+        var harness = CreateHarness(model);
+
+        var result = await harness.GenerateAsync(TestData.Context(), TestData.Blueprint(),
+            new QuestionGenerationBudget(maxRepairAttempts: 1));
+
+        Assert.Equal(QuestionGenerationStopReason.RepairExhausted, result.StopReason);
+        Assert.Equal(2, result.ModelCalls);
+        Assert.Equal(1, result.RepairAttempts);
+        Assert.False(harness.CommitAccepted(result));
     }
 
     private static QuestionGenerationHarness CreateHarness(IQuestionModelClient model) =>
@@ -257,7 +374,7 @@ public sealed class QuestionGenerationHarnessTests
             new DefaultQuestionPromptProvider(),
             new ExactQuestionDuplicateDetector());
 
-    private sealed class RecordingObserver : IGenerationAttemptObserver
+    private sealed class RecordingObserver(Action? afterAttempt = null) : IGenerationAttemptObserver
     {
         public List<string> Events { get; } = [];
 
@@ -274,6 +391,7 @@ public sealed class QuestionGenerationHarnessTests
             CancellationToken cancellationToken)
         {
             Events.Add($"attempt:{attempt.Sequence}");
+            afterAttempt?.Invoke();
             return ValueTask.CompletedTask;
         }
     }
@@ -300,9 +418,14 @@ public sealed class QuestionGenerationHarnessTests
             CancellationToken cancellationToken) =>
             Task.FromResult(reviewResults.Dequeue());
 
+        public List<QuestionRepairRequest> Repairs { get; } = [];
+
         public Task<QuestionModelResult<QuestionCandidate>> RepairAsync(
             QuestionRepairRequest request,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(repairResults.Dequeue());
+            CancellationToken cancellationToken)
+        {
+            Repairs.Add(request);
+            return Task.FromResult(repairResults.Dequeue());
+        }
     }
 }
