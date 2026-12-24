@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <VersionPrefix>$(AIChatVersionPrefix)</VersionPrefix>
     <PackageId>MS.Microservice.AI.OpenAI</PackageId>
     <Title>MS.Microservice AI OpenAI Provider</Title>
     <Description>OpenAI provider implementation for MS.Microservice AI.</Description>

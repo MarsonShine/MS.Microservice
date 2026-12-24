@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <VersionPrefix>$(AIChatVersionPrefix)</VersionPrefix>
     <PackageId>MS.Microservice.AI.Abstractions</PackageId>
     <Title>MS.Microservice AI Abstractions</Title>
     <Description>Provider-agnostic AI contracts for chat, model resolution, and error handling.</Description>

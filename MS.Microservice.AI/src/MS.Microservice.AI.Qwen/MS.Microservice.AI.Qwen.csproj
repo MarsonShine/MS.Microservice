@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <VersionPrefix>$(AIChatVersionPrefix)</VersionPrefix>
     <PackageId>MS.Microservice.AI.Qwen</PackageId>
     <Title>MS.Microservice AI Qwen Provider</Title>
     <Description>Qwen provider implementation for MS.Microservice AI.</Description>

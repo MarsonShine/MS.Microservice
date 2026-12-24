@@ -8,5 +8,6 @@
 | [0002](0002-no-automatic-ddl-on-startup.md) | 已采纳 | 启动时不自动执行数据库迁移 |
 | [0003](0003-module-directory-layout.md) | 已采纳 | 多项目模块采用目录内 docs/src/test/slnx |
 | [0004](0004-adopt-harness-baseline.md) | 已采纳 | Harness 基线、离线恢复与 v2 工作树任务约定 |
+| [0005](0005-ai-chat-package-contracts.md) | 已采纳 | 七个 AI 包统一升级到 MEAI 契约，按包保留历史保护 |
 
 新增记录只针对会约束后续会话的取舍；可逆的局部修改不在此登记。

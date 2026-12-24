@@ -1,0 +1,31 @@
+{
+  "MS.Microservice.AI.Abstractions": [
+    "CP0001: Type 'MS.Microservice.AI.Abstractions.AIChatMessage' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0001: Type 'MS.Microservice.AI.Abstractions.AIChatRequest' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0001: Type 'MS.Microservice.AI.Abstractions.AIChatResponse' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0001: Type 'MS.Microservice.AI.Abstractions.AIChatResponseFormat' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0001: Type 'MS.Microservice.AI.Abstractions.AIChatResponseFormatKind' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0001: Type 'MS.Microservice.AI.Abstractions.AIChatStreamChunk' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0001: Type 'MS.Microservice.AI.Abstractions.IAIChatClient' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0002: Member 'MS.Microservice.AI.Abstractions.AIResolvedModel MS.Microservice.AI.Abstractions.IAIModelResolver.ResolveChatModel(MS.Microservice.AI.Abstractions.AIChatRequest)' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0002: Member 'System.Collections.Generic.IAsyncEnumerable<MS.Microservice.AI.Abstractions.AIChatStreamChunk> MS.Microservice.AI.Abstractions.IAIChatProvider.StreamAsync(MS.Microservice.AI.Abstractions.AIResolvedModel, MS.Microservice.AI.Abstractions.AIChatRequest, System.Threading.CancellationToken)' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0002: Member 'System.Threading.Tasks.ValueTask<MS.Microservice.AI.Abstractions.AIChatResponse> MS.Microservice.AI.Abstractions.IAIChatProvider.GetResponseAsync(MS.Microservice.AI.Abstractions.AIResolvedModel, MS.Microservice.AI.Abstractions.AIChatRequest, System.Threading.CancellationToken)' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll but not on lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0006: Cannot add interface member 'MS.Microservice.AI.Abstractions.AIResolvedModel MS.Microservice.AI.Abstractions.IAIModelResolver.ResolveChatModel(MS.Microservice.AI.Abstractions.AIChatOptions)' to lib/net11.0/MS.Microservice.AI.Abstractions.dll because it does not exist on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0006: Cannot add interface member 'System.Collections.Generic.IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> MS.Microservice.AI.Abstractions.IAIChatProvider.GetStreamingResponseAsync(MS.Microservice.AI.Abstractions.AIResolvedModel, System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.ChatMessage>, MS.Microservice.AI.Abstractions.AIChatOptions, System.Threading.CancellationToken)' to lib/net11.0/MS.Microservice.AI.Abstractions.dll because it does not exist on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll",
+    "CP0006: Cannot add interface member 'System.Threading.Tasks.ValueTask<Microsoft.Extensions.AI.ChatResponse> MS.Microservice.AI.Abstractions.IAIChatProvider.GetResponseAsync(MS.Microservice.AI.Abstractions.AIResolvedModel, System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.ChatMessage>, MS.Microservice.AI.Abstractions.AIChatOptions, System.Threading.CancellationToken)' to lib/net11.0/MS.Microservice.AI.Abstractions.dll because it does not exist on [Baseline] lib/net11.0/MS.Microservice.AI.Abstractions.dll"
+  ],
+  "MS.Microservice.AI.Azure": [],
+  "MS.Microservice.AI.Core": [
+    "CP0002: Member 'MS.Microservice.AI.Abstractions.AIResolvedModel MS.Microservice.AI.Core.DefaultAIModelResolver.ResolveChatModel(MS.Microservice.AI.Abstractions.AIChatRequest)' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Core.dll but not on lib/net11.0/MS.Microservice.AI.Core.dll",
+    "CP0002: Member 'System.Collections.Generic.IAsyncEnumerable<MS.Microservice.AI.Abstractions.AIChatStreamChunk> MS.Microservice.AI.Core.RoutingAIChatClient.StreamAsync(MS.Microservice.AI.Abstractions.AIChatRequest, System.Threading.CancellationToken)' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Core.dll but not on lib/net11.0/MS.Microservice.AI.Core.dll",
+    "CP0002: Member 'System.Threading.Tasks.ValueTask<MS.Microservice.AI.Abstractions.AIChatResponse> MS.Microservice.AI.Core.RoutingAIChatClient.GetResponseAsync(MS.Microservice.AI.Abstractions.AIChatRequest, System.Threading.CancellationToken)' exists on [Baseline] lib/net11.0/MS.Microservice.AI.Core.dll but not on lib/net11.0/MS.Microservice.AI.Core.dll",
+    "CP0008: Type 'MS.Microservice.AI.Core.RoutingAIChatClient' does not implement interface 'MS.Microservice.AI.Abstractions.IAIChatClient' on lib/net11.0/MS.Microservice.AI.Core.dll but it does on [Baseline] lib/net11.0/MS.Microservice.AI.Core.dll"
+  ],
+  "MS.Microservice.AI.DeepSeek": [],
+  "MS.Microservice.AI.OpenAI": [],
+  "MS.Microservice.AI.QuestionGeneration": [
+    "CP0002: Member 'MS.Microservice.AI.QuestionGeneration.AIChat.AIChatQuestionModelClient.AIChatQuestionModelClient(MS.Microservice.AI.Abstractions.IAIChatClient, MS.Microservice.AI.Abstractions.IAIModelResolver, MS.Microservice.AI.QuestionGeneration.Serialization.IQuestionJsonContract, Microsoft.Extensions.Options.IOptions<MS.Microservice.AI.QuestionGeneration.AIChat.QuestionGenerationOptions>, System.TimeProvider, Microsoft.Extensions.Logging.ILogger<MS.Microservice.AI.QuestionGeneration.AIChat.AIChatQuestionModelClient>)' exists on [Baseline] lib/net11.0/MS.Microservice.AI.QuestionGeneration.dll but not on lib/net11.0/MS.Microservice.AI.QuestionGeneration.dll"
+  ],
+  "MS.Microservice.AI.Qwen": [],
+  "MS.Microservice.Threading": []
+}

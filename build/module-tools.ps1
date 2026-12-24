@@ -1,5 +1,25 @@
 Set-StrictMode -Version Latest
 
+function Get-ReleaseModules {
+    'MS.Microservice.AI.Abstractions'
+    'MS.Microservice.AI.Azure'
+    'MS.Microservice.AI.Core'
+    'MS.Microservice.AI.DeepSeek'
+    'MS.Microservice.AI.OpenAI'
+    'MS.Microservice.AI.QuestionGeneration'
+    'MS.Microservice.AI.Qwen'
+    'MS.Microservice.AspNetCore'
+    'MS.Microservice.AspNetCore.Encryption'
+    'MS.Microservice.Caching'
+    'MS.Microservice.Caching.Redis'
+    'MS.Microservice.Core.Reactive'
+    'MS.Microservice.EventBus'
+    'MS.Microservice.Logging.AspNetCore'
+    'MS.Microservice.Logging.Core'
+    'MS.Microservice.Logging.NLog'
+    'MS.Microservice.Logging.Serilog'
+}
+
 # Shared projects may be small root components or members of an independently opened module family.
 # Classification depends on source roots, never on an assembly-name prefix or on the main solution.
 function Get-SharedProjects {

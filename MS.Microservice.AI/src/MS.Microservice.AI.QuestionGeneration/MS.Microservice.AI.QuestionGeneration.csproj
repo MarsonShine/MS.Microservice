@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <VersionPrefix>$(AIChatVersionPrefix)</VersionPrefix>
     <PackageId>MS.Microservice.AI.QuestionGeneration</PackageId>
     <Title>MS.Microservice AI Question Generation</Title>
     <Description>Provider-neutral question generation harness with deterministic validation and bounded review/repair loops.</Description>

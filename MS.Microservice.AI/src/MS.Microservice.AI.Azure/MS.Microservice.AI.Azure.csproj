@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <VersionPrefix>$(AIChatVersionPrefix)</VersionPrefix>
     <PackageId>MS.Microservice.AI.Azure</PackageId>
     <Title>MS.Microservice AI Azure Provider</Title>
     <Description>Azure Foundry chat and image deployment routing, Azure OpenAI audio, and Azure AI Speech synthesis.</Description>

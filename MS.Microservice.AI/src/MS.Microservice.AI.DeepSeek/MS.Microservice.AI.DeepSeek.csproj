@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <VersionPrefix>$(AIChatVersionPrefix)</VersionPrefix>
     <PackageId>MS.Microservice.AI.DeepSeek</PackageId>
     <Title>MS.Microservice AI DeepSeek Provider</Title>
     <Description>DeepSeek provider implementation for MS.Microservice AI.</Description>
