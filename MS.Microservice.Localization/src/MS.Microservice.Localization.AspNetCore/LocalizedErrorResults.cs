@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
 using MS.Microservice.AspNetCore;
 using MS.Microservice.Core.Functional;
 
@@ -27,9 +25,8 @@ public static class LocalizedErrorResults
             return;
         }
 
-        var resources = context.HttpContext.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
-        var title = resources[SharedResource.UnexpectedError];
-        problem.Title = title.ResourceNotFound ? "An unexpected error occurred." : title.Value;
+        problem.Title = PlatformText<SharedResource>.Get(context.HttpContext.RequestServices,
+            SharedResource.UnexpectedError, "An unexpected error occurred.");
         problem.Detail = null;
         problem.Extensions.Remove("details");
     }

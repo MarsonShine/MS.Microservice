@@ -9,6 +9,8 @@ public static class PlatformText<T>
 {
     private static readonly ResourceManager Resources = new(typeof(T));
 
+    /// <summary>按键格式化资源。关闭或未命中时直接返回已格式化的 fallback。</summary>
+    /// <remarks>省略 fallback 时，关闭状态读取中性资源。此时资源必须存在。</remarks>
     public static string Get(IServiceProvider? services, string key, string? fallback = null, params object[] arguments)
     {
         var enabled = services?.GetService<PlatformLocalizationOptions>() is not null;
@@ -18,7 +20,16 @@ public static class PlatformText<T>
         }
 
         var culture = enabled ? CultureInfo.CurrentUICulture : CultureInfo.InvariantCulture;
-        var template = Resources.GetString(key, culture);
+        string? template;
+        try
+        {
+            template = Resources.GetString(key, culture);
+        }
+        catch (MissingManifestResourceException) when (fallback is not null)
+        {
+            return fallback;
+        }
+
         if (template is null)
         {
             return fallback ?? throw new MissingManifestResourceException(key);

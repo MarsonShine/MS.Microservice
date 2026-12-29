@@ -60,6 +60,14 @@ public sealed class LocalizedErrorResultsTests
         }
     }
 
+    [Fact]
+    public async Task MissingManifestKeepsAlreadyFormattedPublicMessage()
+    {
+        await using var app = CreateApp();
+        Assert.Equal("Invalid {value}", PlatformText<LocalizedErrorResultsTests>.Get(
+            app.Services, "Missing", "Invalid {value}", 42));
+    }
+
     private static WebApplication CreateApp()
     {
         var builder = ServiceHost.CreateBuilder([]);
