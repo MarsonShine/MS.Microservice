@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 
 namespace MS.Microservice.AspNetCore;
 
@@ -18,19 +19,32 @@ public static class ApplicationErrorResults
             "conflict" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status500InternalServerError
         };
-        var publicError = status < 500;
-        var extensions = new Dictionary<string, object?>
+        if (status == StatusCodes.Status500InternalServerError)
         {
-            ["code"] = publicError ? code : "unexpected"
-        };
-        if (publicError && details is { Count: > 0 })
+            var problem = new UnexpectedProblemDetails();
+            problem.Extensions["code"] = "unexpected";
+            return Results.Problem(problem);
+        }
+
+        var extensions = new Dictionary<string, object?> { ["code"] = code };
+        if (details is { Count: > 0 })
         {
             extensions["details"] = details.ToArray();
         }
 
         return Results.Problem(
             statusCode: status,
-            title: publicError ? message : "An unexpected error occurred.",
+            title: message,
             extensions: extensions);
+    }
+}
+
+/// <summary>表示平台为未知错误生成的公开响应，不携带内部异常信息。</summary>
+public sealed class UnexpectedProblemDetails : ProblemDetails
+{
+    public UnexpectedProblemDetails()
+    {
+        Status = StatusCodes.Status500InternalServerError;
+        Title = "An unexpected error occurred.";
     }
 }

@@ -123,7 +123,7 @@ internal sealed class UnhandledExceptionHandler(IProblemDetailsService problems,
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = context,
-            ProblemDetails = new() { Status = 500, Title = "An unexpected error occurred." }
+            ProblemDetails = new UnexpectedProblemDetails()
         });
     }
 }

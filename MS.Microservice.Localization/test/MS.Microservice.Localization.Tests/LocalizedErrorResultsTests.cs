@@ -68,6 +68,26 @@ public sealed class LocalizedErrorResultsTests
             app.Services, "Missing", "Invalid {value}", 42));
     }
 
+    [Theory]
+    [InlineData(500)]
+    [InlineData(503)]
+    [InlineData(504)]
+    public async Task HostDefinedErrorsKeepPublicContent(int status)
+    {
+        await using var app = CreateApp();
+        app.MapGet("/", () => Results.Problem(statusCode: status, title: "Host title", detail: "Retry later",
+            extensions: new Dictionary<string, object?> { ["details"] = "public" }));
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN");
+        using var response = await client.GetAsync("/");
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal("Host title", body.RootElement.GetProperty("title").GetString());
+        Assert.Equal("Retry later", body.RootElement.GetProperty("detail").GetString());
+        Assert.Equal("public", body.RootElement.GetProperty("details").GetString());
+    }
+
     private static WebApplication CreateApp()
     {
         var builder = ServiceHost.CreateBuilder([]);

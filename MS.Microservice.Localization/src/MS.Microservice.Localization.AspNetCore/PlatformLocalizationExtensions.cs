@@ -29,7 +29,7 @@ public static class PlatformLocalizationExtensions
             });
         }
 
-        /// <summary>注册界面语言和 RESX 资源，并为 5xx ProblemDetails 设置安全的通用标题。</summary>
+        /// <summary>注册界面语言和 RESX 资源，仅翻译平台生成的未知错误标题。</summary>
         public IServiceCollection AddPlatformLocalization(Action<PlatformLocalizationOptions>? configure = null)
         {
             var settings = new PlatformLocalizationOptions();

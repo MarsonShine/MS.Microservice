@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using MS.Microservice.AspNetCore;
 using MS.Microservice.Localization.AspNetCore;
 using Xunit;
 
@@ -78,14 +79,14 @@ public sealed class RequestLocalizationTests
         app.UsePlatformLocalization();
         app.MapGet("/", (HttpContext http) =>
             http.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture.Name ?? "off");
-        app.MapGet("/error", () => Results.Problem(statusCode: 500, title: "Host error"));
+        app.MapGet("/error", () => ApplicationErrorResults.ToProblem("unknown", "private"));
         await app.StartAsync();
         using var client = app.GetTestClient();
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US");
         Assert.Equal(expected, await client.GetStringAsync("/"));
         using var response = await client.GetAsync("/error");
         using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(enabled ? "服务器处理请求时发生意外错误。" : "Host error", json.RootElement.GetProperty("title").GetString());
+        Assert.Equal(enabled ? "服务器处理请求时发生意外错误。" : "An unexpected error occurred.", json.RootElement.GetProperty("title").GetString());
     }
 
     [Fact]

@@ -19,15 +19,12 @@ public static class LocalizedErrorResults
 
     internal static void LocalizeServerError(ProblemDetailsContext context)
     {
-        var problem = context.ProblemDetails;
-        if (problem.Status is not (>= 500 and < 600))
+        if (context.ProblemDetails is not UnexpectedProblemDetails { Status: 500 } problem)
         {
             return;
         }
 
         problem.Title = PlatformText<SharedResource>.Get(context.HttpContext.RequestServices,
-            SharedResource.UnexpectedError, "An unexpected error occurred.");
-        problem.Detail = null;
-        problem.Extensions.Remove("details");
+            SharedResource.UnexpectedError, problem.Title);
     }
 }
