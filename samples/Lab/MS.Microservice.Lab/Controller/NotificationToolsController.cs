@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using MS.Microservice.Lab.Application.Tools;
@@ -119,7 +120,10 @@ public sealed class NotificationToolsController(ToolDemoFiles files, IConfigurat
         {
             return Ok(new TemplateRenderResult(NamedTokenTemplate.Render(request.Template, request.Values, request.HtmlEncodeValues)));
         }
-        catch (KeyNotFoundException) { return BadRequest(new ProblemDetails { Status = 400, Title = "模板缺少需要的变量。" }); }
+        catch (KeyNotFoundException)
+        {
+            return BadRequest(new ProblemDetails { Status = 400, Title = LabResource.Text(HttpContext, "MissingVariable") });
+        }
     }
 
     /// <summary>通过配置好的 SMTP 实际发送一封邮件，返回服务器接受回执。</summary>

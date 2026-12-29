@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.ComponentModel.DataAnnotations;
 using System.Net;
 using Amazon;
@@ -73,7 +74,7 @@ public sealed class S3ToolsController(ToolDemoFiles files, IConfiguration config
         }
         catch (IOException error) when (error.InnerException is AmazonS3Exception { StatusCode: HttpStatusCode.PreconditionFailed })
         {
-            return Conflict(new ProblemDetails { Status = 409, Title = "该 key 已存在，未覆盖对象。" });
+            return Conflict(new ProblemDetails { Status = 409, Title = LabResource.Text(HttpContext, "ExistingKey") });
         }
         var result = new S3UploadResult(key, bytes.Length, "/api/lab/tools/s3/" + key, "/api/lab/tools/s3/" + key + "/content")
         {

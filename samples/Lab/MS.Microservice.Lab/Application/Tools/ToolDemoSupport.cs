@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.ComponentModel;
 using System.Security.Claims;
 using System.Text.Json;
@@ -58,13 +59,13 @@ public sealed class ToolDemoExceptionFilter(ILogger<ToolDemoExceptionFilter> log
         var error = context.Exception;
         var response = error switch
         {
-            ToolIdentityException => (401, "需要包含用户标识的 Lab 登录身份。"),
+            ToolIdentityException => (401, LabResource.Text(context.HttpContext, "ToolIdentity")),
             ToolUploadException upload => (upload.StatusCode, upload.Message),
             ToolDependencyException dependency => (503, dependency.Message),
             Win32Exception or FileNotFoundException or DirectoryNotFoundException or PlatformNotSupportedException
-                => (503, "所需的本地运行环境或文件尚未准备，请检查该接口的 Swagger 前提说明和 ToolDemos 配置。"),
-            TimeoutException => (504, "工具处理超时，请缩小输入或选段后重试。"),
-            MediaProcessException => (422, "媒体处理未完成，请检查文件格式、处理参数和服务器工具环境。"),
+                => (503, LabResource.Text(context.HttpContext, "ToolMissing")),
+            TimeoutException => (504, LabResource.Text(context.HttpContext, "ToolTimeout")),
+            MediaProcessException => (422, LabResource.Text(context.HttpContext, "ToolMedia")),
             ArgumentException or FormatException or JsonException => (400, error.Message),
             InvalidDataException or NotSupportedException => (422, error.Message),
             _ => (0, string.Empty)
@@ -79,7 +80,7 @@ public sealed class ToolDemoExceptionFilter(ILogger<ToolDemoExceptionFilter> log
         context.Result = new ObjectResult(new ProblemDetails
         {
             Status = response.Item1,
-            Title = "工具演示请求未完成",
+            Title = LabResource.Text(context.HttpContext, "ToolFailed"),
             Detail = response.Item2
         })
         {

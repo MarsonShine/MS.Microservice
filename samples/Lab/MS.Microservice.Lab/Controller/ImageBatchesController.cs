@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -62,7 +63,7 @@ public sealed class ImageBatchesController(ImageBatchJobs jobs, FileUploadValida
                     || form.Width.HasValue != form.Height.HasValue || form.Width is < 1 or > 4096 || form.Height is < 1 or > 4096
                     || (long)(form.Width ?? 1) * (form.Height ?? 1) > 4_000_000)
         {
-            return BadRequest("文件数量、尺寸或输出格式无效。");
+            return BadRequest(LabResource.Text(HttpContext, "InvalidImages"));
         }
 
         var extensions = new List<string>();
@@ -99,8 +100,16 @@ public sealed class ImageBatchesController(ImageBatchJobs jobs, FileUploadValida
                 id = result.Id
             }, result);
         }
-        catch (ImageBatchCapacityException error) { failure = error; return StatusCode(StatusCodes.Status429TooManyRequests, "任务或保留记录已满，请先删除已结束任务。"); }
-        catch (InvalidDataException error) { failure = error; return StatusCode(StatusCodes.Status413PayloadTooLarge, "批次实际文件大小超过限制。"); }
+        catch (ImageBatchCapacityException error)
+        {
+            failure = error;
+            return StatusCode(StatusCodes.Status429TooManyRequests, LabResource.Text(HttpContext, "Capacity"));
+        }
+        catch (InvalidDataException error)
+        {
+            failure = error;
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, LabResource.Text(HttpContext, "BatchSize"));
+        }
         catch (Exception error) { failure = error; throw; }
         finally { await ImageBatchJobs.DisposeInputsAsync(inputs, failure); }
     }
@@ -167,7 +176,10 @@ public sealed class ImageBatchesController(ImageBatchJobs jobs, FileUploadValida
             }, result);
         }
         catch (ImageBatchCapacityException) { return StatusCode(StatusCodes.Status429TooManyRequests); }
-        catch (InvalidOperationException) { return Conflict("只能重试失败或取消且仍保留输入的任务。"); }
+        catch (InvalidOperationException)
+        {
+            return Conflict(LabResource.Text(HttpContext, "Retry"));
+        }
     }
 
     /// <summary>下载本人成功批次中的一份图片。</summary>
@@ -211,6 +223,9 @@ public sealed class ImageBatchesController(ImageBatchJobs jobs, FileUploadValida
         {
             return jobs.Delete(Owner, id) ? NoContent() : NotFound();
         }
-        catch (InvalidOperationException) { return Conflict("请等待处理或重试复制结束后删除任务。"); }
+        catch (InvalidOperationException)
+        {
+            return Conflict(LabResource.Text(HttpContext, "Wait"));
+        }
     }
 }

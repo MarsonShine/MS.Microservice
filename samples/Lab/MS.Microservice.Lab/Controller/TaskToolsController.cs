@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
@@ -161,7 +162,7 @@ public sealed class TaskToolsController(ToolDemoFiles files, IJobStore jobs,
     {
         JobUpdateResult.Applied => NoContent(),
         JobUpdateResult.NotFound => NotFound(),
-        _ => Conflict(new ProblemDetails { Status = 409, Detail = "当前任务状态或剩余执行次数不允许此操作。" })
+        _ => Conflict(new ProblemDetails { Status = 409, Detail = LabResource.Text(HttpContext, "TaskState") })
     };
 
     internal static DemoJob Describe(JobSnapshot job) => new(job.JobId, job.HandlerName, job.State, job.AttemptCount,

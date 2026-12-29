@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
@@ -61,7 +62,7 @@ public sealed class AuditToolsController(ToolDemoFiles files) : ToolDemoControll
 
         if (order.Status != "Pending")
         {
-            return Conflict(new ProblemDetails { Status = 409, Detail = "订单已审批。" });
+            return Conflict(new ProblemDetails { Status = 409, Detail = LabResource.Text(HttpContext, "Approved") });
         }
 
         var stock = await database.Stock.Where(value => value.OrderId == id).ToListAsync(Token);
@@ -88,7 +89,10 @@ public sealed class AuditToolsController(ToolDemoFiles files) : ToolDemoControll
             await database.SaveChangesAsync(Token);
             await transaction.CommitAsync(Token);
         }
-        catch (DbUpdateConcurrencyException) { return Conflict(new ProblemDetails { Status = 409, Detail = "订单已变化，请重新查询。" }); }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails { Status = 409, Detail = LabResource.Text(HttpContext, "OrderChanged") });
+        }
         return Ok(new AuditDemoResult(Operation.Current!.Id, await Describe(order)));
     }
 

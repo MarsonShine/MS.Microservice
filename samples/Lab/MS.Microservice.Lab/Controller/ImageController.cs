@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -88,7 +89,7 @@ public sealed class ImageController(
         }
         catch (InvalidOperationException)
         {
-            return BadRequest("Excel 模板格式错误。");
+            return BadRequest(LabResource.Text(HttpContext, "InvalidExcel"));
         }
     }
 

@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using Microsoft.AspNetCore.Mvc;
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Lab.Application.Models.Orders;
@@ -76,7 +77,7 @@ namespace MS.Microservice.Lab.Controller
             var order = await _queryAppService.GetAsync(orderId, HttpContext.RequestAborted);
             if (order is null)
             {
-                return NotFound(new ResultDto($"订单 {orderId} 不存在。", 404));
+                return NotFound(new ResultDto(string.Format(LabResource.Text(HttpContext, "OrderMissing"), orderId), 404));
             }
 
             return Ok(new ResultDto<OrderDetailsResponse>(order));

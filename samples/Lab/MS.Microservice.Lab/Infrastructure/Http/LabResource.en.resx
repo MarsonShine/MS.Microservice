@@ -10,4 +10,24 @@
   <data name="InvalidCredentials" xml:space="preserve"><value>Incorrect account or password.</value></data>
   <data name="MissingClaim" xml:space="preserve"><value>The token has no account identifier.</value></data>
   <data name="MissingUser" xml:space="preserve"><value>The current user was not found.</value></data>
+  <data name="Approved" xml:space="preserve"><value>The order has already been approved.</value></data>
+  <data name="OrderChanged" xml:space="preserve"><value>The order has changed. Reload it and try again.</value></data>
+  <data name="ImportFirst" xml:space="preserve"><value>Import this batch successfully before exporting it.</value></data>
+  <data name="InvalidImages" xml:space="preserve"><value>Invalid file count, dimensions or output format.</value></data>
+  <data name="Capacity" xml:space="preserve"><value>The job or retention limit has been reached. Delete completed jobs first.</value></data>
+  <data name="BatchSize" xml:space="preserve"><value>The batch exceeds the file size limit.</value></data>
+  <data name="Retry" xml:space="preserve"><value>Only failed or cancelled jobs with retained input can be retried.</value></data>
+  <data name="Wait" xml:space="preserve"><value>Wait for processing or retry copying to finish before deleting the job.</value></data>
+  <data name="InvalidExcel" xml:space="preserve"><value>Invalid Excel template format.</value></data>
+  <data name="MissingVariable" xml:space="preserve"><value>A required template variable is missing.</value></data>
+  <data name="ExistingKey" xml:space="preserve"><value>The key already exists. The object was not overwritten.</value></data>
+  <data name="IndexUnavailable" xml:space="preserve"><value>Index directory unavailable</value></data>
+  <data name="IndexHelp" xml:space="preserve"><value>Check the index directory and rebuild it from the Lab document registry if necessary.</value></data>
+  <data name="TaskState" xml:space="preserve"><value>The job state or remaining attempts do not allow this operation.</value></data>
+  <data name="OrderMissing" xml:space="preserve"><value>Order {0} was not found.</value></data>
+  <data name="ToolFailed" xml:space="preserve"><value>Tool request failed</value></data>
+  <data name="ToolIdentity" xml:space="preserve"><value>Sign in to Lab with a user identifier.</value></data>
+  <data name="ToolMissing" xml:space="preserve"><value>A required runtime or file is missing. Check the Swagger prerequisites and ToolDemos configuration.</value></data>
+  <data name="ToolTimeout" xml:space="preserve"><value>Processing timed out. Retry with a smaller input or shorter segment.</value></data>
+  <data name="ToolMedia" xml:space="preserve"><value>Media processing failed. Check the file format, parameters and server tools.</value></data>
 </root>

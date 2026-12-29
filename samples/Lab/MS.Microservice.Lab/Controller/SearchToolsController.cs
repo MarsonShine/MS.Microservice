@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
@@ -88,7 +89,7 @@ public sealed class SearchToolsController(ToolDemoFiles files) : ToolDemoControl
         }
         catch (Exception error) when (projection is not null && (error is IOException or InvalidDataException))
         {
-            return Problem(statusCode: 503, title: "索引目录暂不可用", detail: "请检查索引目录，必要时从 Lab 文档登记重建。");
+            return Problem(statusCode: 503, title: LabResource.Text(HttpContext, "IndexUnavailable"), detail: LabResource.Text(HttpContext, "IndexHelp"));
         }
     }
 

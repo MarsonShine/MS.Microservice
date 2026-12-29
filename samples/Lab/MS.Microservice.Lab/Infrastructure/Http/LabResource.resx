@@ -15,4 +15,24 @@
   <data name="InvalidCredentials" xml:space="preserve"><value>账号或密码错误</value></data>
   <data name="MissingClaim" xml:space="preserve"><value>当前令牌缺少账号标识。</value></data>
   <data name="MissingUser" xml:space="preserve"><value>当前用户不存在。</value></data>
+  <data name="Approved" xml:space="preserve"><value>订单已审批。</value></data>
+  <data name="OrderChanged" xml:space="preserve"><value>订单已变化，请重新查询。</value></data>
+  <data name="ImportFirst" xml:space="preserve"><value>导入成功后才能导出这一批商品。</value></data>
+  <data name="InvalidImages" xml:space="preserve"><value>文件数量、尺寸或输出格式无效。</value></data>
+  <data name="Capacity" xml:space="preserve"><value>任务或保留记录已满，请先删除已结束任务。</value></data>
+  <data name="BatchSize" xml:space="preserve"><value>批次实际文件大小超过限制。</value></data>
+  <data name="Retry" xml:space="preserve"><value>只能重试失败或取消且仍保留输入的任务。</value></data>
+  <data name="Wait" xml:space="preserve"><value>请等待处理或重试复制结束后删除任务。</value></data>
+  <data name="InvalidExcel" xml:space="preserve"><value>Excel 模板格式错误。</value></data>
+  <data name="MissingVariable" xml:space="preserve"><value>模板缺少需要的变量。</value></data>
+  <data name="ExistingKey" xml:space="preserve"><value>该 key 已存在，未覆盖对象。</value></data>
+  <data name="IndexUnavailable" xml:space="preserve"><value>索引目录暂不可用</value></data>
+  <data name="IndexHelp" xml:space="preserve"><value>请检查索引目录，必要时从 Lab 文档登记重建。</value></data>
+  <data name="TaskState" xml:space="preserve"><value>当前任务状态或剩余执行次数不允许此操作。</value></data>
+  <data name="OrderMissing" xml:space="preserve"><value>订单 {0} 不存在。</value></data>
+  <data name="ToolFailed" xml:space="preserve"><value>工具演示请求未完成</value></data>
+  <data name="ToolIdentity" xml:space="preserve"><value>需要包含用户标识的 Lab 登录身份。</value></data>
+  <data name="ToolMissing" xml:space="preserve"><value>所需的本地运行环境或文件尚未准备，请检查该接口的 Swagger 前提说明和 ToolDemos 配置。</value></data>
+  <data name="ToolTimeout" xml:space="preserve"><value>工具处理超时，请缩小输入或选段后重试。</value></data>
+  <data name="ToolMedia" xml:space="preserve"><value>媒体处理未完成，请检查文件格式、处理参数和服务器工具环境。</value></data>
 </root>

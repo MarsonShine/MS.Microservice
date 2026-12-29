@@ -1,3 +1,4 @@
+using MS.Microservice.Lab.Infrastructure.Http;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -84,7 +85,7 @@ public sealed class CsvTaskController(ToolDemoFiles files, IJobStore jobs, LabCs
 
             if (source.State != JobState.Succeeded)
             {
-                return Conflict(new ProblemDetails { Status = 409, Detail = "导入成功后才能导出这一批商品。" });
+                return Conflict(new ProblemDetails { Status = 409, Detail = LabResource.Text(HttpContext, "ImportFirst") });
             }
         }
 

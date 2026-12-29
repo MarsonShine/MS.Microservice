@@ -58,6 +58,18 @@ public class ApiProblemDetailsTests
             var failure = ApiProblemDetails.FromException(context, new Exception("private"));
             Assert.Equal(unexpected, failure.Detail);
             Assert.Equal(500, failure.Status);
+
+            var action = new ControllerActionDescriptor { AttributeRouteInfo = new AttributeRouteInfo { Template = "tools" } };
+            var filter = new ExceptionContext(new ActionContext(context, new RouteData(), action), [])
+            {
+                Exception = new TimeoutException("private")
+            };
+            new ToolDemoExceptionFilter(NullLogger<ToolDemoExceptionFilter>.Instance).OnException(filter);
+            var timeout = Assert.IsType<ProblemDetails>(Assert.IsType<ObjectResult>(filter.Result).Value);
+            Assert.Equal(504, timeout.Status);
+            Assert.Equal(enabled && language == "en-US"
+                ? "Processing timed out. Retry with a smaller input or shorter segment."
+                : "工具处理超时，请缩小输入或选段后重试。", timeout.Detail);
         });
         await app.StartAsync();
         using var client = app.GetTestClient();
