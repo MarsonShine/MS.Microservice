@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace MS.Microservice.Localization.Tests;
@@ -35,12 +34,11 @@ public sealed class PlatformResourcesTests
     [InlineData("invalid!", "invalid!")]
     public void RejectsInvalidOrUnsupportedDefaults(string fallback, string supported)
     {
-        using var provider = new ServiceCollection().AddPlatformResources(options =>
+        var options = new PlatformLocalizationOptions
         {
-            options.DefaultCulture = fallback;
-            options.SupportedCultures = [supported];
-        }).BuildServiceProvider();
-
-        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<PlatformLocalizationOptions>>().Value);
+            DefaultCulture = fallback,
+            SupportedCultures = [supported]
+        };
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddPlatformResources(options));
     }
 }

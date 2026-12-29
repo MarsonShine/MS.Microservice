@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Primitives;
 using MS.Microservice.AspNetCore;
+using MS.Microservice.Localization.AspNetCore;
 using MS.Microservice.Idempotency.EFCore;
 using MS.Microservice.Messaging;
 using MS.Microservice.Reference.Persistence;
@@ -65,7 +66,7 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
         catch (JsonException)
         {
             CryptographicOperations.ZeroMemory(bodyBytes.Span);
-            await ApplicationErrorResults.ToProblem("validation", RequestResource.InvalidBody).ExecuteAsync(http);
+            await ApplicationErrorResults.ToProblem("validation", PlatformText<RequestResource>.Get(http.RequestServices, "InvalidBody")).ExecuteAsync(http);
             return false;
         }
         catch (ArgumentException)
@@ -310,11 +311,11 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
     }
 
     private static Task WriteInvalidKeyAsync(HttpContext http)
-        => ApplicationErrorResults.ToProblem("validation", RequestResource.InvalidKey)
+        => ApplicationErrorResults.ToProblem("validation", PlatformText<RequestResource>.Get(http.RequestServices, "InvalidKey"))
             .ExecuteAsync(http);
 
     private static Task WriteDifferentRequestAsync(HttpContext http)
-        => ApplicationErrorResults.ToProblem("conflict", RequestResource.DifferentRequest)
+        => ApplicationErrorResults.ToProblem("conflict", PlatformText<RequestResource>.Get(http.RequestServices, "DifferentRequest"))
             .ExecuteAsync(http);
 
     private static async Task WriteStoredAsync(HttpContext http, IdempotencyResponse response)

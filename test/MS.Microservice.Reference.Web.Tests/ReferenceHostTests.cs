@@ -1424,6 +1424,23 @@ public sealed class ReferenceHostTests
     }
 
     [Fact]
+    public async Task DisabledLocalizationKeepsOriginalTitlesOnChineseHost()
+    {
+        await using var fixture = await Fixture.CreateAsync(httpIdempotencyEnabled: true, disabledHostCulture: "zh-CN");
+        fixture.Authenticate("profiles.manage");
+        fixture.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN");
+        var request = new CreateProfile("https://issuer.example", "disabled", "name", []);
+        using var created = await fixture.Client.PostAsJsonAsync("/api/v1/profiles", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var duplicate = await fixture.Client.PostAsJsonAsync("/api/v1/profiles", request);
+        using var invalid = await PostKeyedAsync(fixture.Client, request, "bad,key");
+        await AssertLocalizedProblemAsync(duplicate, HttpStatusCode.Conflict, "conflict",
+            "A profile already exists for this external identity.");
+        await AssertLocalizedProblemAsync(invalid, HttpStatusCode.BadRequest, "validation",
+            "Idempotency-Key or request representation is invalid.");
+    }
+
+    [Fact]
     public async Task DomainValidationStillMapsToPublicProblemDetails()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -1744,11 +1761,16 @@ public sealed class ReferenceHostTests
             int? apiPermitLimit = null, int apiWindowSeconds = 60, int? apiTimeoutSeconds = null, bool storageAvailable = true,
             Action<IServiceCollection>? configureServices = null, bool? httpIdempotencyEnabled = null,
             bool onlyIdempotencyMigrationPending = false, bool mvcEndpoints = false,
-            IReadOnlyDictionary<string, string?>? authenticationOverrides = null, bool apiVersioning = false)
+            IReadOnlyDictionary<string, string?>? authenticationOverrides = null, bool apiVersioning = false,
+            string? disabledHostCulture = null)
         {
             var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
             var builder = Builder();
+            if (disabledHostCulture is not null)
+            {
+                builder.Configuration["Localization:Enabled"] = "false";
+            }
             builder.Configuration["Http:ApiVersioning:Enabled"] = apiVersioning.ToString();
             foreach (var entry in authenticationOverrides ?? new Dictionary<string, string?>())
             {
@@ -1820,6 +1842,10 @@ public sealed class ReferenceHostTests
             }
             configureServices?.Invoke(builder.Services);
             var app = builder.Build();
+            if (disabledHostCulture is not null)
+            {
+                app.UseRequestLocalization(disabledHostCulture);
+            }
             ReferenceHost.MapApplication(app);
             if (mvcEndpoints)
             {

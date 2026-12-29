@@ -3,7 +3,6 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Localization;
 using MS.Microservice.AspNetCore;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Localization.AspNetCore;
@@ -19,8 +18,8 @@ public sealed class LocalizedErrorResultsTests
     public async Task UnmappedOrMissingResourcesKeepPublicError(string? key)
     {
         await using var app = CreateApp();
-        app.MapGet("/", (IStringLocalizer<SharedResource> resources) =>
-            LocalizedErrorResults.ToProblem(Error.Conflict("public", ["first"]), resources, key));
+        app.MapGet("/", (HttpContext http) =>
+            LocalizedErrorResults.ToProblem<SharedResource>(http, Error.Conflict("public", ["first"]), key));
         await app.StartAsync();
         using var client = app.GetTestClient();
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN");

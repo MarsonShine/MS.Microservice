@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Localization;
+using MS.Microservice.Localization;
 using MS.Microservice.AspNetCore;
 using MS.Microservice.Localization.AspNetCore;
 using MS.Microservice.Reference.Web.Localization.Profiles;
@@ -91,9 +91,10 @@ public static class ReferenceHost
         builder.Services.AddValidation();
         builder.Services.PostConfigure<ProblemDetailsOptions>(options => options.CustomizeProblemDetails += context =>
         {
-            if (context.ProblemDetails is HttpValidationProblemDetails { Status: 400 } problem)
+            if (context.ProblemDetails is HttpValidationProblemDetails { Status: 400 } problem
+                && context.HttpContext.RequestServices.GetService<PlatformLocalizationOptions>() is not null)
             {
-                problem.Title = RequestResource.ValidationFailed;
+                problem.Title = PlatformText<RequestResource>.Get(context.HttpContext.RequestServices, "ValidationFailed");
             }
         });
         builder.Services.AddPlatformHealthChecks()
@@ -244,7 +245,7 @@ public static class ReferenceHost
 
 internal sealed record ReferenceIdempotencyOptions(bool Enabled);
 
-internal sealed class ReferenceConflictHandler(IProblemDetailsService problems, IStringLocalizer<ProfileResource> resources) : IExceptionHandler
+internal sealed class ReferenceConflictHandler(IProblemDetailsService problems) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
@@ -258,7 +259,7 @@ internal sealed class ReferenceConflictHandler(IProblemDetailsService problems, 
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = context,
-            ProblemDetails = new() { Status = 409, Title = resources[ProfileResource.WriteConflict].Value }
+            ProblemDetails = new() { Status = 409, Title = PlatformText<ProfileResource>.Get(context.RequestServices, ProfileResource.WriteConflict) }
         });
     }
 }

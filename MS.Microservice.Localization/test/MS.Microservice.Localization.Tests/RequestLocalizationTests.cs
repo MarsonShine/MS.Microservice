@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using MS.Microservice.Localization.AspNetCore;
 using Xunit;
@@ -85,6 +86,14 @@ public sealed class RequestLocalizationTests
         using var response = await client.GetAsync("/error");
         using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(enabled ? "服务器处理请求时发生意外错误。" : "Host error", json.RootElement.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public void DisabledRegistrationLeavesHostServicesUntouched()
+    {
+        var services = new ServiceCollection();
+        services.AddPlatformLocalization(options => options.Enabled = false);
+        Assert.Empty(services);
     }
 
     private static WebApplication CreateApp()

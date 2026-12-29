@@ -1,7 +1,7 @@
 # 当前任务
-Status: idle
-Task: none
-Next: 本地化 P3～P5 已列入[路线图](../framework-optimization-roadmap.md)，按需安排。
+Status: active
+Task: T-20261229-LOCALIZATION-FIX
+Next: 验证关闭行为，统一资源读取、移除平行接口并收窄 5xx 处理。
 
 2026-12-29 T-20261229-LOCALIZATION-HOSTS 已完成。Reference 和 Lab 支持配置开关，318 项相关测试通过。见[验收记录](../validation/T-20261229-LOCALIZATION-HOSTS/summary.md)。
 

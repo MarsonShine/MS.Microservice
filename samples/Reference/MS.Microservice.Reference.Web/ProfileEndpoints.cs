@@ -1,7 +1,6 @@
 extern alias core;
 
 using MS.Microservice.Reference.Web.Localization.Requests;
-using Microsoft.Extensions.Localization;
 using MS.Microservice.AspNetCore;
 using MS.Microservice.Localization.AspNetCore;
 using MS.Microservice.Reference.Web.Localization.Profiles;
@@ -19,8 +18,8 @@ internal static class ProfileEndpoints
     {
         var profiles = app.MapGroup("/profiles").RequireAuthorization("Manage");
         profiles.MapPost("", async (CreateProfile request, ProfileService service, HttpContext http,
-            ExternalIdentityOptions identity, IStringLocalizer<ProfileResource> resources, CancellationToken token) =>
-            Respond(await service.CreateWithReasonAsync(request, ReferenceActor.From(http.User, identity), token), resources,
+            ExternalIdentityOptions identity, CancellationToken token) =>
+            Respond(await service.CreateWithReasonAsync(request, ReferenceActor.From(http.User, identity), token), http,
                 profile => Results.Created($"/api/v1/profiles/{profile.Id}", profile)))
             .RequireHttpIdempotency("profiles.create");
         profiles.MapGet("", async (IProfileRepository repository, CancellationToken token,
@@ -29,9 +28,9 @@ internal static class ProfileEndpoints
         profiles.MapGet("/{id:guid}", async (Guid id, IProfileRepository repository, CancellationToken token) =>
             await repository.GetAsync(id, token) is { } profile ? Results.Ok(ProfileView.From(profile)) : Results.NotFound());
         profiles.MapPatch("/{id:guid}", async (Guid id, ChangeProfile request, ProfileService service, HttpContext http,
-            ExternalIdentityOptions identity, IStringLocalizer<ProfileResource> resources, CancellationToken token) =>
+            ExternalIdentityOptions identity, CancellationToken token) =>
             Respond(await service.ChangeWithReasonAsync(id, request, ReferenceActor.From(http.User, identity), token),
-                resources, Results.Ok));
+                http, Results.Ok));
         app.MapGet("/roles", () => Results.Ok(ProfileRoles.All)).RequireAuthorization("Manage");
         app.MapGet("/me", async (HttpContext http, ExternalIdentityOptions identity,
             IProfileRepository repository, CancellationToken token) =>
@@ -59,8 +58,8 @@ internal static class ProfileEndpoints
             });
     }
 
-    private static IResult Respond<T>(Either<ReferenceError, T> result, IStringLocalizer<ProfileResource> resources,
+    private static IResult Respond<T>(Either<ReferenceError, T> result, HttpContext http,
         Func<T, IResult> success)
-        => result.Match(failure => LocalizedErrorResults.ToProblem(failure.Error, resources,
+        => result.Match(failure => LocalizedErrorResults.ToProblem<ProfileResource>(http, failure.Error,
             ProfileResource.KeyFor(failure.Reason), failure.Arguments), success);
 }

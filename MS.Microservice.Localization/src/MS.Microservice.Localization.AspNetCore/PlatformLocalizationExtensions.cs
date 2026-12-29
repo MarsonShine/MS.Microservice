@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace MS.Microservice.Localization.AspNetCore;
 
@@ -19,6 +18,11 @@ public static class PlatformLocalizationExtensions
             return services.AddPlatformLocalization(options =>
             {
                 options.Enabled = section.GetValue(nameof(options.Enabled), options.Enabled);
+                if (!options.Enabled)
+                {
+                    return;
+                }
+
                 options.DefaultCulture = section[nameof(options.DefaultCulture)] ?? options.DefaultCulture;
                 options.SupportedCultures = section.GetSection(nameof(options.SupportedCultures)).Get<string[]>()
                     ?? options.SupportedCultures;
@@ -28,17 +32,18 @@ public static class PlatformLocalizationExtensions
         /// <summary>注册界面语言和 RESX 资源，并为 5xx ProblemDetails 设置安全的通用标题。</summary>
         public IServiceCollection AddPlatformLocalization(Action<PlatformLocalizationOptions>? configure = null)
         {
-            services.AddPlatformResources(configure);
-            services.AddProblemDetails();
-            // 在宿主完成配置后追加处理，保留原有的 traceId 等响应约定。
-            services.AddOptions<ProblemDetailsOptions>().PostConfigure<IOptions<PlatformLocalizationOptions>>((options, settings) =>
+            var settings = new PlatformLocalizationOptions();
+            configure?.Invoke(settings);
+            if (!settings.Enabled)
             {
-                if (settings.Value.Enabled)
-                {
-                    options.CustomizeProblemDetails += LocalizedErrorResults.LocalizeServerError;
-                }
-            });
-            return services;
+                return services;
+            }
+
+            services.AddPlatformResources(settings);
+            services.AddSingleton(settings);
+            services.AddProblemDetails();
+            return services.PostConfigure<ProblemDetailsOptions>(options =>
+                options.CustomizeProblemDetails += LocalizedErrorResults.LocalizeServerError);
         }
     }
 
@@ -47,8 +52,8 @@ public static class PlatformLocalizationExtensions
         /// <summary>按 Accept-Language 选择界面语言，保留宿主的日期和数字格式。请在异常处理前调用。</summary>
         public IApplicationBuilder UsePlatformLocalization()
         {
-            var settings = app.ApplicationServices.GetRequiredService<IOptions<PlatformLocalizationOptions>>().Value;
-            if (!settings.Enabled)
+            var settings = app.ApplicationServices.GetService<PlatformLocalizationOptions>();
+            if (settings is null)
             {
                 return app;
             }
