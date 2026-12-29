@@ -41,7 +41,11 @@ Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS
 
 `modify` 和 `modify-functional` 使用同一套校验、授权和保存逻辑。修改时须提交完整的 `roles` 列表。省略、传入 `null` 或包含空元素均返回 400。只改资料时应传回原角色，显式提交 `[]` 会移除全部角色。不能从 Web 修改自己的角色。拥有分配角色或重置密码权限的角色受保护，不能通过 Web 授予或移除，也不能修改持有者的资料或重置其密码。持有者可修改自己的资料和密码，须保留原角色。管理员授权由受控的数据库管理流程处理。普通账号和消息运维账号不会自动获得用户管理权。
 
-授权和 `GET /api/v1/account/auth` 只采纳令牌与数据库共有的角色。撤销角色在下次授权时生效，新增角色须重新登录。给已有角色增加或移除权限会在下次查询生效。清单返回权限码，客户端仅用它控制界面显示。
+建号和修改用户的请求保留原字段名 `passowrd`，值使用 UTF-8 文本的 Base64 编码。无效编码返回 400。建号必须提供密码，修改时留空表示保留原密码。Base64 可以还原，传输时须使用 HTTPS。
+
+授权和 `GET /api/v1/account/auth` 只采纳令牌与数据库共有的角色。移除角色在下次授权时生效。新增的角色 ID 需要重新登录才能写入令牌。如果撤销后又恢复了同一个角色 ID，尚未失效的旧令牌也能重新使用该角色。需要终止全部会话时应同时撤销令牌。已有角色上的权限变化在下次查询生效。清单返回权限码，客户端仅用它控制界面显示。
+
+`/api/v1/demo/aggregation/register` 和 `/api/v1/demo/composition/change-password` 是独立的 SQL 教学示例。前者要求 `users.create`，后者可指定账号，要求同时持有 `users.update` 和 `users.password.reset`。示例使用 `ActivationReaderConnection` 搜索路径下的 `users` 教学表，与 Activation 账号分开。仅在隔离环境使用虚构数据，避免给真实只读账号开放写权限。示例密码改用 ASP.NET Core Identity 哈希。旧示例写入的明文不能用于验证，重新准备测试账号并清理旧值。
 
 #### 升级已有的 Activation 库
 
@@ -61,7 +65,7 @@ dotnet run --project samples/Lab/MS.Microservice.Lab.DatabaseMigrator -- --conte
 
 `lab-admin` 仅获得用户管理相关权限。重复初始化不会重置口令或恢复已撤销的权限。同名用户与保留角色不匹配时，命令拒绝自动接管。原有 `--seed-lab-users` 仍只创建消息运维和普通读者账号。
 
-[授权回归和性能验收](../../../docs/validation/T-20261229-LAB-RBAC/summary.md)记录了真实 HTTP 管道、数据库升级、查询计划和三档负载的测量结果。
+[本轮六阶段验收](../../../docs/validation/T-20261229-LAB-ACCESS/summary.md)列出会话撤销、订单归属、角色保护、升级步骤和写入性能。[上一轮验收](../../../docs/validation/T-20261229-LAB-RBAC/summary.md)保留了最初的查询计划和三档读取负载结果。
 
 The local account/password login is for this laboratory. Password request Base64 is an encoding, not encryption; company services use the separate reference host's external JWT/OIDC integration. Existing Activation/EventStore practice databases remain separate from reference databases.
 

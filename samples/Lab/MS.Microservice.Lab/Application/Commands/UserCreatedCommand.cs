@@ -6,14 +6,14 @@ namespace MS.Microservice.Lab.Application.Commands
 {
     public class UserCreatedCommand
     {
-        private string _password;
+        private readonly string _encodedPassword;
 
         [JsonConstructor]
         public UserCreatedCommand(string account, string userName, string passowrd, string telephone, string email, List<RoleDto> roles)
         {
             Account = account;
             UserName = userName;
-            _password = passowrd;
+            _encodedPassword = passowrd ?? string.Empty;
             Telephone = telephone;
             Email = email;
             Roles = roles ?? new List<RoleDto>();
@@ -35,22 +35,10 @@ namespace MS.Microservice.Lab.Application.Commands
         {
             get; private set;
         }
-        /// <summary>
-        /// 密码
-        /// </summary>
-        [JsonInclude]
-        public string Passowrd
-        {
-            get
-            {
-                var base64Buffer = Convert.FromBase64String(_password);
-                return Encoding.UTF8.GetString(base64Buffer);
-            }
-            private set
-            {
-                _password = value;
-            }
-        }
+        /// <summary>读取解码后的密码。请求中的 passowrd 字段使用 Base64 编码。</summary>
+        [JsonConverter(typeof(UserCommandPasswordConverter))]
+        public string Passowrd => Encoding.UTF8.GetString(Convert.FromBase64String(_encodedPassword));
+
         /// <summary>
         /// 电话
         /// </summary>

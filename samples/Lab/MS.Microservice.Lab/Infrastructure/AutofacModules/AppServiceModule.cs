@@ -24,10 +24,6 @@ namespace MS.Microservice.Lab.AutofacModules
         }
         protected override void Load(ContainerBuilder builder)
         {
-            //接口指定服务实现类型
-            //builder.RegisterType<OrderService>()
-            //    .As<IOrderService>()
-            //    .InstancePerDependency();
             builder.Register(c => new CurrentUserResolver(c.Resolve<IHttpContextAccessor>(), c.Resolve<IAuthorizationService>()))
                 .AsSelf()
                 .InstancePerLifetimeScope();

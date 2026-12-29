@@ -22,21 +22,14 @@ namespace MS.Microservice.Lab.Application.Users
             /// </summary>
             public async Task<Option<string>> ValidateAsync(CancellationToken cancellationToken = default)
             {
-                var validator = new UserCreatedCommandValidator();
-                var validationResult = await validator.ValidateAsync(request, cancellationToken);
-                return validationResult.IsValid
-                    ? F.None
-                    : (Option<string>)F.Some(validationResult.ToString());
+                var result = await request.ValidateEitherAsync(cancellationToken);
+                return result.IsRight ? F.None : F.Some(string.Join(Environment.NewLine, result.Left.DetailsOrEmpty));
             }
 
             public async Task<Result<UserCreatedCommand>> ValidateResultAsync(CancellationToken cancellationToken = default)
-            {
-                var validator = new UserCreatedCommandValidator();
-                var validationResult = await validator.ValidateAsync(request, cancellationToken);
-                return validationResult.IsValid
-                    ? Result<UserCreatedCommand>.Success(request)
-                    : Result<UserCreatedCommand>.Fail(new ArgumentException(validationResult.ToString()));
-            }
+                => (await request.ValidateAsync(cancellationToken)).Match(
+                    none: () => Result<UserCreatedCommand>.Success(request),
+                    some: message => Result<UserCreatedCommand>.Fail(new ArgumentException(message)));
 
             public async Task<Either<Error, UserCreatedCommand>> ValidateEitherAsync(CancellationToken cancellationToken = default)
             {
@@ -52,17 +45,7 @@ namespace MS.Microservice.Lab.Application.Users
             /// 成功时返回原命令，便于继续进入函数式管道；失败时返回 None。
             /// </summary>
             public Option<UserCreatedCommand> EnsureRolesExist(IReadOnlyCollection<Role> roles)
-            {
-                if (request.Roles.Count == 0)
-                {
-                    return F.Some(request);
-                }
-
-                var roleIds = roles.Select(role => role.Id).ToHashSet();
-                return request.Roles.All(role => roleIds.Contains(role.Id))
-                    ? F.Some(request)
-                    : F.None;
-            }
+                => UserWriteAccess.RolesExist(request.Roles, roles) ? F.Some(request) : F.None;
 
             public Result<UserCreatedCommand> EnsureRolesExistResult(IReadOnlyCollection<Role> roles)
                 => request.EnsureRolesExist(roles).Match(
@@ -79,10 +62,9 @@ namespace MS.Microservice.Lab.Application.Users
             /// 该转换保持纯函数特征，不做 IO，只做数据塑形。
             /// </summary>
             public User ToDomainUser(CurrentUser currentUser)
-                => request.ToDomainUser(currentUser,
-                    request.Roles.Select(role => new Role(role.Id, role.Name ?? string.Empty, string.Empty)).ToList());
+                => request.ToDomainUser(currentUser, null);
 
-            private User ToDomainUser(CurrentUser currentUser, List<Role> roles)
+            private User ToDomainUser(CurrentUser currentUser, List<Role>? roles)
             {
                 var user = new User(
                     request.Account,
@@ -97,11 +79,11 @@ namespace MS.Microservice.Lab.Application.Users
                     request.Account,
                     string.Empty);
 
-                user.AddRoles(roles);
+                user.AddRoles(roles ?? request.Roles.Select(role => new Role(role.Id, role.Name ?? string.Empty, string.Empty)).ToList());
                 return user;
             }
 
-            internal Either<Error, User> ToDomainUserEither(CurrentUser currentUser, List<Role> roles)
+            internal Either<Error, User> ToDomainUserEither(CurrentUser currentUser, List<Role>? roles)
                 => EitherExtensions.Try(() => request.ToDomainUser(currentUser, roles), code: "user.mapping")
                     .MapLeft(error => error with { Message = "用户命令映射为领域对象失败" });
 
@@ -109,8 +91,7 @@ namespace MS.Microservice.Lab.Application.Users
                 => ResultExtensions.Try(() => request.ToDomainUser(currentUser));
 
             public Either<Error, User> ToDomainUserEither(CurrentUser currentUser)
-                => EitherExtensions.Try(() => request.ToDomainUser(currentUser), code: "user.mapping")
-                    .MapLeft(error => error with { Message = "用户命令映射为领域对象失败" });
+                => request.ToDomainUserEither(currentUser, null);
         }
     }
 }

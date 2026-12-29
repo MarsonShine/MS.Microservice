@@ -17,26 +17,24 @@ namespace MS.Microservice.Lab.Controller;
 
 [Route("api/v1/[controller]")]
 [ApiController]
-public class AccountController : ControllerBase
+[method: ActivatorUtilitiesConstructor]
+public class AccountController(
+    ITokenGenerator tokenGenerator,
+    IUserDomainService userDomainService,
+    IUserPasswordService userPasswordService,
+    IUserPermissionReader permissions) : ControllerBase
 {
-    private readonly IUserPermissionReader? _permissions;
-    private readonly ITokenGenerator _tokenGenerator;
-    private readonly IUserDomainService _userDomainService;
-    private readonly IUserPasswordService _userPasswordService;
-    public AccountController(SignInManager signInManager, ITokenGenerator tokenGenerator, IUserDomainService userDomainService, IUserPasswordService userPasswordService)
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public AccountController(SignInManager signInManager, ITokenGenerator tokenGenerator,
+        IUserDomainService userDomainService, IUserPasswordService userPasswordService)
+        : this(tokenGenerator, userDomainService, userPasswordService, new UserServicePermissionReader(userDomainService))
     {
-        _tokenGenerator = tokenGenerator;
-        _userDomainService = userDomainService;
-        _userPasswordService = userPasswordService;
-
     }
 
-    [ActivatorUtilitiesConstructor]
     public AccountController(SignInManager signInManager, ITokenGenerator tokenGenerator, IUserDomainService userDomainService,
         IUserPasswordService userPasswordService, IUserPermissionReader permissions)
-        : this(signInManager, tokenGenerator, userDomainService, userPasswordService)
+        : this(tokenGenerator, userDomainService, userPasswordService, permissions)
     {
-        _permissions = permissions;
     }
 
     /// <summary>
@@ -71,14 +69,14 @@ public class AccountController : ControllerBase
 
     private async Task<IActionResult> AuthenticateAsync(string account, string password, CancellationToken cancellationToken)
     {
-        var user = await _userDomainService.FindForLoginAsync(account, cancellationToken);
+        var user = await userDomainService.FindForLoginAsync(account, cancellationToken);
         if (user is null || user.IsTransient() || user.IsDisabled || user.DeletedAt is not null ||
-            !await _userPasswordService.VerifyAndUpgradeAsync(user, password, cancellationToken))
+            !await userPasswordService.VerifyAndUpgradeAsync(user, password, cancellationToken))
         {
             return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "InvalidCredentials")));
         }
 
-        var token = await _tokenGenerator.Generate(user);
+        var token = await tokenGenerator.Generate(user);
         return Ok(new ResultDto<AuthenticateResult>(new AuthenticateResult(user, token)));
     }
 
@@ -89,7 +87,7 @@ public class AccountController : ControllerBase
     public async Task<IActionResult> LogoutAll()
     {
         if (!LabClaims.TryGetUserId(User, out var id) ||
-            !await _userDomainService.RevokeSessionsAsync(id, HttpContext.RequestAborted))
+            !await userDomainService.RevokeSessionsAsync(id, HttpContext.RequestAborted))
         {
             return Unauthorized();
         }
@@ -106,12 +104,11 @@ public class AccountController : ControllerBase
     public async Task<IActionResult> Auth()
     {
         if (!LabClaims.TryGetUserId(User, out var id) ||
-            !LabClaims.TryGetClaimedRoleIds(User, JwtClaimTypes.Role, out var roleIds))
+            !LabClaims.TryGetRoleIds(User, JwtClaimTypes.Role, out var roleIds))
         {
             return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "MissingClaim")));
         }
 
-        var reader = _permissions ?? new UserServicePermissionReader(_userDomainService);
-        return Ok(await reader.ReadAsync(id, [.. roleIds], HttpContext.RequestAborted));
+        return Ok(await permissions.ReadAsync(id, roleIds, HttpContext.RequestAborted));
     }
 }

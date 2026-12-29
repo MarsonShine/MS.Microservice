@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using MS.Microservice.Core.Identity;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Models.Authorization;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Handlers;
@@ -57,6 +58,8 @@ public class RbacAuthorizationHandlerTests
     [InlineData("7", null)]
     [InlineData("7", "invalid-role-id")]
     [InlineData("7", "1;invalid-role-id")]
+    [InlineData("7", "+1")]
+    [InlineData("7", "1;0")]
     public async Task HandleAsync_WhenRequiredClaimsAreMissingOrInvalid_Denies(
         string? userIdClaim,
         string? roleClaim)
@@ -156,7 +159,7 @@ public class RbacAuthorizationHandlerTests
         users.GetUserAsync(7, Arg.Any<CancellationToken>()).Returns(Task.FromResult<User?>(CreateUser(7, 1, permission)));
         var existing = CreateContext(roleClaim: claimedRole, controller: null, action: null);
         var context = new AuthorizationHandlerContext(
-            [new RbacRequirement(["test-issuer"], JwtClaimTypes.Role, MS.Microservice.Domain.Consts.LabPermissions.MessagingOperations)],
+            [new RbacRequirement(["test-issuer"], JwtClaimTypes.Role, LabPermissions.MessagingOperations)],
             existing.User, existing.Resource);
         await handler.HandleAsync(context);
         Assert.Equal(allowed, context.HasSucceeded);
@@ -176,7 +179,7 @@ public class RbacAuthorizationHandlerTests
     }
 
     [Fact]
-    public void LabMessagePolicyUsesExplicitPermissionRatherThanMvcRouteInference()
+    public void EveryRegisteredPermissionHasAnExplicitPolicy()
     {
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -186,10 +189,17 @@ public class RbacAuthorizationHandlerTests
         MS.Microservice.Lab.Infrastructure.Extensions.IServiceCollectionExtensions.AddCustomAuthentication(services, configuration);
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<global::Microsoft.Extensions.Options.IOptions<AuthorizationOptions>>().Value;
-        var policy = options.GetPolicy("LabMessagingOperations")!;
-        var requirement = Assert.Single(policy.Requirements.OfType<RbacRequirement>());
-        Assert.Equal(MS.Microservice.Domain.Consts.LabPermissions.MessagingOperations, requirement.Path);
+        Assert.Null(options.GetPolicy("Manage"));
+        foreach (var code in LabPermissions.Registered)
+        {
+            var name = code == LabPermissions.MessagingOperations ? "LabMessagingOperations" : code;
+            var registered = options.GetPolicy(name);
+            Assert.NotNull(registered);
+            Assert.Equal(code, Assert.Single(registered.Requirements.OfType<RbacRequirement>()).Path);
+        }
+
     }
+
     private static (RbacAuthorizationHandler Handler, IUserDomainService UserDomainService) CreateHandler()
     {
         var userDomainService = Substitute.For<IUserDomainService>();

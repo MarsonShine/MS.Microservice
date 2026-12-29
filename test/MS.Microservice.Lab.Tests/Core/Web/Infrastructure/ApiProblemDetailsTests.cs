@@ -255,7 +255,7 @@ public class ApiProblemDetailsTests
         var expected = new MS.Microservice.Domain.Identity.ActionResult([4], ["users.read"]);
         permissions.ReadAsync(7, Arg.Is<int[]>(roles => roles.Length == 1 && roles[0] == 4), Arg.Any<CancellationToken>())
             .Returns(expected);
-        var controller = new AccountController(null!, null!, users, null!, permissions)
+        var controller = new AccountController(null!, users, null!, permissions)
         {
             ControllerContext = new ControllerContext { HttpContext = CreateHttpContext() }
         };

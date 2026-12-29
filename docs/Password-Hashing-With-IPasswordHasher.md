@@ -471,7 +471,9 @@ bool same = passwordHasher.HashPassword(user, password)
 
 由于每次哈希包含随机盐，验证必须调用 `VerifyHashedPassword`。
 
-> 当前正式登录、新用户创建、函数式用户修改和 Wolverine 用户修改路径均已使用版本化哈希。`DemoController` 中的学习示例仍是独立演示 SQL，不属于正式身份写入链路。
+登录和建号使用版本化哈希。两个用户修改入口共用同一应用服务，修改或重置密码会撤销原有会话。登录时升级同一密码的哈希会保留会话。
+
+`DemoController` 的建号和改密示例单独操作教学表。示例使用 `PasswordHasher<string>` 生成和验证版本化哈希，改密时以旧哈希作为更新条件。清理旧示例留下的明文并重新准备测试账号。所需授权见 [Lab 认证和管理权限](../samples/Lab/MS.Microservice.Lab/README.md#lab-认证和管理权限)。
 
 ## 十、调整工作因子
 
@@ -503,7 +505,9 @@ services.Configure<PasswordHasherOptions>(options =>
 - [`UserPasswordServiceTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/UserPasswordServiceTests.cs)：现代验证、旧 HMAC 升级、错误密码、重新哈希、持久化失败和 Autofac 解析。
 - [`UserDomainServiceTests`](../test/MS.Microservice.Lab.Tests/Infrastructure/UserDomainServiceTests.cs)：新哈希写入实体并通过 UnitOfWork 持久化。
 - [`UserTests`](../test/MS.Microservice.Lab.Tests/Core/Domain/IdentityModel/UserTests.cs)：密码格式标记写入。
-- [`RbacAuthorizationHandlerTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/RbacAuthorizationHandlerTests.cs)：权限缓存不暴露密码和盐。
+- [`RbacAuthorizationHandlerTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/RbacAuthorizationHandlerTests.cs) 验证权限数据不暴露密码和盐。
+- [`LabAuthorizationTests`](../test/MS.Microservice.Lab.Tests/Core/Web/Infrastructure/LabAuthorizationTests.cs) 验证密码变更、全端注销和管理角色保护。
+- [`LabUserQueryTests`](../test/MS.Microservice.Lab.Tests/Persistence/LabUserQueryTests.cs) 在独立 PostgreSQL 教学表验证哈希和错误密码处理。运行条件见[验收记录](validation/T-20261229-LAB-ACCESS/summary.md#验证与限制)。
 
 运行密码相关测试：
 

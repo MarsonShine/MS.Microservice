@@ -13,7 +13,7 @@ public class UserCreateAppService(
 {
     public async Task<Either<Error, bool>> CreateAsync(UserCreatedCommand request, CancellationToken cancellationToken = default)
     {
-        var current = await currentUserResolver.CurrentUserEitherAsync(cancellationToken);
+        var current = currentUserResolver.ReadUser(cancellationToken);
         if (current.IsLeft)
         {
             return F.Left(current.Left);

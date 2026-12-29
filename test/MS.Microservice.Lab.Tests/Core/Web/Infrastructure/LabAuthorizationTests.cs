@@ -97,7 +97,6 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         services.AddScoped<ITokenGenerator, BearerTokenGenerator>();
         services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<IUserPasswordService, UserPasswordService>();
-        services.AddScoped<SignInManager>();
         services.AddScoped<IUserCreateAppService, UserCreateAppService>();
         services.AddScoped<IUserModifyAppService, UserModifyAppService>();
         services.AddScoped(provider => new CurrentUserResolver(provider.GetRequiredService<IHttpContextAccessor>(),
@@ -367,6 +366,50 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/unmarked")).StatusCode);
     }
 
+    [Theory]
+    [InlineData("create", null)]
+    [InlineData("create", "invalid!")]
+    [InlineData("modify", "invalid!")]
+    [InlineData("modify-functional", "invalid!")]
+    public async Task MalformedPasswordDoesNotChangeAnAccount(string route, string? password)
+    {
+        var actor = await SignInAsync(LabPermissions.CreateUsers, LabPermissions.UpdateUsers);
+        using var response = await _client.PostAsJsonAsync($"/api/v1/user/{route}", new
+        {
+            account = route == "create" ? "new-user" : actor.Account,
+            userName = "Changed",
+            passowrd = password,
+            telephone = "13800138000",
+            email = "new@example.org",
+            roles = actor.Roles.Select(role => new { role.Id })
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var unchanged = await db.Users.SingleAsync();
+        Assert.Equal(actor.Name, unchanged.Name);
+        Assert.Equal(actor.TokenVersion, unchanged.TokenVersion);
+    }
+
+    [Fact]
+    public async Task ChangingOwnPasswordRevokesTheCurrentTokenWithoutRequiringPasswordResetPermission()
+    {
+        var actor = await SignInAsync(LabPermissions.UpdateUsers);
+        using var edit = await _client.PostAsJsonAsync("/api/v1/user/modify-functional", new
+        {
+            account = actor.Account,
+            userName = actor.Name,
+            passowrd = Convert.ToBase64String("AnotherPass123"u8),
+            telephone = "",
+            email = actor.Email,
+            roles = actor.Roles.Select(role => new { role.Id })
+        });
+
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
     [Fact]
     public async Task ReenablingAnAccountDoesNotReviveItsOldToken()
     {
@@ -541,6 +584,20 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         var attributes = typeof(UserController).GetMethod(method)!.GetCustomAttributes(true);
         Assert.Empty(attributes.OfType<IAllowAnonymous>());
         Assert.Equal(permission, Assert.Single(attributes.OfType<IAuthorizeData>()).Policy);
+    }
+
+    [Theory]
+    [InlineData("aggregation/register", LabPermissions.UpdateUsers)]
+    [InlineData("composition/change-password", LabPermissions.UpdateUsers)]
+    [InlineData("composition/change-password", LabPermissions.ResetPassword)]
+    public async Task DemoAccountWritesRequireTheSameManagementPermissions(string action, string insufficientPermission)
+    {
+        var route = $"/api/v1/demo/{action}";
+        using var anonymous = await _client.PostAsync(route, null);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        await SignInAsync(insufficientPermission);
+        using var denied = await _client.PostAsync(route, null);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
     }
 
     [Fact]

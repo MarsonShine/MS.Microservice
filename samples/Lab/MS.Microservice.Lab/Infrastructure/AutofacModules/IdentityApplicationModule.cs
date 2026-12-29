@@ -22,9 +22,5 @@ public class IdentityApplicationModule : Module
         builder.RegisterType<BearerTokenGenerator>()
             .As<ITokenGenerator>()
             .InstancePerLifetimeScope();
-
-        builder.RegisterType<SignInManager>()
-            .AsSelf()
-            .InstancePerDependency();
     }
 }

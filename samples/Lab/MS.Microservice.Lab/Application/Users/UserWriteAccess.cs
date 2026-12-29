@@ -14,6 +14,12 @@ internal static class UserWriteAccess
 
     internal static Error InvalidRoles() => Error.Validation("角色校验失败", ["传入的角色 Id 在系统中不存在。"]);
 
+    internal static bool RolesExist(List<RoleDto> requested, IReadOnlyCollection<Role> roles)
+    {
+        var ids = roles.Select(role => role.Id).ToHashSet();
+        return requested.All(role => ids.Contains(role.Id));
+    }
+
     internal static async Task<Either<Error, List<Role>>> ResolveRolesAsync(
         CurrentUserResolver actor, IUserDomainService users, int actorId, User? existing,
         List<RoleDto> requested, CancellationToken cancellationToken)

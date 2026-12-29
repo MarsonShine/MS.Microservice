@@ -18,6 +18,11 @@ namespace MS.Microservice.Lab.Infrastructure.Authorizations.Requirements
             internal get; set;
         }
 
+        internal RbacRequirement(string permission)
+            : this([], MS.Microservice.Core.Identity.JwtClaimTypes.Role, permission)
+        {
+        }
+
         public RbacRequirement(string[] issuers, string claimType, string path)
         {
             Issuers = issuers ?? throw new ArgumentNullException(nameof(issuers));

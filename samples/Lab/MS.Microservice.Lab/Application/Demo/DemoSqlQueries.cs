@@ -1,4 +1,5 @@
 using Dapper;
+using Microsoft.AspNetCore.Identity;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Infrastructure.Dapper;
@@ -21,7 +22,10 @@ namespace MS.Microservice.Lab.Application.Demo
     /// </summary>
     internal static class DemoSqlQueries
     {
-        /// <summary>修改密码 SQL（Dapper 参数化查询）。</summary>
+        // 教学表独立于 Activation，使用账号作为 Identity 哈希器的用户标识。
+        private static readonly PasswordHasher<string> Passwords = new();
+
+        /// <summary>仅在旧哈希仍未改变时更新密码，防止覆盖并发修改。</summary>
         internal const string UpdatePasswordSql =
             "UPDATE users SET password_hash = @NewPasswordHash " +
             "WHERE account = @Account AND password_hash = @OldPasswordHash";
@@ -53,11 +57,22 @@ namespace MS.Microservice.Lab.Application.Demo
                 {
                     await using var connection = connString.CreateConnection();
                     await connection.OpenAsync();
+                    var current = await connection.QuerySingleOrDefaultAsync<string>(
+                        "SELECT password_hash FROM users WHERE account = @Account", new
+                        {
+                            cmd.Account
+                        });
+                    if (current is null ||
+                        Passwords.VerifyHashedPassword(cmd.Account, current, cmd.OldPassword) == PasswordVerificationResult.Failed)
+                    {
+                        return false;
+                    }
+
                     var affected = await connection.ExecuteAsync(sql, new
                     {
                         cmd.Account,
-                        OldPasswordHash = cmd.OldPassword,
-                        NewPasswordHash = cmd.NewPassword
+                        OldPasswordHash = current,
+                        NewPasswordHash = Passwords.HashPassword(cmd.Account, cmd.NewPassword)
                     });
                     return affected > 0;
                 }, code: "demo.change-password");
@@ -72,12 +87,13 @@ namespace MS.Microservice.Lab.Application.Demo
             TrySaveRegisterAccount =
                 (connString, sql, cmd) => EitherExtensions.TryAsync(async () =>
                 {
+                    var passwordHash = Passwords.HashPassword(cmd.Account, cmd.Password);
                     await using var connection = connString.CreateConnection();
                     await connection.OpenAsync();
                     var affected = await connection.ExecuteAsync(sql, new
                     {
                         cmd.Account,
-                        PasswordHash = cmd.Password,
+                        PasswordHash = passwordHash,
                         cmd.Email,
                         cmd.PhoneNumber,
                         CreatedAt = DateTime.UtcNow

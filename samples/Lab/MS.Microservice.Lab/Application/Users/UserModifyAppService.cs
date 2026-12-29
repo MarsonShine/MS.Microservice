@@ -14,7 +14,7 @@ namespace MS.Microservice.Lab.Application.Users
     {
         public async Task<Either<Error, bool>> ModifyAsync(UserModifyCommand request, CancellationToken cancellationToken = default)
         {
-            var current = await currentUserResolver.CurrentUserEitherAsync(cancellationToken);
+            var current = currentUserResolver.ReadUser(cancellationToken);
             if (current.IsLeft)
             {
                 return F.Left(current.Left);
@@ -27,12 +27,10 @@ namespace MS.Microservice.Lab.Application.Users
                     ExistingUser = await userDomainService.FindWithRolesAsync(request.Account, cancellationToken)
                 }, code: "user.modify.load"))
                 .Bind(state => state.EnsureExistingUserEither())
-                .BindAsync(state => AuthorizeAndLoadRolesAsync(state, cancellationToken))
-                .Bind(state => state.ToExecutionEither(userPasswordService))
-                .BindAsync(execution => PersistAsync(execution, cancellationToken));
+                .BindAsync(state => UpdateAsync(state, cancellationToken));
         }
 
-        private async Task<Either<Error, UserModifyReadyState>> AuthorizeAndLoadRolesAsync(
+        private async Task<Either<Error, bool>> UpdateAsync(
             UserModifyReadyState state, CancellationToken cancellationToken)
         {
             if (state.CurrentUser.Id != state.ExistingUser.Id && !string.IsNullOrEmpty(state.Command.Passowrd) &&
@@ -43,14 +41,11 @@ namespace MS.Microservice.Lab.Application.Users
 
             return await UserWriteAccess.ResolveRolesAsync(currentUserResolver, userDomainService,
                     state.CurrentUser.Id, state.ExistingUser, state.Command.Roles, cancellationToken)
-                .Map(roles => state with { AvailableRoles = roles });
+                .Bind(roles => state.BuildChanges(roles, userPasswordService))
+                .BindAsync(changes => EitherExtensions.TryAsync(
+                    () => userDomainService.UpdateLoadedUserAsync(state.ExistingUser, changes, cancellationToken),
+                    code: "user.modify.update"))
+                .Where(updated => updated, _ => Error.Unexpected("用户修改失败", ["UpdateLoadedUserAsync returned false."]));
         }
-
-        private async Task<Either<Error, bool>> PersistAsync(UserModifyExecution execution, CancellationToken cancellationToken)
-            => await EitherExtensions.TryAsync(() => userDomainService.UpdateLoadedUserAsync(execution.ExistingUser!, execution.User, cancellationToken), code: "user.modify.update")
-                .Where(
-                    predicate: updated => updated,
-                    leftFactory: _ => Error.Unexpected("用户修改失败", ["UpdateLoadedUserAsync returned false."]));
-
     }
 }

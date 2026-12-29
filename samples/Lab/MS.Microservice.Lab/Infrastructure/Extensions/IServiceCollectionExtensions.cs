@@ -217,7 +217,6 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
             public IServiceCollection AddCustomAuthentication(IConfiguration configuration)
             {
                 var validation = LabTokenIssuerOptions.ValidationOptions(configuration);
-                var issuers = validation.Issuers!;
                 services.AddScoped<IUserPermissionReader, UserPermissionReader>();
                 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     .AddJwtBearer(options =>
@@ -234,7 +233,7 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                             ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                             ValidateLifetime = true,
                             ValidateIssuer = true,
-                            ValidIssuers = issuers,
+                            ValidIssuers = validation.Issuers,
                             ClockSkew = System.TimeSpan.Zero,
                             RequireExpirationTime = true,
                             NameClaimType = JwtClaimTypes.NickName,
@@ -255,9 +254,8 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                     {
                         var policyName = permission == LabPermissions.MessagingOperations ? "LabMessagingOperations" : permission;
                         option.AddPolicy(policyName, policy => policy.RequireAuthenticatedUser()
-                            .AddRequirements(new RbacRequirement(issuers, JwtClaimTypes.Role, permission)));
+                            .AddRequirements(new RbacRequirement(permission)));
                     }
-                    option.AddPolicy("Manage", policy => policy.Requirements.Add(new RbacRequirement(issuers, JwtClaimTypes.Role, "")));
                 });
 
                 services.AddScoped<IAuthorizationHandler>(provider =>

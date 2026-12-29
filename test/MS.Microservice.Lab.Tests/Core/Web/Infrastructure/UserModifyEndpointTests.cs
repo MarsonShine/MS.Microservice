@@ -70,7 +70,11 @@ public sealed class UserModifyEndpointTests
         editor.AddRole(role);
         var target = new User("target", "", "", false, "", 31, 32, "", "Before", "target", "target");
         target.AddRole(new Role("member", "Member"));
-        db.Users.AddRange(editor, target);
+        var protectedRole = new Role("support", "Support");
+        protectedRole.AddAction("reset", LabPermissions.ResetPassword);
+        var support = new User("support", "", "", false, "", 31, 32, "", "Support", "support", "support");
+        support.AddRole(protectedRole);
+        db.Users.AddRange(editor, target, support);
         await db.SaveChangesAsync();
         var token = await scope.ServiceProvider.GetRequiredService<ITokenGenerator>().Generate(editor);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -102,6 +106,12 @@ public sealed class UserModifyEndpointTests
 
         role.AddAction("assign", LabPermissions.AssignRoles);
         await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, await ModifyAsync("target", roleId: role.Id));
+        Assert.Equal(HttpStatusCode.Forbidden, await ModifyAsync("support"));
+        Assert.Equal(HttpStatusCode.Forbidden, await ModifyAsync("support", roleId: protectedRole.Id));
+        var guarded = await db.Users.AsNoTracking().Include(u => u.Roles).SingleAsync(u => u.Id == support.Id);
+        Assert.Equal(protectedRole.Id, Assert.Single(guarded.Roles).Id);
+        Assert.Equal("Support", guarded.Name);
         Assert.Equal(HttpStatusCode.BadRequest, await ModifyAsync("target", roleId: int.MaxValue));
         var incomplete = new Dictionary<string, object?>
         {

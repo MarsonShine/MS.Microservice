@@ -33,8 +33,9 @@ public class CurrentUserResolver
     [Obsolete("Use CurrentUserAsync instead.")]
     public CurrentUser? CurrentUser() => ReadUser().Match(left: _ => (CurrentUser?)null, right: user => user);
 
-    private Either<Error, CurrentUser> ReadUser()
+    internal Either<Error, CurrentUser> ReadUser(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var principal = _context.User;
         if (!LabClaims.TryGetUserId(principal, out var id))
         {
@@ -51,10 +52,7 @@ public class CurrentUserResolver
             (await _authorization.AuthorizeAsync(_context.User, _context, permission)).Succeeded;
 
     public async Task<CurrentUser?> CurrentUserAsync(CancellationToken cancellationToken = default)
-    {
-        var result = await CurrentUserEitherAsync(cancellationToken);
-        return result.Match(left: _ => (CurrentUser?)null, right: user => user);
-    }
+        => (await CurrentUserEitherAsync(cancellationToken)).Match(left: _ => (CurrentUser?)null, right: user => user);
 
     public Task<Either<Error, CurrentUser>> CurrentUserEitherAsync(CancellationToken cancellationToken = default)
         => cancellationToken.IsCancellationRequested

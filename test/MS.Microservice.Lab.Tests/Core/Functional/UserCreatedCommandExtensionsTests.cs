@@ -4,6 +4,7 @@ using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Users;
 using MS.Microservice.Lab.Infrastructure.Applications.Users;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 
 namespace MS.Microservice.Core.Tests.Functional
@@ -14,6 +15,21 @@ namespace MS.Microservice.Core.Tests.Functional
     /// </summary>
     public class UserCreatedCommandExtensionsTests
     {
+        [Fact]
+        public void UserCommandsKeepTheEncodedPasswordWhenSerialized()
+        {
+            var encoded = Convert.ToBase64String("Password123"u8);
+            var create = new UserCreatedCommand("user", "User", encoded, "", "", []);
+            var modify = new UserModifyCommand("user", "User", encoded, "", "", []);
+
+            var createJson = JsonSerializer.SerializeToElement(create, JsonSerializerOptions.Web);
+            var modifyJson = JsonSerializer.SerializeToElement(modify, JsonSerializerOptions.Web);
+            Assert.Equal(encoded, createJson.GetProperty("passowrd").GetString());
+            Assert.Equal(encoded, modifyJson.GetProperty("passowrd").GetString());
+            Assert.Equal(create.Passowrd, createJson.Deserialize<UserCreatedCommand>(JsonSerializerOptions.Web)!.Passowrd);
+            Assert.Equal(modify.Passowrd, modifyJson.Deserialize<UserModifyCommand>(JsonSerializerOptions.Web)!.Passowrd);
+        }
+
         [Fact]
         public void EnsureRolesExist_WhenAllRolesExist_ReturnsSome()
         {

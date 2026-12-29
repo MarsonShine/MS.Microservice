@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MS.Microservice.Domain.Consts;
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Demo;
@@ -45,6 +47,8 @@ namespace MS.Microservice.Lab.Controller
         /// </code>
         /// </summary>
         [HttpPost("composition/change-password")]
+        [Authorize(Policy = LabPermissions.UpdateUsers)]
+        [Authorize(Policy = LabPermissions.ResetPassword)]
         [ProducesResponseType(typeof(ResultDto<bool>), (int)HttpStatusCode.OK)]
         public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordCommand command)
         {
@@ -75,6 +79,7 @@ namespace MS.Microservice.Lab.Controller
         /// </para>
         /// </summary>
         [HttpPost("aggregation/register")]
+        [Authorize(Policy = LabPermissions.CreateUsers)]
         [ProducesResponseType(typeof(ResultDto<bool>), (int)HttpStatusCode.OK)]
         public async Task<IActionResult> Register([FromBody] RegisterAccountCommand command)
         {

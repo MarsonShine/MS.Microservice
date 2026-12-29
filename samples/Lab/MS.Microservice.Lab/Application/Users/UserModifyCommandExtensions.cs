@@ -1,4 +1,3 @@
-using MS.Microservice.Core.Extension;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
@@ -22,22 +21,10 @@ namespace MS.Microservice.Lab.Application.Users
         IReadOnlyCollection<Role> AvailableRoles,
         User ExistingUser);
 
-    public sealed record UserModifyExecution(User User)
-    {
-        internal User? ExistingUser
-        {
-            get; init;
-        }
-    }
+    public sealed record UserModifyExecution(User User);
 
     public static class UserModifyCommandExtensions
     {
-        internal static bool RolesExist(UserModifyCommand command, IReadOnlyCollection<Role> roles)
-        {
-            var ids = roles.Select(role => role.Id).ToHashSet();
-            return command.Roles.All(role => ids.Contains(role.Id));
-        }
-
         extension(UserModifyState state)
         {
             public async Task<Either<Error, UserModifyState>> ValidateAsync(CancellationToken cancellationToken = default)
@@ -51,7 +38,7 @@ namespace MS.Microservice.Lab.Application.Users
 
             public Either<Error, UserModifyState> EnsureRolesExistEither()
             {
-                return RolesExist(state.Command, state.AvailableRoles)
+                return UserWriteAccess.RolesExist(state.Command.Roles, state.AvailableRoles)
                     ? F.Right(state)
                     : F.Left(UserWriteAccess.InvalidRoles());
             }
@@ -65,6 +52,13 @@ namespace MS.Microservice.Lab.Application.Users
         extension(UserModifyReadyState state)
         {
             public Either<Error, UserModifyExecution> ToExecutionEither(IUserPasswordService userPasswordService)
+            {
+                var selected = state.Command.Roles.Select(role => role.Id).ToHashSet();
+                var roles = state.AvailableRoles.Where(role => selected.Contains(role.Id)).ToList();
+                return state.BuildChanges(roles, userPasswordService).Map(user => new UserModifyExecution(user));
+            }
+
+            internal Either<Error, User> BuildChanges(List<Role> roles, IUserPasswordService userPasswordService)
                 => EitherExtensions.Try(() =>
                 {
                     ArgumentNullException.ThrowIfNull(userPasswordService);
@@ -82,18 +76,14 @@ namespace MS.Microservice.Lab.Application.Users
                         string.Empty,
                         string.Empty);
 
-                    if (state.Command.Passowrd.IsNotNullOrEmpty())
+                    var password = state.Command.Passowrd;
+                    if (!string.IsNullOrEmpty(password))
                     {
-                        user.SetPasswordHash(userPasswordService.HashPassword(user, state.Command.Passowrd));
+                        user.SetPasswordHash(userPasswordService.HashPassword(user, password));
                     }
 
-                    if (state.Command.Roles.Count > 0)
-                    {
-                        var selected = state.Command.Roles.Select(role => role.Id).ToHashSet();
-                        user.AddRoles(state.AvailableRoles.Where(role => selected.Contains(role.Id)).ToList());
-                    }
-
-                    return new UserModifyExecution(user) { ExistingUser = state.ExistingUser };
+                    user.AddRoles(roles);
+                    return user;
                 }, code: "user.modify.mapping")
                 .MapLeft(error => error with { Message = "用户修改命令映射为领域对象失败" });
         }

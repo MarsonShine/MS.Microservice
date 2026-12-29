@@ -15,51 +15,49 @@ namespace Microsoft.Extensions.DependencyInjection
 {
     public static class EfCorePersistenceServiceCollectionExtensions
     {
-        public static IServiceCollection AddMicroserviceEfCorePersistence(
-            this IServiceCollection services,
-            IConfiguration configuration)
+        extension(IServiceCollection services)
         {
-            ArgumentNullException.ThrowIfNull(services);
-            ArgumentNullException.ThrowIfNull(configuration);
-
-            services.AddOptions<MsPlatformDbContextSettings>()
-                .Bind(configuration.GetSection(MsPlatformDbContextSettings.SectionName))
-                .Validate(options => options.AutoTimeTracker is "Enabled" or "Disabled", "FzPlatformDbContextSettings:AutoTimeTracker must be Enabled or Disabled.")
-                .ValidateOnStart();
-
-            services.TryAddScoped<IDomainEventDispatcher, NoOpDomainEventDispatcher>();
-            services.TryAddScoped<IUserRepository, UserRepository>();
-            services.TryAddScoped<IUserAccountIdLookup, UserRepository>();
-            services.TryAddScoped<ILogRepository, LogRepository>();
-
-            var connectionString = GetRequiredConnectionString(configuration, "ActivationConnection");
-            services.AddEntityFrameworkNpgSql(connectionString);
-            return services;
-        }
-
-        public static IServiceCollection AddEntityFrameworkNpgSql(
-            this IServiceCollection services,
-            [NotNull] string connectionString)
-        {
-            ArgumentNullException.ThrowIfNull(services);
-
-            if (connectionString.IsNullOrEmpty())
+            public IServiceCollection AddMicroserviceEfCorePersistence(IConfiguration configuration)
             {
-                throw new ArgumentNullException(nameof(connectionString));
+                ArgumentNullException.ThrowIfNull(services);
+                ArgumentNullException.ThrowIfNull(configuration);
+
+                services.AddOptions<MsPlatformDbContextSettings>()
+                    .Bind(configuration.GetSection(MsPlatformDbContextSettings.SectionName))
+                    .Validate(options => options.AutoTimeTracker is "Enabled" or "Disabled", "FzPlatformDbContextSettings:AutoTimeTracker must be Enabled or Disabled.")
+                    .ValidateOnStart();
+
+                services.TryAddScoped<IDomainEventDispatcher, NoOpDomainEventDispatcher>();
+                services.TryAddScoped<IUserRepository, UserRepository>();
+                services.TryAddScoped<ILogRepository, LogRepository>();
+
+                var connectionString = GetRequiredConnectionString(configuration, "ActivationConnection");
+                services.AddEntityFrameworkNpgSql(connectionString);
+                return services;
             }
 
-            services.AddDbContext<ActivationDbContext>(
-                dbContextOptions =>
-                {
-                    dbContextOptions.UseNpgsql(
-                        connectionString,
-                        optionBuilder => optionBuilder.MigrationsHistoryTable(
-                            "__MigrationsHistory",
-                            ActivationDbContext.DEFAULT_SCHEMA)
-                    );
-                }, contextLifetime: ServiceLifetime.Scoped);
+            public IServiceCollection AddEntityFrameworkNpgSql([NotNull] string connectionString)
+            {
+                ArgumentNullException.ThrowIfNull(services);
 
-            return services;
+                if (connectionString.IsNullOrEmpty())
+                {
+                    throw new ArgumentNullException(nameof(connectionString));
+                }
+
+                services.AddDbContext<ActivationDbContext>(
+                    dbContextOptions =>
+                    {
+                        dbContextOptions.UseNpgsql(
+                            connectionString,
+                            optionBuilder => optionBuilder.MigrationsHistoryTable(
+                                "__MigrationsHistory",
+                                ActivationDbContext.DEFAULT_SCHEMA)
+                        );
+                    }, contextLifetime: ServiceLifetime.Scoped);
+
+                return services;
+            }
         }
 
         private static string GetRequiredConnectionString(IConfiguration configuration, string name)

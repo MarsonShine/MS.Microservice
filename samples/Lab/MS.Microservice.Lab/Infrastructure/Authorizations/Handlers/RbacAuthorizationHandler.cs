@@ -25,9 +25,9 @@ public class RbacAuthorizationHandler : AuthorizationHandler<RbacRequirement>
     {
         if (context.Resource is not HttpContext http ||
             !LabClaims.TryGetUserId(context.User, out var userId) ||
-            !LabClaims.TryGetClaimedRoleIds(context.User, requirement.ClaimType, out var roleIds) ||
+            !LabClaims.TryGetRoleIds(context.User, requirement.ClaimType, out var roleIds) ||
             GetPermission(http, requirement) is not { } permission ||
-            !await _permissions.HasPermissionAsync(userId, [.. roleIds], permission, http.RequestAborted))
+            !await _permissions.HasPermissionAsync(userId, roleIds, permission, http.RequestAborted))
         {
             context.Fail();
             return;

@@ -99,8 +99,10 @@ namespace MS.Microservice.Persistence.EFCore.DbContext
             SettingDatetimePrecision(modelBuilder);
         }
 
-        private static void SettingDatetimePrecision(ModelBuilder modelBuilder)
+        private void SettingDatetimePrecision(ModelBuilder modelBuilder)
         {
+            // SqlSugar 可能先启用 Npgsql 的旧时间映射。保持与已有 PostgreSQL 迁移相同的列类型。
+            var isPostgres = Database.IsNpgsql();
             var properties = modelBuilder.Model.GetEntityTypes()
                 .SelectMany(t => t.GetProperties());
 
@@ -108,6 +110,10 @@ namespace MS.Microservice.Persistence.EFCore.DbContext
                 .Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?)))
             {
                 property.SetPrecision(0);
+                if (isPostgres)
+                {
+                    property.SetColumnType("timestamp(0) with time zone");
+                }
             }
         }
 
