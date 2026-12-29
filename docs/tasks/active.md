@@ -1,8 +1,9 @@
 # 当前任务
-Status: blocked
-Task: T-20261224-MEAI-P5-REGRESSION
-Blocker: 用户禁止启动 Docker，容器构建、健康检查与消息恢复无法执行。缺少独立 Redis 实例。
-Next: 补齐受阻验证后，再评估第 5 项回退演练。暂不发布。
+Status: active
+Task: T-20261229-LOCALIZATION
+Next: 按[本地化设计](../components/localization-design.md)实现语言选择、资料冲突和订单校验，验证独立包消费。
+
+T-20261224-MEAI-P5-REGRESSION 仍受阻。用户禁止启动 Docker，缺少独立 Redis 实例。待补齐容器构建、健康检查与消息恢复验证后再评估回退演练，暂不发布。
 
 P5 第 4 项[全仓回归](../validation/T-20261224-MEAI-P5-REGRESSION/summary.md)部分完成。独立副本 4,713 通过、0 失败、160 跳过，历史 13 项失败全部通过。视频去水印 4 项已修复，原 160 项跳过中累计 146 项通过、14 项受阻。分析器高危依赖已修复，全仓 138 个项目审计无命中。PostgreSQL 16 和 17 恢复各 9/9。修复 Excel 性能测试管道等待，启用基线后 191/191。
 
