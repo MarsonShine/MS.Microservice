@@ -164,6 +164,13 @@
     <Project Path="MS.Microservice.Tasks/test/MS.Microservice.Tasks.Messaging.Tests/MS.Microservice.Tasks.Messaging.Tests.csproj" />
     <Project Path="MS.Microservice.Tasks/test/MS.Microservice.Tasks.Dashboard.Tests/MS.Microservice.Tasks.Dashboard.Tests.csproj" />
   </Folder>
+  <Folder Name="/MS.Microservice.Localization/" />
+  <Folder Name="/MS.Microservice.Localization/src/">
+    <Project Path="MS.Microservice.Localization/src/MS.Microservice.Localization/MS.Microservice.Localization.csproj" />
+  </Folder>
+  <Folder Name="/MS.Microservice.Localization/test/">
+    <Project Path="MS.Microservice.Localization/test/MS.Microservice.Localization.Tests/MS.Microservice.Localization.Tests.csproj" />
+  </Folder>
   <Folder Name="/MS.Microservice.Logging/" />
   <Folder Name="/MS.Microservice.Logging/src/">
     <Project Path="MS.Microservice.Logging/src/MS.Microservice.Logging.AspNetCore/MS.Microservice.Logging.AspNetCore.csproj" />

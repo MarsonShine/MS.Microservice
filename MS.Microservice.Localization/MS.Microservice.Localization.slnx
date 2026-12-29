@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MS.Microservice.Localization/MS.Microservice.Localization.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/MS.Microservice.Localization.Tests/MS.Microservice.Localization.Tests.csproj" />
+  </Folder>
+</Solution>
