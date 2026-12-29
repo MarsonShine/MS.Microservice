@@ -80,7 +80,7 @@ public static class ReferenceHost
         }
         builder.Services.AddExceptionHandler<ReferenceConflictHandler>();
         var identity = builder.Configuration.GetSection("Authentication").Get<ExternalIdentityOptions>() ?? new();
-        builder.Services.AddPlatformLocalization();
+        builder.Services.AddPlatformLocalization(builder.Configuration.GetSection("Localization"));
         builder.Services.AddPlatformHttp(builder.Configuration)
             .AddExternalJwtIdentity(identity, builder.Environment)
             .AddReferenceAuthorization(identity);

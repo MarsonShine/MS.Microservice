@@ -1,6 +1,9 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Localization;
 using MS.Microservice.Localization.AspNetCore;
 using Xunit;
@@ -56,6 +59,32 @@ public sealed class RequestLocalizationTests
 
         Assert.Equal("An unexpected error occurred.", titles[0]);
         Assert.Equal("服务器处理请求时发生意外错误。", titles[1]);
+    }
+
+    [Theory]
+    [InlineData(true, "zh-CN")]
+    [InlineData(false, "off")]
+    public async Task ConfigurationControlsNegotiationAndServerErrors(bool enabled, string expected)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        var section = builder.Configuration.GetSection("Localization");
+        section["Enabled"] = enabled.ToString();
+        section["DefaultCulture"] = enabled ? "zh-CN" : "invalid!";
+        section["SupportedCultures:0"] = "zh-CN";
+        builder.Services.AddPlatformLocalization(section);
+        await using var app = builder.Build();
+        app.UsePlatformLocalization();
+        app.MapGet("/", (HttpContext http) =>
+            http.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture.Name ?? "off");
+        app.MapGet("/error", () => Results.Problem(statusCode: 500, title: "Host error"));
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US");
+        Assert.Equal(expected, await client.GetStringAsync("/"));
+        using var response = await client.GetAsync("/error");
+        using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(enabled ? "服务器处理请求时发生意外错误。" : "Host error", json.RootElement.GetProperty("title").GetString());
     }
 
     private static WebApplication CreateApp()
