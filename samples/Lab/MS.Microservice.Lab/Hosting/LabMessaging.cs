@@ -86,8 +86,8 @@ public static class LabMessaging
             var actor = new AuditActor(http.User.FindFirst("iss")?.Value ?? "",
                 http.User.FindFirst("sub")?.Value ?? "");
             var result = await service.CreateAsync(request, actor, token);
-            return result.Match<IResult>(error => Results.Problem(statusCode: error.Code == "conflict" ? 409 : 400,
-                title: error.Message), profile => Results.Created($"/lab/messaging/profiles/{profile.Id}", profile));
+            return result.Match<IResult>(failure => Results.Problem(statusCode: failure.Error.Code == "conflict" ? 409 : 400,
+                title: failure.Error.Message), profile => Results.Created($"/lab/messaging/profiles/{profile.Id}", profile));
         });
         lesson.MapGet("/audit", async (IProfileAuditRepository repository, Guid? profileId, CancellationToken token) =>
             Results.Ok(await repository.ListAsync(profileId, 50, token)));
