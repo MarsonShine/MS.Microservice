@@ -12,6 +12,10 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel.Repository
 
     public interface IUserRepository : IRepository<User>
     {
+        /// <summary>按账号读取验密和签发令牌所需的用户与角色，调用方不应依赖角色的动作集合。</summary>
+        Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
+            => FindAsync(user => user.Account == account, cancellationToken);
+
         Task<User?> GetAsync(int userId, CancellationToken cancellationToken = default);
 
         /// <summary>

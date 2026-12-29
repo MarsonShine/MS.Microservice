@@ -120,7 +120,7 @@ public class ApiProblemDetailsTests
         using var cancellation = new CancellationTokenSource();
         var http = CreateHttpContext();
         http.RequestAborted = cancellation.Token;
-        users.FindAsync("demo", cancellation.Token).Returns(user);
+        users.FindForLoginAsync("demo", cancellation.Token).Returns(user);
         passwords.VerifyAndUpgradeAsync(user, "password", cancellation.Token).Returns(verified);
         tokens.Generate(user).Returns("token");
         var controller = new AccountController(null!, tokens, users, passwords)
@@ -234,7 +234,7 @@ public class ApiProblemDetailsTests
     {
         var userDomainService = Substitute.For<IUserDomainService>();
         userDomainService
-            .FindAsync("demo", Arg.Any<CancellationToken>())
+            .FindForLoginAsync("demo", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<MS.Microservice.Domain.Aggregates.IdentityModel.User?>(null));
         var controller = CreateAccountController(userDomainService);
 

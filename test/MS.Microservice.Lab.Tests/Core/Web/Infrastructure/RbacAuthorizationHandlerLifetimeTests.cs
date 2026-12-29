@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MS.Microservice.Domain.Services.Interfaces;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Handlers;
 using MS.Microservice.Lab.Infrastructure.Extensions;
 using NSubstitute;
@@ -15,10 +15,10 @@ public class RbacAuthorizationHandlerLifetimeTests
     {
         var services = CreateServices();
 
-        var descriptor = Assert.Single(
-            services,
-            service => service.ServiceType == typeof(IAuthorizationHandler)
-                && service.ImplementationType == typeof(RbacAuthorizationHandler));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var descriptor = Assert.Single(services, entry => entry.ServiceType == typeof(IAuthorizationHandler)
+            && entry.ImplementationFactory?.Invoke(scope.ServiceProvider) is RbacAuthorizationHandler);
 
         Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
     }
@@ -45,7 +45,6 @@ public class RbacAuthorizationHandlerLifetimeTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddScoped(_ => Substitute.For<IUserDomainService>());
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -62,6 +61,7 @@ public class RbacAuthorizationHandlerLifetimeTests
 
         services.AddCustomConfiguration(configuration);
         services.AddCustomAuthentication(configuration);
+        services.AddScoped(_ => Substitute.For<IUserPermissionReader>());
         return services;
     }
 

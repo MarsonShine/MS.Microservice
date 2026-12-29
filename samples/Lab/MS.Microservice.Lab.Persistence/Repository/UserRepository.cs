@@ -45,6 +45,10 @@ namespace MS.Microservice.Persistence.EFCore.Repository
             return Task.FromResult(true);
         }
 
+        public Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
+            => _dbContext.Users.Include(user => user.Roles)
+                .FirstOrDefaultAsync(user => user.Account == account && user.DeletedAt == null, cancellationToken);
+
         public override async Task<User?> FindAsync([NotNull] Expression<Func<User, bool>> predicate, CancellationToken cancellationToken = default)
         {
             return await _dbContext.Users

@@ -1,0 +1,326 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+  "description": "Lab 授权混合请求的 P95 延迟。各档取三个 60 秒测量轮次的 P95 中位数。数据同时保留吞吐量和平均分配字节数。",
+  "width": 575,
+  "height": {
+    "step": 31
+  },
+  "padding": 14,
+  "title": {
+    "text": "角色数量与授权延迟",
+    "subtitle": "P95，毫秒   ·   16 并发   ·   每个角色 20 项权限   ·   PostgreSQL 16.16",
+    "anchor": "start",
+    "offset": 15
+  },
+  "data": {
+    "values": [
+      {
+        "version": "优化前",
+        "roles": 1,
+        "round": 1,
+        "p95": 28.857,
+        "rps": 1021.32,
+        "bytes": 199269,
+        "ops": 61291,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化前",
+        "roles": 1,
+        "round": 2,
+        "p95": 26.192,
+        "rps": 1077.3,
+        "bytes": 198328,
+        "ops": 64650,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化前",
+        "roles": 1,
+        "round": 3,
+        "p95": 26.093,
+        "rps": 1083.85,
+        "bytes": 198327,
+        "ops": 65040,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化前",
+        "roles": 10,
+        "round": 1,
+        "p95": 78.268,
+        "rps": 366.5,
+        "bytes": 1033163,
+        "ops": 22001,
+        "seconds": 60.03
+      },
+      {
+        "version": "优化前",
+        "roles": 10,
+        "round": 2,
+        "p95": 76.085,
+        "rps": 376.25,
+        "bytes": 1033160,
+        "ops": 22587,
+        "seconds": 60.03
+      },
+      {
+        "version": "优化前",
+        "roles": 10,
+        "round": 3,
+        "p95": 78.136,
+        "rps": 366.34,
+        "bytes": 1033157,
+        "ops": 21992,
+        "seconds": 60.03
+      },
+      {
+        "version": "优化前",
+        "roles": 50,
+        "round": 1,
+        "p95": 300.075,
+        "rps": 82.04,
+        "bytes": 4822694,
+        "ops": 4936,
+        "seconds": 60.16
+      },
+      {
+        "version": "优化前",
+        "roles": 50,
+        "round": 2,
+        "p95": 298.481,
+        "rps": 82.26,
+        "bytes": 4822651,
+        "ops": 4946,
+        "seconds": 60.12
+      },
+      {
+        "version": "优化前",
+        "roles": 50,
+        "round": 3,
+        "p95": 293.661,
+        "rps": 83.15,
+        "bytes": 4822874,
+        "ops": 5000,
+        "seconds": 60.13
+      },
+      {
+        "version": "优化后",
+        "roles": 1,
+        "round": 1,
+        "p95": 17.038,
+        "rps": 1883.82,
+        "bytes": 109668,
+        "ops": 113041,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化后",
+        "roles": 1,
+        "round": 2,
+        "p95": 14.385,
+        "rps": 2097.32,
+        "bytes": 109233,
+        "ops": 125853,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化后",
+        "roles": 1,
+        "round": 3,
+        "p95": 14.409,
+        "rps": 2096.87,
+        "bytes": 109223,
+        "ops": 125824,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化后",
+        "roles": 10,
+        "round": 1,
+        "p95": 17.444,
+        "rps": 1770.92,
+        "bytes": 136596,
+        "ops": 106265,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化后",
+        "roles": 10,
+        "round": 2,
+        "p95": 17.678,
+        "rps": 1752.9,
+        "bytes": 136599,
+        "ops": 105183,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化后",
+        "roles": 10,
+        "round": 3,
+        "p95": 19.761,
+        "rps": 1629.85,
+        "bytes": 136585,
+        "ops": 97799,
+        "seconds": 60.0
+      },
+      {
+        "version": "优化后",
+        "roles": 50,
+        "round": 1,
+        "p95": 35.529,
+        "rps": 1032.23,
+        "bytes": 257238,
+        "ops": 61948,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化后",
+        "roles": 50,
+        "round": 2,
+        "p95": 27.972,
+        "rps": 1256.54,
+        "bytes": 257282,
+        "ops": 75409,
+        "seconds": 60.01
+      },
+      {
+        "version": "优化后",
+        "roles": 50,
+        "round": 3,
+        "p95": 28.82,
+        "rps": 1236.13,
+        "bytes": 257273,
+        "ops": 74186,
+        "seconds": 60.01
+      }
+    ]
+  },
+  "transform": [
+    {
+      "aggregate": [
+        {
+          "op": "median",
+          "field": "p95",
+          "as": "ms"
+        }
+      ],
+      "groupby": [
+        "roles",
+        "version"
+      ]
+    }
+  ],
+  "encoding": {
+    "y": {
+      "field": "roles",
+      "type": "ordinal",
+      "sort": [
+        1,
+        10,
+        50
+      ],
+      "axis": {
+        "title": null,
+        "labelExpr": "datum.label + ' 个角色'",
+        "labelPadding": 9,
+        "ticks": false,
+        "domain": false
+      }
+    },
+    "yOffset": {
+      "field": "version",
+      "sort": [
+        "优化前",
+        "优化后"
+      ]
+    },
+    "x": {
+      "field": "ms",
+      "type": "quantitative",
+      "scale": {
+        "domain": [
+          0,
+          340
+        ]
+      },
+      "axis": {
+        "title": null,
+        "tickCount": 7,
+        "domain": false,
+        "ticks": false
+      }
+    }
+  },
+  "layer": [
+    {
+      "mark": {
+        "type": "bar",
+        "size": 20,
+        "cornerRadiusEnd": 3
+      },
+      "encoding": {
+        "color": {
+          "field": "version",
+          "type": "nominal",
+          "scale": {
+            "domain": [
+              "优化前",
+              "优化后"
+            ],
+            "range": [
+              "#778BA8",
+              "#08766F"
+            ]
+          },
+          "legend": {
+            "title": null,
+            "orient": "top",
+            "symbolType": "square",
+            "direction": "horizontal"
+          }
+        }
+      }
+    },
+    {
+      "mark": {
+        "type": "text",
+        "dx": 7,
+        "align": "left",
+        "baseline": "middle",
+        "fontSize": 13,
+        "color": "#163143"
+      },
+      "encoding": {
+        "text": {
+          "field": "ms",
+          "type": "quantitative",
+          "format": ".2f"
+        }
+      }
+    }
+  ],
+  "config": {
+    "background": "#ffffff",
+    "view": {
+      "stroke": null
+    },
+    "font": "Microsoft YaHei",
+    "title": {
+      "fontSize": 18,
+      "subtitleFontSize": 12,
+      "subtitleColor": "#456078",
+      "color": "#173449",
+      "subtitlePadding": 7
+    },
+    "axis": {
+      "gridColor": "#DFE7EC",
+      "labelColor": "#395169",
+      "labelFontSize": 12
+    },
+    "legend": {
+      "labelFontSize": 13,
+      "labelColor": "#173449"
+    }
+  }
+}

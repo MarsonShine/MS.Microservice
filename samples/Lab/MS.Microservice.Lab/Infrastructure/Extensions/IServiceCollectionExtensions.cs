@@ -262,7 +262,8 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                     option.AddPolicy("Manage", policy => policy.Requirements.Add(new RbacRequirement(issuers, JwtClaimTypes.Role, "")));
                 });
 
-                services.AddScoped<IAuthorizationHandler, RbacAuthorizationHandler>();
+                services.AddScoped<IAuthorizationHandler>(provider =>
+                    new RbacAuthorizationHandler(provider.GetRequiredService<IUserPermissionReader>()));
 
                 return services;
             }

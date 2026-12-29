@@ -1,4 +1,5 @@
 ﻿using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Consts;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -18,7 +19,8 @@ namespace MS.Microservice.Domain.Identity
         public ActionResult(int[] roles, string[] actions)
         {
             Roles = roles;
-            Actions = actions;
+            Actions = actions.Select(LabPermissions.Normalize).Where(path => path.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
         public ActionResult(User user)

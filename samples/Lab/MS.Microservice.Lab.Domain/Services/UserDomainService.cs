@@ -90,6 +90,9 @@ namespace MS.Microservice.Domain.Services
             return existUser;
         }
 
+        public Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
+            => _userRepository.FindForLoginAsync(account, cancellationToken);
+
         public async Task<User?> FindAsync(string account, CancellationToken cancellationToken = default)
         {
             return await _userRepository.FindAsync(u => u.Account == account, cancellationToken);

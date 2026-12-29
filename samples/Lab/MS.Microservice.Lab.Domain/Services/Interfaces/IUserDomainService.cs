@@ -20,6 +20,10 @@ namespace MS.Microservice.Domain.Services.Interfaces
             => UpdateUserAsync(changes, cancellationToken);
         Task<List<Role>> GetAllRolesAsync(CancellationToken cancellationToken = default);
 
+        /// <summary>按账号查找登录用户，保留密码升级所需的实体及签发令牌所需的角色。</summary>
+        Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
+            => FindAsync(account, cancellationToken);
+
         Task<User?> FindAsync(string account, CancellationToken cancellationToken = default);
 
 

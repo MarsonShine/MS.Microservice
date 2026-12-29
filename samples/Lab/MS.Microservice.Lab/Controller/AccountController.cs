@@ -71,7 +71,7 @@ public class AccountController : ControllerBase
 
     private async Task<IActionResult> AuthenticateAsync(string account, string password, CancellationToken cancellationToken)
     {
-        var user = await _userDomainService.FindAsync(account, cancellationToken);
+        var user = await _userDomainService.FindForLoginAsync(account, cancellationToken);
         if (user is null || user.IsTransient() || user.IsDisabled || user.DeletedAt is not null ||
             !await _userPasswordService.VerifyAndUpgradeAsync(user, password, cancellationToken))
         {
@@ -96,11 +96,7 @@ public class AccountController : ControllerBase
             return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "MissingClaim")));
         }
 
-        if (_permissions is null)
-        {
-            return Forbid();
-        }
-
-        return Ok(await _permissions.ReadAsync(id, [.. roleIds], HttpContext.RequestAborted));
+        var reader = _permissions ?? new UserServicePermissionReader(_userDomainService);
+        return Ok(await reader.ReadAsync(id, [.. roleIds], HttpContext.RequestAborted));
     }
 }
