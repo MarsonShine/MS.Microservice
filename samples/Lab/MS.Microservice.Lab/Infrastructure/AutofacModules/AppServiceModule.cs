@@ -1,4 +1,5 @@
 using Autofac;
+using Microsoft.AspNetCore.Authorization;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Demo;
@@ -27,7 +28,7 @@ namespace MS.Microservice.Lab.AutofacModules
             //builder.RegisterType<OrderService>()
             //    .As<IOrderService>()
             //    .InstancePerDependency();
-            builder.RegisterType<CurrentUserResolver>()
+            builder.Register(c => new CurrentUserResolver(c.Resolve<IHttpContextAccessor>(), c.Resolve<IAuthorizationService>()))
                 .AsSelf()
                 .InstancePerLifetimeScope();
 

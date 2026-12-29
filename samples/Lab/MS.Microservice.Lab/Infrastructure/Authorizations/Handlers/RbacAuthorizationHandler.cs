@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using MS.Microservice.Core.Identity;
+using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Models.Authorization;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Requirements;
@@ -54,7 +55,7 @@ namespace MS.Microservice.Lab.Infrastructure.Authorizations.Handlers
         private async Task<UserPermissionSnapshot?> FindUserAsync(int userId, CancellationToken cancellationToken)
         {
             var user = await _userDomainService.GetUserAsync(userId, cancellationToken);
-            return user is null || user.IsTransient() ? null : new(user.Id,
+            return user is null || user.IsTransient() || user.IsDisabled || user.DeletedAt is not null ? null : new(user.Id,
                 user.Roles.Select(role => new RolePermissionSnapshot(role.Id,
                     role.Actions.Select(action => new ActionPermissionSnapshot(action.Path)).ToArray())).ToArray());
         }
@@ -137,7 +138,7 @@ namespace MS.Microservice.Lab.Infrastructure.Authorizations.Handlers
                         StringComparison.OrdinalIgnoreCase)) == true);
         }
 
-        private static string NormalizePath(string path) => path.Trim().Trim('/');
+        private static string NormalizePath(string path) => LabPermissions.Normalize(path);
 
 
     }

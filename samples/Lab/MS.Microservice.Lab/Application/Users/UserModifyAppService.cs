@@ -30,9 +30,21 @@ namespace MS.Microservice.Lab.Application.Users
                     .Map(roles => state with { AvailableRoles = roles }))
                 .BindAsync(state => EitherExtensions.TryAsync(() => _userDomainService.FindAsync(state.Command.Account, cancellationToken), code: "user.modify.load")
                     .Map(existingUser => state with { ExistingUser = existingUser }))
+                .BindAsync(CheckWriteAccessAsync)
                 .Bind(state => state.EnsureRolesExistEither())
                 .Bind(state => state.EnsureExistingUserEither())
                 .Bind(state => state.ToExecutionEither(_userPasswordService));
+
+        private async Task<Either<Error, UserModifyState>> CheckWriteAccessAsync(UserModifyState state)
+        {
+            if (state.ExistingUser is not null &&
+                !await UserWriteAccess.CanModifyAsync(_currentUserResolver, state.CurrentUser.Id, state.ExistingUser, state.Command))
+            {
+                return F.Left(UserWriteAccess.Forbidden);
+            }
+
+            return F.Right(state);
+        }
 
         private async Task<Either<Error, bool>> PersistAsync(UserModifyExecution execution, CancellationToken cancellationToken)
             => await EitherExtensions.TryAsync(() => _userDomainService.UpdateLoadedUserAsync(execution.ExistingUser!, execution.User, cancellationToken), code: "user.modify.update")

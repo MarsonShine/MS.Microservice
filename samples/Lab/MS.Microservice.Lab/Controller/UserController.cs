@@ -15,7 +15,7 @@ namespace MS.Microservice.Lab.Controller
 {
     [ApiController]
     [Route("api/v1/[controller]")]
-    [Authorize(Policy = "Manage")]
+    [Authorize]
     public class UserController(
         IMessageBus messageBus,
         IUserQuery userQuery,
@@ -33,7 +33,7 @@ namespace MS.Microservice.Lab.Controller
         /// <param name="request"></param>
         /// <returns></returns>        
         [HttpPost("create")]
-        [AllowAnonymous]
+        [Authorize(Policy = LabPermissions.CreateUsers)]
         [ProducesResponseType(typeof(ResultDto<bool>), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.Conflict)]
@@ -41,7 +41,7 @@ namespace MS.Microservice.Lab.Controller
         {
             var result = await _userCreateAppService.CreateAsync(request, HttpContext.RequestAborted);
             return result.Match<IActionResult>(
-                left: error => this.ToProblem(error),
+                left: error => error == UserWriteAccess.Forbidden ? Forbid() : this.ToProblem(error),
                 right: success => Ok(new ResultDto<bool>(success, true, "", 200)));
         }
 
@@ -53,11 +53,12 @@ namespace MS.Microservice.Lab.Controller
         /// <param name="pagedRequest"></param>
         /// <returns></returns>
         [HttpGet("list")]
+        [Authorize(Policy = LabPermissions.ReadUsers)]
         [ProducesResponseType(typeof(ResultDto<PagedResultDto<UserPagedResponse>>), (int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.BadRequest)]
         public async Task<IActionResult> List([FromQuery] string account, [FromQuery] PagedRequestDto pagedRequest)
         {
-            var list = await _userQuery.GetPagedAsync(account, pagedRequest.PageIndex, pagedRequest.PageSize);
+            var list = await _userQuery.GetPagedAsync(account, pagedRequest.PageIndex, pagedRequest.PageSize, HttpContext.RequestAborted);
             return Ok(new ResultDto<PagedResultDto<UserPagedResponse>>(list));
         }
 
@@ -66,12 +67,12 @@ namespace MS.Microservice.Lab.Controller
         /// </summary>
         /// <returns></returns>
         [HttpGet("role/list")]
-        [AllowAnonymous]
+        [Authorize(Policy = LabPermissions.ReadRoles)]
         [ProducesResponseType(typeof(ResultDto<List<RoleResponse>>), (int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.BadRequest)]
         public async Task<IActionResult> RoleList()
         {
-            var list = await _userQuery.GetAllRoleAsync();
+            var list = await _userQuery.GetAllRoleAsync(HttpContext.RequestAborted);
             return Ok(new ResultDto<List<RoleResponse>>(list));
         }
 
@@ -81,14 +82,20 @@ namespace MS.Microservice.Lab.Controller
         /// <param name="request"></param>
         /// <returns></returns>        
         [HttpPost("modify")]
+        [Authorize(Policy = LabPermissions.UpdateUsers)]
         [ProducesResponseType(typeof(ResultDto<bool>), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.NotFound)]
         public async Task<IActionResult> Modify([FromBody] UserModifyCommand request)
         {
-            (bool success, string? message) = await _messageBus.InvokeAsync<(bool, string?)>(request);
+            (bool success, string? message) = await _messageBus.InvokeAsync<(bool, string?)>(request, HttpContext.RequestAborted);
             if (!success)
             {
+                if (message == UserWriteAccess.Forbidden.Code)
+                {
+                    return Forbid();
+                }
+
                 var error = string.Equals(message, ExceptionConsts.UserNotExisted, StringComparison.Ordinal)
                     ? Error.NotFound(message!)
                     : Error.Validation(message ?? "用户修改失败。");
@@ -104,6 +111,7 @@ namespace MS.Microservice.Lab.Controller
         /// <param name="request"></param>
         /// <returns></returns>
         [HttpPost("modify-functional")]
+        [Authorize(Policy = LabPermissions.UpdateUsers)]
         [ProducesResponseType(typeof(ResultDto<bool>), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.NotFound)]
@@ -111,7 +119,7 @@ namespace MS.Microservice.Lab.Controller
         {
             var result = await _userModifyAppService.ModifyAsync(request, HttpContext.RequestAborted);
             return result.Match<IActionResult>(
-                left: error => this.ToProblem(error),
+                left: error => error == UserWriteAccess.Forbidden ? Forbid() : this.ToProblem(error),
                 right: success => Ok(new ResultDto<bool>(success, true, "", 200)));
         }
     }

@@ -14,6 +14,7 @@ using MS.Microservice.Caching;
 using MS.Microservice.Caching.Redis;
 using MS.Microservice.Core.Identity;
 using MS.Microservice.Core.Net.Http;
+using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Identity;
 using MS.Microservice.Infrastructure.Telemetry.Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.Lab.Application.Orders;
@@ -253,6 +254,15 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                     });
                 services.AddAuthorization(option =>
                 {
+                    foreach (var permission in new[]
+                    {
+                        LabPermissions.CreateUsers, LabPermissions.ReadUsers, LabPermissions.UpdateUsers,
+                        LabPermissions.ReadRoles, LabPermissions.AssignRoles, LabPermissions.ResetPassword, LabPermissions.ReadPermissions
+                    })
+                    {
+                        option.AddPolicy(permission, policy => policy.RequireAuthenticatedUser()
+                            .AddRequirements(new RbacRequirement(issuers, JwtClaimTypes.Role, permission)));
+                    }
                     option.AddPolicy("LabMessagingOperations", policy => policy.RequireAuthenticatedUser()
                         .AddRequirements(new RbacRequirement(issuers, JwtClaimTypes.Role,
                             MS.Microservice.Domain.Consts.LabPermissions.MessagingOperations)));

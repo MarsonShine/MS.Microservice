@@ -1,3 +1,4 @@
+using MS.Microservice.Core.Tests.Web.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
@@ -72,7 +73,7 @@ namespace MS.Microservice.Core.Tests.Functional
             var accessor = Substitute.For<IHttpContextAccessor>();
             accessor.HttpContext.Returns(httpContext);
 
-            var currentUserResolver = new CurrentUserResolver(accessor, userDomainService);
+            var currentUserResolver = RoleAssignmentTests.CreateResolver(accessor);
             var service = new UserModifyAppService(userDomainService, currentUserResolver, userPasswordService);
 
             var result = await service.ModifyAsync(CreateCommand([new RoleDto { Id = 1, Name = "Admin" }]));

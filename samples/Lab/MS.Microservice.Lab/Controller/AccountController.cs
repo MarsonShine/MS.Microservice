@@ -7,6 +7,7 @@ using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
+using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Identity.Token;
 using MS.Microservice.Lab.Application.Identity;
@@ -78,7 +79,7 @@ public class AccountController : ControllerBase
     /// </summary>
     /// <returns></returns>
     [HttpGet("auth")]
-    [Authorize(Policy = "Manage")]
+    [Authorize(Policy = LabPermissions.ReadPermissions)]
     [ProducesResponseType(typeof(Domain.Identity.ActionResult), (int)HttpStatusCode.OK)]
     public async Task<IActionResult> Auth()
     {

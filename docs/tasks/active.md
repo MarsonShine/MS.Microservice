@@ -1,7 +1,9 @@
 # 当前任务
-Status: idle
-Task: none
-Next: 本地化 P3～P5 按路线图安排。
+Status: in_progress
+Task: T-20261229-LAB-RBAC
+Next: 验证令牌来源、停用时效和权限清单，再优化查询并验证权限迁移。
+
+2026-12-29 T-20261229-LAB-RBAC 第一阶段已完成。用户管理操作使用显式策略，变更角色和代他人重置密码另行授权，操作人取自已认证 ID。Lab Release 相关测试 272 项通过，含 HTTP 和 SQLite 回归。
 
 2026-12-29 T-20261229-LOCALIZATION-FIX 已完成。关闭时保留原始响应，合并服务入口，按业务原因读取资源。见[验收记录](../validation/T-20261229-LOCALIZATION-FIX/summary.md)。
 

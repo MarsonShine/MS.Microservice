@@ -48,7 +48,7 @@ public class UserModifyCommandHandlerTests
 
         Assert.Equal(saved, result.Item1);
         Assert.Equal(message, result.Item2);
-        await userDomainService.Received(1).FindFzAccountAsync(Arg.Any<string>(), cancellation.Token);
+        await userDomainService.DidNotReceiveWithAnyArgs().FindFzAccountAsync(default!, default);
         await userDomainService.Received(1).UpdateLoadedUserAsync(existingUser,
             Arg.Is<User>(user =>
                 user.Password == "versioned-password-hash"
@@ -70,7 +70,7 @@ public class UserModifyCommandHandlerTests
         };
         var accessor = Substitute.For<IHttpContextAccessor>();
         accessor.HttpContext.Returns(httpContext);
-        return new CurrentUserResolver(accessor, userDomainService);
+        return RoleAssignmentTests.CreateResolver(accessor);
     }
 
     private static UserModifyCommand CreateCommand()

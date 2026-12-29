@@ -1,4 +1,5 @@
 using MS.Microservice.Lab.Application.Validations;
+using MS.Microservice.Lab.Application.Users;
 using MS.Microservice.Lab.Infrastructure.Applications.Users;
 using System.Linq;
 using System.Threading;
@@ -57,9 +58,12 @@ namespace MS.Microservice.Lab.Application.Commands
             var existingUser = await _userDomainService.FindAsync(request.Account, cancellationToken);
             if (existingUser == null)
             {
-                //考虑自动创建账号
-                //如果创建参数要全传
                 return (false, ExceptionConsts.UserNotExisted);
+            }
+
+            if (!await UserWriteAccess.CanModifyAsync(_currentUserResolver, currentUser.Id, existingUser, request))
+            {
+                return (false, UserWriteAccess.Forbidden.Code);
             }
 
             var user = new Domain.Aggregates.IdentityModel.User(request.Account, string.Empty, string.Empty, false, request.Telephone, currentUser.Id, currentUser.Id, request.Email, request.UserName, "", "");

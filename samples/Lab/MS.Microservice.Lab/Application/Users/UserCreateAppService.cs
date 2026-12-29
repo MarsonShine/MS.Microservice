@@ -40,6 +40,11 @@ namespace MS.Microservice.Lab.Application.Users
         private async Task<Either<Error, UserCreatedCommand>> ValidateRolesAsync(
             UserCreatedCommand request, CancellationToken cancellationToken)
         {
+            if (!await UserWriteAccess.CanAssignAsync(_currentUserResolver, [], request.Roles))
+            {
+                return F.Left(UserWriteAccess.Forbidden);
+            }
+
             var validation = new UserRoleCatalogValidation(request, _userDomainService);
             var valid = await Validator.TryValidateObjectAsync(validation, new ValidationContext(validation),
                 validationResults: null, cancellationToken);
