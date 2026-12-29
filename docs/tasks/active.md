@@ -1,7 +1,9 @@
 # 当前任务
-Status: active
-Task: T-20261229-LOCALIZATION
-Next: 按[本地化设计](../components/localization-design.md)实现语言选择、资料冲突和订单校验，验证独立包消费。
+Status: idle
+Task: none
+Next: 本地化模块已验收，暂无后续任务。
+
+2026-12-29 T-20261229-LOCALIZATION 已完成。两个本地化包已接入 Reference，6 个测试项目共 311 项通过，仓库外发布产物可加载中文资源。见[验收记录](../validation/T-20261229-LOCALIZATION/summary.md)。
 
 T-20261224-MEAI-P5-REGRESSION 仍受阻。用户禁止启动 Docker，缺少独立 Redis 实例。待补齐容器构建、健康检查与消息恢复验证后再评估回退演练，暂不发布。
 
