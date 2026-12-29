@@ -18,7 +18,7 @@ public sealed class OrderService(IOrderRepository orders, IUnitOfWork unit, Time
                 orders.Add(order);
                 return Task.FromResult<Outcome<OrderView>>(OrderView.From(order));
             }, cancellationToken);
-            return result.ToEither("An order operation returned no result.");
+            return result.ToEither("An order operation returned no result.").MapLeft(failure => failure.Error);
         }
         catch (OrderValidationException exception) { return Left(Error.Validation(exception.Message)); }
     }

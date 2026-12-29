@@ -3,15 +3,15 @@ using static MS.Microservice.Core.Functional.F;
 
 namespace MS.Microservice.Reference.Application;
 
-// Success types must not overlap Error; the union matches cases by runtime type.
-internal union Outcome<T>(Error, T) where T : class;
+// union 按运行时类型匹配，成功结果不能使用 ReferenceError。
+internal union Outcome<T>(ReferenceError, T) where T : class;
 
 internal static class OutcomeExtensions
 {
-    internal static Either<Error, T> ToEither<T>(this Outcome<T> result, string emptyMessage) where T : class
+    internal static Either<ReferenceError, T> ToEither<T>(this Outcome<T> result, string emptyMessage) where T : class
         => result switch
         {
-            Error error => Left(error),
+            ReferenceError error => Left(error),
             T value => Right(value),
             null => throw new InvalidOperationException(emptyMessage)
         };

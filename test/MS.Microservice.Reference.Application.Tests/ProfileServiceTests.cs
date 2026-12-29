@@ -64,6 +64,27 @@ public sealed class ProfileServiceTests
     }
 
     [Fact]
+    public async Task ConflictReasonsRemainDistinctWithoutChangingLegacyErrors()
+    {
+        var repository = Substitute.For<IProfileRepository>();
+        var profile = UserProfile.Create("https://issuer.example", "subject", "name", [], DateTimeOffset.UtcNow);
+        repository.FindAsync(profile.Issuer, profile.Subject, Arg.Any<CancellationToken>()).Returns(profile);
+        repository.GetAsync(profile.Id, Arg.Any<CancellationToken>()).Returns(profile);
+        var service = new ProfileService(repository, new Unit(), Substitute.For<IIntegrationEventPublisher>(), TimeProvider.System);
+        var actor = new AuditActor(profile.Issuer, "admin");
+        var create = new CreateProfile(profile.Issuer, profile.Subject, "name", []);
+        var change = new ChangeProfile("changed", [], 2);
+
+        var duplicate = await service.CreateWithReasonAsync(create, actor);
+        var stale = await service.ChangeWithReasonAsync(profile.Id, change, actor);
+
+        Assert.Equal("profile.already_exists", duplicate.Left.Reason);
+        Assert.Equal("profile.version_conflict", stale.Left.Reason);
+        Assert.Equal((await service.CreateAsync(create, actor)).Left, duplicate.Left.Error);
+        Assert.Equal((await service.ChangeAsync(profile.Id, change, actor)).Left, stale.Left.Error);
+    }
+
+    [Fact]
     public async Task ChangedProfilePreservesResultAndClearsEventsAfterCommit()
     {
         var repository = Substitute.For<IProfileRepository>();

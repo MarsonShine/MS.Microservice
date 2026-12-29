@@ -8,7 +8,12 @@ namespace MS.Microservice.Reference.Application;
 public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit,
     IIntegrationEventPublisher publisher, TimeProvider clock)
 {
-    public async Task<Either<Error, ProfileView>> CreateAsync(CreateProfile request, AuditActor actor,
+    public Task<Either<Error, ProfileView>> CreateAsync(CreateProfile request, AuditActor actor,
+        CancellationToken cancellationToken = default)
+        => CreateWithReasonAsync(request, actor, cancellationToken).MapLeft(failure => failure.Error);
+
+    /// <summary>创建用户资料，失败时保留供调用方区分冲突原因的业务标识。</summary>
+    public async Task<Either<ReferenceError, ProfileView>> CreateWithReasonAsync(CreateProfile request, AuditActor actor,
         CancellationToken cancellationToken = default)
     {
         try
@@ -19,7 +24,7 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
             {
                 if (await profiles.FindAsync(profile.Issuer, profile.Subject, token) is not null)
                 {
-                    return Error.Conflict("A profile already exists for this external identity.");
+                    return ProfileErrors.AlreadyExists();
                 }
 
                 profiles.Add(profile);
@@ -33,15 +38,23 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
 
             return result.ToEither("A profile operation returned no result.");
         }
-        catch (ProfileValidationException exception) { return Left(Error.Validation(exception.Message)); }
+        catch (ProfileValidationException exception)
+        {
+            return Left(new ReferenceError(Error.Validation(exception.Message)));
+        }
     }
 
-    public async Task<Either<Error, ProfileView>> ChangeAsync(Guid id, ChangeProfile request, AuditActor actor,
+    public Task<Either<Error, ProfileView>> ChangeAsync(Guid id, ChangeProfile request, AuditActor actor,
+        CancellationToken cancellationToken = default)
+        => ChangeWithReasonAsync(id, request, actor, cancellationToken).MapLeft(failure => failure.Error);
+
+    /// <summary>修改用户资料，失败时保留供调用方区分版本冲突等情况的业务标识。</summary>
+    public async Task<Either<ReferenceError, ProfileView>> ChangeWithReasonAsync(Guid id, ChangeProfile request, AuditActor actor,
         CancellationToken cancellationToken = default)
     {
         if (request.ExpectedVersion < 1)
         {
-            return Left(Error.Validation("ExpectedVersion must be positive."));
+            return Left(new ReferenceError(Error.Validation("ExpectedVersion must be positive.")));
         }
 
         UserProfile? changed = null;
@@ -53,12 +66,12 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
                 var profile = await profiles.GetAsync(id, token);
                 if (profile is null)
                 {
-                    return Error.NotFound("Profile not found.");
+                    return new ReferenceError(Error.NotFound("Profile not found."));
                 }
 
                 if (profile.Version != request.ExpectedVersion)
                 {
-                    return Error.Conflict("Profile changed; reload its current version.");
+                    return ProfileErrors.VersionConflict();
                 }
 
                 changed = profile;
@@ -76,7 +89,10 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
 
             return result.ToEither("A profile operation returned no result.");
         }
-        catch (ProfileValidationException exception) { return Left(Error.Validation(exception.Message)); }
+        catch (ProfileValidationException exception)
+        {
+            return Left(new ReferenceError(Error.Validation(exception.Message)));
+        }
     }
 
     private async Task EnqueueChangesAsync(UserProfile profile, AuditActor actor, CancellationToken cancellationToken)
