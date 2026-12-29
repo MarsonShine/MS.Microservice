@@ -4,6 +4,7 @@ using MS.Microservice.Core.Dto;
 using MS.Microservice.Core.Extension;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
 using MS.Microservice.Persistence.EFCore.DbContext;
 using System.Diagnostics.CodeAnalysis;
@@ -44,6 +45,10 @@ namespace MS.Microservice.Persistence.EFCore.Repository
             _dbContext.Users.Update(entity);
             return Task.FromResult(true);
         }
+
+        public Task<bool> HasProtectedRolesAsync(int[] roleIds, CancellationToken cancellationToken = default)
+            => _dbContext.Roles.AnyAsync(role => roleIds.Contains(role.Id) && role.Actions.Any(action =>
+                action.Path == LabPermissions.AssignRoles || action.Path == LabPermissions.ResetPassword), cancellationToken);
 
         public Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
             => _dbContext.Users.Include(user => user.Roles)

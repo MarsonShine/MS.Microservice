@@ -12,6 +12,10 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel.Repository
 
     public interface IUserRepository : IRepository<User>
     {
+        /// <summary>判断角色集合是否包含只能由受控管理流程维护的角色。无法确认时按受保护处理。</summary>
+        Task<bool> HasProtectedRolesAsync(int[] roleIds, CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+
         /// <summary>按账号读取验密和签发令牌所需的用户与角色，调用方不应依赖角色的动作集合。</summary>
         Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
             => FindAsync(user => user.Account == account, cancellationToken);

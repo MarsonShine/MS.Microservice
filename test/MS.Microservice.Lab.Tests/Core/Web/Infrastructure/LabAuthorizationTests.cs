@@ -197,12 +197,42 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         var user = await SignInAsync();
         var claims = new ClaimsIdentity();
         claims.AddClaim(new Claim("id", user.Id.ToString()));
+        claims.AddClaim(new Claim("token_version", user.TokenVersion.ToString()));
         if (conflict != "sub")
         {
             claims.AddClaim(new Claim("sub", user.Id.ToString()));
         }
         claims.AddClaim(new Claim(conflict, (user.Id + 1).ToString()));
 
+        SetSignedClaims(claims);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("-1")]
+    [InlineData("invalid")]
+    [InlineData("0", "0")]
+    public async Task SessionRequiresOneValidTokenVersion(string? version, string? duplicate = null)
+    {
+        var user = await SignInAsync();
+        var claims = new ClaimsIdentity([new Claim("id", user.Id.ToString()), new Claim("sub", user.Id.ToString())]);
+        if (version is not null)
+        {
+            claims.AddClaim(new Claim("token_version", version));
+        }
+
+        if (duplicate is not null)
+        {
+            claims.AddClaim(new Claim("token_version", duplicate));
+        }
+
+        SetSignedClaims(claims);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
+    private void SetSignedClaims(ClaimsIdentity claims)
+    {
         var handler = new JwtSecurityTokenHandler();
         handler.OutboundClaimTypeMap.Clear();
         var token = handler.CreateEncodedJwt(new SecurityTokenDescriptor
@@ -215,8 +245,102 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
                 SecurityAlgorithms.HmacSha256)
         });
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    }
+
+    [Fact]
+    public async Task LogoutAllInvalidatesEveryTokenForOnlyThatAccount()
+    {
+        var user = await SignInAsync();
+        await using var scope = _app.Services.CreateAsyncScope();
+        var issuer = scope.ServiceProvider.GetRequiredService<ITokenGenerator>();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var other = new User("other", "", "", false, "", 1, 1, "", "Other", "second", "");
+        db.Users.Add(other);
+        await db.SaveChangesAsync();
+        var unrelatedToken = await issuer.Generate(other);
+        var another = await new BearerTokenGenerator(Options.Create(new LabTokenIssuerOptions
+        {
+            Issuer = "http://localhost:5210",
+            Audience = "ms-lab",
+            SigningKey = PreviousKey
+        }), TimeProvider.System).Generate(user);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.PostAsync("/api/v1/account/logout-all", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", another);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", unrelatedToken);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/unmarked")).StatusCode);
+        var current = await db.Users.SingleAsync(u => u.Id == user.Id);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await issuer.Generate(current));
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ReenablingAnAccountDoesNotReviveItsOldToken()
+    {
+        await SignInAsync();
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var user = await db.Users.SingleAsync();
+        db.Entry(user).Property(u => u.IsDisabled).CurrentValue = true;
+        await db.SaveChangesAsync();
+        db.Entry(user).Property(u => u.IsDisabled).CurrentValue = false;
+        await db.SaveChangesAsync();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminCannotDelegateProtectedRolesOrChangeOwnMembership()
+    {
+        var actor = await SignInAsync(LabPermissions.CreateUsers, LabPermissions.UpdateUsers, LabPermissions.AssignRoles);
+        using var create = await _client.PostAsJsonAsync(Create, NewUser(actor.Roles.Single().Id));
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        using var edit = await _client.PostAsJsonAsync("/api/v1/user/modify-functional", new
+        {
+            account = actor.Account,
+            userName = "Modified",
+            passowrd = "",
+            telephone = "",
+            email = "",
+            roles = Array.Empty<int>()
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var saved = await db.Users.Include(u => u.Roles).SingleAsync();
+        Assert.Single(saved.Roles);
+        Assert.Equal(actor.Name, saved.Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdminCanResetOnlyOrdinaryUsersAndTheirTokensExpire(bool privileged)
+    {
+        await SignInAsync(LabPermissions.UpdateUsers, LabPermissions.ResetPassword);
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var target = new User("target", "unused", "v2", false, "", 31, 32, "", "Original", "target", "");
+        if (privileged)
+        {
+            target.AddRole(await db.Roles.SingleAsync());
+        }
+        db.Users.Add(target);
+        await db.SaveChangesAsync();
+        var token = await scope.ServiceProvider.GetRequiredService<ITokenGenerator>().Generate(target);
+        using var response = await _client.PostAsJsonAsync("/api/v1/user/modify-functional", new
+        {
+            account = target.Account,
+            userName = "Updated",
+            passowrd = Convert.ToBase64String("AnotherPass123"u8),
+            telephone = "",
+            email = "",
+            roles = target.Roles.Select(role => new { role.Id })
+        });
+        Assert.Equal(privileged ? HttpStatusCode.Forbidden : HttpStatusCode.OK, response.StatusCode);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        Assert.Equal(privileged ? HttpStatusCode.OK : HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
     }
 
     [Fact]
@@ -291,7 +415,7 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         await using var scope = _app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
         var target = new User("target", "unused", "v2", false, "", 31, 32, "old@example.org", "Original", "", "target");
-        target.AddRole(await db.Roles.SingleAsync());
+        target.AddRole(new Role("member", "Member"));
         db.Users.Add(target);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -345,7 +469,12 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
     public async Task UserCreationAndRoleAssignmentAreSeparatePermissions(bool canAssign)
     {
         var editor = await SignInAsync(" /User/CreateUser/ ", canAssign ? LabPermissions.AssignRoles : LabPermissions.ReadRoles);
-        var roleId = editor.Roles.Single().Id;
+        await using var setup = _app.Services.CreateAsyncScope();
+        var catalog = setup.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var role = new Role("member", "Member");
+        catalog.Roles.Add(role);
+        await catalog.SaveChangesAsync();
+        var roleId = role.Id;
         var response = await _client.PostAsJsonAsync(Create, NewUser(roleId));
         Assert.Equal(canAssign ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
         if (!canAssign)

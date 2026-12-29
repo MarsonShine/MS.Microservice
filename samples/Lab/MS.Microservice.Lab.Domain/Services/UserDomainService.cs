@@ -65,6 +65,18 @@ namespace MS.Microservice.Domain.Services
                 onFailure: exception => throw exception);
         }
 
+        public async Task<bool> RevokeSessionsAsync(int userId, CancellationToken cancellationToken = default)
+        {
+            var user = await _userRepository.GetAsync(userId, cancellationToken);
+            if (user is null || user.DeletedAt is not null)
+            {
+                return false;
+            }
+
+            user.RevokeSessions();
+            return await _userRepository.UnitOfWork.SaveEntitiesAsync(cancellationToken);
+        }
+
         public async Task<bool> DeleteUserAsync(int userId, CancellationToken cancellationToken = default)
         {
             var userInfo = await _userRepository.GetAsync(userId, cancellationToken);
@@ -89,6 +101,9 @@ namespace MS.Microservice.Domain.Services
             var existUser = await _userRepository.GetAsync(userId, cancellationToken);
             return existUser;
         }
+
+        public Task<bool> HasProtectedRolesAsync(int[] roleIds, CancellationToken cancellationToken = default)
+            => _userRepository.HasProtectedRolesAsync(roleIds, cancellationToken);
 
         public Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
             => _userRepository.FindForLoginAsync(account, cancellationToken);

@@ -66,6 +66,31 @@ public sealed class LabIdentitySeedTests
     }
 
     [Fact]
+    public async Task RehashKeepsSessionsButCannotOverwriteAConcurrentPasswordReset()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = Context(connection);
+        await context.Database.EnsureCreatedAsync();
+        await LabIdentitySeed.SeedAsync(context, OperatorPassword, ReaderPassword);
+        var service = new MS.Microservice.Domain.Services.UserDomainService(
+            new MS.Microservice.Persistence.EFCore.Repository.UserRepository(context));
+        var reader = (await service.FindForLoginAsync("lab-reader"))!;
+        Assert.True(await service.UpdatePasswordHashAsync(reader, "upgraded"));
+        Assert.Equal(0, reader.TokenVersion);
+
+        await using var concurrent = Context(connection);
+        var reset = new MS.Microservice.Domain.Services.UserDomainService(
+            new MS.Microservice.Persistence.EFCore.Repository.UserRepository(concurrent));
+        var changes = new User("lab-reader", "reset", "v2", false, "", 0, 0, "", "", "", "");
+        Assert.True(await reset.UpdateUserAsync(changes));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => service.UpdatePasswordHashAsync(reader, "stale"));
+        var saved = await context.Users.AsNoTracking().SingleAsync(user => user.Id == reader.Id);
+        Assert.Equal("reset", saved.Password);
+        Assert.Equal(1, saved.TokenVersion);
+    }
+
+    [Fact]
     public async Task LoadedUpdateUsesExistingRolesAndPreservesConcurrentChanges()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

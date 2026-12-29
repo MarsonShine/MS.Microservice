@@ -22,7 +22,10 @@ public sealed class BaselineMigrationTests
             toMigration: migrations.Last(),
             options: MigrationsSqlGenerationOptions.Idempotent);
 
-        Assert.Equal(5, migrations.Length);
+        Assert.Equal(6, migrations.Length);
+        Assert.EndsWith("_AddLabTokenVersion", migrations[^1], StringComparison.Ordinal);
+        Assert.Contains("\"TokenVersion\" bigint NOT NULL DEFAULT 0", script, StringComparison.Ordinal);
+        Assert.False(context.Database.HasPendingModelChanges());
         Assert.Contains(migrations, migration => migration.EndsWith("_BaselineIdentityAndLog", StringComparison.Ordinal));
         Assert.Contains("fz_platform_activation", script, StringComparison.Ordinal);
         Assert.Contains("CREATE TABLE", script, StringComparison.Ordinal);

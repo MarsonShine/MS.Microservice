@@ -28,6 +28,7 @@ public sealed class BearerTokenGenerator(IOptions<LabTokenIssuerOptions> options
             Expires = now.AddSeconds(issuer.LifetimeSeconds),
             Subject = new ClaimsIdentity([
                 new("sub", id), new(JwtClaimTypes.Id, id),
+                new(LabClaims.TokenVersion, user.TokenVersion.ToString(CultureInfo.InvariantCulture)),
                 new(JwtClaimTypes.NickName, user.Name ?? user.Account ?? id),
                 new(JwtClaimTypes.PhoneNumber, user.Telephone ?? ""), new(JwtClaimTypes.Email, user.Email ?? ""),
                 new(JwtClaimTypes.Role, string.Join(';', user.Roles.Select(role => role.Id))),

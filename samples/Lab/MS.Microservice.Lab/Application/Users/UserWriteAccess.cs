@@ -1,6 +1,7 @@
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
+using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Infrastructure.Applications.Users;
 
@@ -11,21 +12,34 @@ internal static class UserWriteAccess
     internal static readonly Error Forbidden = new("forbidden", "没有执行该用户管理操作的权限。");
 
     internal static async Task<bool> CanModifyAsync(
-        CurrentUserResolver actor, int actorId, User existing, UserModifyCommand request)
+        CurrentUserResolver actor, IUserDomainService users, int actorId, User existing, UserModifyCommand request,
+        CancellationToken cancellationToken)
     {
-        if (actorId != existing.Id && !string.IsNullOrEmpty(request.Passowrd) &&
-            !await actor.HasPermissionAsync(LabPermissions.ResetPassword))
+        var current = existing.Roles.Select(role => role.Id).ToHashSet();
+        var requested = request.Roles.Select(role => role.Id).ToHashSet();
+        var changeRoles = !current.SetEquals(requested);
+        if (actorId == existing.Id)
+        {
+            return !changeRoles;
+        }
+
+        if (!string.IsNullOrEmpty(request.Passowrd) && !await actor.HasPermissionAsync(LabPermissions.ResetPassword))
         {
             return false;
         }
 
-        return await CanAssignAsync(actor, existing.Roles, request.Roles);
+        if (changeRoles && !await actor.HasPermissionAsync(LabPermissions.AssignRoles))
+        {
+            return false;
+        }
+
+        // 同时保护原有和新选的管理角色，避免通过清空角色或重置密码接管管理员账号。
+        current.UnionWith(requested);
+        return current.Count == 0 || !await users.HasProtectedRolesAsync([.. current], cancellationToken);
     }
 
-    internal static Task<bool> CanAssignAsync(CurrentUserResolver actor, IEnumerable<Role> existing, List<RoleDto> requested)
-    {
-        // 修改命令会替换整个集合。即使请求列表为空，也可能移除已有角色。
-        var unchanged = existing.Select(role => role.Id).ToHashSet().SetEquals(requested.Select(role => role.Id));
-        return unchanged ? Task.FromResult(true) : actor.HasPermissionAsync(LabPermissions.AssignRoles);
-    }
+    internal static async Task<bool> CanAssignAsync(CurrentUserResolver actor, IUserDomainService users,
+        List<RoleDto> requested, CancellationToken cancellationToken)
+        => requested.Count == 0 || await actor.HasPermissionAsync(LabPermissions.AssignRoles) &&
+            !await users.HasProtectedRolesAsync(requested.Select(role => role.Id).ToArray(), cancellationToken);
 }

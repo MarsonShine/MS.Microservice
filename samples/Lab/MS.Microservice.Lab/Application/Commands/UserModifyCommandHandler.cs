@@ -58,7 +58,7 @@ namespace MS.Microservice.Lab.Application.Commands
                 return (false, ExceptionConsts.UserNotExisted);
             }
 
-            if (!await UserWriteAccess.CanModifyAsync(_currentUserResolver, currentUser.Id, existingUser, request))
+            if (!await UserWriteAccess.CanModifyAsync(_currentUserResolver, _userDomainService, currentUser.Id, existingUser, request, cancellationToken))
             {
                 return (false, UserWriteAccess.Forbidden.Code);
             }

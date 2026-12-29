@@ -66,7 +66,7 @@ public sealed class UserModifyEndpointTests
         var editor = new User("editor", "", "", false, "", 1, 1, "", "Editor", "editor", "editor");
         editor.AddRole(role);
         var target = new User("target", "", "", false, "", 31, 32, "", "Before", "target", "target");
-        target.AddRole(role);
+        target.AddRole(new Role("member", "Member"));
         db.Users.AddRange(editor, target);
         await db.SaveChangesAsync();
         var token = await scope.ServiceProvider.GetRequiredService<ITokenGenerator>().Generate(editor);

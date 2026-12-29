@@ -82,6 +82,21 @@ public class AccountController : ControllerBase
         return Ok(new ResultDto<AuthenticateResult>(new AuthenticateResult(user, token)));
     }
 
+    /// <summary>注销当前账号在所有设备上的会话，下次请求须重新登录。</summary>
+    [HttpPost("logout-all")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> LogoutAll()
+    {
+        if (!LabClaims.TryGetUserId(User, out var id) ||
+            !await _userDomainService.RevokeSessionsAsync(id, HttpContext.RequestAborted))
+        {
+            return Unauthorized();
+        }
+
+        return NoContent();
+    }
+
     /// <summary>
     /// 返回当前令牌仍可使用的角色和权限码。
     /// </summary>

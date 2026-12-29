@@ -18,7 +18,7 @@ namespace MS.Microservice.Persistence.EFCore.Migrations.Activation
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("fz_platform_activation")
-                .HasAnnotation("ProductVersion", "10.0.6")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -140,6 +140,10 @@ namespace MS.Microservice.Persistence.EFCore.Migrations.Activation
                     b.Property<string>("Telephone")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<long>("TokenVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasPrecision(0)

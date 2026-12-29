@@ -275,14 +275,14 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
             private static async Task ValidateAccountAsync(TokenValidatedContext context)
             {
                 if (context.Principal is not { } principal || !LabClaims.TryGetUserId(principal, out var id) ||
-                    !LabClaims.TryBindSubject(principal, id))
+                    !LabClaims.TryBindSubject(principal, id) || !LabClaims.TryGetTokenVersion(principal, out var version))
                 {
                     context.Fail("Invalid Lab subject.");
                     return;
                 }
 
                 var reader = context.HttpContext.RequestServices.GetRequiredService<IUserPermissionReader>();
-                if (!await reader.IsActiveAsync(id, context.HttpContext.RequestAborted))
+                if (!await reader.IsSessionActiveAsync(id, version, context.HttpContext.RequestAborted))
                 {
                     context.Fail("Inactive Lab account.");
                 }

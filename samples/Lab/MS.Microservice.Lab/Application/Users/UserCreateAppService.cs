@@ -40,7 +40,7 @@ namespace MS.Microservice.Lab.Application.Users
         private async Task<Either<Error, UserCreatedCommand>> ValidateRolesAsync(
             UserCreatedCommand request, CancellationToken cancellationToken)
         {
-            if (!await UserWriteAccess.CanAssignAsync(_currentUserResolver, [], request.Roles))
+            if (!await UserWriteAccess.CanAssignAsync(_currentUserResolver, _userDomainService, request.Roles, cancellationToken))
             {
                 return F.Left(UserWriteAccess.Forbidden);
             }

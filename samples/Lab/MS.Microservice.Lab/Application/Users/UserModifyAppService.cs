@@ -28,7 +28,7 @@ namespace MS.Microservice.Lab.Application.Users
                 .BindAsync(state => state.ValidateAsync(cancellationToken))
                 .BindAsync(state => EitherExtensions.TryAsync(() => _userDomainService.FindAsync(state.Command.Account, cancellationToken), code: "user.modify.load")
                     .Map(existingUser => state with { ExistingUser = existingUser }))
-                .BindAsync(CheckWriteAccessAsync)
+                .BindAsync(state => CheckWriteAccessAsync(state, cancellationToken))
                 .BindAsync(state => state.Command.Roles.Count == 0
                     ? EitherExtensions.RightAsync<Error, UserModifyState>(state)
                     : EitherExtensions.TryAsync(() => _userDomainService.GetAllRolesAsync(cancellationToken), code: "user.roles")
@@ -37,10 +37,10 @@ namespace MS.Microservice.Lab.Application.Users
                 .Bind(state => state.EnsureExistingUserEither())
                 .Bind(state => state.ToExecutionEither(_userPasswordService));
 
-        private async Task<Either<Error, UserModifyState>> CheckWriteAccessAsync(UserModifyState state)
+        private async Task<Either<Error, UserModifyState>> CheckWriteAccessAsync(UserModifyState state, CancellationToken cancellationToken)
         {
             if (state.ExistingUser is not null &&
-                !await UserWriteAccess.CanModifyAsync(_currentUserResolver, state.CurrentUser.Id, state.ExistingUser, state.Command))
+                !await UserWriteAccess.CanModifyAsync(_currentUserResolver, _userDomainService, state.CurrentUser.Id, state.ExistingUser, state.Command, cancellationToken))
             {
                 return F.Left(UserWriteAccess.Forbidden);
             }

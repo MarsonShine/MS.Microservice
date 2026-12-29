@@ -7,6 +7,16 @@ namespace MS.Microservice.Lab.Application.Identity;
 
 internal static class LabClaims
 {
+    internal const string TokenVersion = "token_version";
+
+    internal static bool TryGetTokenVersion(ClaimsPrincipal principal, out long version)
+    {
+        version = 0;
+        var versions = principal.FindAll(TokenVersion).Take(2).ToArray();
+        return versions.Length == 1 &&
+            long.TryParse(versions[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out version);
+    }
+
     internal static bool TryGetUserId(ClaimsPrincipal principal, out int userId)
     {
         userId = 0;

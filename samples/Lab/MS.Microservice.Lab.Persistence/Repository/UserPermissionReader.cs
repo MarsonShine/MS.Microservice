@@ -17,6 +17,9 @@ public sealed class UserPermissionReader(ActivationDbContext db) : IUserPermissi
     public Task<bool> IsActiveAsync(int userId, CancellationToken cancellationToken)
         => ActiveUser(userId).AnyAsync(cancellationToken);
 
+    public Task<bool> IsSessionActiveAsync(int userId, long version, CancellationToken cancellationToken)
+        => ActiveUser(userId).AnyAsync(user => user.TokenVersion == version, cancellationToken);
+
     public async Task<bool> HasPermissionAsync(int userId, int[] roleIds, string permission, CancellationToken cancellationToken)
     {
         if (LabPermissions.GetCode(permission) is { } code)

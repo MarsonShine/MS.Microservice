@@ -46,6 +46,7 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
             _fzId = fzId;
         }
 
+        /// <summary>写入初始哈希或升级同一密码的哈希。修改密码时由聚合更新会话版本。</summary>
         public void SetPasswordHash(string passwordHash)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
@@ -83,7 +84,27 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
         }
         public bool IsDisabled
         {
-            get => _isDisabled; private set => _isDisabled = value;
+            get => _isDisabled;
+            private set
+            {
+                if (value && !_isDisabled)
+                {
+                    RevokeSessions();
+                }
+
+                _isDisabled = value;
+            }
+        }
+
+        public long TokenVersion
+        {
+            get; private set;
+        }
+
+        /// <summary>使此账号此前签发的所有令牌在下一次认证时失效。</summary>
+        public void RevokeSessions()
+        {
+            TokenVersion = checked(TokenVersion + 1);
         }
         public DateTime CreatedAt
         {
@@ -171,6 +192,7 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
             {
                 _password = password;
                 _salt = salt;
+                RevokeSessions();
             }
 
         }
