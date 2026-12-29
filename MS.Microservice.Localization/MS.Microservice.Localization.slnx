@@ -6,4 +6,10 @@
   <Folder Name="/test/">
     <Project Path="test/MS.Microservice.Localization.Tests/MS.Microservice.Localization.Tests.csproj" />
   </Folder>
+  <Folder Name="/Dependencies/">
+    <Project Path="../MS.Microservice.AspNetCore/src/MS.Microservice.AspNetCore/MS.Microservice.AspNetCore.csproj" />
+    <Project Path="../src/MS.Microservice.Core/MS.Microservice.Core.csproj" />
+    <Project Path="../src/MS.Microservice.Domain.Primitives/MS.Microservice.Domain.Primitives.csproj" />
+    <Project Path="../src/MS.Microservice.Threading/MS.Microservice.Threading.csproj" />
+  </Folder>
 </Solution>

@@ -3,5 +3,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../MS.Microservice.Localization/MS.Microservice.Localization.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.AspNetCore/src/MS.Microservice.AspNetCore/MS.Microservice.AspNetCore.csproj" />
   </ItemGroup>
 </Project>

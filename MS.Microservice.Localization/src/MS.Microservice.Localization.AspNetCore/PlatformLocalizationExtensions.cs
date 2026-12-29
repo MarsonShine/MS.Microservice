@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -10,9 +11,15 @@ public static class PlatformLocalizationExtensions
 {
     extension(IServiceCollection services)
     {
-        /// <summary>注册界面语言和 RESX 资源，默认支持英语和简体中文。</summary>
+        /// <summary>注册界面语言和 RESX 资源，并为 5xx ProblemDetails 设置安全的通用标题。</summary>
         public IServiceCollection AddPlatformLocalization(Action<PlatformLocalizationOptions>? configure = null)
-            => services.AddPlatformResources(configure);
+        {
+            services.AddPlatformResources(configure);
+            services.AddProblemDetails();
+            // 在宿主完成配置后追加处理，保留原有的 traceId 等响应约定。
+            return services.PostConfigure<ProblemDetailsOptions>(options =>
+                options.CustomizeProblemDetails += LocalizedErrorResults.LocalizeServerError);
+        }
     }
 
     extension(IApplicationBuilder app)
