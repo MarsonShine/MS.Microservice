@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using MS.Microservice.Core.Domain.Repository;
 using MS.Microservice.Core.Dto;
-using MS.Microservice.Core.Extension;
 using MS.Microservice.Core.Functional;
+using MS.Microservice.Core.Extension;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
 using MS.Microservice.Persistence.EFCore.DbContext;
 using System.Diagnostics.CodeAnalysis;
@@ -46,11 +47,25 @@ namespace MS.Microservice.Persistence.EFCore.Repository
             return Task.FromResult(true);
         }
 
-        public Task<bool> HasProtectedRolesAsync(int[] roleIds, CancellationToken cancellationToken = default)
-            => _dbContext.Roles.AnyAsync(role => roleIds.Contains(role.Id) && role.Actions.Any(action =>
-                action.Path == LabPermissions.AssignRoles || action.Path == LabPermissions.ResetPassword), cancellationToken);
+        public async Task<bool> RevokeSessionsAsync(int userId, CancellationToken cancellationToken = default)
+            => await _dbContext.Users.Where(user => user.Id == userId && user.DeletedAt == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.TokenVersion, user => user.TokenVersion + 1),
+                    cancellationToken) == 1;
+
+        public Task<bool> AnyAsync(Expression<Func<User, bool>> predicate, CancellationToken cancellationToken = default)
+            => _dbContext.Users.AnyAsync(predicate, cancellationToken);
+
+        public Task<List<RoleForAssignment>> GetRolesForAssignmentAsync(int[] roleIds, CancellationToken cancellationToken = default)
+            => _dbContext.Roles
+                .Where(role => roleIds.Contains(role.Id))
+                .Select(role => new RoleForAssignment(role, role.Actions.Any(action =>
+                    action.Path == LabPermissions.AssignRoles || action.Path == LabPermissions.ResetPassword)))
+                .ToListAsync(cancellationToken);
 
         public Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
+            => FindWithRolesAsync(account, cancellationToken);
+
+        public Task<User?> FindWithRolesAsync(string account, CancellationToken cancellationToken = default)
             => _dbContext.Users.Include(user => user.Roles)
                 .FirstOrDefaultAsync(user => user.Account == account && user.DeletedAt == null, cancellationToken);
 
@@ -109,13 +124,19 @@ namespace MS.Microservice.Persistence.EFCore.Repository
 
         public override async Task<User> InsertAsync([NotNull] User entity, CancellationToken cancellationToken = default)
         {
-            var roleIds = entity.Roles.Select(p => p.Id).ToArray();
-            var existingRole = await _dbContext.Roles
-                .Where(p => roleIds.Contains(p.Id))
-                .ToListAsync(cancellationToken);
+            // 直接调用仓储时可能传入未跟踪的角色。Web 写入已经查过这些角色，直接复用。
+            if (entity.Roles.Any(role => _dbContext.Entry(role).State == EntityState.Detached))
+            {
+                var roleIds = entity.Roles.Select(role => role.Id).Distinct().ToArray();
+                var roles = await _dbContext.Roles.Where(role => roleIds.Contains(role.Id)).ToListAsync(cancellationToken);
+                if (roles.Count != roleIds.Length)
+                {
+                    throw new ArgumentException("存在未登记的角色。", nameof(entity));
+                }
 
-            entity.Roles.Clear();
-            entity.Roles.AddIfNotContains(existingRole);
+                entity.Roles.Clear();
+                entity.AddRoles(roles);
+            }
 
             var user = await _dbContext.Users.AddAsync(entity, cancellationToken);
             return user.Entity;

@@ -39,9 +39,11 @@ return result.ToEither("A profile operation returned no result."); // 省略成�
 
 为什么不直接给共享 `Either<L,R>` 加 `[Union]`？它被多个模块公开使用，有 `Match`、相等性与既有默认值语义。本机试验中，`JsonSerializerOptions.IgnoreReadOnlyProperties = true` 时旧 `Either<int, int>` 输出 `{}`；为它添加自定义 `[Union]` 后，相同序列化调用抛出 `InvalidOperationException`。Reference 内部结果先迁移，保留公开边界，避免把这种变化带给未知消费者；这不表示共享类型永远不能迁移，而是需要单独定义和验证它的序列化契约。
 
-## 把已有角色校验迁入异步验证
+## 升级时的角色校验与后续调整
 
-[UserCreateAppService](../samples/Lab/MS.Microservice.Lab/Application/Users/UserCreateAppService.cs) 原先先完成命令校验，然后异步读取角色目录，再用同步规则检查请求中的角色。现在这一步由 `UserRoleCatalogValidation : IAsyncValidatableObject` 完成：`ValidateAsync` 等待原有 `GetAllRolesAsync`，再复用原角色存在性规则；服务调用 `Validator.TryValidateObjectAsync` 并将结果映射回原有 `Either`。
+目前 [UserCreateAppService](../samples/Lab/MS.Microservice.Lab/Application/Users/UserCreateAppService.cs) 和用户修改服务共用 [UserWriteAccess](../samples/Lab/MS.Microservice.Lab/Application/Users/UserWriteAccess.cs)。角色变更先检查分配权限，再按 ID 查询涉及的角色及其保护标记。保存时复用同一批实体。创建无角色账号会跳过角色查询。
+
+下图和示例记录升级到 .NET 11 时的实现。当时使用 `UserRoleCatalogValidation : IAsyncValidatableObject` 等待角色目录查询，再用同步规则检查请求中的角色。后来，授权和保存都需要查询结果，Lab 移除了只返回校验结论的封装。
 
 ```mermaid
 flowchart TD

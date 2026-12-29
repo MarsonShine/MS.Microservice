@@ -8,6 +8,16 @@ using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Events;
 using MS.Microservice.Lab.Persistence;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using MS.Microservice.Core.Identity;
+using MS.Microservice.Core.Tests.Web.Infrastructure;
+using MS.Microservice.Domain.Services;
+using MS.Microservice.Lab.Application.Commands;
+using MS.Microservice.Lab.Application.Identity;
+using MS.Microservice.Lab.Application.Users;
+using MS.Microservice.Lab.Infrastructure.Applications.Users;
+using NSubstitute;
 using MS.Microservice.Persistence.EFCore.DbContext;
 using MS.Microservice.Persistence.EFCore.Repository;
 
@@ -123,6 +133,114 @@ public sealed class UserPermissionReaderTests
         Assert.NotNull(saved);
         Assert.Equal("new-hash", saved.Password);
         Assert.Equal(LabPermissions.MessagingOperations, Assert.Single(Assert.Single(saved.Roles).Actions).Path);
+    }
+
+    [Fact]
+    public async Task LogoutDoesNotLoadUserOrOverwriteAnotherRevocation()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var commands = new CommandLog();
+        await using var db = Context(connection, commands);
+        await db.Database.EnsureCreatedAsync();
+        var user = new User("editor", "hash", "v2", false, "", 1, 1, "", "Editor", "editor", "");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        commands.Sql.Clear();
+        var users = new UserDomainService(new UserRepository(db));
+
+        Assert.True(await users.RevokeSessionsAsync(user.Id));
+        Assert.True(await users.RevokeSessionsAsync(user.Id));
+        Assert.False(await users.RevokeSessionsAsync(user.Id + 1));
+
+        Assert.Empty(commands.Sql);
+        Assert.Empty(db.ChangeTracker.Entries());
+        Assert.Equal(2, await db.Users.Select(u => u.TokenVersion).SingleAsync());
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task CreatingUsersReadsOnlyRequestedRolesAndAccountExistence(bool assign, int expectedReads)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var commands = new CommandLog();
+        await using var db = Context(connection, commands);
+        await db.Database.EnsureCreatedAsync();
+        var member = new Role("member", "Member");
+        db.Roles.AddRange(member, new Role("other", "Other"));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        commands.Sql.Clear();
+        var users = new UserDomainService(new UserRepository(db));
+        var password = Substitute.For<IUserPasswordService>();
+        password.HashPassword(Arg.Any<User>(), "Password123").Returns("hash");
+        var create = new UserCreateAppService(users, Editor(), password);
+        var request = new UserCreatedCommand("target", "Target", Convert.ToBase64String("Password123"u8),
+            "13800138000", "u@example.com", assign ? [new RoleDto { Id = member.Id, Name = "ignored" }, new RoleDto { Id = member.Id }] : []);
+
+        var result = await create.CreateAsync(request);
+
+        Assert.True(result.IsRight);
+        var reads = commands.Sql.Where(sql => sql.StartsWith("SELECT", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(expectedReads, reads.Length);
+        Assert.All(reads, sql => Assert.DoesNotContain("Password", sql));
+        if (assign)
+        {
+            Assert.Contains("WHERE", Assert.Single(reads, sql => sql.Contains("\"Roles\"", StringComparison.Ordinal)));
+            Assert.Equal("member", Assert.Single(db.Roles.Local).Name);
+        }
+        db.ChangeTracker.Clear();
+        var saved = await db.Users.Include(u => u.Roles).SingleAsync();
+        Assert.Equal(assign ? [member.Id] : Array.Empty<int>(), saved.Roles.Select(role => role.Id));
+        Assert.Equal(2, await db.Roles.CountAsync());
+    }
+
+    [Fact]
+    public async Task EditingUsesOneTrackedTargetAndOneBoundedRoleQueryWithoutLoadingActions()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var commands = new CommandLog();
+        await using var db = Context(connection, commands);
+        await db.Database.EnsureCreatedAsync();
+        var original = new Role("original", "Original");
+        original.AddAction("view", LabPermissions.ReadUsers);
+        var next = new Role("member", "Member");
+        var user = new User("target", "hash", "v2", false, "", 1, 1, "", "Target", "target", "");
+        user.AddRole(original);
+        db.Users.Add(user);
+        db.Roles.AddRange(next, new Role("other", "Other"));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        commands.Sql.Clear();
+        var service = new UserModifyAppService(new UserDomainService(new UserRepository(db)), Editor(), Substitute.For<IUserPasswordService>());
+        var request = new UserModifyCommand("target", "Updated", "", "13800138000", "", [new RoleDto { Id = next.Id }]);
+
+        var result = await service.ModifyAsync(request);
+
+        Assert.True(result.IsRight);
+        var reads = commands.Sql.Where(sql => sql.StartsWith("SELECT", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(3, reads.Length);
+        Assert.DoesNotContain("Actions", reads[0]);
+        Assert.Contains("EXISTS", reads[1]);
+        Assert.Contains("WHERE", reads[1]);
+        Assert.Contains("EXISTS", reads[2]);
+        Assert.DoesNotContain("Roles", reads[2]);
+        Assert.Empty(db.Actions.Local);
+        Assert.Equal(next.Id, Assert.Single(Assert.Single(db.Users.Local).Roles).Id);
+    }
+
+    private static CurrentUserResolver Editor()
+    {
+        var accessor = Substitute.For<IHttpContextAccessor>();
+        accessor.HttpContext.Returns(new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(JwtClaimTypes.Id, "7")], "test"))
+        });
+        return RoleAssignmentTests.CreateResolver(accessor);
     }
 
     private static ActivationDbContext Context(SqliteConnection connection, CommandLog commands)

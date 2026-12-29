@@ -6,6 +6,7 @@ using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Exception;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Services.Interfaces;
 
 namespace MS.Microservice.Domain.Services
@@ -21,32 +22,25 @@ namespace MS.Microservice.Domain.Services
 
         public async Task<Either<Error, bool>> CreateUserEitherAsync(User user, CancellationToken cancellationToken = default)
         {
-            var existUser = await _userRepository.FindOptionAsync(p => p.Account == user.Account, cancellationToken);
+            if (await _userRepository.AnyAsync(existing => existing.Account == user.Account, cancellationToken))
+            {
+                return F.Left(Error.Conflict(ExceptionConsts.UserExisted, [$"Account={user.Account}"]));
+            }
 
-            return await existUser
-                .Where(existingUser => !existingUser.IsTransient())
-                .MatchAsync(
-                    none: async () =>
-                    {
-                        if (!user.HasModernPasswordHash())
-                        {
-                            return F.Left(Error.Validation(
-                                "用户密码尚未使用版本化哈希",
-                                ["创建用户前必须通过 IPasswordHasher<User> 生成密码哈希。"]));
-                        }
+            if (!user.HasModernPasswordHash())
+            {
+                return F.Left(Error.Validation(
+                    "用户密码尚未使用版本化哈希",
+                    ["创建用户前必须通过 IPasswordHasher<User> 生成密码哈希。"]));
+            }
 
-                        var insertResult = await _userRepository.InsertEitherAsync(user, cancellationToken);
-                        return await insertResult.BindAsync(async _ =>
-                        {
-                            var saveResult = await _userRepository.UnitOfWork.SaveChangesEitherAsync(cancellationToken);
-                            return saveResult
-                                .Where(
-                                    predicate: changed => changed > 0,
-                                    leftFactory: _ => Error.Unexpected("用户创建失败", ["SaveChangesAsync returned 0."]))
-                                .Map(_ => true);
-                        });
-                    },
-                    some: _ => Task.FromResult((Either<Error, bool>)F.Left(Error.Conflict(ExceptionConsts.UserExisted, [$"Account={user.Account}"]))));
+            var inserted = await _userRepository.InsertEitherAsync(user, cancellationToken);
+            return await inserted.BindAsync(async _ =>
+            {
+                var saved = await _userRepository.UnitOfWork.SaveChangesEitherAsync(cancellationToken);
+                return saved.Where(changed => changed > 0, _ => Error.Unexpected("用户创建失败", ["SaveChangesAsync returned 0."]))
+                    .Map(_ => true);
+            });
         }
 
         public async Task<Result<bool>> CreateUserResultAsync(User user, CancellationToken cancellationToken = default)
@@ -65,17 +59,8 @@ namespace MS.Microservice.Domain.Services
                 onFailure: exception => throw exception);
         }
 
-        public async Task<bool> RevokeSessionsAsync(int userId, CancellationToken cancellationToken = default)
-        {
-            var user = await _userRepository.GetAsync(userId, cancellationToken);
-            if (user is null || user.DeletedAt is not null)
-            {
-                return false;
-            }
-
-            user.RevokeSessions();
-            return await _userRepository.UnitOfWork.SaveEntitiesAsync(cancellationToken);
-        }
+        public Task<bool> RevokeSessionsAsync(int userId, CancellationToken cancellationToken = default)
+            => _userRepository.RevokeSessionsAsync(userId, cancellationToken);
 
         public async Task<bool> DeleteUserAsync(int userId, CancellationToken cancellationToken = default)
         {
@@ -102,8 +87,11 @@ namespace MS.Microservice.Domain.Services
             return existUser;
         }
 
-        public Task<bool> HasProtectedRolesAsync(int[] roleIds, CancellationToken cancellationToken = default)
-            => _userRepository.HasProtectedRolesAsync(roleIds, cancellationToken);
+        public Task<List<RoleForAssignment>> GetRolesForAssignmentAsync(int[] roleIds, CancellationToken cancellationToken = default)
+            => _userRepository.GetRolesForAssignmentAsync(roleIds, cancellationToken);
+
+        public Task<User?> FindWithRolesAsync(string account, CancellationToken cancellationToken = default)
+            => _userRepository.FindWithRolesAsync(account, cancellationToken);
 
         public Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)
             => _userRepository.FindForLoginAsync(account, cancellationToken);
@@ -143,13 +131,10 @@ namespace MS.Microservice.Domain.Services
                 throw new DomainException(ExceptionConsts.UserNotExisted);
             }
 
-            if (!string.IsNullOrEmpty(changes.Telephone) && existing.Telephone != changes.Telephone)
+            if (!string.IsNullOrEmpty(changes.Telephone) && existing.Telephone != changes.Telephone &&
+                await _userRepository.AnyAsync(p => p.Telephone == changes.Telephone && p.Id != existing.Id, cancellationToken))
             {
-                var existPhoneUser = await _userRepository.FindAsync(p => p.Telephone == changes.Telephone && p.Id != existing.Id, cancellationToken);
-                if (existPhoneUser != null && !existPhoneUser.IsTransient())
-                {
-                    throw new DomainException(ExceptionConsts.UserExisted);
-                }
+                throw new DomainException(ExceptionConsts.UserExisted);
             }
 
             var roles = _userRepository.ResolveExistingRoles(changes.Roles);

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using MS.Microservice.Core.Identity;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Identity;
@@ -53,6 +54,26 @@ public sealed class RoleAssignmentTests
         await users.DidNotReceiveWithAnyArgs().CreateUserEitherAsync(default!, default);
     }
 
+    [Fact]
+    public async Task CancelingTheRoleQueryDuringUpdateDoesNotWrite()
+    {
+        var users = Substitute.For<IUserDomainService>();
+        var existing = new User("target", "", "", false, "", 1, 1, "", "", "", "") { Id = 20 };
+        existing.AddRole(new Role(1, "member", ""));
+        users.FindWithRolesAsync("target", Arg.Any<CancellationToken>()).Returns(existing);
+        using var cts = new CancellationTokenSource();
+        users.GetRolesForAssignmentAsync(Arg.Any<int[]>(), cts.Token).Returns(_ =>
+        {
+            cts.Cancel();
+            return Task.FromCanceled<List<RoleForAssignment>>(cts.Token);
+        });
+        var command = new UserModifyCommand("target", "User", "", "", "", [new RoleDto { Id = 1 }]);
+        var service = new UserModifyAppService(users, Editor(), Substitute.For<IUserPasswordService>());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ModifyAsync(command, cts.Token));
+        await users.DidNotReceiveWithAnyArgs().UpdateLoadedUserAsync(default!, default!, default);
+    }
+
     [Theory]
     [InlineData(0, 1, false)]
     [InlineData(1, 0, false)]
@@ -70,8 +91,9 @@ public sealed class RoleAssignmentTests
         {
             existing.AddRole(new Role(previous, "original", ""));
         }
-        users.FindAsync("demo", Arg.Any<CancellationToken>()).Returns(existing);
-        users.GetAllRolesAsync(Arg.Any<CancellationToken>()).Returns([new Role(1, "a", ""), new Role(2, "b", "")]);
+        users.FindWithRolesAsync("demo", Arg.Any<CancellationToken>()).Returns(existing);
+        users.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<int[]>().Select(id => new RoleForAssignment(new Role(id, "member", ""), false)).ToList());
         users.UpdateLoadedUserAsync(existing, Arg.Any<User>(), Arg.Any<CancellationToken>()).Returns(true);
         var command = new UserModifyCommand("demo", "User", resetPassword ? Convert.ToBase64String("Password123"u8) : "", "", "", next > 0 ? [new RoleDto { Id = next }] : []);
         var editor = Editor();
@@ -83,7 +105,7 @@ public sealed class RoleAssignmentTests
         Assert.Equal(allowed, result.IsRight);
         if (!allowed)
         {
-            await users.DidNotReceiveWithAnyArgs().GetAllRolesAsync(default);
+            await users.DidNotReceiveWithAnyArgs().GetRolesForAssignmentAsync(default!, default);
             Assert.Equal("forbidden", message);
             Assert.Equal("forbidden", result.Left.Code);
         }

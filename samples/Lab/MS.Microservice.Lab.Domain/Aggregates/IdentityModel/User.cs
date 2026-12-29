@@ -161,9 +161,13 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
 
         public void AddRoles(ICollection<Role> roles)
         {
+            var assigned = Roles.Select(role => role.Id).ToHashSet();
             foreach (var role in roles)
             {
-                AddRole(role);
+                if (assigned.Add(role.Id))
+                {
+                    Roles.Add(role);
+                }
             }
         }
 

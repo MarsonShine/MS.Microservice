@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Identity;
@@ -52,12 +53,12 @@ namespace MS.Microservice.Core.Tests.Functional
 
             userDomainService.FindFzAccountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns((User?)null);
-            userDomainService.GetAllRolesAsync(Arg.Any<CancellationToken>())
-                .Returns([new Role(1, "Admin", "管理员")]);
+            userDomainService.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>())
+                .Returns([new RoleForAssignment(new Role(1, "Admin", "管理员"), false)]);
 
             var existingUser = new PersistedUser(11);
 
-            userDomainService.FindAsync("demo-account", Arg.Any<CancellationToken>())
+            userDomainService.FindWithRolesAsync("demo-account", Arg.Any<CancellationToken>())
                 .Returns(existingUser);
             userDomainService.UpdateLoadedUserAsync(existingUser, Arg.Any<User>(), Arg.Any<CancellationToken>())
                 .Returns(true);

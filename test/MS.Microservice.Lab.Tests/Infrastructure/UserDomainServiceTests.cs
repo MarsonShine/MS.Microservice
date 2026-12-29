@@ -3,7 +3,6 @@ using MS.Microservice.Core.Functional;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
 using MS.Microservice.Domain.Consts;
-using MS.Microservice.Domain.Exception;
 using MS.Microservice.Domain.Services;
 using NSubstitute;
 using System.Linq.Expressions;
@@ -12,8 +11,7 @@ using Xunit;
 namespace MS.Microservice.Infrastructure.Tests
 {
     /// <summary>
-    /// 覆盖创建用户的函数式领域流程：
-    /// 使用 Option 显式表达“用户已存在 / 用户不存在”的分支。
+    /// 验证账号查重、密码哈希和保存结果。
     /// </summary>
     public class UserDomainServiceTests
     {
@@ -31,10 +29,9 @@ namespace MS.Microservice.Infrastructure.Tests
         {
             var repository = Substitute.For<IUserRepository>();
             var service = new UserDomainService(repository);
-            var existingUser = new PersistedUser(1, "demo");
 
-            repository.FindOptionAsync(Arg.Any<Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
-                .Returns((Option<User>)existingUser);
+            repository.AnyAsync(Arg.Any<Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
+                .Returns(true);
 
             var candidate = new User("demo", "Password123", "salt", false, "13800138001", 1, 1, "demo2@example.com", "Demo2", "", "");
 
@@ -51,8 +48,8 @@ namespace MS.Microservice.Infrastructure.Tests
             var repository = Substitute.For<IUserRepository>();
             var unitOfWork = Substitute.For<IUnitOfWork>();
             repository.UnitOfWork.Returns(unitOfWork);
-            repository.FindOptionAsync(Arg.Any<Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
-                .Returns((Option<User>)F.None);
+            repository.AnyAsync(Arg.Any<Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
+                .Returns(false);
             repository.InsertEitherAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
                 .Returns(call => (Either<Error, User>)F.Right(call.Arg<User>()));
             unitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>())
@@ -76,8 +73,8 @@ namespace MS.Microservice.Infrastructure.Tests
         public async Task CreateUserEitherAsync_WhenPasswordIsNotVersioned_ReturnsValidationError()
         {
             var repository = Substitute.For<IUserRepository>();
-            repository.FindOptionAsync(Arg.Any<Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
-                .Returns((Option<User>)F.None);
+            repository.AnyAsync(Arg.Any<Expression<Func<User, bool>>>(), Arg.Any<CancellationToken>())
+                .Returns(false);
             var service = new UserDomainService(repository);
             var candidate = new User("demo", "Password123", "a1b2", false, "13800138000", 1, 1, "demo@example.com", "Demo", "", "");
 

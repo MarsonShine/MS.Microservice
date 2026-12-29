@@ -1,4 +1,5 @@
 ﻿using MS.Microservice.Core.Dto;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using System.Collections.Generic;
@@ -24,9 +25,13 @@ namespace MS.Microservice.Domain.Services.Interfaces
             => UpdateUserAsync(changes, cancellationToken);
         Task<List<Role>> GetAllRolesAsync(CancellationToken cancellationToken = default);
 
-        /// <summary>判断角色集合是否包含只能由受控管理流程维护的角色。无法确认时按受保护处理。</summary>
-        Task<bool> HasProtectedRolesAsync(int[] roleIds, CancellationToken cancellationToken = default)
-            => Task.FromResult(true);
+        /// <summary>读取指定角色及其管理权限标记。未找到的角色不返回，调用方须核对完整性。</summary>
+        Task<List<RoleForAssignment>> GetRolesForAssignmentAsync(int[] roleIds, CancellationToken cancellationToken = default)
+            => Task.FromResult(new List<RoleForAssignment>());
+
+        /// <summary>按账号读取可跟踪的用户和角色，用于登录或修改用户，不加载角色的动作集合。</summary>
+        Task<User?> FindWithRolesAsync(string account, CancellationToken cancellationToken = default)
+            => FindAsync(account, cancellationToken);
 
         /// <summary>按账号查找登录用户，保留密码升级所需的实体及签发令牌所需的角色。</summary>
         Task<User?> FindForLoginAsync(string account, CancellationToken cancellationToken = default)

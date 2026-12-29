@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Identity;
@@ -27,8 +28,8 @@ namespace MS.Microservice.Core.Tests.Functional
             var userDomainService = Substitute.For<IUserDomainService>();
             userDomainService.FindFzAccountAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns((MS.Microservice.Domain.Aggregates.IdentityModel.User?)null);
-            userDomainService.GetAllRolesAsync(Arg.Any<CancellationToken>())
-                .Returns([new Role(1, "Admin", "管理员")]);
+            userDomainService.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>())
+                .Returns([new RoleForAssignment(new Role(1, "Admin", "管理员"), false)]);
             userDomainService.CreateUserEitherAsync(Arg.Any<MS.Microservice.Domain.Aggregates.IdentityModel.User>(), Arg.Any<CancellationToken>())
                 .Returns((Either<Error, bool>)F.Right(true));
             var userPasswordService = Substitute.For<IUserPasswordService>();
@@ -70,7 +71,7 @@ namespace MS.Microservice.Core.Tests.Functional
         public async Task CreateAsync_WhenRoleIsMissing_ReturnsOriginalValidationAndDoesNotPersist()
         {
             var domain = Substitute.For<IUserDomainService>();
-            domain.GetAllRolesAsync(Arg.Any<CancellationToken>()).Returns([new Role(1, "Admin", "管理员")]);
+            domain.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns([]);
             var service = CreateService(domain);
             using var cancellation = new CancellationTokenSource();
 
@@ -80,7 +81,7 @@ namespace MS.Microservice.Core.Tests.Functional
             Assert.Equal("validation", result.Left.Code);
             Assert.Equal("角色校验失败", result.Left.Message);
             Assert.Equal(["传入的角色 Id 在系统中不存在。"], result.Left.Details);
-            await domain.Received(1).GetAllRolesAsync(cancellation.Token);
+            await domain.Received(1).GetRolesForAssignmentAsync(Arg.Is<int[]>(ids => ids.Length == 1 && ids[0] == 9), cancellation.Token);
             await domain.DidNotReceiveWithAnyArgs().CreateUserEitherAsync(default!, default);
         }
 
@@ -88,8 +89,8 @@ namespace MS.Microservice.Core.Tests.Functional
         public async Task CreateAsync_WaitsForAsynchronousRoleLookupBeforePersisting()
         {
             var domain = Substitute.For<IUserDomainService>();
-            var lookup = new TaskCompletionSource<List<Role>>(TaskCreationOptions.RunContinuationsAsynchronously);
-            domain.GetAllRolesAsync(Arg.Any<CancellationToken>()).Returns(lookup.Task);
+            var lookup = new TaskCompletionSource<List<RoleForAssignment>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            domain.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(lookup.Task);
             domain.CreateUserEitherAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
                 .Returns((Either<Error, bool>)F.Right(true));
             var password = Substitute.For<IUserPasswordService>();
@@ -99,7 +100,7 @@ namespace MS.Microservice.Core.Tests.Functional
             var pending = service.CreateAsync(CreateCommand([new RoleDto { Id = 1 }]));
             Assert.False(pending.IsCompleted);
             await domain.DidNotReceiveWithAnyArgs().CreateUserEitherAsync(default!, default);
-            lookup.SetResult([new Role(1, "Admin", "管理员")]);
+            lookup.SetResult([new RoleForAssignment(new Role(1, "Admin", "管理员"), false)]);
 
             var result = await pending;
             Assert.True(result.IsRight);
@@ -110,11 +111,11 @@ namespace MS.Microservice.Core.Tests.Functional
         public async Task CreateAsync_WhenRoleCatalogFails_ReturnsExistingErrorAndDoesNotPersist()
         {
             var domain = Substitute.For<IUserDomainService>();
-            domain.GetAllRolesAsync(Arg.Any<CancellationToken>())
-                .Returns(Task.FromException<List<Role>>(new InvalidOperationException("catalog unavailable")));
+            domain.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromException<List<RoleForAssignment>>(new InvalidOperationException("catalog unavailable")));
             var service = CreateService(domain);
 
-            var result = await service.CreateAsync(CreateCommand());
+            var result = await service.CreateAsync(CreateCommand([new RoleDto { Id = 1 }]));
 
             Assert.True(result.IsLeft);
             Assert.Equal("user.roles", result.Left.Code);
@@ -126,7 +127,7 @@ namespace MS.Microservice.Core.Tests.Functional
         public async Task CreateAsync_WhenRoleCatalogContainsNull_PropagatesRuleFailure()
         {
             var domain = Substitute.For<IUserDomainService>();
-            domain.GetAllRolesAsync(Arg.Any<CancellationToken>()).Returns([null!]);
+            domain.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns([null!]);
             var service = CreateService(domain);
 
             await Assert.ThrowsAsync<NullReferenceException>(
@@ -140,19 +141,19 @@ namespace MS.Microservice.Core.Tests.Functional
         {
             using var cancellation = new CancellationTokenSource();
             var domain = Substitute.For<IUserDomainService>();
-            domain.GetAllRolesAsync(Arg.Any<CancellationToken>()).Returns(call =>
+            domain.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(call =>
             {
                 Assert.Equal(cancellation.Token, call.Arg<CancellationToken>());
                 cancellation.Cancel();
-                return Task.FromCanceled<List<Role>>(cancellation.Token);
+                return Task.FromCanceled<List<RoleForAssignment>>(cancellation.Token);
             });
             var service = CreateService(domain);
 
-            var result = await service.CreateAsync(CreateCommand(), cancellation.Token);
+            var result = await service.CreateAsync(CreateCommand([new RoleDto { Id = 1 }]), cancellation.Token);
 
             Assert.True(result.IsLeft);
             Assert.Equal("user.roles", result.Left.Code);
-            await domain.Received(1).GetAllRolesAsync(cancellation.Token);
+            await domain.Received(1).GetRolesForAssignmentAsync(Arg.Any<int[]>(), cancellation.Token);
             await domain.DidNotReceiveWithAnyArgs().CreateUserEitherAsync(default!, default);
         }
 
@@ -161,10 +162,10 @@ namespace MS.Microservice.Core.Tests.Functional
         {
             using var cancellation = new CancellationTokenSource();
             var domain = Substitute.For<IUserDomainService>();
-            domain.GetAllRolesAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+            domain.GetRolesForAssignmentAsync(Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(_ =>
             {
                 cancellation.Cancel();
-                return Task.FromResult(new List<Role> { new(1, "Admin", "管理员") });
+                return Task.FromResult(new List<RoleForAssignment> { new(new Role(1, "Admin", "管理员"), false) });
             });
             domain.CreateUserEitherAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
                 .Returns((Either<Error, bool>)F.Right(true));
@@ -190,7 +191,7 @@ namespace MS.Microservice.Core.Tests.Functional
 
             Assert.True(result.IsLeft);
             Assert.Equal("validation", result.Left.Code);
-            await domain.DidNotReceiveWithAnyArgs().GetAllRolesAsync(default);
+            await domain.DidNotReceiveWithAnyArgs().GetRolesForAssignmentAsync(default!, default);
             await domain.DidNotReceiveWithAnyArgs().CreateUserEitherAsync(default!, default);
         }
 

@@ -1,6 +1,6 @@
-using MS.Microservice.Core.Extension;
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Core.Functional;
+using MS.Microservice.Core.Extension;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Application.Validations;
@@ -71,7 +71,7 @@ namespace MS.Microservice.Lab.Application.Users
 
             public Either<Error, UserCreatedCommand> EnsureRolesExistEither(IReadOnlyCollection<Role> roles)
                 => request.EnsureRolesExist(roles).Match<Either<Error, UserCreatedCommand>>(
-                    none: () => (Either<Error, UserCreatedCommand>)F.Left(UserRoleCatalogValidation.InvalidRoles()),
+                    none: () => (Either<Error, UserCreatedCommand>)F.Left(UserWriteAccess.InvalidRoles()),
                     some: validRequest => (Either<Error, UserCreatedCommand>)F.Right(validRequest));
 
             /// <summary>
@@ -79,6 +79,10 @@ namespace MS.Microservice.Lab.Application.Users
             /// 该转换保持纯函数特征，不做 IO，只做数据塑形。
             /// </summary>
             public User ToDomainUser(CurrentUser currentUser)
+                => request.ToDomainUser(currentUser,
+                    request.Roles.Select(role => new Role(role.Id, role.Name ?? string.Empty, string.Empty)).ToList());
+
+            private User ToDomainUser(CurrentUser currentUser, List<Role> roles)
             {
                 var user = new User(
                     request.Account,
@@ -93,14 +97,13 @@ namespace MS.Microservice.Lab.Application.Users
                     request.Account,
                     string.Empty);
 
-                if (request.Roles.Count > 0)
-                {
-                    user.Roles.AddIfNotContains(
-                        request.Roles.Select(role => new Role(role.Id, role.Name ?? string.Empty, string.Empty)));
-                }
-
+                user.AddRoles(roles);
                 return user;
             }
+
+            internal Either<Error, User> ToDomainUserEither(CurrentUser currentUser, List<Role> roles)
+                => EitherExtensions.Try(() => request.ToDomainUser(currentUser, roles), code: "user.mapping")
+                    .MapLeft(error => error with { Message = "用户命令映射为领域对象失败" });
 
             public Result<User> ToDomainUserResult(CurrentUser currentUser)
                 => ResultExtensions.Try(() => request.ToDomainUser(currentUser));

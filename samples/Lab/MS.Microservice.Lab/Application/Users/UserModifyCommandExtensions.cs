@@ -53,7 +53,7 @@ namespace MS.Microservice.Lab.Application.Users
             {
                 return RolesExist(state.Command, state.AvailableRoles)
                     ? F.Right(state)
-                    : F.Left(UserRoleCatalogValidation.InvalidRoles());
+                    : F.Left(UserWriteAccess.InvalidRoles());
             }
 
             public Either<Error, UserModifyReadyState> EnsureExistingUserEither()
@@ -89,8 +89,8 @@ namespace MS.Microservice.Lab.Application.Users
 
                     if (state.Command.Roles.Count > 0)
                     {
-                        user.Roles.AddIfNotContains(
-                            state.AvailableRoles.Where(role => state.Command.Roles.Any(requested => requested.Id == role.Id)));
+                        var selected = state.Command.Roles.Select(role => role.Id).ToHashSet();
+                        user.AddRoles(state.AvailableRoles.Where(role => selected.Contains(role.Id)).ToList());
                     }
 
                     return new UserModifyExecution(user) { ExistingUser = state.ExistingUser };
