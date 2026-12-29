@@ -22,14 +22,14 @@ internal sealed partial class ProfileExternalIdentity
             return identity;
         }
 
-        throw new ProfileValidationException(error);
+        throw new ProfileValidationException(error) { Reason = ProfileValidationException.Identity };
     }
 
     internal static void Validate(string issuer, string subject)
     {
         if (ValidationError(issuer, subject) is { } error)
         {
-            throw new ProfileValidationException(error);
+            throw new ProfileValidationException(error) { Reason = ProfileValidationException.Identity };
         }
     }
 

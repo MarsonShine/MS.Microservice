@@ -1346,6 +1346,26 @@ public sealed class ReferenceHostTests
     }
 
     [Fact]
+    public async Task ProfileValidationAndMissingProfileUseSeparateReasons()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Authenticate("profiles.manage");
+        fixture.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN");
+        using var name = await fixture.Client.PostAsJsonAsync("/api/v1/profiles",
+            new CreateProfile("https://issuer.example", "subject", new string('名', 201), []));
+        using var role = await fixture.Client.PostAsJsonAsync("/api/v1/profiles",
+            new CreateProfile("https://issuer.example", "subject", "name", ["unknown"]));
+        var path = $"/api/v1/profiles/{Guid.NewGuid()}";
+        using var version = await fixture.Client.PatchAsJsonAsync(path, new ChangeProfile("name", [], 0));
+        using var missing = await fixture.Client.PatchAsJsonAsync(path, new ChangeProfile("name", [], 1));
+
+        await AssertLocalizedProblemAsync(name, HttpStatusCode.BadRequest, "validation", "显示名称长度必须在 1 到 200 个字符之间。");
+        await AssertLocalizedProblemAsync(role, HttpStatusCode.BadRequest, "validation", "用户资料中包含未知的业务角色。");
+        await AssertLocalizedProblemAsync(version, HttpStatusCode.BadRequest, "validation", "预期版本号必须大于 0。");
+        await AssertLocalizedProblemAsync(missing, HttpStatusCode.NotFound, "not_found", "未找到用户资料。");
+    }
+
+    [Fact]
     public async Task DomainValidationStillMapsToPublicProblemDetails()
     {
         await using var fixture = await Fixture.CreateAsync();

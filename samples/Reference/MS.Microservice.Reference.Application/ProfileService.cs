@@ -40,7 +40,7 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
         }
         catch (ProfileValidationException exception)
         {
-            return Left(new ReferenceError(Error.Validation(exception.Message)));
+            return Left(ProfileErrors.Validation(exception));
         }
     }
 
@@ -54,7 +54,8 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
     {
         if (request.ExpectedVersion < 1)
         {
-            return Left(new ReferenceError(Error.Validation("ExpectedVersion must be positive.")));
+            return Left(new ReferenceError(Error.Validation("ExpectedVersion must be positive."),
+                ProfileErrors.ExpectedVersionReason));
         }
 
         UserProfile? changed = null;
@@ -66,7 +67,7 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
                 var profile = await profiles.GetAsync(id, token);
                 if (profile is null)
                 {
-                    return new ReferenceError(Error.NotFound("Profile not found."));
+                    return new ReferenceError(Error.NotFound("Profile not found."), ProfileErrors.NotFoundReason);
                 }
 
                 if (profile.Version != request.ExpectedVersion)
@@ -91,7 +92,7 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
         }
         catch (ProfileValidationException exception)
         {
-            return Left(new ReferenceError(Error.Validation(exception.Message)));
+            return Left(ProfileErrors.Validation(exception));
         }
     }
 

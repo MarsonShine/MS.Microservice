@@ -3,7 +3,19 @@ using MS.Microservice.Core.Domain;
 
 namespace MS.Microservice.Reference.Domain;
 
-public sealed class ProfileValidationException(string message) : Exception(message);
+public sealed class ProfileValidationException(string message) : Exception(message)
+{
+    public const string Identity = "profile.identity";
+    public const string DisplayName = "profile.display_name";
+    public const string RolesAndTime = "profile.roles_and_time";
+    public const string UnknownRole = "profile.unknown_role";
+
+    public string? Reason
+    {
+        get; internal init;
+    }
+    public object[] Arguments { get; internal init; } = [];
+}
 
 public static class ProfileActions
 {
@@ -95,21 +107,32 @@ public sealed class UserProfile : IAggregateRoot
 
     private static string[] ValidateProfile(string displayName, IEnumerable<string> roles, DateTimeOffset now)
     {
-        if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 200)
+        const int maxLength = 200;
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > maxLength)
         {
-            throw new ProfileValidationException("Display name must contain 1..200 characters.");
+            throw new ProfileValidationException($"Display name must contain 1..{maxLength} characters.")
+            {
+                Reason = ProfileValidationException.DisplayName,
+                Arguments = [maxLength]
+            };
         }
 
         if (roles is null || now == default || now.Offset != TimeSpan.Zero)
         {
-            throw new ProfileValidationException("Roles and a UTC change time are required.");
+            throw new ProfileValidationException("Roles and a UTC change time are required.")
+            {
+                Reason = ProfileValidationException.RolesAndTime
+            };
         }
 
         var names = roles.Select(role => role?.Trim().ToLowerInvariant() ?? "").Distinct(StringComparer.Ordinal)
                     .Order(StringComparer.Ordinal).ToArray();
         if (names.Any(name => !ProfileRoles.All.Contains(name, StringComparer.Ordinal)))
         {
-            throw new ProfileValidationException("The profile contains an unknown business role.");
+            throw new ProfileValidationException("The profile contains an unknown business role.")
+            {
+                Reason = ProfileValidationException.UnknownRole
+            };
         }
 
         return names;

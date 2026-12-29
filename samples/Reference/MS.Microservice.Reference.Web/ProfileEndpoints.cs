@@ -62,5 +62,5 @@ internal static class ProfileEndpoints
     private static IResult Respond<T>(Either<ReferenceError, T> result, IStringLocalizer<ProfileResource> resources,
         Func<T, IResult> success)
         => result.Match(failure => LocalizedErrorResults.ToProblem(failure.Error, resources,
-            ProfileResource.KeyFor(failure.Reason)), success);
+            ProfileResource.KeyFor(failure.Reason), failure.Arguments), success);
 }
