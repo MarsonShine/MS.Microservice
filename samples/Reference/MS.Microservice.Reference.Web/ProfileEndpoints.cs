@@ -1,6 +1,6 @@
 extern alias core;
 
-using System.ComponentModel.DataAnnotations;
+using MS.Microservice.Reference.Web.Localization.Requests;
 using Microsoft.Extensions.Localization;
 using MS.Microservice.AspNetCore;
 using MS.Microservice.Localization.AspNetCore;
@@ -24,7 +24,7 @@ internal static class ProfileEndpoints
                 profile => Results.Created($"/api/v1/profiles/{profile.Id}", profile)))
             .RequireHttpIdempotency("profiles.create");
         profiles.MapGet("", async (IProfileRepository repository, CancellationToken token,
-            [Range(0, int.MaxValue)] int skip = 0, [Range(1, 200)] int take = 50) =>
+            [QueryRange(0, int.MaxValue)] int skip = 0, [QueryRange(1, 200)] int take = 50) =>
             Results.Ok((await repository.ListAsync(skip, take, token)).Select(ProfileView.From)));
         profiles.MapGet("/{id:guid}", async (Guid id, IProfileRepository repository, CancellationToken token) =>
             await repository.GetAsync(id, token) is { } profile ? Results.Ok(ProfileView.From(profile)) : Results.NotFound());
@@ -41,7 +41,7 @@ internal static class ProfileEndpoints
             return profile is null ? Results.NotFound() : Results.Ok(ProfileView.From(profile));
         }).RequireAuthorization();
         app.MapGet("/audit", async (IProfileAuditRepository repository, CancellationToken token,
-            Guid? profileId = null, [Range(1, 200)] int take = 50) =>
+            Guid? profileId = null, [QueryRange(1, 200)] int take = 50) =>
             Results.Ok(await repository.ListAsync(profileId, take, token))).RequireAuthorization("Manage");
     }
 
@@ -49,7 +49,7 @@ internal static class ProfileEndpoints
     {
         var operations = app.MapGroup("/api/operations/messages").RequireAuthorization("MessagingOperations");
         operations.MapGet("/failures", async (IFailedMessageOperations failures, CancellationToken token,
-            [Range(1, 1000)] int limit = 100) => Results.Ok(await failures.ListAsync(limit, token)));
+            [QueryRange(1, 1000)] int limit = 100) => Results.Ok(await failures.ListAsync(limit, token)));
         operations.MapPost("/failures/{failureId}/replay", async (string failureId, IFailedMessageOperations failures, CancellationToken token) =>
             await failures.ReplayAsync(failureId, token) switch
             {

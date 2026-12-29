@@ -10,6 +10,7 @@ using Microsoft.Extensions.Localization;
 using MS.Microservice.AspNetCore;
 using MS.Microservice.Localization.AspNetCore;
 using MS.Microservice.Reference.Web.Localization.Profiles;
+using MS.Microservice.Reference.Web.Localization.Requests;
 using MS.Microservice.Infrastructure.Telemetry.Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.Logging.AspNetCore;
 using MS.Microservice.Idempotency.EFCore;
@@ -88,6 +89,13 @@ public static class ReferenceHost
             builder.Services.AddPlatformApiVersioning();
         }
         builder.Services.AddValidation();
+        builder.Services.PostConfigure<ProblemDetailsOptions>(options => options.CustomizeProblemDetails += context =>
+        {
+            if (context.ProblemDetails is HttpValidationProblemDetails { Status: 400 } problem)
+            {
+                problem.Title = RequestResource.ValidationFailed;
+            }
+        });
         builder.Services.AddPlatformHealthChecks()
             .Add(new HealthCheckRegistration("durable-storage",
                 static services => new ReferenceDurableStorageHealthCheck(

@@ -1214,6 +1214,43 @@ public sealed class ReferenceHostTests
         Assert.Equal((1, 1, 1), await fixture.CountWritesAsync());
     }
 
+    [Theory]
+    [InlineData("/api/v1/profiles?take=201", "profiles.manage", "take", "参数 take 必须在 1 到 200 之间。")]
+    [InlineData("/api/v1/audit?take=0", "profiles.manage", "take", "参数 take 必须在 1 到 200 之间。")]
+    [InlineData("/api/operations/messages/failures?limit=1001", "messaging.manage", "limit", "参数 limit 必须在 1 到 1000 之间。")]
+    public async Task QueryValidationUsesDeclaredRange(string path, string permission, string field, string expected)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Authenticate(permission);
+        fixture.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN");
+        using var response = await fixture.Client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("请求参数校验失败。", json.RootElement.GetProperty("title").GetString());
+        Assert.Equal(expected, json.RootElement.GetProperty("errors").GetProperty(field)[0].GetString());
+    }
+
+    [Fact]
+    public async Task QueryMessagesFollowEachRequestOnTheSameHost()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Authenticate("profiles.manage");
+        foreach (var (language, message) in new[]
+        {
+            ("zh-CN", "参数 skip 必须在 0 到 2147483647 之间。"),
+            ("en-US", "The field skip must be between 0 and 2147483647.")
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/profiles?skip=-1");
+            request.Headers.AcceptLanguage.ParseAdd(language);
+            using var response = await fixture.Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(message, json.RootElement.GetProperty("errors").GetProperty("skip")[0].GetString());
+        }
+    }
+
     [Fact]
     public async Task InvalidQueryValuesAreRejectedBeforeRepositoryMethodsRun()
     {
