@@ -99,8 +99,8 @@ public static class PlatformWebHost
             app.UseTenantResolution();
             TenantNotesLab.Map(app);
         }
-        app.UseAuthorization();
         app.UsePlatformSwagger();
+        app.UseAuthorization();
         app.MapPlatformHealthChecks();
         app.MapControllers();
         LabMessaging.Map(app);

@@ -14,9 +14,9 @@ public static class PlatformHealthCheckEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints.MapHealthChecks(LivenessPath, CreateOptions("live"));
-        endpoints.MapHealthChecks(ReadinessPath, CreateOptions(PlatformHealthChecks.ReadyTag));
-        endpoints.MapHealthChecks(CompatibilityPath, CreateOptions(PlatformHealthChecks.ReadyTag));
+        endpoints.MapHealthChecks(LivenessPath, CreateOptions("live")).AllowAnonymous();
+        endpoints.MapHealthChecks(ReadinessPath, CreateOptions(PlatformHealthChecks.ReadyTag)).AllowAnonymous();
+        endpoints.MapHealthChecks(CompatibilityPath, CreateOptions(PlatformHealthChecks.ReadyTag)).AllowAnonymous();
         return endpoints;
     }
 

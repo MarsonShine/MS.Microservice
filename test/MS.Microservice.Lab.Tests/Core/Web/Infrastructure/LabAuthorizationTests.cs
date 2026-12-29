@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using MS.Microservice.Lab.Infrastructure.HealthChecks;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -11,6 +13,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MS.Microservice.Domain;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
@@ -38,6 +41,8 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly WebApplication _app;
     private HttpClient _client = null!;
+    private const string PreviousKey = "previous-lab-key-only-for-local-tests";
+    private const string UntrustedKey = "different-external-signing-key-for-tests";
     private const string Create = "/api/v1/user/create";
     private const string Roles = "/api/v1/user/role/list";
 
@@ -47,9 +52,14 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         builder.Configuration["LabTokenIssuer:SigningKey"] = "local-authorization-tests-only-signing-key";
+        builder.Configuration["LabTokenIssuer:PreviousSigningKeys:0"] = PreviousKey;
+        builder.Configuration["IdentityOptions:JwtBearerOption:SecurityKeys:0"] = UntrustedKey;
+        builder.Configuration["IdentityOptions:JwtBearerOption:Issuers:0"] = "https://other.test";
+        builder.Configuration["IdentityOptions:JwtBearerOption:Audiences:0"] = "other";
         var services = builder.Services;
         services.AddControllers().AddApplicationPart(typeof(UserController).Assembly);
         services.AddHttpContextAccessor();
+        services.AddHealthChecks();
         services.AddCustomConfiguration(builder.Configuration);
         services.AddCustomAuthentication(builder.Configuration);
         services.AddDbContext<ActivationDbContext>(options => options.UseSqlite(_connection));
@@ -70,6 +80,8 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         _app.UseAuthentication();
         _app.UseAuthorization();
         _app.MapControllers();
+        _app.MapPlatformHealthChecks();
+        _app.MapGet("/unmarked", () => "protected");
     }
 
     public async Task InitializeAsync()
@@ -115,6 +127,86 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         email = "new@example.org",
         roles = roles.Select(id => new { id })
     };
+
+    [Theory]
+    [InlineData("http://localhost:5210", "ms-lab", PreviousKey, HttpStatusCode.OK)]
+    [InlineData("https://other.test", "ms-lab", PreviousKey, HttpStatusCode.Unauthorized)]
+    [InlineData("http://localhost:5210", "other", PreviousKey, HttpStatusCode.Unauthorized)]
+    [InlineData("http://localhost:5210", "ms-lab", UntrustedKey, HttpStatusCode.Unauthorized)]
+    public async Task OnlyLocalIssuerAndRotationKeysAreTrusted(string issuer, string audience, string key, HttpStatusCode expected)
+    {
+        var user = await SignInAsync();
+        var generator = new BearerTokenGenerator(Options.Create(new LabTokenIssuerOptions
+        {
+            Issuer = issuer,
+            Audience = audience,
+            SigningKey = key
+        }), TimeProvider.System);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await generator.Generate(user));
+        Assert.Equal(expected, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
+    [Fact]
+    public async Task FallbackProtectsUnmarkedRoutesAndLeavesLoginAndHealthAvailable()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/health/live")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/v1/account/login", new
+        {
+            account = "",
+            password = ""
+        })).StatusCode);
+        await SignInAsync();
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisabledOrDeletedUserLosesAccessEvenWithValidToken(bool delete)
+    {
+        await SignInAsync(LabPermissions.ReadPermissions);
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var user = await db.Users.SingleAsync();
+        if (delete)
+        {
+            user.Delete();
+        }
+        else
+        {
+            db.Entry(user).Property(u => u.IsDisabled).CurrentValue = true;
+        }
+        await db.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/v1/account/auth")).StatusCode);
+    }
+
+    [Fact]
+    public async Task PermissionListUsesSubjectIdAndCurrentIntersectionWithTokenRoles()
+    {
+        var actor = await SignInAsync("Account/Auth", "User/List");
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var user = await db.Users.Include(u => u.Roles).SingleAsync();
+        var later = new Role("later", "added after sign-in");
+        later.AddAction("create", LabPermissions.CreateUsers);
+        user.AddRole(later);
+        await db.SaveChangesAsync();
+
+        var summary = await _client.GetFromJsonAsync<JsonElement>("/api/v1/account/auth");
+        Assert.Equal(actor.Roles.Single().Id, Assert.Single(summary.GetProperty("roles").EnumerateArray()).GetInt32());
+        var actions = summary.GetProperty("actions").EnumerateArray().Select(a => a.GetString()).ToArray();
+        Assert.Contains(LabPermissions.ReadPermissions, actions);
+        Assert.Contains(LabPermissions.ReadUsers, actions);
+        Assert.DoesNotContain(LabPermissions.CreateUsers, actions);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync(Create, NewUser())).StatusCode);
+
+        user.Roles.Remove(user.Roles.Single(r => r.Id == actor.Roles.Single().Id));
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/v1/account/auth")).StatusCode);
+    }
 
     [Theory]
     [InlineData("CreateUser", LabPermissions.CreateUsers)]

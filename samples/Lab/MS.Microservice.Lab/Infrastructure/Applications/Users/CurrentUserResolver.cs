@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
+using MS.Microservice.Lab.Application.Identity;
 using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
 using MS.Microservice.Domain.Services.Interfaces;
 
@@ -35,8 +36,7 @@ public class CurrentUserResolver
     private Either<Error, CurrentUser> ReadUser()
     {
         var principal = _context.User;
-        if (principal.Identity?.IsAuthenticated != true ||
-            !int.TryParse(principal.FindFirst(JwtClaimTypes.Id)?.Value, out var id) || id <= 0)
+        if (!LabClaims.TryGetUserId(principal, out var id))
         {
             return F.Left(Error.Unauthorized("当前请求缺少有效的用户身份。"));
         }

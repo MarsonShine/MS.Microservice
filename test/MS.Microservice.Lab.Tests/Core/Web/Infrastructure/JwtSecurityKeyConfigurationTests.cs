@@ -39,7 +39,7 @@ public class JwtSecurityKeyConfigurationTests
     }
 
     [Fact]
-    public void AddCustomAuthentication_WithHierarchicalExternalKeys_BindsValidatedOptions()
+    public void LegacyArraysCannotExpandLocalIssuerTrust()
     {
         var securityKeys = new[]
         {
@@ -55,7 +55,9 @@ public class JwtSecurityKeyConfigurationTests
         using var serviceProvider = services.BuildServiceProvider();
         var options = serviceProvider.GetRequiredService<IOptions<IdentityOptions>>().Value;
 
-        Assert.Equal(securityKeys, options.JwtBearerOption!.SecurityKeys);
+        Assert.Equal([securityKeys[0]], options.JwtBearerOption!.SecurityKeys!);
+        Assert.Equal(["http://lab.test"], options.JwtBearerOption.Issuers!);
+        Assert.Equal(["ms-lab"], options.JwtBearerOption.Audiences!);
     }
 
     private static IConfiguration BuildConfiguration(params string[] securityKeys)

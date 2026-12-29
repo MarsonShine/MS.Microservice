@@ -19,17 +19,24 @@ namespace MS.Microservice.Lab.Controller;
 [ApiController]
 public class AccountController : ControllerBase
 {
-    private readonly SignInManager _signInManager;
+    private readonly IUserPermissionReader? _permissions;
     private readonly ITokenGenerator _tokenGenerator;
     private readonly IUserDomainService _userDomainService;
     private readonly IUserPasswordService _userPasswordService;
     public AccountController(SignInManager signInManager, ITokenGenerator tokenGenerator, IUserDomainService userDomainService, IUserPasswordService userPasswordService)
     {
-        _signInManager = signInManager;
         _tokenGenerator = tokenGenerator;
         _userDomainService = userDomainService;
         _userPasswordService = userPasswordService;
 
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public AccountController(SignInManager signInManager, ITokenGenerator tokenGenerator, IUserDomainService userDomainService,
+        IUserPasswordService userPasswordService, IUserPermissionReader permissions)
+        : this(signInManager, tokenGenerator, userDomainService, userPasswordService)
+    {
+        _permissions = permissions;
     }
 
     /// <summary>
@@ -38,6 +45,7 @@ public class AccountController : ControllerBase
     /// <param name="request"></param>
     /// <returns></returns>
     [HttpPost("login")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(ResultDto<AuthenticateResult>), (int)HttpStatusCode.OK)]
     [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.Unauthorized)]
@@ -64,7 +72,7 @@ public class AccountController : ControllerBase
     private async Task<IActionResult> AuthenticateAsync(string account, string password, CancellationToken cancellationToken)
     {
         var user = await _userDomainService.FindAsync(account, cancellationToken);
-        if (user is null || user.IsTransient() || user.IsDisabled ||
+        if (user is null || user.IsTransient() || user.IsDisabled || user.DeletedAt is not null ||
             !await _userPasswordService.VerifyAndUpgradeAsync(user, password, cancellationToken))
         {
             return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "InvalidCredentials")));
@@ -75,26 +83,24 @@ public class AccountController : ControllerBase
     }
 
     /// <summary>
-    /// 授权（获取用户有权限的url）
+    /// 返回当前令牌仍可使用的角色和权限码。
     /// </summary>
-    /// <returns></returns>
     [HttpGet("auth")]
     [Authorize(Policy = LabPermissions.ReadPermissions)]
     [ProducesResponseType(typeof(Domain.Identity.ActionResult), (int)HttpStatusCode.OK)]
     public async Task<IActionResult> Auth()
     {
-        var account = User.FindFirst(JwtClaimTypes.PhoneNumber)?.Value;
-        if (string.IsNullOrWhiteSpace(account))
+        if (!LabClaims.TryGetUserId(User, out var id) ||
+            !LabClaims.TryGetClaimedRoleIds(User, JwtClaimTypes.Role, out var roleIds))
         {
             return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "MissingClaim")));
         }
 
-        var user = await _userDomainService.FindAsync(account);
-        if (user is null)
+        if (_permissions is null)
         {
-            return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "MissingUser")));
+            return Forbid();
         }
 
-        return Ok(new Domain.Identity.ActionResult(user));
+        return Ok(await _permissions.ReadAsync(id, [.. roleIds], HttpContext.RequestAborted));
     }
 }

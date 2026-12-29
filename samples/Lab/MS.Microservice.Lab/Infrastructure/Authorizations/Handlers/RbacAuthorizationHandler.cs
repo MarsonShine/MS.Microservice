@@ -1,11 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
-using MS.Microservice.Core.Identity;
+using MS.Microservice.Lab.Application.Identity;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Models.Authorization;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Requirements;
 using System.Diagnostics.CodeAnalysis;
-using System.Security.Claims;
 
 /*
 身份认证应由 JWT Bearer 中间件负责；RBAC 再次解析 Token 会产生两套可能不一致的认证规则。
@@ -33,8 +32,8 @@ namespace MS.Microservice.Lab.Infrastructure.Authorizations.Handlers
         {
             if (context.User.Identity?.IsAuthenticated != true
                 || context.Resource is not HttpContext httpContext
-                || !TryGetUserId(context.User, out var userId)
-                || !TryGetClaimedRoleIds(context.User, requirement.ClaimType, out var claimedRoleIds)
+                || !LabClaims.TryGetUserId(context.User, out var userId)
+                || !LabClaims.TryGetClaimedRoleIds(context.User, requirement.ClaimType, out var claimedRoleIds)
                 || !TryGetPermissionPath(httpContext, requirement, out var permissionPath))
             {
                 context.Fail();
@@ -59,46 +58,6 @@ namespace MS.Microservice.Lab.Infrastructure.Authorizations.Handlers
                 user.Roles.Select(role => new RolePermissionSnapshot(role.Id,
                     role.Actions.Select(action => new ActionPermissionSnapshot(action.Path)).ToArray())).ToArray());
         }
-        private static bool TryGetUserId(ClaimsPrincipal principal, out int userId)
-        {
-            var claimValue = principal.FindFirst(JwtClaimTypes.Id)?.Value;
-            return int.TryParse(claimValue, out userId) && userId > 0;
-        }
-
-        private static bool TryGetClaimedRoleIds(
-            ClaimsPrincipal principal,
-            string claimType,
-            [NotNullWhen(true)] out HashSet<int>? roleIds)
-        {
-            roleIds = [];
-            var claims = principal.FindAll(claimType).ToArray();
-            if (claims.Length == 0)
-            {
-                return false;
-            }
-
-            foreach (var value in claims.SelectMany(claim => claim.Value.Split(
-                ';',
-                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
-            {
-                if (!int.TryParse(value, out var roleId) || roleId <= 0)
-                {
-                    roleIds = null;
-                    return false;
-                }
-
-                roleIds.Add(roleId);
-            }
-
-            if (roleIds.Count == 0)
-            {
-                roleIds = null;
-                return false;
-            }
-
-            return true;
-        }
-
         private static bool TryGetPermissionPath(
             HttpContext httpContext,
             RbacRequirement requirement,

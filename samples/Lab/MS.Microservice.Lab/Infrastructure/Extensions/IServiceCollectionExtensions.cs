@@ -18,7 +18,9 @@ using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Identity;
 using MS.Microservice.Infrastructure.Telemetry.Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.Lab.Application.Orders;
+using MS.Microservice.Lab.Application.Identity;
 using MS.Microservice.Lab.Application.Identity.Token;
+using MS.Microservice.Persistence.EFCore.Repository;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Handlers;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Requirements;
 using MS.Microservice.Lab.Infrastructure.Cors;
@@ -31,8 +33,6 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
 {
     public static partial class IServiceCollectionExtensions
     {
-        private const int MinimumJwtSecurityKeyLength = 32;
-
         extension(IServiceCollection services)
         {
             public IServiceCollection AddCoreServices([NotNull] IConfiguration configuration)
@@ -187,13 +187,6 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                 services.AddOptions<IdentityOptions>()
                     .Bind(configuration.GetSection(IdentityOptions.Name))
                     .PostConfigure(options => options.JwtBearerOption = LabTokenIssuerOptions.ValidationOptions(configuration))
-                    .Validate(options => options.JwtBearerOption is not null, "IdentityOptions:JwtBearerOption is required.")
-                    .Validate(options => options.JwtBearerOption?.Audiences?.Length > 0, "IdentityOptions:JwtBearerOption:Audiences is required.")
-                    .Validate(options => options.JwtBearerOption?.Issuers?.Length > 0, "IdentityOptions:JwtBearerOption:Issuers is required.")
-                    .Validate(options => options.JwtBearerOption?.SecurityKeys?.Length > 0, "IdentityOptions:JwtBearerOption:SecurityKeys is required.")
-                    .Validate(
-                        options => options.JwtBearerOption?.SecurityKeys is not { Length: > 0 } securityKeys || securityKeys.All(IsValidJwtSecurityKey),
-                        $"IdentityOptions:JwtBearerOption:SecurityKeys entries must contain at least {MinimumJwtSecurityKeyLength} ASCII characters.")
                     .ValidateOnStart();
 
                 services.AddOptions<SampleUploadOptions>()
@@ -223,24 +216,22 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
 
             public IServiceCollection AddCustomAuthentication(IConfiguration configuration)
             {
-                var jwtBearerOption = GetRequiredJwtBearerOption(configuration);
-                var audiences = GetRequiredValues(jwtBearerOption.Audiences, "IdentityOptions:JwtBearerOption:Audiences");
-                var issuers = GetRequiredValues(jwtBearerOption.Issuers, "IdentityOptions:JwtBearerOption:Issuers");
-                var securityKeys = GetRequiredSecurityKeys(jwtBearerOption.SecurityKeys);
-
+                var validation = LabTokenIssuerOptions.ValidationOptions(configuration);
+                var issuers = validation.Issuers!;
+                services.AddScoped<IUserPermissionReader, UserPermissionReader>();
                 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     .AddJwtBearer(options =>
                     {
                         options.SaveToken = false;
                         options.MapInboundClaims = false;
-                        options.RequireHttpsMetadata = false;
 
-                        // 设置token属性
                         options.TokenValidationParameters = new TokenValidationParameters()
                         {
                             ValidateIssuerSigningKey = true,
                             ValidateAudience = true,
-                            ValidAudiences = audiences,
+                            ValidAudiences = validation.Audiences,
+                            IgnoreTrailingSlashWhenValidatingAudience = false,
+                            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                             ValidateLifetime = true,
                             ValidateIssuer = true,
                             ValidIssuers = issuers,
@@ -249,11 +240,13 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                             NameClaimType = JwtClaimTypes.NickName,
                             RoleClaimType = JwtClaimTypes.Role,
                         };
-                        options.TokenValidationParameters.IssuerSigningKeys = securityKeys
-                            .Select(key => new SymmetricSecurityKey(Encoding.ASCII.GetBytes(key)));
+                        options.TokenValidationParameters.IssuerSigningKeys = validation.SecurityKeys!
+                            .Select(key => new SymmetricSecurityKey(Encoding.ASCII.GetBytes(key))).ToArray();
+                        options.Events.OnTokenValidated = ValidateAccountAsync;
                     });
                 services.AddAuthorization(option =>
                 {
+                    option.FallbackPolicy = option.DefaultPolicy;
                     foreach (var permission in new[]
                     {
                         LabPermissions.CreateUsers, LabPermissions.ReadUsers, LabPermissions.UpdateUsers,
@@ -265,7 +258,7 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                     }
                     option.AddPolicy("LabMessagingOperations", policy => policy.RequireAuthenticatedUser()
                         .AddRequirements(new RbacRequirement(issuers, JwtClaimTypes.Role,
-                            MS.Microservice.Domain.Consts.LabPermissions.MessagingOperations)));
+                            LabPermissions.MessagingOperations)));
                     option.AddPolicy("Manage", policy => policy.Requirements.Add(new RbacRequirement(issuers, JwtClaimTypes.Role, "")));
                 });
 
@@ -274,42 +267,21 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                 return services;
             }
 
-            private static ActivationJwtBearerOption GetRequiredJwtBearerOption(IConfiguration configuration)
-                => LabTokenIssuerOptions.ValidationOptions(configuration);
-
-            private static string[] GetRequiredValues(string[]? values, string configurationPath)
+            private static async Task ValidateAccountAsync(TokenValidatedContext context)
             {
-                if (values is null || values.Length == 0)
+                if (context.Principal is not { } principal || !LabClaims.TryGetUserId(principal, out var id) ||
+                    !LabClaims.HasMatchingSubject(principal, id))
                 {
-                    throw new OptionsValidationException(
-                        configurationPath,
-                        typeof(string[]),
-                        [$"{configurationPath} is required."]);
+                    context.Fail("Invalid Lab subject.");
+                    return;
                 }
 
-                return values;
-            }
-
-            private static string[] GetRequiredSecurityKeys(string[]? values)
-            {
-                const string configurationPath = "IdentityOptions:JwtBearerOption:SecurityKeys";
-                var securityKeys = GetRequiredValues(values, configurationPath);
-
-                if (securityKeys.Any(key => !IsValidJwtSecurityKey(key)))
+                var reader = context.HttpContext.RequestServices.GetRequiredService<IUserPermissionReader>();
+                if (!await reader.IsActiveAsync(id, context.HttpContext.RequestAborted))
                 {
-                    throw new OptionsValidationException(
-                        configurationPath,
-                        typeof(string[]),
-                        [$"{configurationPath} entries must contain at least {MinimumJwtSecurityKeyLength} ASCII characters."]);
+                    context.Fail("Inactive Lab account.");
                 }
-
-                return securityKeys;
             }
-
-            private static bool IsValidJwtSecurityKey(string? securityKey)
-                => !string.IsNullOrWhiteSpace(securityKey)
-                    && securityKey.Length >= MinimumJwtSecurityKeyLength
-                    && securityKey.All(char.IsAscii);
         }
     }
 }

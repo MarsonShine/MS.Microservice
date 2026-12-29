@@ -248,43 +248,39 @@ public class ApiProblemDetailsTests
     }
 
     [Fact]
-    public async Task AccountAuth_UsesPhoneClaimToLoadCurrentUser()
+    public async Task AccountAuth_UsesIdAndTokenRolesEvenIfPhoneMatchesAnotherAccount()
     {
-        const string account = "13800138000";
-        var user = new User(account, "unused", User.ModernPasswordSaltMarker, false,
-            account, 0, 0, "test@example.com", "Test User", account, "test-id");
-        var userDomainService = Substitute.For<IUserDomainService>();
-        userDomainService.FindAsync(account, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<User?>(user));
-        var controller = CreateAccountController(userDomainService);
-        controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(
-            new ClaimsIdentity([new Claim(JwtClaimTypes.PhoneNumber, account)], "Bearer"));
+        var users = Substitute.For<IUserDomainService>();
+        var permissions = Substitute.For<MS.Microservice.Domain.Identity.IUserPermissionReader>();
+        var expected = new MS.Microservice.Domain.Identity.ActionResult([4], ["users.read"]);
+        permissions.ReadAsync(7, Arg.Is<int[]>(roles => roles.Length == 1 && roles[0] == 4), Arg.Any<CancellationToken>())
+            .Returns(expected);
+        var controller = new AccountController(null!, null!, users, null!, permissions)
+        {
+            ControllerContext = new ControllerContext { HttpContext = CreateHttpContext() }
+        };
+        controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(JwtClaimTypes.Id, "7"), new Claim(JwtClaimTypes.Role, "4"),
+            new Claim(JwtClaimTypes.PhoneNumber, "13800138000")], "Bearer"));
 
-        var result = await controller.Auth();
+        var ok = Assert.IsType<OkObjectResult>(await controller.Auth());
 
-        var ok = Assert.IsType<OkObjectResult>(result);
-        Assert.IsType<MS.Microservice.Domain.Identity.ActionResult>(ok.Value);
-        await userDomainService.Received(1).FindAsync(account, Arg.Any<CancellationToken>());
+        Assert.Same(expected, ok.Value);
+        await users.DidNotReceiveWithAnyArgs().FindAsync(default!, default);
     }
 
     [Fact]
-    public async Task AccountAuth_WhenPhoneClaimIsMissing_ReturnsUnauthorizedProblem()
+    public async Task AccountAuth_WhenUnauthenticated_ReturnsUnauthorizedProblem()
+    {
+        AssertProblem(await CreateAccountController().Auth(), StatusCodes.Status401Unauthorized, "unauthorized");
+    }
+
+    [Fact]
+    public async Task AccountAuth_PhoneAloneCannotIdentifyTheUser()
     {
         var controller = CreateAccountController();
-
-        AssertProblem(await controller.Auth(), StatusCodes.Status401Unauthorized, "unauthorized");
-    }
-
-    [Fact]
-    public async Task AccountAuth_WhenAccountNoLongerExists_ReturnsUnauthorizedProblem()
-    {
-        const string account = "13800138000";
-        var userDomainService = Substitute.For<IUserDomainService>();
-        userDomainService.FindAsync(account, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<User?>(null));
-        var controller = CreateAccountController(userDomainService);
-        controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(
-            new ClaimsIdentity([new Claim(JwtClaimTypes.PhoneNumber, account)], "Bearer"));
+        controller.HttpContext.User = new ClaimsPrincipal(
+            new ClaimsIdentity([new Claim(JwtClaimTypes.PhoneNumber, "13800138000")], "Bearer"));
 
         AssertProblem(await controller.Auth(), StatusCodes.Status401Unauthorized, "unauthorized");
     }

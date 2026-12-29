@@ -15,6 +15,12 @@ namespace MS.Microservice.Domain.Identity
             get;
         }
 
+        public ActionResult(int[] roles, string[] actions)
+        {
+            Roles = roles;
+            Actions = actions;
+        }
+
         public ActionResult(User user)
         {
             Roles = user.Roles

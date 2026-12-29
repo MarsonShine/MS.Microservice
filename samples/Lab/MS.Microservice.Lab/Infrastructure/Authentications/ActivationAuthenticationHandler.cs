@@ -1,71 +1,30 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Tokens;
-using MS.Microservice.Core;
 using MS.Microservice.Domain.Identity;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
 using System.Text.Encodings.Web;
 
 namespace MS.Microservice.Lab.Infrastructure.Authentications
 {
     public class ActivationAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
     {
-        private readonly IdentityOptions _identityOptions;
         public ActivationAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options,
             IOptions<IdentityOptions> identityOptionsAccessor,
             ILoggerFactory logger,
             UrlEncoder encoder) : base(options, logger, encoder)
         {
-            Check.NotNull(identityOptionsAccessor, nameof(IdentityOptions));
-            Check.NotNull(identityOptionsAccessor.Value, nameof(IdentityOptions));
-
-            _identityOptions = identityOptionsAccessor.Value;
+            ArgumentNullException.ThrowIfNull(identityOptionsAccessor);
         }
 
-        protected override async Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
+        protected override Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
         {
-            var token = Request.Headers["Authorization"].FirstOrDefault()?.Split(" ").Last();
-
-            var tokenHandler = new JwtSecurityTokenHandler();
-            if (token != null)
+            // 旧方案只能转交给已配置的 Bearer 方案，避免绕过统一的账号状态检查。
+            if (Scheme.Name == JwtBearerDefaults.AuthenticationScheme)
             {
-                try
-                {
-                    var securityKeys = _identityOptions.JwtBearerOption!.SecurityKeys!
-                        .Select(key => new SymmetricSecurityKey(Encoding.ASCII.GetBytes(key)));
-
-                    tokenHandler.ValidateToken(token, new TokenValidationParameters
-                    {
-                        ValidateIssuerSigningKey = true,
-                        IssuerSigningKeys = securityKeys,
-                        ValidateIssuer = true,
-                        ValidateAudience = true,
-                        ClockSkew = TimeSpan.Zero
-                    }, out SecurityToken validatedToken);
-
-                    var identity = new ClaimsIdentity(Context.User.Claims);
-                    var principal = new ClaimsPrincipal(identity);
-                    var authenticationTicket = new AuthenticationTicket(principal, JwtBearerDefaults.AuthenticationScheme);
-                    return Microsoft.AspNetCore.Authentication.AuthenticateResult.Success(authenticationTicket);
-                }
-
-                catch (SecurityTokenExpiredException)
-                {
-                    return Microsoft.AspNetCore.Authentication.AuthenticateResult.Fail("Unauthorized:Expired");
-                }
-                catch (SecurityTokenException)
-                {
-                    return Microsoft.AspNetCore.Authentication.AuthenticateResult.Fail("Unauthorized");
-                }
-                catch (Exception)
-                {
-                    return Microsoft.AspNetCore.Authentication.AuthenticateResult.Fail("Unauthorized");
-                }
+                return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.Fail("Invalid authentication scheme."));
             }
-            return await Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.Fail("Unauthorized"));
+
+            return Context.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
         }
     }
 }

@@ -15,7 +15,25 @@ Lab 笔记可以按共享表租户隔离。启用前先运行 `tenant-notes` 迁
 
 Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS.Microservice.Lab.Azure/README.md) 控制台项目。
 
-Supply `LabTokenIssuer__SigningKey` with an externally generated key of at least 32 ASCII characters. `LabTokenIssuer:Issuer`, `Audience` and `LifetimeSeconds` define the active local issuer; validation automatically trusts that active tuple. Optional `IdentityOptions:JwtBearerOption` arrays add trusted issuers/audiences/rotation keys rather than choosing the signing key by array position.
+### Lab 认证和管理权限
+
+通过 `LabTokenIssuer__SigningKey` 注入至少 32 个 ASCII 字符的随机密钥。签发和验证只使用 `LabTokenIssuer` 的 Issuer、Audience 与本地密钥。轮换时把仍有效的本地旧密钥放入 `LabTokenIssuer__PreviousSigningKeys__0` 等配置项，旧令牌过期后移除。原 `IdentityOptions:JwtBearerOption` 中的额外签发者、受众和密钥不再扩大信任范围。外部身份使用 Reference 的独立认证方案。
+
+登录、健康探针和显式公开的任务面板外壳可匿名访问。已启用的 Swagger 和静态文件保留原访问方式。其余未标注的端点默认要求登录。每次验证令牌都会按本地 ID 检查账号，已停用、已删除、主体不一致或不存在的账号返回 401。数据库不可用时请求失败，不降级放行。
+
+| 操作 | 权限码 |
+| --- | --- |
+| 读取自己的有效权限 | `account.permissions.read` |
+| 查看用户或角色列表 | 分别为 `users.read` 和 `roles.read` |
+| 建号 | `users.create` |
+| 修改用户，两种写法共用 | `users.update` |
+| 建号时分配角色，或修改时新增、替换、清空角色 | 额外要求 `users.roles.assign` |
+| 重置其他用户密码 | 额外要求 `users.password.reset` |
+| 消息运维 | `lab/messaging/operations` |
+
+角色列表按完整集合提交。只改资料时也应传回原角色，空列表会移除全部角色。只有受信任的管理员才应获得分配角色或重置密码的权限。普通账号和消息运维账号不会自动获得用户管理权。
+
+授权和 `GET /api/v1/account/auth` 只采纳令牌与数据库共有的角色。撤销角色在下次授权时生效，新增角色须重新登录。给已有角色增加或移除权限会在下次查询生效。清单返回权限码，客户端仅用它控制界面显示。
 
 The local account/password login is for this laboratory. Password request Base64 is an encoding, not encryption; company services use the separate reference host's external JWT/OIDC integration. Existing Activation/EventStore practice databases remain separate from reference databases.
 
