@@ -4,13 +4,13 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="AlreadyExists" xml:space="preserve"><value>该登录身份已关联用户资料。</value></data>
-  <data name="VersionConflict" xml:space="preserve"><value>用户资料已变更，请刷新后重试。</value></data>
+  <data name="profile.already_exists" xml:space="preserve"><value>该登录身份已关联用户资料。</value></data>
+  <data name="profile.version_conflict" xml:space="preserve"><value>用户资料已变更，请刷新后重试。</value></data>
   <data name="WriteConflict" xml:space="preserve"><value>记录已变更，或该登录身份已关联用户资料。</value></data>
-  <data name="ExpectedVersion" xml:space="preserve"><value>预期版本号必须大于 0。</value></data>
-  <data name="NotFound" xml:space="preserve"><value>未找到用户资料。</value></data>
-  <data name="Identity" xml:space="preserve"><value>请提供有效的身份签发方地址和非空的外部主体标识，并检查长度限制。</value></data>
-  <data name="DisplayName" xml:space="preserve"><value>显示名称长度必须在 1 到 {0} 个字符之间。</value></data>
-  <data name="RolesAndTime" xml:space="preserve"><value>请提供角色列表和 UTC 格式的变更时间。</value></data>
-  <data name="UnknownRole" xml:space="preserve"><value>用户资料中包含未知的业务角色。</value></data>
+  <data name="profile.expected_version" xml:space="preserve"><value>预期版本号必须大于 0。</value></data>
+  <data name="profile.not_found" xml:space="preserve"><value>未找到用户资料。</value></data>
+  <data name="profile.identity" xml:space="preserve"><value>请提供有效的身份签发方地址和非空的外部主体标识，并检查长度限制。</value></data>
+  <data name="profile.display_name" xml:space="preserve"><value>显示名称长度必须在 1 到 {0} 个字符之间。</value></data>
+  <data name="profile.roles_and_time" xml:space="preserve"><value>请提供角色列表和 UTC 格式的变更时间。</value></data>
+  <data name="profile.unknown_role" xml:space="preserve"><value>用户资料中包含未知的业务角色。</value></data>
 </root>

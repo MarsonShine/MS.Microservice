@@ -4,8 +4,8 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="SkuLength" xml:space="preserve"><value>SKU must contain 1..{0} characters.</value></data>
-  <data name="Quantity" xml:space="preserve"><value>Quantity must be positive.</value></data>
-  <data name="Owner" xml:space="preserve"><value>A bounded owner issuer and subject are required.</value></data>
-  <data name="CreationTime" xml:space="preserve"><value>A UTC creation time is required.</value></data>
+  <data name="order.sku_length" xml:space="preserve"><value>SKU must contain 1..{0} characters.</value></data>
+  <data name="order.quantity" xml:space="preserve"><value>Quantity must be positive.</value></data>
+  <data name="order.owner" xml:space="preserve"><value>A bounded owner issuer and subject are required.</value></data>
+  <data name="order.creation_time" xml:space="preserve"><value>A UTC creation time is required.</value></data>
 </root>

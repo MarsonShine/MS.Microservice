@@ -61,5 +61,5 @@ internal static class ProfileEndpoints
     private static IResult Respond<T>(Either<ReferenceError, T> result, HttpContext http,
         Func<T, IResult> success)
         => result.Match(failure => LocalizedErrorResults.ToProblem<ProfileResource>(http, failure.Error,
-            ProfileResource.KeyFor(failure.Reason), failure.Arguments), success);
+            failure.Reason, failure.Arguments), success);
 }

@@ -17,7 +17,7 @@ internal static class OrderEndpoints
             var result = await service.CreateWithReasonAsync(request, ReferenceActor.From(http.User, identity), token);
             return result.Match<IResult>(
                 failure => LocalizedErrorResults.ToProblem<OrderResource>(http, failure.Error,
-                    OrderResource.KeyFor(failure.Reason), failure.Arguments),
+                    failure.Reason, failure.Arguments),
                 order => Results.Created($"/api/v1/orders/{order.Id}", order));
         }).RequireHttpIdempotency("orders.create");
         orders.MapGet("/{id:guid}", async (Guid id, IOrderRepository repository, HttpContext http,

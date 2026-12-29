@@ -259,7 +259,7 @@ internal sealed class ReferenceConflictHandler(IProblemDetailsService problems) 
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = context,
-            ProblemDetails = new() { Status = 409, Title = PlatformText<ProfileResource>.Get(context.RequestServices, ProfileResource.WriteConflict) }
+            ProblemDetails = new() { Status = 409, Title = PlatformText<ProfileResource>.Get(context.RequestServices, "WriteConflict") }
         });
     }
 }

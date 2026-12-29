@@ -4,13 +4,13 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="AlreadyExists" xml:space="preserve"><value>A profile already exists for this external identity.</value></data>
-  <data name="VersionConflict" xml:space="preserve"><value>Profile changed; reload its current version.</value></data>
+  <data name="profile.already_exists" xml:space="preserve"><value>A profile already exists for this external identity.</value></data>
+  <data name="profile.version_conflict" xml:space="preserve"><value>Profile changed; reload its current version.</value></data>
   <data name="WriteConflict" xml:space="preserve"><value>The record changed or the external identity already exists.</value></data>
-  <data name="ExpectedVersion" xml:space="preserve"><value>ExpectedVersion must be positive.</value></data>
-  <data name="NotFound" xml:space="preserve"><value>Profile not found.</value></data>
-  <data name="Identity" xml:space="preserve"><value>A bounded absolute issuer and a nonempty external subject are required.</value></data>
-  <data name="DisplayName" xml:space="preserve"><value>Display name must contain 1..{0} characters.</value></data>
-  <data name="RolesAndTime" xml:space="preserve"><value>Roles and a UTC change time are required.</value></data>
-  <data name="UnknownRole" xml:space="preserve"><value>The profile contains an unknown business role.</value></data>
+  <data name="profile.expected_version" xml:space="preserve"><value>ExpectedVersion must be positive.</value></data>
+  <data name="profile.not_found" xml:space="preserve"><value>Profile not found.</value></data>
+  <data name="profile.identity" xml:space="preserve"><value>A bounded absolute issuer and a nonempty external subject are required.</value></data>
+  <data name="profile.display_name" xml:space="preserve"><value>Display name must contain 1..{0} characters.</value></data>
+  <data name="profile.roles_and_time" xml:space="preserve"><value>Roles and a UTC change time are required.</value></data>
+  <data name="profile.unknown_role" xml:space="preserve"><value>The profile contains an unknown business role.</value></data>
 </root>
