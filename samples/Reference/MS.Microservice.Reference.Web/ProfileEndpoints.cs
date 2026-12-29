@@ -19,7 +19,7 @@ internal static class ProfileEndpoints
         var profiles = app.MapGroup("/profiles").RequireAuthorization("Manage");
         profiles.MapPost("", async (CreateProfile request, ProfileService service, HttpContext http,
             ExternalIdentityOptions identity, CancellationToken token) =>
-            Respond(await service.CreateWithReasonAsync(request, ReferenceActor.From(http.User, identity), token), http,
+            Respond(await service.CreateAsync(request, ReferenceActor.From(http.User, identity), token), http,
                 profile => Results.Created($"/api/v1/profiles/{profile.Id}", profile)))
             .RequireHttpIdempotency("profiles.create");
         profiles.MapGet("", async (IProfileRepository repository, CancellationToken token,
@@ -29,7 +29,7 @@ internal static class ProfileEndpoints
             await repository.GetAsync(id, token) is { } profile ? Results.Ok(ProfileView.From(profile)) : Results.NotFound());
         profiles.MapPatch("/{id:guid}", async (Guid id, ChangeProfile request, ProfileService service, HttpContext http,
             ExternalIdentityOptions identity, CancellationToken token) =>
-            Respond(await service.ChangeWithReasonAsync(id, request, ReferenceActor.From(http.User, identity), token),
+            Respond(await service.ChangeAsync(id, request, ReferenceActor.From(http.User, identity), token),
                 http, Results.Ok));
         app.MapGet("/roles", () => Results.Ok(ProfileRoles.All)).RequireAuthorization("Manage");
         app.MapGet("/me", async (HttpContext http, ExternalIdentityOptions identity,

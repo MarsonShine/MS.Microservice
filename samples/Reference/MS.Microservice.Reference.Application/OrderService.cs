@@ -7,12 +7,8 @@ namespace MS.Microservice.Reference.Application;
 
 public sealed class OrderService(IOrderRepository orders, IUnitOfWork unit, TimeProvider clock)
 {
-    public Task<Either<Error, OrderView>> CreateAsync(CreateOrder request, AuditActor actor,
-        CancellationToken cancellationToken = default)
-        => CreateWithReasonAsync(request, actor, cancellationToken).MapLeft(failure => failure.Error);
-
     /// <summary>创建订单，校验失败时返回规则标识和可公开的格式参数。</summary>
-    public async Task<Either<ReferenceError, OrderView>> CreateWithReasonAsync(CreateOrder request, AuditActor actor,
+    public async Task<Either<ReferenceError, OrderView>> CreateAsync(CreateOrder request, AuditActor actor,
         CancellationToken cancellationToken = default)
     {
         try

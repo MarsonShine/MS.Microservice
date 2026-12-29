@@ -44,7 +44,7 @@ public sealed class ProfileServiceTests
         var publisher = Substitute.For<IIntegrationEventPublisher>();
         var service = new ProfileService(repository, new Unit(), publisher, TimeProvider.System);
         var result = await service.CreateAsync(new("https://issuer.example", "subject", "name", []), new("https://issuer.example", "admin"));
-        Assert.Equal("conflict", result.Left.Code);
+        Assert.Equal("conflict", result.Left.Error.Code);
         await publisher.DidNotReceive().EnqueueAsync(Arg.Any<IIntegrationEvent>(), Arg.Any<CancellationToken>());
     }
 
@@ -58,13 +58,13 @@ public sealed class ProfileServiceTests
         var publisher = Substitute.For<IIntegrationEventPublisher>();
         var service = new ProfileService(repository, new Unit(), publisher, TimeProvider.System);
         var result = await service.ChangeAsync(profile.Id, new("changed", [], 2), new("https://issuer.example", "admin"));
-        Assert.Equal("conflict", result.Left.Code);
+        Assert.Equal("conflict", result.Left.Error.Code);
         Assert.Equal("name", profile.DisplayName);
         await publisher.DidNotReceive().EnqueueAsync(Arg.Any<IIntegrationEvent>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task ConflictReasonsRemainDistinctWithoutChangingLegacyErrors()
+    public async Task ConflictsExposeDistinctReasonsAndOriginalMessages()
     {
         var repository = Substitute.For<IProfileRepository>();
         var profile = UserProfile.Create("https://issuer.example", "subject", "name", [], DateTimeOffset.UtcNow);
@@ -75,13 +75,13 @@ public sealed class ProfileServiceTests
         var create = new CreateProfile(profile.Issuer, profile.Subject, "name", []);
         var change = new ChangeProfile("changed", [], 2);
 
-        var duplicate = await service.CreateWithReasonAsync(create, actor);
-        var stale = await service.ChangeWithReasonAsync(profile.Id, change, actor);
+        var duplicate = await service.CreateAsync(create, actor);
+        var stale = await service.ChangeAsync(profile.Id, change, actor);
 
         Assert.Equal("profile.already_exists", duplicate.Left.Reason);
         Assert.Equal("profile.version_conflict", stale.Left.Reason);
-        Assert.Equal((await service.CreateAsync(create, actor)).Left, duplicate.Left.Error);
-        Assert.Equal((await service.ChangeAsync(profile.Id, change, actor)).Left, stale.Left.Error);
+        Assert.Equal("A profile already exists for this external identity.", duplicate.Left.Error.Message);
+        Assert.Equal("Profile changed; reload its current version.", stale.Left.Error.Message);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public sealed class ProfileServiceTests
         var result = await service.ChangeAsync(Guid.NewGuid(), new("changed", [], 1), new("https://issuer.example", "admin"));
 
         Assert.True(result.IsLeft);
-        Assert.Equal("not_found", result.Left.Code);
+        Assert.Equal("not_found", result.Left.Error.Code);
         await publisher.DidNotReceive().EnqueueAsync(Arg.Any<IIntegrationEvent>(), Arg.Any<CancellationToken>());
     }
 
@@ -129,7 +129,7 @@ public sealed class ProfileServiceTests
         var result = await service.CreateAsync(new("", "subject", "name", []), new("https://issuer.example", "admin"));
 
         Assert.True(result.IsLeft);
-        Assert.Equal("validation", result.Left.Code);
+        Assert.Equal("validation", result.Left.Error.Code);
         repository.DidNotReceive().Add(Arg.Any<UserProfile>());
         await publisher.DidNotReceive().EnqueueAsync(Arg.Any<IIntegrationEvent>(), Arg.Any<CancellationToken>());
     }
@@ -148,7 +148,7 @@ public sealed class ProfileServiceTests
         Assert.Equal("SKU-1", created.Right.Sku);
         Assert.Equal(2, created.Right.Quantity);
         Assert.True(invalid.IsLeft);
-        Assert.Equal("validation", invalid.Left.Code);
+        Assert.Equal("validation", invalid.Left.Error.Code);
         repository.Received(1).Add(Arg.Any<Order>());
     }
 

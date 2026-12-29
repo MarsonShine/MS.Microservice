@@ -42,8 +42,8 @@ public sealed class ProfileMvcTestController(ProfileService service, ExternalIde
             User.FindFirst(identity.SubjectClaimType)?.Value ?? "");
         var result = await service.CreateAsync(request, actor, HttpContext.RequestAborted);
         return result.Match<IActionResult>(
-            error => new HttpResultActionResult(ApplicationErrorResults.ToProblem(
-                error.Code, error.Message, error.Details)),
+            failure => new HttpResultActionResult(ApplicationErrorResults.ToProblem(
+                failure.Error.Code, failure.Error.Message, failure.Error.Details)),
             profile => Created($"/api/v1/profiles/{profile.Id}", profile));
     }
 }

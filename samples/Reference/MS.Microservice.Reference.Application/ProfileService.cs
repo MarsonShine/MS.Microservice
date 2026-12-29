@@ -8,12 +8,8 @@ namespace MS.Microservice.Reference.Application;
 public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit,
     IIntegrationEventPublisher publisher, TimeProvider clock)
 {
-    public Task<Either<Error, ProfileView>> CreateAsync(CreateProfile request, AuditActor actor,
-        CancellationToken cancellationToken = default)
-        => CreateWithReasonAsync(request, actor, cancellationToken).MapLeft(failure => failure.Error);
-
     /// <summary>创建用户资料，失败时保留供调用方区分冲突原因的业务标识。</summary>
-    public async Task<Either<ReferenceError, ProfileView>> CreateWithReasonAsync(CreateProfile request, AuditActor actor,
+    public async Task<Either<ReferenceError, ProfileView>> CreateAsync(CreateProfile request, AuditActor actor,
         CancellationToken cancellationToken = default)
     {
         try
@@ -44,12 +40,8 @@ public sealed class ProfileService(IProfileRepository profiles, IUnitOfWork unit
         }
     }
 
-    public Task<Either<Error, ProfileView>> ChangeAsync(Guid id, ChangeProfile request, AuditActor actor,
-        CancellationToken cancellationToken = default)
-        => ChangeWithReasonAsync(id, request, actor, cancellationToken).MapLeft(failure => failure.Error);
-
     /// <summary>修改用户资料，失败时保留供调用方区分版本冲突等情况的业务标识。</summary>
-    public async Task<Either<ReferenceError, ProfileView>> ChangeWithReasonAsync(Guid id, ChangeProfile request, AuditActor actor,
+    public async Task<Either<ReferenceError, ProfileView>> ChangeAsync(Guid id, ChangeProfile request, AuditActor actor,
         CancellationToken cancellationToken = default)
     {
         if (request.ExpectedVersion < 1)

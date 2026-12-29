@@ -14,7 +14,7 @@ internal static class OrderEndpoints
         orders.MapPost("", async (CreateOrder request, OrderService service, HttpContext http,
             ExternalIdentityOptions identity, CancellationToken token) =>
         {
-            var result = await service.CreateWithReasonAsync(request, ReferenceActor.From(http.User, identity), token);
+            var result = await service.CreateAsync(request, ReferenceActor.From(http.User, identity), token);
             return result.Match<IResult>(
                 failure => LocalizedErrorResults.ToProblem<OrderResource>(http, failure.Error,
                     failure.Reason, failure.Arguments),
