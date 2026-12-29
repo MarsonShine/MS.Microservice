@@ -1,4 +1,8 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.IdentityModel.Tokens;
 using System.Text.Json;
 using MS.Microservice.Lab.Infrastructure.HealthChecks;
 using System.Net.Http.Headers;
@@ -146,10 +150,40 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         Assert.Equal(expected, (await _client.GetAsync("/unmarked")).StatusCode);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConflictingOrAmbiguousSubjectsDoNotAuthenticate(bool duplicateId)
+    {
+        var user = await SignInAsync();
+        var claims = new ClaimsIdentity();
+        claims.AddClaim(new Claim("id", user.Id.ToString()));
+        claims.AddClaim(new Claim("sub", (duplicateId ? user.Id : user.Id + 1).ToString()));
+        if (duplicateId)
+        {
+            claims.AddClaim(new Claim("id", (user.Id + 1).ToString()));
+        }
+
+        var handler = new JwtSecurityTokenHandler();
+        var token = handler.CreateEncodedJwt(new SecurityTokenDescriptor
+        {
+            Subject = claims,
+            Issuer = "http://localhost:5210",
+            Audience = "ms-lab",
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.ASCII.GetBytes(PreviousKey)),
+                SecurityAlgorithms.HmacSha256)
+        });
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+    }
+
     [Fact]
     public async Task FallbackProtectsUnmarkedRoutesAndLeavesLoginAndHealthAvailable()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/unmarked")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/v2/user/list")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/health/live")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/v1/account/login", new
         {
@@ -206,6 +240,38 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         user.Roles.Remove(user.Roles.Single(r => r.Id == actor.Roles.Single().Id));
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/v1/account/auth")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RoleRemovalRecordsAuthenticatedEditorOnlyWhenAllowed(bool allowed)
+    {
+        var actor = await SignInAsync(LabPermissions.UpdateUsers, allowed ? LabPermissions.AssignRoles : LabPermissions.ReadUsers);
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var target = new User("target", "unused", "v2", false, "", 31, 32, "old@example.org", "Original", "", "target");
+        target.AddRole(await db.Roles.SingleAsync());
+        db.Users.Add(target);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var response = await _client.PostAsJsonAsync("/api/v1/user/modify-functional", new
+        {
+            account = "target",
+            userName = "Updated",
+            passowrd = "",
+            telephone = "",
+            email = "",
+            roles = Array.Empty<int>()
+        });
+
+        Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
+        var saved = await db.Users.Include(user => user.Roles).SingleAsync(user => user.Account == "target");
+        Assert.Equal(31, saved.CreatorId);
+        Assert.Equal(allowed ? actor.Id : 32, saved.UpdaterId);
+        Assert.Equal(allowed ? "Updated" : "Original", saved.Name);
+        Assert.Equal(allowed ? 0 : 1, saved.Roles.Count);
     }
 
     [Theory]

@@ -246,7 +246,11 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                     });
                 services.AddAuthorization(option =>
                 {
-                    option.FallbackPolicy = option.DefaultPolicy;
+                    // 只保护已匹配的端点。未知路径交还路由处理，保留 404。
+                    option.FallbackPolicy = new AuthorizationPolicyBuilder()
+                        .RequireAssertion(context => context.Resource is HttpContext http && http.GetEndpoint() is null
+                            || context.User.Identity?.IsAuthenticated == true)
+                        .Build();
                     foreach (var permission in new[]
                     {
                         LabPermissions.CreateUsers, LabPermissions.ReadUsers, LabPermissions.UpdateUsers,

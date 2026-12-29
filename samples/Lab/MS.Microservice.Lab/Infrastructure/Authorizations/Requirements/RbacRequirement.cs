@@ -4,6 +4,7 @@ namespace MS.Microservice.Lab.Infrastructure.Authorizations.Requirements
 {
     public class RbacRequirement : IAuthorizationRequirement
     {
+        /// <summary>保留旧策略的签发者信息。可信来源由 JWT Bearer 在认证阶段校验。</summary>
         public string[] Issuers
         {
             get;

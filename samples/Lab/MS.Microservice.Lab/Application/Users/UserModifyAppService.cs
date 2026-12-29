@@ -26,11 +26,13 @@ namespace MS.Microservice.Lab.Application.Users
             CancellationToken cancellationToken)
             => await EitherExtensions.RightAsync<Error, UserModifyState>(new UserModifyState(request, currentUser, [], null))
                 .BindAsync(state => state.ValidateAsync(cancellationToken))
-                .BindAsync(state => EitherExtensions.TryAsync(() => _userDomainService.GetAllRolesAsync(cancellationToken), code: "user.roles")
-                    .Map(roles => state with { AvailableRoles = roles }))
                 .BindAsync(state => EitherExtensions.TryAsync(() => _userDomainService.FindAsync(state.Command.Account, cancellationToken), code: "user.modify.load")
                     .Map(existingUser => state with { ExistingUser = existingUser }))
                 .BindAsync(CheckWriteAccessAsync)
+                .BindAsync(state => state.Command.Roles.Count == 0
+                    ? EitherExtensions.RightAsync<Error, UserModifyState>(state)
+                    : EitherExtensions.TryAsync(() => _userDomainService.GetAllRolesAsync(cancellationToken), code: "user.roles")
+                        .Map(roles => state with { AvailableRoles = roles }))
                 .Bind(state => state.EnsureRolesExistEither())
                 .Bind(state => state.EnsureExistingUserEither())
                 .Bind(state => state.ToExecutionEither(_userPasswordService));

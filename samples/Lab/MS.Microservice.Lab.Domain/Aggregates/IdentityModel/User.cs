@@ -148,16 +148,10 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
 
         public void Delete() => _deletedAt = DateTime.UtcNow;
 
-        /// <summary>
-        /// 修改用户信息
-        /// </summary>
-        /// <param name="name"> 名称 空 不更新</param>
-        /// <param name="telephone">电话 空 不更新</param>
-        /// <param name="email">邮箱 空 不更新</param>
-        /// <param name="password">密码 空 不更新</param>
-        /// <param name="salt">密码盐 空 不更新</param>
-        internal void Update(string? name, string? telephone, string? email, string? password, string? salt)
+        /// <summary>记录本次修改人并更新非空资料。密码和盐必须同时提供。</summary>
+        internal void Update(string? name, string? telephone, string? email, string? password, string? salt, int updaterId)
         {
+            _updatorId = updaterId;
             if (name.IsNullOrEmpty() == false)
             {
                 _name = name;

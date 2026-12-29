@@ -57,6 +57,7 @@ public sealed class RoleAssignmentTests
     [InlineData(0, 1, false)]
     [InlineData(1, 0, false)]
     [InlineData(1, 2, false)]
+    [InlineData(1, 99, false)]
     [InlineData(1, 1, true)]
     [InlineData(0, 0, true)]
     [InlineData(1, 1, false, true)]
@@ -82,6 +83,7 @@ public sealed class RoleAssignmentTests
         Assert.Equal(allowed, result.IsRight);
         if (!allowed)
         {
+            await users.DidNotReceiveWithAnyArgs().GetAllRolesAsync(default);
             Assert.Equal("forbidden", message);
             Assert.Equal("forbidden", result.Left.Code);
         }

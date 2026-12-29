@@ -49,7 +49,9 @@ public sealed class UserTests
 
         typeof(User)
             .GetMethod("Update", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(user, ["New Name", null, "", "new-password", "new-salt"]);
+            .Invoke(user, ["New Name", null, "", "new-password", "new-salt", 7]);
+
+        user.UpdaterId.Should().Be(7);
 
         user.Name.Should().Be("New Name");
         user.Telephone.Should().Be("13800138000");

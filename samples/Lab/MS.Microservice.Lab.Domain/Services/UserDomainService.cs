@@ -138,7 +138,7 @@ namespace MS.Microservice.Domain.Services
             }
 
             var roles = _userRepository.ResolveExistingRoles(changes.Roles);
-            existing.Update(changes.Name, changes.Telephone, changes.Email, changes.Password, changes.Salt);
+            existing.Update(changes.Name, changes.Telephone, changes.Email, changes.Password, changes.Salt, changes.UpdaterId);
             var requested = roles.Select(role => role.Id).ToHashSet();
             existing.Roles.RemoveAll(role => !requested.Contains(role.Id));
             existing.AddRoles(roles);

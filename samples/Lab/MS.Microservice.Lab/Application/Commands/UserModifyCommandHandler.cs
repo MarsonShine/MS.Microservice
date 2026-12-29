@@ -42,6 +42,17 @@ namespace MS.Microservice.Lab.Application.Commands
                 return (false, result.ToString());
             }
 
+            var existingUser = await _userDomainService.FindAsync(request.Account, cancellationToken);
+            if (existingUser == null)
+            {
+                return (false, ExceptionConsts.UserNotExisted);
+            }
+
+            if (!await UserWriteAccess.CanModifyAsync(_currentUserResolver, currentUser.Id, existingUser, request))
+            {
+                return (false, UserWriteAccess.Forbidden.Code);
+            }
+
             List<Domain.Aggregates.IdentityModel.Role> roles = [];
             if (request.Roles.Count > 0)
             {
@@ -54,16 +65,6 @@ namespace MS.Microservice.Lab.Application.Commands
                         return (false, "错误的角色参数");
                     }
                 }
-            }
-            var existingUser = await _userDomainService.FindAsync(request.Account, cancellationToken);
-            if (existingUser == null)
-            {
-                return (false, ExceptionConsts.UserNotExisted);
-            }
-
-            if (!await UserWriteAccess.CanModifyAsync(_currentUserResolver, currentUser.Id, existingUser, request))
-            {
-                return (false, UserWriteAccess.Forbidden.Code);
             }
 
             var user = new Domain.Aggregates.IdentityModel.User(request.Account, string.Empty, string.Empty, false, request.Telephone, currentUser.Id, currentUser.Id, request.Email, request.UserName, "", "");

@@ -1,4 +1,5 @@
 using System.Net;
+using MS.Microservice.Domain.Consts;
 using System.Text.Json;
 
 namespace MS.Microservice.Lab.Tests.Tools;
@@ -41,7 +42,7 @@ public sealed class ToolDemoSwaggerTests
         {
             ["Http:ApiVersioning:Enabled"] = enabled.ToString()
         }, configureServices: services => services.AddAuthorization(options =>
-            options.AddPolicy("Manage", policy => policy.RequireAuthenticatedUser())));
+            options.AddPolicy(LabPermissions.ReadUsers, policy => policy.RequireAuthenticatedUser())));
         using var document = JsonDocument.Parse(await host.Client.GetStringAsync("/swagger/v1/swagger.json"));
         var paths = document.RootElement.GetProperty("paths").EnumerateObject()
             .Select(property => property.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
