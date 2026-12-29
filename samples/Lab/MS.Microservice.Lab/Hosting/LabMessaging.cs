@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MS.Microservice.Domain;
 using MS.Microservice.Lab.Application.Commands;
+using MS.Microservice.Lab.Application.Users;
 using MS.Microservice.Persistence.EFCore.DbContext;
 using MS.Microservice.Messaging;
 using MS.Microservice.Messaging.RabbitMQ;
@@ -16,8 +17,8 @@ public static class LabMessaging
 {
     internal static void Configure(WebApplicationBuilder builder)
     {
-        // 处理器的依赖由 Autofac 注册，等到命令执行时再从当前作用域解析。
-        builder.Services.AddScoped(provider => ActivatorUtilities.CreateInstance<UserModifyCommandHandler>(provider));
+        // Wolverine 发现处理器时还看不到 Autofac 注册的应用服务。
+        builder.Services.AddScoped(provider => new UserModifyCommandHandler(provider.GetRequiredService<IUserModifyAppService>()));
         Configure(builder, options =>
         {
             options.Discovery.IncludeAssembly(typeof(LabMessaging).Assembly);

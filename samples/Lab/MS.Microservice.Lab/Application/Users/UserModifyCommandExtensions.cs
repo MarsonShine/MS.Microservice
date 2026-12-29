@@ -32,6 +32,12 @@ namespace MS.Microservice.Lab.Application.Users
 
     public static class UserModifyCommandExtensions
     {
+        internal static bool RolesExist(UserModifyCommand command, IReadOnlyCollection<Role> roles)
+        {
+            var ids = roles.Select(role => role.Id).ToHashSet();
+            return command.Roles.All(role => ids.Contains(role.Id));
+        }
+
         extension(UserModifyState state)
         {
             public async Task<Either<Error, UserModifyState>> ValidateAsync(CancellationToken cancellationToken = default)
@@ -45,15 +51,9 @@ namespace MS.Microservice.Lab.Application.Users
 
             public Either<Error, UserModifyState> EnsureRolesExistEither()
             {
-                if (state.Command.Roles.Count == 0)
-                {
-                    return F.Right(state);
-                }
-
-                var roleIds = state.AvailableRoles.Select(role => role.Id).ToHashSet();
-                return state.Command.Roles.All(role => roleIds.Contains(role.Id))
+                return RolesExist(state.Command, state.AvailableRoles)
                     ? F.Right(state)
-                    : F.Left(Error.Validation("角色校验失败", ["传入的角色 Id 在系统中不存在。"]));
+                    : F.Left(UserRoleCatalogValidation.InvalidRoles());
             }
 
             public Either<Error, UserModifyReadyState> EnsureExistingUserEither()

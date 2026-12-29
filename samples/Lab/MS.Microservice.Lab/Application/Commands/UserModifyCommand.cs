@@ -16,8 +16,7 @@ namespace MS.Microservice.Lab.Application.Commands
             _password = passowrd;
             Telephone = telephone;
             Email = email;
-            Roles = roles ?? new List<RoleDto>();
-
+            Roles = roles;
         }
 
         /// <summary>
@@ -78,7 +77,7 @@ namespace MS.Microservice.Lab.Application.Commands
         }
 
         /// <summary>
-        /// 角色（必填，会根据前端出入值同步更新（增删同步））
+        /// 提交完整角色集合。空列表表示移除全部角色，省略或传入 null 会拒绝本次修改。
         /// </summary>
         [JsonInclude]
         public List<RoleDto> Roles

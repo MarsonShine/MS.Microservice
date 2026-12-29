@@ -11,45 +11,47 @@ namespace MS.Microservice.Lab.Application.Users
         CurrentUserResolver currentUserResolver,
         IUserPasswordService userPasswordService) : IUserModifyAppService
     {
-        private readonly IUserDomainService _userDomainService = userDomainService;
-        private readonly CurrentUserResolver _currentUserResolver = currentUserResolver;
-        private readonly IUserPasswordService _userPasswordService = userPasswordService;
-
         public async Task<Either<Error, bool>> ModifyAsync(UserModifyCommand request, CancellationToken cancellationToken = default)
-            => await _currentUserResolver.CurrentUserEitherAsync(cancellationToken)
-                .BindAsync(currentUser => BuildExecutionAsync(request, currentUser, cancellationToken))
-                .BindAsync(execution => PersistAsync(execution, cancellationToken));
-
-        private async Task<Either<Error, UserModifyExecution>> BuildExecutionAsync(
-            UserModifyCommand request,
-            CurrentUser currentUser,
-            CancellationToken cancellationToken)
-            => await EitherExtensions.RightAsync<Error, UserModifyState>(new UserModifyState(request, currentUser, [], null))
-                .BindAsync(state => state.ValidateAsync(cancellationToken))
-                .BindAsync(state => EitherExtensions.TryAsync(() => _userDomainService.FindAsync(state.Command.Account, cancellationToken), code: "user.modify.load")
-                    .Map(existingUser => state with { ExistingUser = existingUser }))
-                .BindAsync(state => CheckWriteAccessAsync(state, cancellationToken))
-                .BindAsync(state => state.Command.Roles.Count == 0
-                    ? EitherExtensions.RightAsync<Error, UserModifyState>(state)
-                    : EitherExtensions.TryAsync(() => _userDomainService.GetAllRolesAsync(cancellationToken), code: "user.roles")
-                        .Map(roles => state with { AvailableRoles = roles }))
-                .Bind(state => state.EnsureRolesExistEither())
-                .Bind(state => state.EnsureExistingUserEither())
-                .Bind(state => state.ToExecutionEither(_userPasswordService));
-
-        private async Task<Either<Error, UserModifyState>> CheckWriteAccessAsync(UserModifyState state, CancellationToken cancellationToken)
         {
-            if (state.ExistingUser is not null &&
-                !await UserWriteAccess.CanModifyAsync(_currentUserResolver, _userDomainService, state.CurrentUser.Id, state.ExistingUser, state.Command, cancellationToken))
+            var current = await currentUserResolver.CurrentUserEitherAsync(cancellationToken);
+            if (current.IsLeft)
+            {
+                return F.Left(current.Left);
+            }
+
+            var input = new UserModifyState(request, current.Right, [], null);
+            return await input.ValidateAsync(cancellationToken)
+                .BindAsync(state => EitherExtensions.TryAsync(async () => state with
+                {
+                    ExistingUser = await userDomainService.FindAsync(request.Account, cancellationToken)
+                }, code: "user.modify.load"))
+                .Bind(state => state.EnsureExistingUserEither())
+                .BindAsync(state => AuthorizeAndLoadRolesAsync(state, cancellationToken))
+                .Bind(state => state.ToExecutionEither(userPasswordService))
+                .BindAsync(execution => PersistAsync(execution, cancellationToken));
+        }
+
+        private async Task<Either<Error, UserModifyReadyState>> AuthorizeAndLoadRolesAsync(
+            UserModifyReadyState state, CancellationToken cancellationToken)
+        {
+            if (!await UserWriteAccess.CanModifyAsync(currentUserResolver, userDomainService,
+                state.CurrentUser.Id, state.ExistingUser, state.Command, cancellationToken))
             {
                 return F.Left(UserWriteAccess.Forbidden);
             }
 
-            return F.Right(state);
+            if (state.Command.Roles.Count == 0)
+            {
+                return F.Right(state);
+            }
+
+            return await EitherExtensions.TryAsync(() => userDomainService.GetAllRolesAsync(cancellationToken), code: "user.roles")
+                .Where(roles => UserModifyCommandExtensions.RolesExist(state.Command, roles), _ => UserRoleCatalogValidation.InvalidRoles())
+                .Map(roles => state with { AvailableRoles = roles });
         }
 
         private async Task<Either<Error, bool>> PersistAsync(UserModifyExecution execution, CancellationToken cancellationToken)
-            => await EitherExtensions.TryAsync(() => _userDomainService.UpdateLoadedUserAsync(execution.ExistingUser!, execution.User, cancellationToken), code: "user.modify.update")
+            => await EitherExtensions.TryAsync(() => userDomainService.UpdateLoadedUserAsync(execution.ExistingUser!, execution.User, cancellationToken), code: "user.modify.update")
                 .Where(
                     predicate: updated => updated,
                     leftFactory: _ => Error.Unexpected("用户修改失败", ["UpdateLoadedUserAsync returned false."]));

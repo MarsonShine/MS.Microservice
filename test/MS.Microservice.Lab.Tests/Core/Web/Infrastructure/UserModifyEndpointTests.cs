@@ -19,6 +19,7 @@ using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Events;
 using MS.Microservice.Domain.Identity.Token;
 using MS.Microservice.Lab.AutofacModules.Extensions;
+using MS.Microservice.Lab.Application.Commands;
 using MS.Microservice.Lab.Controller;
 using MS.Microservice.Lab.Hosting;
 using MS.Microservice.Lab.Infrastructure.Extensions;
@@ -29,8 +30,10 @@ namespace MS.Microservice.Core.Tests.Web.Infrastructure;
 
 public sealed class UserModifyEndpointTests
 {
-    [Fact]
-    public async Task WolverineReportsTheDecisionThatWasSavedForTheCurrentUser()
+    [Theory]
+    [InlineData("modify")]
+    [InlineData("modify-functional")]
+    public async Task BothEndpointsApplyTheSameRulesAndSaveTheAuthenticatedEditor(string route)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -72,22 +75,25 @@ public sealed class UserModifyEndpointTests
         var token = await scope.ServiceProvider.GetRequiredService<ITokenGenerator>().Generate(editor);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        async Task<HttpStatusCode> ModifyAsync(string account, string email = "")
+        var path = $"/api/v1/user/{route}";
+        async Task<HttpStatusCode> ModifyAsync(string account, string email = "", int? roleId = null)
         {
-            using var response = await client.PostAsJsonAsync("/api/v1/user/modify", new
+            using var response = await client.PostAsJsonAsync(path, new
             {
                 account,
                 userName = "After",
                 passowrd = "",
                 telephone = "",
                 email,
-                roles = Array.Empty<int>()
+                roles = roleId is null ? Array.Empty<object>() : [new RoleDto { Id = roleId.Value }]
             });
             return response.StatusCode;
         }
 
         Assert.Equal(HttpStatusCode.BadRequest, await ModifyAsync("target", "invalid"));
         Assert.Equal(HttpStatusCode.NotFound, await ModifyAsync("missing"));
+        Assert.Equal(HttpStatusCode.NotFound, await ModifyAsync("missing", roleId: int.MaxValue));
+        Assert.Equal(HttpStatusCode.Forbidden, await ModifyAsync("target", roleId: int.MaxValue));
         Assert.Equal(HttpStatusCode.Forbidden, await ModifyAsync("target"));
         var before = await db.Users.AsNoTracking().Include(u => u.Roles).SingleAsync(u => u.Id == target.Id);
         Assert.Single(before.Roles);
@@ -96,6 +102,24 @@ public sealed class UserModifyEndpointTests
 
         role.AddAction("assign", LabPermissions.AssignRoles);
         await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, await ModifyAsync("target", roleId: int.MaxValue));
+        var incomplete = new Dictionary<string, object?>
+        {
+            ["account"] = "target",
+            ["userName"] = "After",
+            ["passowrd"] = "",
+            ["telephone"] = "",
+            ["email"] = ""
+        };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, incomplete)).StatusCode);
+        incomplete["roles"] = null;
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, incomplete)).StatusCode);
+        incomplete["roles"] = new object?[] { null };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, incomplete)).StatusCode);
+
+        var unchanged = await db.Users.AsNoTracking().Include(u => u.Roles).SingleAsync(u => u.Id == target.Id);
+        Assert.Single(unchanged.Roles);
+        Assert.Equal("Before", unchanged.Name);
         Assert.Equal(HttpStatusCode.OK, await ModifyAsync("target"));
         var after = await db.Users.AsNoTracking().Include(u => u.Roles).SingleAsync(u => u.Id == target.Id);
         Assert.Empty(after.Roles);

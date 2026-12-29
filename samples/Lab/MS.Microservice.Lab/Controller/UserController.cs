@@ -40,9 +40,7 @@ namespace MS.Microservice.Lab.Controller
         public async Task<IActionResult> CreateUser([FromBody] UserCreatedCommand request)
         {
             var result = await _userCreateAppService.CreateAsync(request, HttpContext.RequestAborted);
-            return result.Match<IActionResult>(
-                left: error => error == UserWriteAccess.Forbidden ? Forbid() : this.ToProblem(error),
-                right: success => Ok(new ResultDto<bool>(success, true, "", 200)));
+            return result.Match<IActionResult>(WriteError, WriteSuccess);
         }
 
 
@@ -88,21 +86,10 @@ namespace MS.Microservice.Lab.Controller
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.NotFound)]
         public async Task<IActionResult> Modify([FromBody] UserModifyCommand request)
         {
-            var (success, message) = await _messageBus.InvokeAsync<UserModifyResult>(request, HttpContext.RequestAborted);
-            if (!success)
-            {
-                if (message == UserWriteAccess.Forbidden.Code)
-                {
-                    return Forbid();
-                }
-
-                var error = string.Equals(message, ExceptionConsts.UserNotExisted, StringComparison.Ordinal)
-                    ? Error.NotFound(message!)
-                    : Error.Validation(message ?? "用户修改失败。");
-                return this.ToProblem(error);
-            }
-
-            return Ok(new ResultDto<bool>(true, true, string.Empty, 200));
+            var result = await _messageBus.InvokeAsync<UserModifyResult>(request, HttpContext.RequestAborted);
+            return result.Success
+                ? WriteSuccess(true)
+                : WriteError(result.Failure ?? Error.Unexpected("用户修改失败。"));
         }
 
         /// <summary>
@@ -118,9 +105,13 @@ namespace MS.Microservice.Lab.Controller
         public async Task<IActionResult> ModifyFunctional([FromBody] UserModifyCommand request)
         {
             var result = await _userModifyAppService.ModifyAsync(request, HttpContext.RequestAborted);
-            return result.Match<IActionResult>(
-                left: error => error == UserWriteAccess.Forbidden ? Forbid() : this.ToProblem(error),
-                right: success => Ok(new ResultDto<bool>(success, true, "", 200)));
+            return result.Match<IActionResult>(WriteError, WriteSuccess);
         }
+
+        private IActionResult WriteSuccess(bool success)
+            => Ok(new ResultDto<bool>(success, true, "", 200));
+
+        private IActionResult WriteError(Error error)
+            => error == UserWriteAccess.Forbidden ? Forbid() : this.ToProblem(error);
     }
 }
