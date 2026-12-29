@@ -1299,6 +1299,35 @@ public sealed class ReferenceHostTests
         _ = failures.Received(1).ListAsync(1000, Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData("en-US", "A profile already exists for this external identity.", "Profile changed; reload its current version.")]
+    [InlineData("zh-CN", "该登录身份已关联用户资料。", "用户资料已变更，请刷新后重试。")]
+    public async Task ProfileConflictsKeepContractAndExplainDifferentCauses(string language, string duplicate, string stale)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Authenticate("profiles.manage");
+        fixture.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
+        var request = new CreateProfile("https://issuer.example", "localized", "first", []);
+        using var created = await fixture.Client.PostAsJsonAsync("/api/v1/profiles", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var repeated = await fixture.Client.PostAsJsonAsync("/api/v1/profiles", request);
+        using var changed = await fixture.Client.PatchAsJsonAsync(created.Headers.Location, new ChangeProfile("next", [], 2));
+
+        await AssertLocalizedProblemAsync(repeated, HttpStatusCode.Conflict, "conflict", duplicate);
+        await AssertLocalizedProblemAsync(changed, HttpStatusCode.Conflict, "conflict", stale);
+    }
+
+    private static async Task AssertLocalizedProblemAsync(HttpResponseMessage response, HttpStatusCode status,
+        string code, string title)
+    {
+        Assert.Equal(status, response.StatusCode);
+        await AssertProblemCodeAsync(response, code);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(title, body.RootElement.GetProperty("title").GetString());
+        Assert.False(body.RootElement.TryGetProperty("reason", out _));
+    }
+
     [Fact]
     public async Task DomainValidationStillMapsToPublicProblemDetails()
     {

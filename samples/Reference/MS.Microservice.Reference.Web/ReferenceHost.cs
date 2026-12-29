@@ -6,7 +6,10 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Localization;
 using MS.Microservice.AspNetCore;
+using MS.Microservice.Localization.AspNetCore;
+using MS.Microservice.Reference.Web.Localization.Profiles;
 using MS.Microservice.Infrastructure.Telemetry.Microsoft.Extensions.DependencyInjection;
 using MS.Microservice.Logging.AspNetCore;
 using MS.Microservice.Idempotency.EFCore;
@@ -76,6 +79,7 @@ public static class ReferenceHost
         }
         builder.Services.AddExceptionHandler<ReferenceConflictHandler>();
         var identity = builder.Configuration.GetSection("Authentication").Get<ExternalIdentityOptions>() ?? new();
+        builder.Services.AddPlatformLocalization();
         builder.Services.AddPlatformHttp(builder.Configuration)
             .AddExternalJwtIdentity(identity, builder.Environment)
             .AddReferenceAuthorization(identity);
@@ -138,6 +142,7 @@ public static class ReferenceHost
         var rateLimiting = Enabled(app.Configuration, "Http:RateLimiting:Enabled");
         var requestTimeouts = Enabled(app.Configuration, "Http:RequestTimeouts:Enabled");
         app.UseMsRequestLogging();
+        app.UsePlatformLocalization();
         app.UsePlatformHttp();
         if (requestTimeouts)
         {
@@ -231,7 +236,7 @@ public static class ReferenceHost
 
 internal sealed record ReferenceIdempotencyOptions(bool Enabled);
 
-internal sealed class ReferenceConflictHandler(IProblemDetailsService problems) : IExceptionHandler
+internal sealed class ReferenceConflictHandler(IProblemDetailsService problems, IStringLocalizer<ProfileResource> resources) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
@@ -245,7 +250,7 @@ internal sealed class ReferenceConflictHandler(IProblemDetailsService problems) 
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = context,
-            ProblemDetails = new() { Status = 409, Title = "The record changed or the external identity already exists." }
+            ProblemDetails = new() { Status = 409, Title = resources[ProfileResource.WriteConflict].Value }
         });
     }
 }

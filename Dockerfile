@@ -20,6 +20,8 @@ COPY MS.Microservice.Messaging/src/MS.Microservice.Messaging.RabbitMQ/MS.Microse
 COPY MS.Microservice.Messaging/src/MS.Microservice.Messaging.SelfManaged.EFCore/MS.Microservice.Messaging.SelfManaged.EFCore.csproj MS.Microservice.Messaging/src/MS.Microservice.Messaging.SelfManaged.EFCore/
 COPY MS.Microservice.Messaging/src/MS.Microservice.Messaging.Wolverine/MS.Microservice.Messaging.Wolverine.csproj MS.Microservice.Messaging/src/MS.Microservice.Messaging.Wolverine/
 COPY src/MS.Microservice.Observability/MS.Microservice.Observability.csproj src/MS.Microservice.Observability/
+COPY MS.Microservice.Localization/src/MS.Microservice.Localization/MS.Microservice.Localization.csproj MS.Microservice.Localization/src/MS.Microservice.Localization/
+COPY MS.Microservice.Localization/src/MS.Microservice.Localization.AspNetCore/MS.Microservice.Localization.AspNetCore.csproj MS.Microservice.Localization/src/MS.Microservice.Localization.AspNetCore/
 RUN dotnet restore samples/Reference/MS.Microservice.Reference.Web/MS.Microservice.Reference.Web.csproj
 COPY . .
 RUN dotnet publish samples/Reference/MS.Microservice.Reference.Web/MS.Microservice.Reference.Web.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false

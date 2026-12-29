@@ -10,5 +10,6 @@
     <ProjectReference Include="../../../MS.Microservice.AspNetCore/src/MS.Microservice.AspNetCore/MS.Microservice.AspNetCore.csproj" />
     <ProjectReference Include="../../../src/MS.Microservice.Observability/MS.Microservice.Observability.csproj" />
     <ProjectReference Include="../../../MS.Microservice.Logging/src/MS.Microservice.Logging.AspNetCore/MS.Microservice.Logging.AspNetCore.csproj" />
+    <ProjectReference Include="../../../MS.Microservice.Localization/src/MS.Microservice.Localization.AspNetCore/MS.Microservice.Localization.AspNetCore.csproj" />
   </ItemGroup>
 </Project>
