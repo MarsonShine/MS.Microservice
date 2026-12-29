@@ -17,6 +17,12 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
         decimal TotalAmount,
         int Version)
     {
+        /// <summary>记录创建订单的本地账号。旧事件和旧快照没有归属，只有订单管理员可访问。</summary>
+        public int? OwnerId
+        {
+            get; init;
+        }
+
         public static OrderState Initial => new(
             false,
             false,

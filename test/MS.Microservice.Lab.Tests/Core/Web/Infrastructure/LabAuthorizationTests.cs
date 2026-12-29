@@ -15,6 +15,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using MS.Microservice.Domain.Aggregates.OrderAggregate;
+using MS.Microservice.Domain.EventSourcing;
+using MS.Microservice.Infrastructure.EventSourcing;
+using MS.Microservice.Infrastructure.EventSourcing.Orders;
+using MS.Microservice.Lab.Application.Orders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -47,6 +54,7 @@ namespace MS.Microservice.Core.Tests.Web.Infrastructure;
 public sealed class LabAuthorizationTests : IAsyncLifetime
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _events = new("Data Source=:memory:");
     private readonly WebApplication _app;
     private HttpClient _client = null!;
     private const string PreviousKey = "previous-lab-key-only-for-local-tests";
@@ -76,6 +84,13 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         services.AddCustomConfiguration(builder.Configuration);
         services.AddCustomAuthentication(builder.Configuration);
         services.AddDbContext<ActivationDbContext>(options => options.UseSqlite(_connection));
+        services.AddPostgresEventSourcing("Host=localhost;Database=unused");
+        services.RemoveAll<IDbContextOptionsConfiguration<EventStoreDbContext>>();
+        services.ConfigureDbContext<EventStoreDbContext>(options => options.UseSqlite(_events));
+        services.AddScoped(provider => new OrderCommandService(provider.GetRequiredService<IEventStore>(),
+            provider.GetRequiredService<ISnapshotStore>(), snapshotFrequency: 1));
+        services.AddScoped<IOrderWorkflowAppService, OrderWorkflowAppService>();
+        services.AddScoped<IOrderQueryAppService, OrderQueryAppService>();
         services.AddScoped<IDomainEventDispatcher, NoOpDomainEventDispatcher>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserDomainService, UserDomainService>();
@@ -114,6 +129,7 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
     {
         _client?.Dispose();
         await _app.DisposeAsync();
+        await _events.DisposeAsync();
         await _connection.DisposeAsync();
     }
 
@@ -186,6 +202,82 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         Assert.NotEqual("editor-only", (await _client.GetFromJsonAsync<CacheDemoResult>(cache))!.Value);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(tenant)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OrderAccessUsesTheCreatorAcrossSnapshotsAndRestrictsLegacyOrders()
+    {
+        var id = Guid.NewGuid();
+        var path = $"/api/v1/orders/{id}";
+        var request = new
+        {
+            customerId = "2",
+            currency = "CNY",
+            ownerId = 2
+        };
+        await using var scope = _app.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        await _events.OpenAsync();
+        await services.GetRequiredService<EventStoreDbContext>().Database.EnsureCreatedAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsJsonAsync($"{path}/create", request)).StatusCode);
+        var owner = await SignInAsync("orders.create");
+        var ownerToken = _client.DefaultRequestHeaders.Authorization;
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync($"{path}/create", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync(path)).StatusCode);
+        var store = services.GetRequiredService<IEventStore>();
+        var stream = OrderAggregate.GetStreamId(id);
+        var created = Assert.Single(await store.LoadStreamAsync<OrderEvent>(stream));
+        Assert.Equal(owner.Id.ToString(), created.Metadata.UserId);
+
+        var db = services.GetRequiredService<ActivationDbContext>();
+        var reader = new User("reader", "", "", false, "", 0, 0, "", "Editor", "reader", "");
+        var manager = new User("manager", "", "", false, "", 0, 0, "", "Manager", "manager", "");
+        var role = new Role("manager", "Manager");
+        role.AddAction("orders", "orders.manage");
+        manager.AddRole(role);
+        db.Users.AddRange(reader, manager);
+        await db.SaveChangesAsync();
+        var issuer = services.GetRequiredService<ITokenGenerator>();
+        _client.DefaultRequestHeaders.Authorization = new("Bearer", await issuer.Generate(reader));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsJsonAsync($"{path}/create", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(path)).StatusCode);
+        var item = new
+        {
+            productId = "p",
+            unitPrice = 1,
+            quantity = 1
+        };
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync($"{path}/items/add", item)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync($"{path}/items/remove", item)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsync($"{path}/confirm", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync($"{path}/cancel", new
+        {
+            reason = "test"
+        })).StatusCode);
+        Assert.Single(await store.LoadStreamAsync<OrderEvent>(stream));
+
+        _client.DefaultRequestHeaders.Authorization = ownerToken;
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync($"{path}/items/add", item)).StatusCode);
+        Assert.Equal(2, (await store.LoadStreamAsync<OrderEvent>(stream)).Count);
+        var legacy = Guid.NewGuid();
+        var legacyPath = $"/api/v1/orders/{legacy}";
+        await store.AppendToStreamAsync<OrderEvent>(OrderAggregate.GetStreamId(legacy), OrderAggregate.StreamType, 0,
+            [new OrderCreated(legacy, owner.Id.ToString(), "CNY")], _ => new EventMetadata(UserId: owner.Id.ToString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(legacyPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PostAsJsonAsync($"{legacyPath}/items/add", item)).StatusCode);
+
+        _client.DefaultRequestHeaders.Authorization = new("Bearer", await issuer.Generate(manager));
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync(legacyPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"{path}/confirm", null)).StatusCode);
+        var history = await store.LoadStreamAsync<OrderEvent>(stream);
+        Assert.IsType<OrderConfirmed>(history[^1].Data);
+        Assert.Equal(manager.Id.ToString(), history[^1].Metadata.UserId);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await _client.PostAsJsonAsync($"/api/v1/orders/{Guid.NewGuid()}/create", request)).StatusCode);
+
+        manager.Roles.Clear();
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(path)).StatusCode);
     }
 
     [Theory]

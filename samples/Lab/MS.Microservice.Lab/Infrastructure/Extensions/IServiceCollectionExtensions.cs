@@ -254,7 +254,8 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                     foreach (var permission in new[]
                     {
                         LabPermissions.CreateUsers, LabPermissions.ReadUsers, LabPermissions.UpdateUsers,
-                        LabPermissions.ReadRoles, LabPermissions.AssignRoles, LabPermissions.ResetPassword, LabPermissions.ReadPermissions
+                        LabPermissions.ReadRoles, LabPermissions.AssignRoles, LabPermissions.ResetPassword, LabPermissions.ReadPermissions,
+                        LabPermissions.CreateOrders, LabPermissions.ManageOrders
                     })
                     {
                         option.AddPolicy(permission, policy => policy.RequireAuthenticatedUser()

@@ -1,7 +1,9 @@
+using System.Globalization;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Domain.Aggregates.OrderAggregate;
 using MS.Microservice.Domain.EventSourcing;
 using MS.Microservice.Infrastructure.EventSourcing.Orders;
+using MS.Microservice.Lab.Application.Identity;
 using MS.Microservice.Lab.Application.Models.Orders;
 using static MS.Microservice.Core.Functional.F;
 
@@ -15,7 +17,6 @@ namespace MS.Microservice.Lab.Application.Orders
     {
         private readonly OrderCommandService _orderCommandService;
         private readonly OrderReadModelProjector _orderReadModelProjector;
-        private readonly IEventStore _eventStore;
         private readonly IHttpContextAccessor _httpContextAccessor;
 
         public OrderWorkflowAppService(
@@ -26,7 +27,6 @@ namespace MS.Microservice.Lab.Application.Orders
         {
             _orderCommandService = orderCommandService;
             _orderReadModelProjector = orderReadModelProjector;
-            _eventStore = eventStore;
             _httpContextAccessor = httpContextAccessor;
         }
 
@@ -47,8 +47,28 @@ namespace MS.Microservice.Lab.Application.Orders
 
         private async Task<Either<Error, OrderCommandResult>> ExecuteAsync(OrderCommand command, CancellationToken cancellationToken)
         {
-            var metadata = BuildMetadata();
-            var appendResult = await _orderCommandService.HandleAsync(command, metadata, cancellationToken);
+            var context = _httpContextAccessor.HttpContext;
+            if (context is null || !LabClaims.TryGetUserId(context.User, out var actorId))
+            {
+                return Left(Error.Unauthorized("当前请求缺少有效的用户身份。"));
+            }
+
+            if (command is CreateOrder create)
+            {
+                command = create with
+                {
+                    OwnerId = actorId
+                };
+            }
+
+            var metadata = new EventMetadata(
+                CorrelationId: context.TraceIdentifier,
+                UserId: actorId.ToString(CultureInfo.InvariantCulture),
+                TraceId: System.Diagnostics.Activity.Current?.TraceId.ToString());
+            var appendResult = await _orderCommandService.ExecuteAsync(command, metadata,
+                state => state.Exists
+                    ? OrderAccess.CanUseAsync(context, state.OwnerId)
+                    : Task.FromResult(command is CreateOrder), cancellationToken);
             if (appendResult.IsLeft)
             {
                 return Left(appendResult.Left);
@@ -57,26 +77,16 @@ namespace MS.Microservice.Lab.Application.Orders
             await _orderReadModelProjector.ProjectAsync(cancellationToken);
 
             var streamId = OrderAggregate.GetStreamId(command.OrderId);
-            var history = await _eventStore.LoadStreamAsync<OrderEvent>(streamId, cancellationToken: cancellationToken);
-            var state = OrderAggregate.Fold(history.Select(x => x.Data));
+            var (state, events) = appendResult.Right;
 
             return Right<OrderCommandResult>(new OrderCommandResult(
                 command.OrderId,
                 streamId,
-                state.Version - appendResult.Right.Count,
+                state.Version - events.Count,
                 state.Version,
-                appendResult.Right.Select(x => x.GetType().Name).ToArray(),
+                events.Select(x => x.GetType().Name).ToArray(),
                 state.TotalAmount,
                 ToStatus(state)));
-        }
-
-        private EventMetadata BuildMetadata()
-        {
-            var httpContext = _httpContextAccessor.HttpContext;
-            return new EventMetadata(
-                CorrelationId: httpContext?.TraceIdentifier,
-                UserId: httpContext?.User?.Identity?.Name,
-                TraceId: System.Diagnostics.Activity.Current?.TraceId.ToString());
         }
 
         private static string ToStatus(OrderState state)

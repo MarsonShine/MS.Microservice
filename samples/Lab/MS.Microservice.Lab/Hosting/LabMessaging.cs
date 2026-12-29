@@ -105,7 +105,7 @@ public static class LabMessaging
                 title: failure.Error.Message), profile => Results.Created($"/lab/messaging/profiles/{profile.Id}", profile));
         });
         lesson.MapGet("/audit", async (IProfileAuditRepository repository, Guid? profileId, CancellationToken token) =>
-            Results.Ok(await repository.ListAsync(profileId, 50, token)));
+            Results.Ok(await repository.ListAsync(profileId, 50, token))).RequireAuthorization("LabMessagingOperations");
         lesson.MapGet("/failures", async (IFailedMessageOperations failures, CancellationToken token) =>
             Results.Ok(await failures.ListAsync(100, token))).RequireAuthorization("LabMessagingOperations");
         if (app.Services.GetService<MessagingProviderRegistration>()?.Name == "SelfManaged")

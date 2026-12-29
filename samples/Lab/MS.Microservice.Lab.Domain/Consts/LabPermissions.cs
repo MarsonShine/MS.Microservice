@@ -2,6 +2,8 @@ namespace MS.Microservice.Domain.Consts;
 
 public static class LabPermissions
 {
+    public const string CreateOrders = "orders.create";
+    public const string ManageOrders = "orders.manage";
     public const string MessagingOperations = "lab/messaging/operations";
     public const string ReadPermissions = "account.permissions.read";
     public const string ReadUsers = "users.read";
@@ -26,6 +28,8 @@ public static class LabPermissions
         [ReadRoles] = ReadRoles,
         [ResetPassword] = ResetPassword,
         [AssignRoles] = AssignRoles,
+        [CreateOrders] = CreateOrders,
+        [ManageOrders] = ManageOrders,
         [MessagingOperations] = MessagingOperations
     };
 

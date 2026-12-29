@@ -33,7 +33,11 @@ Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS
 | 修改用户，两种写法共用 | `users.update` |
 | 建号时分配角色，或修改时新增、替换、清空角色 | 额外要求 `users.roles.assign` |
 | 重置其他用户密码 | 额外要求 `users.password.reset` |
-| 消息运维 | `lab/messaging/operations` |
+| 创建事件溯源订单 | `orders.create` |
+| 查看、修改他人或旧版无归属的订单 | `orders.manage` |
+| 消息审计与运维 | `lab/messaging/operations` |
+
+订单创建事件和快照记录创建者的本地账号 ID。创建者可以查看和修改自己的订单。客户编号、请求中的归属字段和旧版事件中的昵称都不授予访问权。其他账号访问时，除非有跨账号管理权限，否则返回 404。两个订单权限独立授予，默认示例账号不会自动获得。
 
 角色列表按完整集合提交。只改资料时也应传回原角色，空列表会移除全部角色。不能从 Web 修改自己的角色。拥有分配角色或重置密码权限的角色受保护，不能通过 Web 授予或移除，也不能修改持有者的资料或重置其密码。持有者可修改自己的资料和密码，须保留原角色。管理员授权由受控的数据库管理流程处理。普通账号和消息运维账号不会自动获得用户管理权。
 
@@ -66,8 +70,7 @@ The local account/password login is for this laboratory. Password request Base64
 可靠消息实验通过 LabMessaging:Enabled=true 显式启用，使用
 ConnectionStrings:LabMessagingDatabase 和 Messaging 配置；默认 SelfManaged，也可选择 Wolverine。
 使用 Reference.DatabaseMigrator 显式初始化此独立数据库（将 ReferenceDatabase 环境变量指向实验库）。
-实验入口为 POST /lab/messaging/profiles、GET /lab/messaging/audit，要求 Lab 身份；
-失败查询与重放额外要求 LabMessagingOperations 权限（角色动作路径 lab/messaging/operations）。业务服务和处理器直接复用 Reference 类库，两个 Host 互不引用。
+登录 Lab 后可调用 `POST /lab/messaging/profiles`。读取 `GET /lab/messaging/audit`、查询消息状态和失败记录、重放消息都要求 `LabMessagingOperations` 策略（权限码 `lab/messaging/operations`）。业务服务和处理器直接复用 Reference 类库，两个 Host 互不引用。
 
 旧 Activation 数据库、Inbox/Outbox 表及迁移历史保留。旧练习保存不再自动产生消息，
 旧待发送和死信数据不会自动迁移或派发；需要处置时先备份并人工核对。

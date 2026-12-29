@@ -13,8 +13,16 @@ namespace MS.Microservice.Lab.Application.Orders
         private readonly IEventStore _eventStore;
         private readonly EventStoreDbContext _eventStoreDbContext;
 
+        private readonly IHttpContextAccessor _context;
+
         public OrderQueryAppService(IEventStore eventStore, EventStoreDbContext eventStoreDbContext)
+            : this(eventStore, eventStoreDbContext, new HttpContextAccessor())
         {
+        }
+
+        public OrderQueryAppService(IEventStore eventStore, EventStoreDbContext eventStoreDbContext, IHttpContextAccessor context)
+        {
+            _context = context;
             _eventStore = eventStore;
             _eventStoreDbContext = eventStoreDbContext;
         }
@@ -29,6 +37,11 @@ namespace MS.Microservice.Lab.Application.Orders
             }
 
             var state = OrderAggregate.Fold(events.Select(x => x.Data));
+            if (!await OrderAccess.CanUseAsync(_context.HttpContext, state.OwnerId))
+            {
+                return null;
+            }
+
             var readModel = await _eventStoreDbContext.OrderReadModels
                 .AsNoTracking()
                 .SingleOrDefaultAsync(x => x.OrderId == orderId.ToString("D"), cancellationToken);

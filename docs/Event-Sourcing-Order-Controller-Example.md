@@ -36,6 +36,8 @@
 
 `OrdersController` 提供了 6 个接口：
 
+请求需携带 Lab Bearer 令牌。创建订单需要 `orders.create`。新订单归创建者本人，其他账号或旧版无归属订单需由拥有 `orders.manage` 的账号访问。无权查看或修改订单时返回 404。客户编号不参与授权。
+
 - `POST /api/v1/orders/{orderId}/create`
 - `POST /api/v1/orders/{orderId}/items/add`
 - `POST /api/v1/orders/{orderId}/items/remove`
@@ -276,14 +278,15 @@ flowchart TD
 
 - 把请求转成 `AddOrderItem`
 - 组装 `EventMetadata`
-- 调用 `OrderCommandService.HandleAsync`
+- 调用 `OrderCommandService.ExecuteAsync`
 
 ### Step 3：Command Service
-`OrderCommandService.HandleAsync`：
+`OrderCommandService.ExecuteAsync`：
 
 - 从 `ISnapshotStore` 读取快照
 - 从 `IEventStore` 读取增量历史事件
 - `Fold` 出当前 `OrderState`
+- 用恢复后的归属和当前账号检查访问权限
 - 调 `OrderAggregate.Decide`
 - 把新事件追加到 PostgreSQL
 - 满足条件时写快照
@@ -296,7 +299,7 @@ flowchart TD
 - 更新 `projection_checkpoint`
 
 ### Step 5：返回给客户端
-应用层再读取一次当前状态，返回：
+应用层直接使用本次追加后的订单状态，返回以下信息。
 
 - 当前版本
 - 本次追加的事件类型

@@ -44,6 +44,12 @@ public sealed class LabMessagingStatusEndpointTests
         }
 
         using var client = app.GetTestClient();
+        const string audit = "/lab/messaging/audit";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(audit)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsAsync(client, audit, "reader")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsAsync(client, $"{audit}?profileId={Guid.NewGuid()}", "reader")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsAsync(client, audit, "operator")).StatusCode);
+
         var path = $"/lab/messaging/messages/{messageId}";
         using var anonymous = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);

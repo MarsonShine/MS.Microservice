@@ -29,6 +29,17 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Orders
             EventMetadata? metadata = null,
             CancellationToken cancellationToken = default)
         {
+            var result = await ExecuteAsync(command, metadata, static _ => Task.FromResult(true), cancellationToken);
+            return result.Map(execution => execution.Events);
+        }
+
+        /// <summary>恢复订单状态并检查访问权限。拒绝时返回未找到，成功时返回本次追加的事件和追加后的状态。</summary>
+        public async Task<Either<Error, (OrderState State, IReadOnlyList<OrderEvent> Events)>> ExecuteAsync(
+            OrderCommand command,
+            EventMetadata? metadata,
+            Func<OrderState, Task<bool>> canAccess,
+            CancellationToken cancellationToken = default)
+        {
             var streamId = OrderAggregate.GetStreamId(command.OrderId);
             var snapshot = await _snapshotStore.GetLatestAsync<OrderState>(streamId, cancellationToken);
             var history = await _eventStore.LoadStreamAsync<OrderEvent>(
@@ -37,6 +48,11 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Orders
                 cancellationToken);
 
             var state = OrderAggregate.Fold(history.Select(x => x.Data), snapshot?.State);
+            if (!await canAccess(state))
+            {
+                return Left(Error.NotFound("订单不存在。"));
+            }
+
             var decision = OrderAggregate.Decide(state, command);
             if (decision.IsLeft)
             {
@@ -64,7 +80,7 @@ namespace MS.Microservice.Infrastructure.EventSourcing.Orders
                     cancellationToken);
             }
 
-            return Right<IReadOnlyList<OrderEvent>>(decision.Right);
+            return Right((nextState, decision.Right));
         }
 
         private bool ShouldCreateSnapshot(int version)

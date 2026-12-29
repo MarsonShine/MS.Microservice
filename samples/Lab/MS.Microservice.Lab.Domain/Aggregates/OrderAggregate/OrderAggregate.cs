@@ -58,7 +58,7 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
 
             return details.Count > 0
                 ? Left(Error.Validation("创建订单命令不合法。", details))
-                : Right<IReadOnlyList<OrderEvent>>([new OrderCreated(command.OrderId, command.CustomerId, command.Currency)]);
+                : Right<IReadOnlyList<OrderEvent>>([new OrderCreated(command.OrderId, command.CustomerId, command.Currency) { OwnerId = command.OwnerId }]);
         }
 
         private static Either<Error, IReadOnlyList<OrderEvent>> DecideAddItem(OrderState state, AddOrderItem command)
@@ -170,6 +170,7 @@ namespace MS.Microservice.Domain.Aggregates.OrderAggregate
             public OrderState Apply(OrderState state, OrderCreated created) => state with
             {
                 Exists = true,
+                OwnerId = created.OwnerId,
                 CustomerId = created.CustomerId,
                 Currency = created.Currency,
                 IsConfirmed = false,
