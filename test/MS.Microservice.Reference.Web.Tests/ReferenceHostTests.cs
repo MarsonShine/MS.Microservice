@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -1421,6 +1423,34 @@ public sealed class ReferenceHostTests
         await AssertLocalizedProblemAsync(role, HttpStatusCode.BadRequest, "validation", "用户资料中包含未知的业务角色。");
         await AssertLocalizedProblemAsync(version, HttpStatusCode.BadRequest, "validation", "预期版本号必须大于 0。");
         await AssertLocalizedProblemAsync(missing, HttpStatusCode.NotFound, "not_found", "未找到用户资料。");
+    }
+
+    [Theory]
+    [InlineData("en-US", "zh-CN")]
+    [InlineData("zh-CN", "en-US")]
+    public async Task DisabledLocalizationPreservesHostDefaults(string host, string requested)
+    {
+        await using var fixture = await Fixture.CreateAsync(httpIdempotencyEnabled: true, disabledHostCulture: host);
+        fixture.Authenticate("profiles.manage");
+        fixture.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(requested);
+        using var order = await fixture.Client.PostAsJsonAsync("/api/v1/orders", new CreateOrder("", 1));
+        await AssertLocalizedProblemAsync(order, HttpStatusCode.BadRequest, "validation",
+            "SKU must contain 1..64 characters.");
+
+        using var query = await fixture.Client.GetAsync("/api/v1/profiles?take=201");
+        Assert.Equal(HttpStatusCode.BadRequest, query.StatusCode);
+        using var json = JsonDocument.Parse(await query.Content.ReadAsStringAsync());
+        var original = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(host);
+            var expected = new RangeAttribute(1, 200).FormatErrorMessage("take");
+            Assert.Equal(expected, json.RootElement.GetProperty("errors").GetProperty("take")[0].GetString());
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = original;
+        }
     }
 
     [Fact]

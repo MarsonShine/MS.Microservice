@@ -36,12 +36,17 @@ public class ApiProblemDetailsTests
     [InlineData(true, "en-US", "Bad Request", "Account and password are required.", "An unexpected error occurred.")]
     [InlineData(true, "zh-CN", "请求无效", "账号和密码不能为空。", ApiProblemDetails.UnexpectedDetail)]
     [InlineData(false, "en-US", "Bad Request", "账号和密码不能为空。", ApiProblemDetails.UnexpectedDetail)]
+    [InlineData(false, "zh-CN", "Bad Request", "账号和密码不能为空。", ApiProblemDetails.UnexpectedDetail)]
     public async Task RequestLanguageControlsLabErrors(bool enabled, string language, string title, string detail, string unexpected)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddPlatformLocalization(options => options.Enabled = enabled);
         await using var app = builder.Build();
+        if (!enabled)
+        {
+            app.UseRequestLocalization(language);
+        }
         app.UsePlatformLocalization();
         app.Run(async context =>
         {

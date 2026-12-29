@@ -96,6 +96,16 @@ public sealed class RequestLocalizationTests
         Assert.Empty(services);
     }
 
+    [Fact]
+    public void StandaloneResourcesDoNotEnableDisabledHttpLocalization()
+    {
+        var services = new ServiceCollection().AddPlatformResources();
+        services.AddPlatformLocalization(options => options.Enabled = false);
+        using var provider = services.BuildServiceProvider();
+        Assert.Null(provider.GetService<IProblemDetailsService>());
+        Assert.Equal("Original", PlatformText<SharedResource>.Get(provider, SharedResource.UnexpectedError, "Original"));
+    }
+
     private static WebApplication CreateApp()
     {
         var builder = WebApplication.CreateBuilder();
