@@ -1,6 +1,9 @@
+using Autofac.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
+using MS.Microservice.Domain.Identity;
+using MS.Microservice.Persistence.EFCore.Repository;
+using MS.Microservice.Persistence.SqlSugar.DbContext;
 using MS.Microservice.Lab.Application.Orders;
 using MS.Microservice.Lab.Infrastructure.Extensions;
 
@@ -18,6 +21,24 @@ public class InfrastructureProfileConfigurationTests
         Assert.DoesNotContain(services, descriptor =>
             descriptor.ImplementationType?.Name is "OutboxPublisherBackgroundService" or "InboxConsumptionMiddleware");
     }
+
+    [Fact]
+    public void LabContainerResolvesPermissionsWithTheLocalShardEnabled()
+    {
+        var configuration = CreateConfiguration("Sample");
+        configuration["LabTokenIssuer:SigningKey"] = "lab-local-container-configuration-test";
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddApplicationInfrastructure(configuration);
+        services.AddCustomAuthentication(configuration);
+
+        var factory = new AutofacServiceProviderFactory();
+        using var provider = new AutofacServiceProvider(factory.CreateBuilder(services).Build());
+        using var scope = provider.CreateScope();
+        Assert.IsType<UserPermissionReader>(scope.ServiceProvider.GetRequiredService<IUserPermissionReader>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredKeyedService<UserSharingDemoDbContext>("UserRecord0"));
+    }
+
     private static IConfiguration CreateConfiguration(string profile)
         => new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
