@@ -6,4 +6,7 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="Range" xml:space="preserve"><value>参数 {0} 必须在 {1} 到 {2} 之间。</value></data>
   <data name="ValidationFailed" xml:space="preserve"><value>请求参数校验失败。</value></data>
+  <data name="InvalidBody" xml:space="preserve"><value>请求正文无效。</value></data>
+  <data name="InvalidKey" xml:space="preserve"><value>Idempotency-Key 或请求内容无效。</value></data>
+  <data name="DifferentRequest" xml:space="preserve"><value>该 Idempotency-Key 已用于其他请求。</value></data>
 </root>

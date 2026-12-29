@@ -9,6 +9,9 @@ internal sealed class RequestResource
 
     // DataAnnotations 每次格式化时读取静态属性，不能缓存首次请求的翻译。
     public static string Range => Resources.GetString(nameof(Range))!;
+    internal static string InvalidBody => Resources.GetString(nameof(InvalidBody))!;
+    internal static string InvalidKey => Resources.GetString(nameof(InvalidKey))!;
+    internal static string DifferentRequest => Resources.GetString(nameof(DifferentRequest))!;
     internal static string ValidationFailed => Resources.GetString(nameof(ValidationFailed))!;
 }
 

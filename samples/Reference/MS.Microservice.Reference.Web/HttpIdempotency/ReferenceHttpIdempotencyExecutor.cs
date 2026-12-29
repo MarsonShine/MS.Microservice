@@ -9,6 +9,7 @@ using MS.Microservice.AspNetCore;
 using MS.Microservice.Idempotency.EFCore;
 using MS.Microservice.Messaging;
 using MS.Microservice.Reference.Persistence;
+using MS.Microservice.Reference.Web.Localization.Requests;
 
 namespace MS.Microservice.Reference.Web.HttpIdempotency;
 
@@ -64,7 +65,7 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
         catch (JsonException)
         {
             CryptographicOperations.ZeroMemory(bodyBytes.Span);
-            await ApplicationErrorResults.ToProblem("validation", "Request body is invalid.").ExecuteAsync(http);
+            await ApplicationErrorResults.ToProblem("validation", RequestResource.InvalidBody).ExecuteAsync(http);
             return false;
         }
         catch (ArgumentException)
@@ -309,11 +310,11 @@ internal sealed class ReferenceHttpIdempotencyExecutor(
     }
 
     private static Task WriteInvalidKeyAsync(HttpContext http)
-        => ApplicationErrorResults.ToProblem("validation", "Idempotency-Key or request representation is invalid.")
+        => ApplicationErrorResults.ToProblem("validation", RequestResource.InvalidKey)
             .ExecuteAsync(http);
 
     private static Task WriteDifferentRequestAsync(HttpContext http)
-        => ApplicationErrorResults.ToProblem("conflict", "Idempotency-Key was used for a different request.")
+        => ApplicationErrorResults.ToProblem("conflict", RequestResource.DifferentRequest)
             .ExecuteAsync(http);
 
     private static async Task WriteStoredAsync(HttpContext http, IdempotencyResponse response)

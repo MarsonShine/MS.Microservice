@@ -1011,6 +1011,27 @@ public sealed class ReferenceHostTests
     }
 
     [Fact]
+    public async Task LanguageOnlyChangesIdempotencyErrorsAndPreservesSuccessfulReplay()
+    {
+        await using var fixture = await Fixture.CreateAsync(httpIdempotencyEnabled: true);
+        fixture.Authenticate("profiles.manage");
+        var request = new CreateProfile("https://issuer.example", "localized-key", "first", []);
+        using var created = await PostKeyedAsync(fixture.Client, request, "shared");
+        fixture.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN");
+
+        using var replay = await PostKeyedAsync(fixture.Client, request, "shared");
+        using var invalid = await PostKeyedAsync(fixture.Client, request, "bad,key");
+        using var conflict = await PostKeyedAsync(fixture.Client,
+            new CreateProfile(request.Issuer, request.Subject, "other", []), "shared");
+
+        Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
+        Assert.Equal(await created.Content.ReadAsByteArrayAsync(), await replay.Content.ReadAsByteArrayAsync());
+        await AssertLocalizedProblemAsync(invalid, HttpStatusCode.BadRequest, "validation", "Idempotency-Key 或请求内容无效。");
+        await AssertLocalizedProblemAsync(conflict, HttpStatusCode.Conflict, "conflict", "该 Idempotency-Key 已用于其他请求。");
+        Assert.Equal((1, 1, 1), await fixture.CountWritesAsync());
+    }
+
+    [Fact]
     public async Task SameKeyBelongsToTheAuthenticatedActor()
     {
         await using var fixture = await Fixture.CreateAsync(httpIdempotencyEnabled: true);

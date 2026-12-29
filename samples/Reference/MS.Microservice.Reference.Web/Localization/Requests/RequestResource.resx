@@ -6,4 +6,7 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="Range" xml:space="preserve"><value>The field {0} must be between {1} and {2}.</value></data>
   <data name="ValidationFailed" xml:space="preserve"><value>One or more validation errors occurred.</value></data>
+  <data name="InvalidBody" xml:space="preserve"><value>Request body is invalid.</value></data>
+  <data name="InvalidKey" xml:space="preserve"><value>Idempotency-Key or request representation is invalid.</value></data>
+  <data name="DifferentRequest" xml:space="preserve"><value>Idempotency-Key was used for a different request.</value></data>
 </root>
