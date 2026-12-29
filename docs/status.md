@@ -2,7 +2,9 @@
 更新：2026-12-29
 Status: idle
 Task: none
-Next: 本地化模块已验收，暂无后续任务。
+Next: 本地化 P3～P5 已列入[路线图](framework-optimization-roadmap.md)，按需安排。
+
+2026-12-29 T-20261229-LOCALIZATION-HOSTS 已完成。Reference 和 Lab 支持配置开关，318 项相关测试通过。见[验收记录](validation/T-20261229-LOCALIZATION-HOSTS/summary.md)。
 
 2026-12-29 T-20261229-LOCALIZATION 已完成。两个本地化包已接入 Reference，6 个测试项目共 311 项通过，仓库外发布产物可加载中文资源。见[验收记录](validation/T-20261229-LOCALIZATION/summary.md)。
 

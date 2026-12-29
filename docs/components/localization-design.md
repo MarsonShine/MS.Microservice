@@ -25,11 +25,11 @@ Reference 用 `Accept-Language` 选择错误提示的语言。切换语言只影
 
 ## 宿主接入
 
-[ReferenceHost](../../samples/Reference/MS.Microservice.Reference.Web/ReferenceHost.cs) 使用默认配置。需要调整语言时，给 `AddPlatformLocalization` 传入配置委托，设置 `DefaultCulture` 和 `SupportedCultures`。
+[Reference](../../samples/Reference/MS.Microservice.Reference.Web/ReferenceHost.cs) 默认使用英语，[Lab](../../samples/Lab/MS.Microservice.Lab/Hosting/PlatformWebHost.cs) 默认使用简体中文。两者从 `appsettings.json` 的 `Localization` 节读取 `Enabled`、`DefaultCulture` 和 `SupportedCultures`。将 `Enabled` 设为 `false` 并重启即可停止请求语言协商和通用 5xx 标题替换，RESX 仍可直接使用。
 
 ```csharp
 // AddServices
-builder.Services.AddPlatformLocalization();
+builder.Services.AddPlatformLocalization(builder.Configuration.GetSection("Localization"));
 builder.Services.AddPlatformHttp(builder.Configuration);
 
 // MapApplication
@@ -37,10 +37,12 @@ app.UsePlatformLocalization();
 app.UsePlatformHttp();
 ```
 
-默认支持 `en-US` 和 `zh-CN`，未匹配时使用英语。语言中间件先于异常处理运行，日期和数字沿用宿主格式。
+两个宿主均支持 `en-US` 和 `zh-CN`，未匹配时各自使用默认语言。语言中间件先于异常处理运行，日期和数字沿用宿主格式。
 
 - **4xx** 按当前语言、父级语言、默认资源的顺序查找。业务原因未映射或资源缺失时，沿用原有公开标题，保留 `details`。
 - **5xx** 在写出 ProblemDetails 前统一设置通用标题。未知错误和未处理异常都保留 `traceId`，隐藏内部消息及明细。资源缺失时使用固定英文安全标题。
+
+Lab 保留 MVC 的错误结构。[LabResource](../../samples/Lab/MS.Microservice.Lab/Infrastructure/Http/LabResource.cs) 为统一错误标题、账号、订单和工具接口的固定提示选词。关闭协商时使用原文。业务层传入的动态明细不做文本匹配。
 
 ## 扩展校验规则
 

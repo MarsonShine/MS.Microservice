@@ -6,6 +6,9 @@
 
 | 未完成事项 | 现有基础 | 后续需要的证据 |
 |---|---|---|
+| 本地化 P3 · 用户偏好和租户默认语言 | [HTTP 语言协商](components/localization-design.md)已支持请求头和宿主默认值 | 验证用户偏好、租户默认、请求头、系统默认依次回退，覆盖匿名请求、租户隔离和关闭开关 |
+| 本地化 P4 · 动态资源 | 现有 RESX 提供默认文案 | 按需接入 JSON 或数据库，验证更新可见性、缓存失效、异常回退和版本回滚 |
+| 本地化 P5 · 编译期资源检查 | 业务原因与资源键已分离 | 用 Source Generator 生成类型安全的键，构建时检出缺失键、重复键和占位符不一致，覆盖增量构建与打包 |
 | 真实依赖故障矩阵执行 | [消息测试夹具](../MS.Microservice.Messaging/test/MS.Microservice.Messaging.IntegrationTests/README.md)已提供 | 支持的 PostgreSQL/RabbitMQ 容器环境中的执行结果与失败排查记录 |
 | HTTP 幂等的真实数据库并发验证 | [EF 幂等组件](../MS.Microservice.Idempotency/README.md)、Reference 的两套迁移和带键创建端点 | 在 PostgreSQL 下同时发送相同键/相同与不同正文，核对只有一次档案与 Outbox 效果，失败请求回滚后重放原 `201`；分别验证 SelfManaged 与 Wolverine |
 | 入口策略的实际容量验证 | [限流](../MS.Microservice.AspNetCore/src/MS.Microservice.AspNetCore/docs/rate-limiting.md)、[请求超时](../MS.Microservice.AspNetCore/src/MS.Microservice.AspNetCore/docs/request-timeouts.md)已可选接入 | 用预期并发和慢依赖检查 `429`、`504`、健康豁免及取消传播；多实例时在部署入口决定是否需要共享配额 |
