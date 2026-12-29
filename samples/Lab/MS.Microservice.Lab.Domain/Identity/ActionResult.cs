@@ -1,6 +1,5 @@
 ﻿using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
-using System.Collections.Generic;
 using System.Linq;
 
 namespace MS.Microservice.Domain.Identity
@@ -19,22 +18,13 @@ namespace MS.Microservice.Domain.Identity
         public ActionResult(int[] roles, string[] actions)
         {
             Roles = roles;
-            Actions = actions.Select(LabPermissions.Normalize).Where(path => path.Length > 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            Actions = actions.Where(LabPermissions.Registered.Contains).Distinct(StringComparer.Ordinal).ToArray();
         }
 
         public ActionResult(User user)
+            : this(user.Roles.Select(role => role.Id).ToArray(),
+                user.Roles.SelectMany(role => role.Actions).Select(action => action.Path).OfType<string>().ToArray())
         {
-            Roles = user.Roles
-            .Select(r => r.Id)
-            .ToArray();
-
-            List<string> acts = new List<string>();
-            foreach (var r in user.Roles)
-            {
-                acts.AddRange(r.Actions.Select(a => a.Path!));
-            }
-            Actions = acts.Distinct().ToArray();
         }
     }
 }

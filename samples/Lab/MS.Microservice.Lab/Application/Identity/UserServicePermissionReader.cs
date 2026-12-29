@@ -24,8 +24,8 @@ internal sealed class UserServicePermissionReader(IUserDomainService users) : IU
 
     public async Task<bool> HasPermissionAsync(int userId, int[] roleIds, string permission, CancellationToken cancellationToken)
     {
-        var grants = await ReadAsync(userId, roleIds, cancellationToken);
-        return grants.Actions.Contains(LabPermissions.Normalize(permission), StringComparer.OrdinalIgnoreCase);
+        return LabPermissions.GetCode(permission) is { } code &&
+            (await ReadAsync(userId, roleIds, cancellationToken)).Actions.Contains(code, StringComparer.Ordinal);
     }
 
     public async Task<ActionResult> ReadAsync(int userId, int[] roleIds, CancellationToken cancellationToken)

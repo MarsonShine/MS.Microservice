@@ -1,4 +1,5 @@
 ﻿using MS.Microservice.Core;
+using MS.Microservice.Domain.Consts;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
@@ -45,7 +46,7 @@ namespace MS.Microservice.Domain.Aggregates.IdentityModel
 
         public void AddAction(string name, string path)
         {
-            Actions.Add(new Action(name, path));
+            Actions.Add(new Action(name, LabPermissions.GetCode(path) ?? path));
         }
 
     }

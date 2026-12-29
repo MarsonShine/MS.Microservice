@@ -7,6 +7,7 @@ using MS.Microservice.Domain;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Events;
+using MS.Microservice.Lab.Persistence;
 using MS.Microservice.Persistence.EFCore.DbContext;
 using MS.Microservice.Persistence.EFCore.Repository;
 
@@ -55,6 +56,41 @@ public sealed class UserPermissionReaderTests
         cancelled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             permissions.HasPermissionAsync(user.Id, [editor.Id], LabPermissions.UpdateUsers, cancelled.Token));
+    }
+
+    [Theory]
+    [InlineData("User/Modify")]
+    [InlineData(" /User/ModifyFunctional/ ")]
+    [InlineData("USERS.UPDATE")]
+    public async Task PermissionListAndDecisionRequireTheSameStoredCodeBeforeAndAfterMigration(string legacy)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var commands = new CommandLog();
+        await using var db = Context(connection, commands);
+        await db.Database.EnsureCreatedAsync();
+        var user = new User("editor", "", "", false, "", 1, 1, "", "Editor", "editor", "");
+        var role = new Role("editor", "Editor");
+        role.AddAction("edit", LabPermissions.UpdateUsers);
+        role.AddAction("external", "Unknown/Operation");
+        user.AddRole(role);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE Actions SET Path = {legacy} WHERE Name = 'edit'");
+        var reader = new UserPermissionReader(db);
+        int[] roleIds = [role.Id];
+
+        Assert.False(await reader.HasPermissionAsync(user.Id, roleIds, LabPermissions.UpdateUsers, default));
+        Assert.Empty((await reader.ReadAsync(user.Id, roleIds, default)).Actions);
+        commands.Sql.Clear();
+        Assert.False(await reader.HasPermissionAsync(user.Id, roleIds, "Unknown/Operation", default));
+        Assert.Empty(commands.Sql);
+
+        Assert.Equal(1, await LabPermissionMigration.NormalizeAsync(db));
+        Assert.True(await reader.HasPermissionAsync(user.Id, roleIds, LabPermissions.UpdateUsers, default));
+        Assert.Equal([LabPermissions.UpdateUsers], (await reader.ReadAsync(user.Id, roleIds, default)).Actions);
+        Assert.True(await db.Actions.AnyAsync(a => a.Path == "Unknown/Operation"));
     }
 
     [Fact]

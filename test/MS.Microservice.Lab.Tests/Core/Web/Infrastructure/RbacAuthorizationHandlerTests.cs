@@ -163,6 +163,19 @@ public class RbacAuthorizationHandlerTests
     }
 
     [Fact]
+    public async Task UnregisteredRouteCannotGrantAccessOrTriggerAFullPermissionLookup()
+    {
+        var (handler, users) = CreateHandler();
+        users.GetUserAsync(7, Arg.Any<CancellationToken>()).Returns(CreateUser(7, 1, "Custom/Unknown"));
+        var context = CreateContext(controller: "Custom", action: "Unknown");
+
+        await handler.HandleAsync(context);
+
+        Assert.True(context.HasFailed);
+        await users.DidNotReceiveWithAnyArgs().GetUserAsync(default, default);
+    }
+
+    [Fact]
     public void LabMessagePolicyUsesExplicitPermissionRatherThanMvcRouteInference()
     {
         var services = new ServiceCollection();

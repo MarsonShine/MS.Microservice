@@ -251,19 +251,12 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
                         .RequireAssertion(context => context.Resource is HttpContext http && http.GetEndpoint() is null
                             || context.User.Identity?.IsAuthenticated == true)
                         .Build();
-                    foreach (var permission in new[]
+                    foreach (var permission in LabPermissions.Registered)
                     {
-                        LabPermissions.CreateUsers, LabPermissions.ReadUsers, LabPermissions.UpdateUsers,
-                        LabPermissions.ReadRoles, LabPermissions.AssignRoles, LabPermissions.ResetPassword, LabPermissions.ReadPermissions,
-                        LabPermissions.CreateOrders, LabPermissions.ManageOrders
-                    })
-                    {
-                        option.AddPolicy(permission, policy => policy.RequireAuthenticatedUser()
+                        var policyName = permission == LabPermissions.MessagingOperations ? "LabMessagingOperations" : permission;
+                        option.AddPolicy(policyName, policy => policy.RequireAuthenticatedUser()
                             .AddRequirements(new RbacRequirement(issuers, JwtClaimTypes.Role, permission)));
                     }
-                    option.AddPolicy("LabMessagingOperations", policy => policy.RequireAuthenticatedUser()
-                        .AddRequirements(new RbacRequirement(issuers, JwtClaimTypes.Role,
-                            LabPermissions.MessagingOperations)));
                     option.AddPolicy("Manage", policy => policy.Requirements.Add(new RbacRequirement(issuers, JwtClaimTypes.Role, "")));
                 });
 

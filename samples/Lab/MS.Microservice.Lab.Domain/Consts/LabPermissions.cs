@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace MS.Microservice.Domain.Consts;
 
 public static class LabPermissions
@@ -32,6 +34,12 @@ public static class LabPermissions
         [ManageOrders] = ManageOrders,
         [MessagingOperations] = MessagingOperations
     };
+
+    /// <summary>列出 Lab 策略和权限清单共同认可的权限码。数据库中的授权必须与权限码完全一致。</summary>
+    public static IReadOnlySet<string> Registered
+    {
+        get;
+    } = Codes.Values.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>查找 Lab 已登记的权限码。未登记的路径返回 null，迁移时保留原值。</summary>
     public static string? GetCode(string path) => Codes.GetValueOrDefault(path.Trim().Trim('/'));

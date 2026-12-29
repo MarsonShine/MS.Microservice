@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Authorization;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Identity;
@@ -27,7 +26,7 @@ public class RbacAuthorizationHandler : AuthorizationHandler<RbacRequirement>
         if (context.Resource is not HttpContext http ||
             !LabClaims.TryGetUserId(context.User, out var userId) ||
             !LabClaims.TryGetClaimedRoleIds(context.User, requirement.ClaimType, out var roleIds) ||
-            !TryGetPermissionPath(http, requirement, out var permission) ||
+            GetPermission(http, requirement) is not { } permission ||
             !await _permissions.HasPermissionAsync(userId, [.. roleIds], permission, http.RequestAborted))
         {
             context.Fail();
@@ -37,27 +36,18 @@ public class RbacAuthorizationHandler : AuthorizationHandler<RbacRequirement>
         context.Succeed(requirement);
     }
 
-    private static bool TryGetPermissionPath(
-        HttpContext httpContext,
-        RbacRequirement requirement,
-        [NotNullWhen(true)] out string? permissionPath)
+    private static string? GetPermission(HttpContext http, RbacRequirement requirement)
     {
         if (!string.IsNullOrWhiteSpace(requirement.Path))
         {
-            permissionPath = LabPermissions.Normalize(requirement.Path);
-            return permissionPath.Length > 0;
+            return LabPermissions.GetCode(requirement.Path);
         }
 
-        var routeValues = httpContext.Request.RouteValues;
-        var controller = routeValues["controller"]?.ToString();
-        var action = routeValues["action"]?.ToString();
-        if (string.IsNullOrWhiteSpace(controller) || string.IsNullOrWhiteSpace(action))
-        {
-            permissionPath = null;
-            return false;
-        }
-
-        permissionPath = LabPermissions.Normalize($"{controller}/{action}");
-        return true;
+        var values = http.Request.RouteValues;
+        var controller = values["controller"]?.ToString();
+        var action = values["action"]?.ToString();
+        return string.IsNullOrWhiteSpace(controller) || string.IsNullOrWhiteSpace(action)
+            ? null
+            : LabPermissions.GetCode($"{controller}/{action}");
     }
 }

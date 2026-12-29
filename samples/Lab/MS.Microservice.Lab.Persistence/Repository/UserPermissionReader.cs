@@ -20,17 +20,12 @@ public sealed class UserPermissionReader(ActivationDbContext db) : IUserPermissi
     public Task<bool> IsSessionActiveAsync(int userId, long version, CancellationToken cancellationToken)
         => ActiveUser(userId).AnyAsync(user => user.TokenVersion == version, cancellationToken);
 
-    public async Task<bool> HasPermissionAsync(int userId, int[] roleIds, string permission, CancellationToken cancellationToken)
+    public Task<bool> HasPermissionAsync(int userId, int[] roleIds, string permission, CancellationToken cancellationToken)
     {
-        if (LabPermissions.GetCode(permission) is { } code)
-        {
-            return await CurrentRoles(userId, roleIds)
-                .AnyAsync(role => role.Actions.Any(action => action.Path == code), cancellationToken);
-        }
-
-        // 未登记的旧 Manage 路径沿用 OrdinalIgnoreCase，避免数据库排序规则改变匹配结果。
-        var grants = await ReadAsync(userId, roleIds, cancellationToken);
-        return grants.Actions.Contains(LabPermissions.Normalize(permission), StringComparer.OrdinalIgnoreCase);
+        cancellationToken.ThrowIfCancellationRequested();
+        return LabPermissions.GetCode(permission) is { } code
+            ? CurrentRoles(userId, roleIds).AnyAsync(role => role.Actions.Any(action => action.Path == code), cancellationToken)
+            : Task.FromResult(false);
     }
 
     public async Task<ActionResult> ReadAsync(int userId, int[] roleIds, CancellationToken cancellationToken)
