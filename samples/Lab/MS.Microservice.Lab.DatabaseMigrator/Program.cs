@@ -7,17 +7,20 @@ using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Domain;
 using MS.Microservice.Domain.Events;
 using MS.Microservice.Infrastructure.EventSourcing;
+using MS.Microservice.Lab.Persistence;
 using MS.Microservice.Lab.Persistence.Tools;
 using MS.Microservice.Persistence.EFCore.DbContext;
 
 var builder = Host.CreateApplicationBuilder(args);
 var target = GetRequiredContext(args);
 var seed = args.Contains("--seed-lab-users", StringComparer.Ordinal);
-if (seed && target is not ("activation" or "all"))
+var seedAdmin = args.Contains("--seed-lab-admin", StringComparer.Ordinal);
+var normalize = args.Contains("--normalize-lab-permissions", StringComparer.Ordinal);
+if ((seed || seedAdmin || normalize) && target is not ("activation" or "all"))
 {
-    throw new ArgumentException("Lab user seeding requires the activation target.");
+    throw new ArgumentException("Lab identity operations require the activation target.");
 }
-if (seed)
+if (seed || seedAdmin)
 {
     var database = new Npgsql.NpgsqlConnectionStringBuilder(builder.Configuration.GetConnectionString("ActivationConnection")).Database;
     if (database?.StartsWith("ms_lab_", StringComparison.Ordinal) != true)
@@ -28,7 +31,7 @@ if (seed)
 
 if (target is "activation" or "all")
 {
-    await MigrateActivationAsync(builder.Configuration, seed);
+    await MigrateActivationAsync(builder.Configuration, seed, seedAdmin, normalize);
 }
 
 if (target is "eventstore" or "all")
@@ -90,7 +93,7 @@ static string AbsolutePath(IConfiguration configuration, string option)
         : throw new ArgumentException($"Use --{option} with an absolute path.");
 }
 
-static async Task MigrateActivationAsync(IConfiguration configuration, bool seed)
+static async Task MigrateActivationAsync(IConfiguration configuration, bool seed, bool seedAdmin, bool normalize)
 {
     var connectionString = GetRequiredConnectionString(configuration, "ActivationConnection");
     var options = new DbContextOptionsBuilder<ActivationDbContext>()
@@ -106,9 +109,18 @@ static async Task MigrateActivationAsync(IConfiguration configuration, bool seed
         Options.Create(settings),
         new NoOpDomainEventDispatcher());
     await context.Database.MigrateAsync();
+    if (normalize)
+    {
+        var count = await LabPermissionMigration.NormalizeAsync(context);
+        Console.WriteLine($"Updated {count} Lab permission paths.");
+    }
+    if (seedAdmin)
+    {
+        await LabIdentitySeed.SeedAdminAsync(context, configuration["LabBootstrap:AdminPassword"] ?? "");
+    }
     if (seed)
     {
-        await MS.Microservice.Lab.Persistence.LabIdentitySeed.SeedAsync(context,
+        await LabIdentitySeed.SeedAsync(context,
                 configuration["LabBootstrap:OperatorPassword"] ?? "",
                 configuration["LabBootstrap:ReaderPassword"] ?? "");
     }

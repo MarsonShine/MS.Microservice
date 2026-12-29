@@ -120,7 +120,93 @@ public sealed class LabIdentitySeedTests
         Assert.Equal(20, await context.Actions.CountAsync());
         var external = await context.Roles.Include(role => role.Actions).SingleAsync(role => role.Name == "ExternalStaff");
         Assert.Equal(3, external.Actions.Count);
-        Assert.Contains(external.Actions, action => action.Path == "Account/Auth");
+        Assert.Contains(external.Actions, action => action.Path == LabPermissions.ReadPermissions);
+    }
+
+    [Fact]
+    public async Task AdminSeedIsExplicitIdempotentAndSeparateFromMessaging()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = Context(connection);
+        await db.Database.EnsureCreatedAsync();
+        await LabIdentitySeed.SeedAsync(db, OperatorPassword, ReaderPassword);
+        await LabIdentitySeed.SeedAdminAsync(db, "independent-test-admin-password");
+        db.ChangeTracker.Clear();
+        var admin = await db.Users.Include(u => u.Roles).ThenInclude(r => r.Actions).SingleAsync(u => u.Account == "lab-admin");
+        var permissions = Assert.Single(admin.Roles).Actions.Select(action => action.Path).ToArray();
+        Assert.Contains(LabPermissions.AssignRoles, permissions);
+        Assert.Contains(LabPermissions.ResetPassword, permissions);
+        Assert.DoesNotContain(LabPermissions.MessagingOperations, permissions);
+        var hash = admin.Password;
+        await LabIdentitySeed.SeedAdminAsync(db, "changed-test-admin-password");
+        db.ChangeTracker.Clear();
+        Assert.Equal(hash, (await db.Users.SingleAsync(u => u.Account == "lab-admin")).Password);
+        Assert.Equal(3, await db.Users.CountAsync());
+        Assert.Equal(2, await db.Roles.CountAsync());
+    }
+
+    [Fact]
+    public async Task AdminSeedDoesNotPromoteAnExistingAccount()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = Context(connection);
+        await db.Database.EnsureCreatedAsync();
+        db.Users.Add(new User("lab-admin", "original", "v2", false, "", 1, 1, "", "Other", "other", ""));
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            LabIdentitySeed.SeedAdminAsync(db, "independent-test-admin-password"));
+
+        db.ChangeTracker.Clear();
+        Assert.Empty(await db.Roles.ToListAsync());
+        Assert.Equal("original", (await db.Users.SingleAsync()).Password);
+    }
+
+    [Fact]
+    public async Task PermissionMigrationPreservesIdsGrantsAndUnknownPaths()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = Context(connection);
+        await db.Database.EnsureCreatedAsync();
+        var role = new Role("editor", "Editor");
+        role.AddAction("edit", "User/Modify");
+        role.AddAction("custom", "/External/Custom/");
+        db.Roles.Add(role);
+        await db.SaveChangesAsync();
+        var id = role.Actions[0].Id;
+        db.ChangeTracker.Clear();
+        Assert.Equal(LabPermissions.UpdateUsers, await db.Actions.Where(a => a.Id == id).Select(a => a.Path).SingleAsync());
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE Actions SET Path = ' /uSeR/ModifyFunctional/ ' WHERE Id = {id}");
+
+        Assert.Equal(1, await LabPermissionMigration.NormalizeAsync(db));
+        Assert.Equal(0, await LabPermissionMigration.NormalizeAsync(db));
+
+        db.ChangeTracker.Clear();
+        var saved = await db.Roles.Include(r => r.Actions).SingleAsync();
+        Assert.Contains(saved.Actions, a => a.Id == id && a.Path == LabPermissions.UpdateUsers);
+        Assert.Contains(saved.Actions, a => a.Path == "/External/Custom/");
+    }
+
+    [Fact]
+    public async Task ConflictingPermissionsAbortTheWholeMigrationBeforeWriting()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = Context(connection);
+        await db.Database.EnsureCreatedAsync();
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO Actions (Name, Path) VALUES
+                ('list', 'User/List'), ('first', 'User/Modify'), ('second', 'users.update')
+            """);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => LabPermissionMigration.NormalizeAsync(db));
+
+        Assert.Contains(LabPermissions.UpdateUsers, error.Message);
+        db.ChangeTracker.Clear();
+        Assert.Equal("User/List", await db.Actions.Where(a => a.Name == "list").Select(a => a.Path).SingleAsync());
     }
 
     private static ActivationDbContext Context(SqliteConnection connection) => new(

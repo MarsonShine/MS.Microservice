@@ -1,4 +1,5 @@
 using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Consts;
 using MS.Microservice.Persistence.EFCore.DbContext;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -43,10 +44,10 @@ namespace MS.Microservice.Lab.Infrastructure
                 new Action("商品明细", "Merchandise/Get"), //10
                 new Action("创建商品", "Merchandise/Create"), //11
 
-                new Action("用户授权","Account/Auth"), //12
-                new Action("用户列表","User/List"), //13
-                new Action("修改用户","User/Modify"), //14
-                new Action("创建用户", "User/CreateUser"), //15
+                new Action("用户授权",LabPermissions.ReadPermissions), //12
+                new Action("用户列表",LabPermissions.ReadUsers), //13
+                new Action("修改用户",LabPermissions.UpdateUsers), //14
+                new Action("创建用户", LabPermissions.CreateUsers), //15
 
                 new Action("系统日志","Log/List"), //16
 

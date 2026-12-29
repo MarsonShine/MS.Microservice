@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Consts;
 
 namespace MS.Microservice.Persistence.EFCore.EntityConfigurations
 {
@@ -123,6 +124,7 @@ namespace MS.Microservice.Persistence.EFCore.EntityConfigurations
                 .IsRequired()
                 .HasMaxLength(25);
             builder.Property(p => p.Path)
+                .HasConversion(path => LabPermissions.GetCode(path!) ?? path, path => path)
                 .IsRequired()
                 .HasMaxLength(200);
         }

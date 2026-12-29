@@ -35,6 +35,24 @@ Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS
 
 授权和 `GET /api/v1/account/auth` 只采纳令牌与数据库共有的角色。撤销角色在下次授权时生效，新增角色须重新登录。给已有角色增加或移除权限会在下次查询生效。清单返回权限码，客户端仅用它控制界面显示。
 
+#### 升级已有的 Activation 库
+
+切换到新版本前先备份权限表并暂停权限写入。在环境变量中指定 `ConnectionStrings__ActivationConnection`，从仓库根目录显式执行下面的命令。
+
+```powershell
+dotnet run --project samples/Lab/MS.Microservice.Lab.DatabaseMigrator -- --context activation --normalize-lab-permissions
+```
+
+旧的 `Account/Auth`、`User/List`、`User/CreateUser` 和 `User/RoleList` 按上表转成权限码。`User/Modify` 与 `User/ModifyFunctional` 共用 `users.update`。清理首尾空白和斜杠后按大小写无关的方式识别已登记的值。未知路径、动作 ID 和角色关联保留。不同原值对应同一权限码时，命令报告动作 ID 并中止本批权限更新。先核对这些动作的角色授权，再由管理员决定如何统一，随后重跑。再次执行应报告 0 项修改。回退旧版本前恢复原路径和对应的角色授权。
+
+迁移不会给已有角色追加新权限。请在切换前核对管理员的 `roles.read`、`users.roles.assign`、`users.password.reset` 等授权。独立演练库可设置 `LabBootstrap__AdminPassword`，使用至少 16 个字符的独立随机口令，再执行下列命令。该命令只接受以 `ms_lab_` 开头的数据库。
+
+```powershell
+dotnet run --project samples/Lab/MS.Microservice.Lab.DatabaseMigrator -- --context activation --seed-lab-admin
+```
+
+`lab-admin` 仅获得用户管理相关权限。重复初始化不会重置口令或恢复已撤销的权限。同名用户与保留角色不匹配时，命令拒绝自动接管。原有 `--seed-lab-users` 仍只创建消息运维和普通读者账号。
+
 The local account/password login is for this laboratory. Password request Base64 is an encoding, not encryption; company services use the separate reference host's external JWT/OIDC integration. Existing Activation/EventStore practice databases remain separate from reference databases.
 
 `ApiEncryptOptions:IsEnabled` defaults to `false`. When enabled, `/api/lab/encryption/echo` accepts a new RSA-OAEP + AES-GCM envelope for its registered DTO; `/api/lab/encryption/plain` keeps plain JSON through `[NoEncrypt]`. Supply the RSA private key as `ApiEncryptOptions__PrivateKey` from the deployment environment. The binder belongs to the optional AspNetCore.Encryption component; see [加密请求模型绑定](../../../MS.Microservice.AspNetCore/src/MS.Microservice.AspNetCore.Encryption/docs/encrypted-model-binding.md).
