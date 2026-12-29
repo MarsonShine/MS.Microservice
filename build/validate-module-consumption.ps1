@@ -5,6 +5,8 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'module-tools.ps1')
 $root = Split-Path $PSScriptRoot -Parent
+$sdkVersion = & dotnet --version
+if ($LASTEXITCODE -ne 0) { throw 'Cannot determine the SDK version.' }
 if (-not $Modules) { $Modules = @(Get-SharedProjects $root | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) }) }
 $projects = @(Get-ModuleProjects $root $Modules)
 $projectDirectories = @($projects | ForEach-Object { [IO.Path]::GetRelativePath($root, (Split-Path $_ -Parent)).Replace('\', '/') })
@@ -53,6 +55,7 @@ $framework = $buildProperties.SelectSingleNode('//TargetFramework').InnerText
 $references = @($Modules | ForEach-Object { '<PackageReference Include="' + $_ + '" Version="' + $version + '" />' })
 $closureNames = @($manifest.projects | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
 $defines = @()
+if ($closureNames -contains 'MS.Microservice.Localization') { $defines += 'VERIFY_LOCALIZATION' }
 if ($closureNames -contains 'MS.Microservice.Threading') { $defines += 'VERIFY_THREADING' }
 if ($closureNames -contains 'MS.Microservice.Caching') { $defines += 'VERIFY_CACHING' }
 if ($closureNames -contains 'MS.Microservice.Http.Resilience') { $defines += 'VERIFY_HTTP' }
@@ -108,7 +111,14 @@ $program += [Environment]::NewLine + 'await File.WriteAllTextAsync("consumer-res
 Push-Location $consumer
 try {
     Invoke-CheckedDotnet restore Consumer.csproj --configfile nuget.config --verbosity quiet
-    Invoke-CheckedDotnet run --project Consumer.csproj -c Release --no-restore --verbosity quiet
+    if ($defines -contains 'VERIFY_LOCALIZATION') {
+        # 从发布目录运行，确保消费者能加载包里的中文附属程序集。
+        $published = Join-Path $working 'published'
+        Invoke-CheckedDotnet publish Consumer.csproj -c Release --no-restore --output $published --verbosity quiet
+        Invoke-CheckedDotnet (Join-Path $published 'Consumer.dll')
+    } else {
+        Invoke-CheckedDotnet run --project Consumer.csproj -c Release --no-restore --verbosity quiet
+    }
     $consumerChecks = @(Get-Content -LiteralPath 'consumer-results.json' -Raw | ConvertFrom-Json)
     $coreConsumer = $null
     if ($Modules.Count -eq 1 -and $Modules[0] -eq 'MS.Microservice.Core') {
@@ -136,7 +146,7 @@ try {
 finally { Pop-Location }
 New-Item -ItemType Directory -Force (Split-Path ([IO.Path]::GetFullPath($ReportPath)) -Parent) | Out-Null
 [ordered]@{
-    revision = $manifest.revision; sdk = (& dotnet --version); version = $version
+    revision = $manifest.revision; sdk = $sdkVersion; version = $version
     modules = $Modules; sourceProjectCount = $manifest.projects.Count
     sourceBuild = 'passed'; packageConsumer = 'passed'; messagingContextsVerified = $(if ($verifyMessaging) { 2 } else { 0 }); validatedAtUtc = [DateTimeOffset]::UtcNow
     consumerChecks = $consumerChecks

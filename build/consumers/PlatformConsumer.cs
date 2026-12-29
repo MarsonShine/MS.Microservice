@@ -1,4 +1,9 @@
-#if VERIFY_CACHING || VERIFY_HTTP || VERIFY_EVENTBUS
+#if VERIFY_LOCALIZATION
+using System.Globalization;
+using Microsoft.Extensions.Localization;
+using MS.Microservice.Localization;
+#endif
+#if VERIFY_CACHING || VERIFY_HTTP || VERIFY_EVENTBUS || VERIFY_LOCALIZATION
 using Microsoft.Extensions.DependencyInjection;
 #endif
 #if VERIFY_THREADING
@@ -50,6 +55,24 @@ public static class PlatformConsumer
             throw new InvalidOperationException("Partition returned unexpected values from the Reactive package.");
         }
         verified.Add("reactive.observable-partition");
+#endif
+#if VERIFY_LOCALIZATION
+        await using var services = new ServiceCollection().AddPlatformResources().BuildServiceProvider();
+        var localizer = services.GetRequiredService<IStringLocalizer<SharedResource>>();
+        var original = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+            if (localizer[SharedResource.UnexpectedError].Value != "服务器处理请求时发生意外错误。")
+            {
+                throw new InvalidOperationException("The localization package did not resolve its zh-CN satellite resource.");
+            }
+            verified.Add("localization.zh-CN-satellite");
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = original;
+        }
 #endif
         foreach (var check in verified)
         {
