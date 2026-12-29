@@ -1,9 +1,7 @@
 using MS.Microservice.Lab.Application.Validations;
 using MS.Microservice.Lab.Application.Users;
 using MS.Microservice.Lab.Infrastructure.Applications.Users;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+using Wolverine.Attributes;
 using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Core.Extension;
@@ -11,6 +9,8 @@ using MS.Microservice.Lab.Application.Identity;
 
 namespace MS.Microservice.Lab.Application.Commands
 {
+    public sealed record UserModifyResult(bool Success, string? Message);
+
     public class UserModifyCommandHandler
     {
         private readonly IUserDomainService _userDomainService;
@@ -25,6 +25,16 @@ namespace MS.Microservice.Lab.Application.Commands
             _currentUserResolver = currentUserResolver;
             _userPasswordService = userPasswordService;
         }
+
+        // Wolverine 会把元组拆成多条消息。向控制器返回单个结果，避免保存成功后仍收到默认值。
+        public static async Task<UserModifyResult> HandleAsync(
+            UserModifyCommand request, UserModifyCommandHandler handler, CancellationToken cancellationToken)
+        {
+            var (success, message) = await handler.Handle(request, cancellationToken);
+            return new UserModifyResult(success, message);
+        }
+
+        [WolverineIgnore]
         public async Task<(bool, string?)> Handle(UserModifyCommand request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -72,13 +82,11 @@ namespace MS.Microservice.Lab.Application.Commands
             {
                 user.SetPasswordHash(_userPasswordService.HashPassword(user, request.Passowrd));
             }
-            if (request.Roles?.Count > 0)
+            if (request.Roles.Count > 0)
             {
                 user.Roles.AddIfNotContains(
-                   roles.Where(role => request.Roles.Any(requested => requested.Id == role.Id))
-               );
+                    roles.Where(role => request.Roles.Any(requested => requested.Id == role.Id)));
             }
-
 
             var updated = await _userDomainService.UpdateLoadedUserAsync(existingUser, user, cancellationToken);
             return updated ? (true, null) : (false, "用户修改失败");

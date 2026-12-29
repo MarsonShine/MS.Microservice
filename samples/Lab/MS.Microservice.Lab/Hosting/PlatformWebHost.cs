@@ -7,17 +7,14 @@ using Microsoft.Extensions.Options;
 using MS.Microservice.Core.FeatureManager;
 using MS.Microservice.Core.Serialization;
 using MS.Microservice.Core.Security.SensitiveData;
-using MS.Microservice.Domain;
 using MS.Microservice.Localization.AspNetCore;
 using MS.Microservice.Logging.AspNetCore;
 using MS.Microservice.Logging.NLog;
-using MS.Microservice.Persistence.EFCore.DbContext;
 using MS.Microservice.Lab.AutofacModules.Extensions;
 using MS.Microservice.Lab.Infrastructure.Cors;
 using MS.Microservice.Lab.Infrastructure.Extensions;
 using MS.Microservice.Lab.Infrastructure.HealthChecks;
 using MS.Microservice.Lab.Infrastructure.Labs;
-using MS.Microservice.Lab.Infrastructure.Mediator.Behaviors;
 using MS.Microservice.AspNetCore.Encryption;
 using MS.Microservice.AspNetCore.Auditing;
 using MS.Microservice.Lab.Infrastructure.Encryption;
@@ -48,14 +45,7 @@ public static class PlatformWebHost
             }
         });
 
-        LabMessaging.Configure(builder, options =>
-        {
-            options.Discovery.IncludeAssembly(typeof(PlatformWebHost).Assembly);
-            options.Discovery.IncludeAssembly(typeof(Entity).Assembly);
-            options.Discovery.IncludeAssembly(typeof(ActivationDbContext).Assembly);
-            options.Policies.AddMiddleware<LoggingMiddleware>();
-            options.Policies.AddMiddleware<ValidatorMiddleware>();
-        });
+        LabMessaging.Configure(builder);
 
         AddServices(builder, enableLabEndpoints);
         var tenantNotesEnabled = TenantNotesLab.Add(builder, enableLabEndpoints);

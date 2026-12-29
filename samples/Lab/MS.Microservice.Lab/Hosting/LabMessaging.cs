@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using MS.Microservice.Domain;
+using MS.Microservice.Lab.Application.Commands;
+using MS.Microservice.Persistence.EFCore.DbContext;
 using MS.Microservice.Messaging;
 using MS.Microservice.Messaging.RabbitMQ;
 using MS.Microservice.Messaging.SelfManaged;
@@ -11,6 +14,18 @@ namespace MS.Microservice.Lab.Hosting;
 
 public static class LabMessaging
 {
+    internal static void Configure(WebApplicationBuilder builder)
+    {
+        // 处理器的依赖由 Autofac 注册，等到命令执行时再从当前作用域解析。
+        builder.Services.AddScoped(provider => ActivatorUtilities.CreateInstance<UserModifyCommandHandler>(provider));
+        Configure(builder, options =>
+        {
+            options.Discovery.IncludeAssembly(typeof(LabMessaging).Assembly);
+            options.Discovery.IncludeAssembly(typeof(Entity).Assembly);
+            options.Discovery.IncludeAssembly(typeof(ActivationDbContext).Assembly);
+        });
+    }
+
     public static void Configure(WebApplicationBuilder builder, Action<WolverineOptions> configureLocal)
     {
         if (!builder.Configuration.GetValue("LabMessaging:Enabled", false))

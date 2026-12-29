@@ -88,7 +88,7 @@ namespace MS.Microservice.Lab.Controller
         [ProducesResponseType(typeof(ProblemDetails), (int)HttpStatusCode.NotFound)]
         public async Task<IActionResult> Modify([FromBody] UserModifyCommand request)
         {
-            (bool success, string? message) = await _messageBus.InvokeAsync<(bool, string?)>(request, HttpContext.RequestAborted);
+            var (success, message) = await _messageBus.InvokeAsync<UserModifyResult>(request, HttpContext.RequestAborted);
             if (!success)
             {
                 if (message == UserWriteAccess.Forbidden.Code)

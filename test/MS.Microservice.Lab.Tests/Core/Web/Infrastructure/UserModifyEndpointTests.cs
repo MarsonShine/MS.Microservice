@@ -1,0 +1,105 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Autofac;
+using Autofac.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using MS.Microservice.Domain;
+using MS.Microservice.Domain.Aggregates.IdentityModel;
+using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
+using MS.Microservice.Domain.Consts;
+using MS.Microservice.Domain.Events;
+using MS.Microservice.Domain.Identity.Token;
+using MS.Microservice.Lab.AutofacModules.Extensions;
+using MS.Microservice.Lab.Controller;
+using MS.Microservice.Lab.Hosting;
+using MS.Microservice.Lab.Infrastructure.Extensions;
+using MS.Microservice.Persistence.EFCore.DbContext;
+using MS.Microservice.Persistence.EFCore.Repository;
+
+namespace MS.Microservice.Core.Tests.Web.Infrastructure;
+
+public sealed class UserModifyEndpointTests
+{
+    [Fact]
+    public async Task WolverineReportsTheDecisionThatWasSavedForTheCurrentUser()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection();
+        builder.Configuration["LabTokenIssuer:SigningKey"] = "only-used-by-the-local-command-test";
+        builder.Configuration["ConnectionStrings:ActivationReaderConnection"] = "Host=localhost;Database=unused";
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseTestServer();
+        LabMessaging.Configure(builder);
+        builder.Services.AddControllers().AddApplicationPart(typeof(UserController).Assembly);
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddCustomConfiguration(builder.Configuration);
+        builder.Services.AddCustomAuthentication(builder.Configuration);
+        builder.Services.AddDbContext<ActivationDbContext>(options => options.UseSqlite(connection));
+        builder.Services.AddScoped<IDomainEventDispatcher, NoOpDomainEventDispatcher>();
+        builder.Services.AddScoped<IUserRepository, UserRepository>();
+        builder.Host.UseServiceProviderFactory(new AutofacServiceProviderFactory())
+            .ConfigureContainer<ContainerBuilder>(container => container.RegisterPlatformAutofacModule(builder.Configuration));
+
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapControllers();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var role = new Role("editor", "Editor");
+        role.AddAction("update", LabPermissions.UpdateUsers);
+        var editor = new User("editor", "", "", false, "", 1, 1, "", "Editor", "editor", "editor");
+        editor.AddRole(role);
+        var target = new User("target", "", "", false, "", 31, 32, "", "Before", "target", "target");
+        target.AddRole(role);
+        db.Users.AddRange(editor, target);
+        await db.SaveChangesAsync();
+        var token = await scope.ServiceProvider.GetRequiredService<ITokenGenerator>().Generate(editor);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        async Task<HttpStatusCode> ModifyAsync(string account, string email = "")
+        {
+            using var response = await client.PostAsJsonAsync("/api/v1/user/modify", new
+            {
+                account,
+                userName = "After",
+                passowrd = "",
+                telephone = "",
+                email,
+                roles = Array.Empty<int>()
+            });
+            return response.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, await ModifyAsync("target", "invalid"));
+        Assert.Equal(HttpStatusCode.NotFound, await ModifyAsync("missing"));
+        Assert.Equal(HttpStatusCode.Forbidden, await ModifyAsync("target"));
+        var before = await db.Users.AsNoTracking().Include(u => u.Roles).SingleAsync(u => u.Id == target.Id);
+        Assert.Single(before.Roles);
+        Assert.Equal("Before", before.Name);
+        Assert.Equal(32, before.UpdaterId);
+
+        role.AddAction("assign", LabPermissions.AssignRoles);
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.OK, await ModifyAsync("target"));
+        var after = await db.Users.AsNoTracking().Include(u => u.Roles).SingleAsync(u => u.Id == target.Id);
+        Assert.Empty(after.Roles);
+        Assert.Equal("After", after.Name);
+        Assert.Equal(editor.Id, after.UpdaterId);
+    }
+}
