@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="SkuLength" xml:space="preserve"><value>SKU 长度必须在 1 到 {0} 个字符之间。</value></data>
+  <data name="Quantity" xml:space="preserve"><value>订单数量必须大于 0。</value></data>
+  <data name="Owner" xml:space="preserve"><value>订单所有者的身份签发方和主体不能为空或超出长度限制。</value></data>
+  <data name="CreationTime" xml:space="preserve"><value>请使用 UTC 时间创建订单。</value></data>
+</root>

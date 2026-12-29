@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Localization;
 using MS.Microservice.AspNetCore;
+using MS.Microservice.Localization.AspNetCore;
+using MS.Microservice.Reference.Web.Localization.Orders;
 using MS.Microservice.Reference.Application;
 using MS.Microservice.Reference.Web.HttpIdempotency;
 
@@ -10,11 +13,12 @@ internal static class OrderEndpoints
     {
         var orders = app.MapGroup("/orders").RequireAuthorization();
         orders.MapPost("", async (CreateOrder request, OrderService service, HttpContext http,
-            ExternalIdentityOptions identity, CancellationToken token) =>
+            ExternalIdentityOptions identity, IStringLocalizer<OrderResource> resources, CancellationToken token) =>
         {
-            var result = await service.CreateAsync(request, ReferenceActor.From(http.User, identity), token);
+            var result = await service.CreateWithReasonAsync(request, ReferenceActor.From(http.User, identity), token);
             return result.Match<IResult>(
-                error => ApplicationErrorResults.ToProblem(error.Code, error.Message, error.Details),
+                failure => LocalizedErrorResults.ToProblem(failure.Error, resources,
+                    OrderResource.KeyFor(failure.Reason), failure.Arguments),
                 order => Results.Created($"/api/v1/orders/{order.Id}", order));
         }).RequireHttpIdempotency("orders.create");
         orders.MapGet("/{id:guid}", async (Guid id, IOrderRepository repository, HttpContext http,

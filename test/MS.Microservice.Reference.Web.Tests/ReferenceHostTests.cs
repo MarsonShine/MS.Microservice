@@ -1328,6 +1328,23 @@ public sealed class ReferenceHostTests
         Assert.False(body.RootElement.TryGetProperty("reason", out _));
     }
 
+    [Theory]
+    [InlineData("zh-CN", "  ", 1, "SKU 长度必须在 1 到 64 个字符之间。")]
+    [InlineData("zh-CN", "SKU-1", 0, "订单数量必须大于 0。")]
+    [InlineData("en-US", "", 1, "SKU must contain 1..64 characters.")]
+    [InlineData("en-US", "SKU-1", -1, "Quantity must be positive.")]
+    public async Task OrderValidationUsesRuleAndArguments(string language, string sku, int quantity, string expected)
+    {
+        await using var fixture = await Fixture.CreateAsync(httpIdempotencyEnabled: true);
+        fixture.Authenticate("profiles.manage");
+        fixture.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
+
+        using var response = await PostKeyedOrderAsync(fixture.Client, new CreateOrder(sku, quantity), "invalid-order");
+
+        await AssertLocalizedProblemAsync(response, HttpStatusCode.BadRequest, "validation", expected);
+        Assert.Equal(0, await fixture.CountOrdersAsync());
+    }
+
     [Fact]
     public async Task DomainValidationStillMapsToPublicProblemDetails()
     {

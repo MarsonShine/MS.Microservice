@@ -7,7 +7,12 @@ namespace MS.Microservice.Reference.Application;
 
 public sealed class OrderService(IOrderRepository orders, IUnitOfWork unit, TimeProvider clock)
 {
-    public async Task<Either<Error, OrderView>> CreateAsync(CreateOrder request, AuditActor actor,
+    public Task<Either<Error, OrderView>> CreateAsync(CreateOrder request, AuditActor actor,
+        CancellationToken cancellationToken = default)
+        => CreateWithReasonAsync(request, actor, cancellationToken).MapLeft(failure => failure.Error);
+
+    /// <summary>创建订单，校验失败时返回规则标识和可公开的格式参数。</summary>
+    public async Task<Either<ReferenceError, OrderView>> CreateWithReasonAsync(CreateOrder request, AuditActor actor,
         CancellationToken cancellationToken = default)
     {
         try
@@ -18,9 +23,14 @@ public sealed class OrderService(IOrderRepository orders, IUnitOfWork unit, Time
                 orders.Add(order);
                 return Task.FromResult<Outcome<OrderView>>(OrderView.From(order));
             }, cancellationToken);
-            return result.ToEither("An order operation returned no result.").MapLeft(failure => failure.Error);
+            return result.ToEither("An order operation returned no result.");
         }
-        catch (OrderValidationException exception) { return Left(Error.Validation(exception.Message)); }
+        catch (OrderValidationException exception)
+        {
+            return Left(new ReferenceError(Error.Validation(exception.Message), exception.Reason)
+            {
+                Arguments = exception.Arguments
+            });
+        }
     }
-
 }
