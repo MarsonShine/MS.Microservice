@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="BadRequest" xml:space="preserve"><value>Bad Request</value></data>
+  <data name="Unauthorized" xml:space="preserve"><value>Unauthorized</value></data>
+  <data name="NotFound" xml:space="preserve"><value>Not Found</value></data>
+  <data name="Conflict" xml:space="preserve"><value>Conflict</value></data>
+  <data name="ServerError" xml:space="preserve"><value>Internal Server Error</value></data>
+  <data name="Unexpected" xml:space="preserve"><value>服务器处理请求时发生意外错误。</value></data>
+  <data name="Required" xml:space="preserve"><value>账号和密码不能为空。</value></data>
+  <data name="PasswordFormat" xml:space="preserve"><value>密码传输格式无效。</value></data>
+  <data name="InvalidCredentials" xml:space="preserve"><value>账号或密码错误</value></data>
+  <data name="MissingClaim" xml:space="preserve"><value>当前令牌缺少账号标识。</value></data>
+  <data name="MissingUser" xml:space="preserve"><value>当前用户不存在。</value></data>
+</root>

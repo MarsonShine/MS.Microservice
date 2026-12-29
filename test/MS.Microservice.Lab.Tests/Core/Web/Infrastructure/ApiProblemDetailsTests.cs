@@ -1,4 +1,7 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using MS.Microservice.Localization.AspNetCore;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -29,6 +32,40 @@ namespace MS.Microservice.Core.Tests.Web.Infrastructure;
 
 public class ApiProblemDetailsTests
 {
+    [Theory]
+    [InlineData(true, "en-US", "Bad Request", "Account and password are required.", "An unexpected error occurred.")]
+    [InlineData(true, "zh-CN", "请求无效", "账号和密码不能为空。", ApiProblemDetails.UnexpectedDetail)]
+    [InlineData(false, "en-US", "Bad Request", "账号和密码不能为空。", ApiProblemDetails.UnexpectedDetail)]
+    public async Task RequestLanguageControlsLabErrors(bool enabled, string language, string title, string detail, string unexpected)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddPlatformLocalization(options => options.Enabled = enabled);
+        await using var app = builder.Build();
+        app.UsePlatformLocalization();
+        app.Run(async context =>
+        {
+            var controller = new AccountController(null!, null!, null!, null!)
+            {
+                ControllerContext = new ControllerContext { HttpContext = context }
+            };
+            var result = await controller.Login(new LoginRequest { Account = "", Password = "" });
+            var problem = Assert.IsType<ProblemDetails>(Assert.IsType<ObjectResult>(result).Value);
+            Assert.Equal(title, problem.Title);
+            Assert.Equal(detail, problem.Detail);
+            Assert.Equal("validation", problem.Extensions["code"]);
+            Assert.Equal(400, problem.Status);
+            var failure = ApiProblemDetails.FromException(context, new Exception("private"));
+            Assert.Equal(unexpected, failure.Detail);
+            Assert.Equal(500, failure.Status);
+        });
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
+        using var response = await client.GetAsync("/");
+        response.EnsureSuccessStatusCode();
+    }
+
     [Fact]
     public void ToolFailureLogsRouteTemplateWithoutRequestOrExceptionText()
     {

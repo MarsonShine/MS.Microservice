@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Unexpected" xml:space="preserve"><value>An unexpected error occurred.</value></data>
+  <data name="Required" xml:space="preserve"><value>Account and password are required.</value></data>
+  <data name="PasswordFormat" xml:space="preserve"><value>Invalid password encoding.</value></data>
+  <data name="InvalidCredentials" xml:space="preserve"><value>Incorrect account or password.</value></data>
+  <data name="MissingClaim" xml:space="preserve"><value>The token has no account identifier.</value></data>
+  <data name="MissingUser" xml:space="preserve"><value>The current user was not found.</value></data>
+</root>

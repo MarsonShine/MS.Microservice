@@ -7,7 +7,6 @@ using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Core.Dto;
 using MS.Microservice.Core.Functional;
 using MS.Microservice.Core.Identity;
-using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Identity;
 using MS.Microservice.Domain.Identity.Token;
 using MS.Microservice.Lab.Application.Identity;
@@ -45,7 +44,7 @@ public class AccountController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Account) || string.IsNullOrWhiteSpace(request.Password))
         {
-            return this.ToProblem(Error.Validation("账号和密码不能为空。"));
+            return this.ToProblem(Error.Validation(LabResource.Text(HttpContext, "Required")));
         }
 
         string password;
@@ -55,7 +54,7 @@ public class AccountController : ControllerBase
         }
         catch (FormatException)
         {
-            return this.ToProblem(Error.Validation("密码传输格式无效。"));
+            return this.ToProblem(Error.Validation(LabResource.Text(HttpContext, "PasswordFormat")));
         }
 
         return await AuthenticateAsync(request.Account, password, HttpContext.RequestAborted);
@@ -67,7 +66,7 @@ public class AccountController : ControllerBase
         if (user is null || user.IsTransient() || user.IsDisabled ||
             !await _userPasswordService.VerifyAndUpgradeAsync(user, password, cancellationToken))
         {
-            return this.ToProblem(Error.Unauthorized(ExceptionConsts.AccountOrPasswordError));
+            return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "InvalidCredentials")));
         }
 
         var token = await _tokenGenerator.Generate(user);
@@ -86,13 +85,13 @@ public class AccountController : ControllerBase
         var account = User.FindFirst(JwtClaimTypes.PhoneNumber)?.Value;
         if (string.IsNullOrWhiteSpace(account))
         {
-            return this.ToProblem(Error.Unauthorized("当前令牌缺少账号标识。"));
+            return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "MissingClaim")));
         }
 
         var user = await _userDomainService.FindAsync(account);
         if (user is null)
         {
-            return this.ToProblem(Error.Unauthorized("当前用户不存在。"));
+            return this.ToProblem(Error.Unauthorized(LabResource.Text(HttpContext, "MissingUser")));
         }
 
         return Ok(new Domain.Identity.ActionResult(user));

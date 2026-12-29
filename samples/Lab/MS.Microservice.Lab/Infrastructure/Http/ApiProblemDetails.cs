@@ -39,9 +39,9 @@ public static class ApiProblemDetails
             _ => StatusCodes.Status500InternalServerError
         };
         var detail = status >= StatusCodes.Status500InternalServerError
-            ? UnexpectedDetail
+            ? LabResource.Text(context, "Unexpected")
             : error.Message;
-        var problem = Create(context, status, GetTitle(status), detail, error.Code);
+        var problem = Create(context, status, GetTitle(context, status), detail, error.Code);
         if (status < StatusCodes.Status500InternalServerError && error.DetailsOrEmpty.Count > 0)
         {
             problem.Extensions["errors"] = error.DetailsOrEmpty;
@@ -60,14 +60,14 @@ public static class ApiProblemDetails
             var status = domainException.Code is >= 400 and <= 499
                 ? domainException.Code
                 : StatusCodes.Status400BadRequest;
-            return Create(context, status, GetTitle(status), domainException.Message, "domain_error");
+            return Create(context, status, GetTitle(context, status), domainException.Message, "domain_error");
         }
 
         return Create(
             context,
             StatusCodes.Status500InternalServerError,
-            GetTitle(StatusCodes.Status500InternalServerError),
-            UnexpectedDetail,
+            GetTitle(context, StatusCodes.Status500InternalServerError),
+            LabResource.Text(context, "Unexpected"),
             "unexpected");
     }
 
@@ -91,12 +91,12 @@ public static class ApiProblemDetails
         return problem;
     }
 
-    private static string GetTitle(int status) => status switch
+    private static string GetTitle(HttpContext context, int status) => status switch
     {
-        StatusCodes.Status400BadRequest => "Bad Request",
-        StatusCodes.Status401Unauthorized => "Unauthorized",
-        StatusCodes.Status404NotFound => "Not Found",
-        StatusCodes.Status409Conflict => "Conflict",
-        _ => "Internal Server Error"
+        StatusCodes.Status400BadRequest => LabResource.Text(context, "BadRequest"),
+        StatusCodes.Status401Unauthorized => LabResource.Text(context, "Unauthorized"),
+        StatusCodes.Status404NotFound => LabResource.Text(context, "NotFound"),
+        StatusCodes.Status409Conflict => LabResource.Text(context, "Conflict"),
+        _ => LabResource.Text(context, "ServerError")
     };
 }

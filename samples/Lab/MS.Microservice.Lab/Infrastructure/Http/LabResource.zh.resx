@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="BadRequest" xml:space="preserve"><value>请求无效</value></data>
+  <data name="Unauthorized" xml:space="preserve"><value>未授权</value></data>
+  <data name="NotFound" xml:space="preserve"><value>未找到资源</value></data>
+  <data name="Conflict" xml:space="preserve"><value>资源冲突</value></data>
+  <data name="ServerError" xml:space="preserve"><value>服务器内部错误</value></data>
+</root>

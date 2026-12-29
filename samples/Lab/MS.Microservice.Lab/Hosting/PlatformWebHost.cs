@@ -8,6 +8,7 @@ using MS.Microservice.Core.FeatureManager;
 using MS.Microservice.Core.Serialization;
 using MS.Microservice.Core.Security.SensitiveData;
 using MS.Microservice.Domain;
+using MS.Microservice.Localization.AspNetCore;
 using MS.Microservice.Logging.AspNetCore;
 using MS.Microservice.Logging.NLog;
 using MS.Microservice.Persistence.EFCore.DbContext;
@@ -70,6 +71,7 @@ public static class PlatformWebHost
 
         app.UseForwardedHeaders();
         app.UseMsRequestLogging();
+        app.UsePlatformLocalization();
 
         if (app.Environment.IsDevelopment() || enableLabEndpoints)
         {
@@ -117,6 +119,7 @@ public static class PlatformWebHost
         LabApiVersionConvention.Register(builder);
         builder.Services.AddFeatureToggle(builder.Configuration);
         builder.Services.AddMsRequestLogging();
+        builder.Services.AddPlatformLocalization(builder.Configuration.GetSection("Localization"));
         builder.Services.AddControllers()
             .AddApplicationPart(typeof(PlatformWebHost).Assembly)
             .ConfigureApplicationPartManager(options =>
