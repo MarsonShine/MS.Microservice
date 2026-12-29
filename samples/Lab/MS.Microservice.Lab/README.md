@@ -19,7 +19,9 @@ Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS
 
 通过 `LabTokenIssuer__SigningKey` 注入至少 32 个 ASCII 字符的随机密钥。签发和验证只使用 `LabTokenIssuer` 的 Issuer、Audience 与本地密钥。轮换时把仍有效的本地旧密钥放入 `LabTokenIssuer__PreviousSigningKeys__0` 等配置项，旧令牌过期后移除。原 `IdentityOptions:JwtBearerOption` 中的额外签发者、受众和密钥不再扩大信任范围。外部身份使用 Reference 的独立认证方案。
 
-登录、健康探针和显式公开的任务面板外壳可匿名访问。已启用的 Swagger 和静态文件保留原访问方式。其余未标注的端点默认要求登录。每次验证令牌都会按本地 ID 检查账号，已停用、已删除、主体不一致或不存在的账号返回 401。数据库不可用时请求失败，不降级放行。
+登录、健康探针和显式公开的任务面板外壳可匿名访问。已启用的 Swagger 和静态文件保留原访问方式。其余未标注的端点默认要求登录。每次验证令牌都会按本地 ID 检查账号，已停用、已删除、主体不一致或不存在的账号返回 401。数据库不可用时请求失败，不降级放行。未知地址继续返回 404。
+
+本地 JWT 的 `id` 和 `sub` 必须指向同一账号。Bearer 验证通过后，工具、任务和审计通过 `NameIdentifier` 读取该 ID，租户中间件还会核对原始签发者和成员资格。令牌自带的 `NameIdentifier` 如果重复或与主体冲突，认证失败。
 
 | 操作 | 权限码 |
 | --- | --- |
@@ -52,6 +54,8 @@ dotnet run --project samples/Lab/MS.Microservice.Lab.DatabaseMigrator -- --conte
 ```
 
 `lab-admin` 仅获得用户管理相关权限。重复初始化不会重置口令或恢复已撤销的权限。同名用户与保留角色不匹配时，命令拒绝自动接管。原有 `--seed-lab-users` 仍只创建消息运维和普通读者账号。
+
+[授权回归和性能验收](../../../docs/validation/T-20261229-LAB-RBAC/summary.md)记录了真实 HTTP 管道、数据库升级、查询计划和三档负载的测量结果。
 
 The local account/password login is for this laboratory. Password request Base64 is an encoding, not encryption; company services use the separate reference host's external JWT/OIDC integration. Existing Activation/EventStore practice databases remain separate from reference databases.
 

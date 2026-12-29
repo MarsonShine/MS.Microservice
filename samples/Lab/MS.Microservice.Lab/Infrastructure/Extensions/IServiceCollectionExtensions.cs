@@ -275,7 +275,7 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
             private static async Task ValidateAccountAsync(TokenValidatedContext context)
             {
                 if (context.Principal is not { } principal || !LabClaims.TryGetUserId(principal, out var id) ||
-                    !LabClaims.HasMatchingSubject(principal, id))
+                    !LabClaims.TryBindSubject(principal, id))
                 {
                     context.Fail("Invalid Lab subject.");
                     return;

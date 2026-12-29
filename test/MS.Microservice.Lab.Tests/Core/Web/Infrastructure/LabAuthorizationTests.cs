@@ -18,6 +18,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MS.Microservice.AspNetCore.Uploads;
+using MS.Microservice.Caching;
 using MS.Microservice.Domain;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Aggregates.IdentityModel.Repository;
@@ -29,10 +31,12 @@ using MS.Microservice.Domain.Services.Interfaces;
 using MS.Microservice.Lab.Application.Identity;
 using MS.Microservice.Lab.Application.Identity.Token;
 using MS.Microservice.Lab.Application.Queries.Constract;
+using MS.Microservice.Lab.Application.Tools;
 using MS.Microservice.Lab.Application.Users;
 using MS.Microservice.Lab.Controller;
 using MS.Microservice.Lab.Infrastructure.Applications.Users;
 using MS.Microservice.Lab.Infrastructure.Extensions;
+using MS.Microservice.MultiTenancy.AspNetCore;
 using MS.Microservice.Persistence.EFCore.DbContext;
 using MS.Microservice.Persistence.EFCore.Repository;
 using NSubstitute;
@@ -64,6 +68,11 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         services.AddControllers().AddApplicationPart(typeof(UserController).Assembly);
         services.AddHttpContextAccessor();
         services.AddHealthChecks();
+        services.AddScoped<FileUploadValidator>();
+        services.AddToolDemoApi();
+        services.AddGovernedCaching();
+        services.AddSingleton<CacheDemo>();
+        services.AddTenantResolution(directory => directory.SubjectIssuer = "http://localhost:5210");
         services.AddCustomConfiguration(builder.Configuration);
         services.AddCustomAuthentication(builder.Configuration);
         services.AddDbContext<ActivationDbContext>(options => options.UseSqlite(_connection));
@@ -81,11 +90,15 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         services.AddSingleton(Substitute.For<IMessageBus>());
         services.AddSingleton(Substitute.For<IUserQuery>());
         _app = builder.Build();
+        _app.UseRouting();
         _app.UseAuthentication();
+        _app.UseTenantResolution();
         _app.UseAuthorization();
         _app.MapControllers();
         _app.MapPlatformHealthChecks();
         _app.MapGet("/unmarked", () => "protected");
+        _app.MapGet("/tenant-owner", (ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier))
+            .WithMetadata(new TenantRequired()).RequireAuthorization();
     }
 
     public async Task InitializeAsync()
@@ -150,21 +163,48 @@ public sealed class LabAuthorizationTests : IAsyncLifetime
         Assert.Equal(expected, (await _client.GetAsync("/unmarked")).StatusCode);
     }
 
+    [Fact]
+    public async Task LocalTokensUseTheSameAccountForCacheOwnershipAndTenantMembership()
+    {
+        const string cache = "/api/lab/tools/cache";
+        const string tenant = "/tenant-owner?tenant=alpha";
+        var editor = await SignInAsync();
+        var directory = _app.Services.GetRequiredService<TenantDirectory>();
+        directory.Members["alpha"] = [editor.Id.ToString()];
+
+        using var update = await _client.PutAsJsonAsync(cache, new CacheDemoWriteRequest { Value = "editor-only" });
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+        Assert.Equal("editor-only", (await _client.GetFromJsonAsync<CacheDemoResult>(cache))!.Value);
+        Assert.Equal(editor.Id.ToString(), await _client.GetStringAsync(tenant));
+
+        await using var scope = _app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var other = new User("other", "", "", false, "", 1, 1, "", "Editor", "second", "");
+        db.Users.Add(other);
+        await db.SaveChangesAsync();
+        var token = await scope.ServiceProvider.GetRequiredService<ITokenGenerator>().Generate(other);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        Assert.NotEqual("editor-only", (await _client.GetFromJsonAsync<CacheDemoResult>(cache))!.Value);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(tenant)).StatusCode);
+    }
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ConflictingOrAmbiguousSubjectsDoNotAuthenticate(bool duplicateId)
+    [InlineData("id")]
+    [InlineData("sub")]
+    [InlineData(ClaimTypes.NameIdentifier)]
+    public async Task ConflictingOrAmbiguousSubjectsDoNotAuthenticate(string conflict)
     {
         var user = await SignInAsync();
         var claims = new ClaimsIdentity();
         claims.AddClaim(new Claim("id", user.Id.ToString()));
-        claims.AddClaim(new Claim("sub", (duplicateId ? user.Id : user.Id + 1).ToString()));
-        if (duplicateId)
+        if (conflict != "sub")
         {
-            claims.AddClaim(new Claim("id", (user.Id + 1).ToString()));
+            claims.AddClaim(new Claim("sub", user.Id.ToString()));
         }
+        claims.AddClaim(new Claim(conflict, (user.Id + 1).ToString()));
 
         var handler = new JwtSecurityTokenHandler();
+        handler.OutboundClaimTypeMap.Clear();
         var token = handler.CreateEncodedJwt(new SecurityTokenDescriptor
         {
             Subject = claims,

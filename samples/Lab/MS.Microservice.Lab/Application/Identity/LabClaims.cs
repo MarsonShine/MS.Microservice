@@ -15,10 +15,26 @@ internal static class LabClaims
             int.TryParse(ids[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out userId) && userId > 0;
     }
 
-    internal static bool HasMatchingSubject(ClaimsPrincipal principal, int userId)
+    internal static bool TryBindSubject(ClaimsPrincipal principal, int userId)
     {
         var subjects = principal.FindAll("sub").Take(2).ToArray();
-        return subjects.Length == 1 && subjects[0].Value == userId.ToString(CultureInfo.InvariantCulture);
+        if (principal.Identity is not ClaimsIdentity identity || subjects.Length != 1 ||
+            subjects[0].Value != userId.ToString(CultureInfo.InvariantCulture))
+        {
+            return false;
+        }
+
+        var subject = subjects[0];
+        var identifiers = principal.FindAll(ClaimTypes.NameIdentifier).Take(2).ToArray();
+        if (identifiers.Length > 0)
+        {
+            return identifiers.Length == 1 && identifiers[0].Value == subject.Value &&
+                identifiers[0].Issuer == subject.Issuer;
+        }
+
+        // 关闭自动映射后，工具和审计仍按 NameIdentifier 确定归属。租户校验还需要原签发者。
+        identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, subject.Value, subject.ValueType, subject.Issuer));
+        return true;
     }
 
     internal static bool TryGetClaimedRoleIds(
