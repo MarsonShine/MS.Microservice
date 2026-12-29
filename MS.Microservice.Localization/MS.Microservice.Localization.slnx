@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MS.Microservice.Localization.AspNetCore/MS.Microservice.Localization.AspNetCore.csproj" />
     <Project Path="src/MS.Microservice.Localization/MS.Microservice.Localization.csproj" />
   </Folder>
   <Folder Name="/test/">

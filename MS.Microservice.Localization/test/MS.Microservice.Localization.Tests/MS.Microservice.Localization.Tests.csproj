@@ -5,5 +5,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../src/MS.Microservice.Localization/MS.Microservice.Localization.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <ProjectReference Include="../../src/MS.Microservice.Localization.AspNetCore/MS.Microservice.Localization.AspNetCore.csproj" />
   </ItemGroup>
 </Project>

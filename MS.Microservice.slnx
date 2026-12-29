@@ -167,6 +167,7 @@
   <Folder Name="/MS.Microservice.Localization/" />
   <Folder Name="/MS.Microservice.Localization/src/">
     <Project Path="MS.Microservice.Localization/src/MS.Microservice.Localization/MS.Microservice.Localization.csproj" />
+    <Project Path="MS.Microservice.Localization/src/MS.Microservice.Localization.AspNetCore/MS.Microservice.Localization.AspNetCore.csproj" />
   </Folder>
   <Folder Name="/MS.Microservice.Localization/test/">
     <Project Path="MS.Microservice.Localization/test/MS.Microservice.Localization.Tests/MS.Microservice.Localization.Tests.csproj" />

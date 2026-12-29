@@ -27,6 +27,7 @@ public sealed class ComponentBoundaryTests
     [InlineData("MS.Microservice.AspNetCore")]
     [InlineData("MS.Microservice.Caching")]
     [InlineData("MS.Microservice.Documents")]
+    [InlineData("MS.Microservice.Localization")]
     [InlineData("MS.Microservice.Logging")]
     [InlineData("MS.Microservice.Tasks")]
     [InlineData("MS.Microservice.Messaging")]
