@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
@@ -7,9 +8,14 @@ using MS.Microservice.Domain;
 using MS.Microservice.Domain.Aggregates.IdentityModel;
 using MS.Microservice.Domain.Consts;
 using MS.Microservice.Domain.Events;
+using MS.Microservice.Domain.Identity;
 using MS.Microservice.Lab.Persistence;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using MS.Microservice.Lab.Infrastructure.Extensions;
 using MS.Microservice.Core.Identity;
 using MS.Microservice.Core.Tests.Web.Infrastructure;
 using MS.Microservice.Domain.Services;
@@ -231,6 +237,132 @@ public sealed class UserPermissionReaderTests
         Assert.DoesNotContain("Roles", reads[2]);
         Assert.Empty(db.Actions.Local);
         Assert.Equal(next.Id, Assert.Single(Assert.Single(db.Users.Local).Roles).Id);
+    }
+
+    [LabDatabaseFact]
+    public async Task OnlyPolicyEndpointsLoadTheRoleSnapshotWhenCachingIsEnabled()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("LAB_RBAC_TEST_CONNECTION"));
+        Assert.StartsWith("ms_lab_", connection.Database);
+        var commands = new CommandLog();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        configuration["LabAuthorization:CacheRolePermissions"] = "true";
+        configuration["LabTokenIssuer:SigningKey"] = "local-role-cache-registration-test";
+        var services = new ServiceCollection();
+        services.AddHttpContextAccessor();
+        services.AddScoped<IDomainEventDispatcher, NoOpDomainEventDispatcher>();
+        services.AddDbContext<ActivationDbContext>(options =>
+            options.UseNpgsql(connection.ConnectionString).AddInterceptors(commands));
+        services.AddCustomAuthentication(configuration);
+        await using var provider = services.BuildServiceProvider();
+        var accessor = provider.GetRequiredService<IHttpContextAccessor>();
+        await using var setup = provider.CreateAsyncScope();
+        var db = setup.ServiceProvider.GetRequiredService<ActivationDbContext>();
+        var user = await db.Users.Include(item => item.Roles).SingleAsync(item => item.Account == "lab-operator");
+
+        var roleIds = user.Roles.Select(role => role.Id).ToArray();
+        foreach (var (policy, expectedReads) in new (string?, int)[]
+        {
+            (null, 2),
+            ("LabMessagingOperations", 2),
+            ("LabMessagingOperations", 1)
+        })
+        {
+            await using var scope = provider.CreateAsyncScope();
+            var http = new DefaultHttpContext();
+            var metadata = new EndpointMetadataCollection(new AuthorizeAttribute
+            {
+                Policy = policy
+            });
+            http.SetEndpoint(new Endpoint(null, metadata, "test"));
+            accessor.HttpContext = http;
+            commands.Sql.Clear();
+            var reader = scope.ServiceProvider.GetRequiredService<IUserPermissionReader>();
+            Assert.True(await reader.IsSessionActiveAsync(user.Id, user.TokenVersion, default));
+            var query = Assert.Single(commands.Sql);
+            Assert.Equal(policy is not null, query.Contains("RolePermissionRevision", StringComparison.Ordinal));
+            Assert.True(await reader.HasPermissionAsync(user.Id, roleIds, LabPermissions.MessagingOperations, default));
+            Assert.Equal(expectedReads, commands.Sql.Count);
+        }
+    }
+
+    [LabDatabaseFact]
+    public async Task RoleCacheSharesGrantsButChecksMembershipAndRevisionOnEveryRequest()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("LAB_RBAC_TEST_CONNECTION"));
+        Assert.StartsWith("ms_lab_", connection.Database);
+        var commands = new CommandLog();
+        await using var db = new ActivationDbContext(
+            new DbContextOptionsBuilder<ActivationDbContext>().UseNpgsql(connection.ConnectionString).AddInterceptors(commands).Options,
+            Options.Create(new MsPlatformDbContextSettings()), new NoOpDomainEventDispatcher());
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var editor = new Role("editor", "Editor");
+        editor.AddAction("edit", LabPermissions.UpdateUsers);
+        var reader = new Role("reader", "Reader");
+        reader.AddAction("list", LabPermissions.ReadUsers);
+        var first = new User("cache-a", "", "", false, "", 1, 1, "", "A", "cache-a", "");
+        var second = new User("cache-b", "", "", false, "", 1, 1, "", "B", "cache-b", "");
+        first.Roles.Add(reader);
+        first.Roles.Add(editor);
+        second.Roles.Add(reader);
+        db.Users.AddRange(first, second);
+        await db.SaveChangesAsync();
+        using var cache = new RolePermissionCache();
+        using var otherNode = new RolePermissionCache();
+
+        async Task<UserPermissionReader> Request(User user, RolePermissionCache node)
+        {
+            commands.Sql.Clear();
+            var permissions = new UserPermissionReader(db, node);
+            Assert.True(await permissions.IsSessionActiveAsync(user.Id, user.TokenVersion, default));
+            var sql = Assert.Single(commands.Sql);
+            Assert.Contains("array_agg", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Password", sql);
+            return permissions;
+        }
+
+        var cold = await Request(first, cache);
+        Assert.True(await cold.HasPermissionAsync(first.Id, [editor.Id, reader.Id], LabPermissions.UpdateUsers, default));
+        Assert.Equal(2, commands.Sql.Count);
+        Assert.False(await cold.HasPermissionAsync(first.Id, [reader.Id], LabPermissions.UpdateUsers, default));
+        Assert.Equal(2, commands.Sql.Count);
+
+        var warm = await Request(second, cache);
+        var summary = await warm.ReadAsync(second.Id, [editor.Id, reader.Id], default);
+        Assert.Equal([reader.Id], summary.Roles);
+        Assert.Equal([LabPermissions.ReadUsers], summary.Actions);
+        Assert.False(await warm.HasPermissionAsync(second.Id, [editor.Id], LabPermissions.UpdateUsers, default));
+        Assert.DoesNotContain("RoleActions", Assert.Single(commands.Sql));
+        Assert.False(await warm.IsSessionActiveAsync(second.Id, second.TokenVersion + 1, default));
+
+        var remote = await Request(second, otherNode);
+        Assert.True(await remote.HasPermissionAsync(second.Id, [reader.Id], LabPermissions.ReadUsers, default));
+        second.Roles.Clear();
+        await db.SaveChangesAsync();
+        warm = await Request(second, cache);
+        Assert.False(await warm.HasPermissionAsync(second.Id, [reader.Id], LabPermissions.ReadUsers, default));
+        Assert.Single(commands.Sql);
+
+        // 模拟会话已检查、尚未填充缓存时，另一条写入路径直接修改了权限码。
+        using var empty = new RolePermissionCache();
+        var racing = await Request(first, empty);
+        var actionId = reader.Actions.Single().Id;
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"""UPDATE fz_platform_activation."Actions" SET "Path" = {LabPermissions.ReadRoles} WHERE "Id" = {actionId}""");
+        Assert.False(await racing.HasPermissionAsync(first.Id, [reader.Id], LabPermissions.ReadUsers, default));
+        remote = await Request(first, otherNode);
+        Assert.False(await remote.HasPermissionAsync(first.Id, [reader.Id], LabPermissions.ReadUsers, default));
+        Assert.True(await remote.HasPermissionAsync(first.Id, [reader.Id], LabPermissions.ReadRoles, default));
+
+        reader.Actions.Clear();
+        await db.SaveChangesAsync();
+        warm = await Request(first, otherNode);
+        Assert.Empty((await warm.ReadAsync(first.Id, [reader.Id], default)).Actions);
+        Assert.Equal(2, commands.Sql.Count);
+        warm = await Request(first, otherNode);
+        Assert.False(await warm.HasPermissionAsync(first.Id, [reader.Id], LabPermissions.ReadRoles, default));
+        Assert.Single(commands.Sql);
+        await transaction.RollbackAsync();
     }
 
     private static CurrentUserResolver Editor()

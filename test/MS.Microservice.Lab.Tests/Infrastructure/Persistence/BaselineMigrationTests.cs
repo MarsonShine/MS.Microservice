@@ -22,8 +22,10 @@ public sealed class BaselineMigrationTests
             toMigration: migrations.Last(),
             options: MigrationsSqlGenerationOptions.Idempotent);
 
-        Assert.Equal(6, migrations.Length);
-        Assert.EndsWith("_AddLabTokenVersion", migrations[^1], StringComparison.Ordinal);
+        Assert.Equal(7, migrations.Length);
+        Assert.EndsWith("_AddRolePermissionRevision", migrations[^1], StringComparison.Ordinal);
+        Assert.Contains("CREATE TRIGGER refresh_role_permissions", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE TRIGGER refresh_action_paths", script, StringComparison.Ordinal);
         Assert.Contains("\"TokenVersion\" bigint NOT NULL DEFAULT 0", script, StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
         Assert.Contains(migrations, migration => migration.EndsWith("_BaselineIdentityAndLog", StringComparison.Ordinal));

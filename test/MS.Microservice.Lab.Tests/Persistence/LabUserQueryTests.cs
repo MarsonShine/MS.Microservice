@@ -75,15 +75,15 @@ public sealed class LabUserQueryTests
             await connection.ExecuteAsync($"DROP TABLE IF EXISTS {schema}.users; DROP SCHEMA {schema}");
         }
     }
+}
 
-    private sealed class LabDatabaseFactAttribute : FactAttribute
+internal sealed class LabDatabaseFactAttribute : FactAttribute
+{
+    public LabDatabaseFactAttribute()
     {
-        public LabDatabaseFactAttribute()
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LAB_RBAC_TEST_CONNECTION")))
         {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ConnectionVariable)))
-            {
-                Skip = "请将 LAB_RBAC_TEST_CONNECTION 指向已执行 --seed-lab-users 的独立 PostgreSQL 演练库。";
-            }
+            Skip = "请将 LAB_RBAC_TEST_CONNECTION 指向已执行 --seed-lab-users 的独立 PostgreSQL 演练库。";
         }
     }
 }

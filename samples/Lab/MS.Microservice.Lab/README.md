@@ -47,6 +47,16 @@ Azure Chat、Speech 和文生图的真实调用使用独立的 [Azure Lab](../MS
 
 `/api/v1/demo/aggregation/register` 和 `/api/v1/demo/composition/change-password` 是独立的 SQL 教学示例。前者要求 `users.create`，后者可指定账号，要求同时持有 `users.update` 和 `users.password.reset`。示例使用 `ActivationReaderConnection` 搜索路径下的 `users` 教学表，与 Activation 账号分开。仅在隔离环境使用虚构数据，避免给真实只读账号开放写权限。示例密码改用 ASP.NET Core Identity 哈希。旧示例写入的明文不能用于验证，重新准备测试账号并清理旧值。
 
+#### 角色级权限缓存
+
+假设系统有 10 万名用户、100 个角色、1,000 项权限，每名用户平均拥有 3 个角色。按用户缓存，最多要保存 **10 万份权限集合**。按角色缓存，同一角色的用户共享一份权限集合，每个实例在同一授权版本下最多只需 **100 份**。
+
+每次请求仍会核对用户当前拥有的角色和 JWT 中的角色，只使用两者共有的角色。撤权在下次认证时生效。修改角色权限会更新共享版本，所有角色的权限按需重新加载，无需逐个清理用户缓存。
+
+Lab 默认开启角色缓存。升级前先执行下方 Activation 迁移。暂不迁移时，设置 `LabAuthorization__CacheRolePermissions=false` 并重启 Web，继续实时查库。
+
+[性能数据与迁移注意事项](../../../docs/validation/T-20261230-LAB-ROLE-CACHE/summary.md)
+
 #### 升级已有的 Activation 库
 
 切换到新版本前先备份权限表并暂停权限写入。在环境变量中指定 `ConnectionStrings__ActivationConnection`，从仓库根目录显式执行下面的命令。
@@ -229,7 +239,7 @@ $env:Caching__Redis__InstanceName = "lab-demo:"
 
 Redis 模式下，本地条目过期后可从共享层取值，此时 `sourceReads` 仍保持不变。API 返回的 `sharedTtlSeconds` 是策略值，只有 Redis 模式实际存在共享层。**示例源仍在本进程内存中，重启会重置；Redis 中未过期的旧缓存可以继续返回。** 它用于体验缓存行为，不能作为跨实例共享业务数据示例。测试时先 DELETE 清除本人键；生产中应使用共享数据库，并在提交成功后失效，其他实例的本地缓存仍可能保留至本地 TTL 到期。
 
-注册、指标及其他使用方式见 [缓存组件](../../../MS.Microservice.Caching/src/MS.Microservice.Caching/README.md)。Lab RBAC 始终实时查库，角色撤销不等待缓存过期；旧 `CacheOptions` 和自制 CacheManager 已移除。
+注册、指标及其他使用方式见 [缓存组件](../../../MS.Microservice.Caching/src/MS.Microservice.Caching/README.md)。Lab RBAC 每次认证都检查数据库中的账号状态。角色权限使用[独立的本机缓存](#角色级权限缓存)，撤权不等待缓存过期。
 
 ## 自动业务审计示例
 

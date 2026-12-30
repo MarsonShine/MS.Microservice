@@ -20,6 +20,7 @@ using MS.Microservice.Infrastructure.Telemetry.Microsoft.Extensions.DependencyIn
 using MS.Microservice.Lab.Application.Orders;
 using MS.Microservice.Lab.Application.Identity;
 using MS.Microservice.Lab.Application.Identity.Token;
+using MS.Microservice.Persistence.EFCore.DbContext;
 using MS.Microservice.Persistence.EFCore.Repository;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Handlers;
 using MS.Microservice.Lab.Infrastructure.Authorizations.Requirements;
@@ -217,7 +218,27 @@ namespace MS.Microservice.Lab.Infrastructure.Extensions
             public IServiceCollection AddCustomAuthentication(IConfiguration configuration)
             {
                 var validation = LabTokenIssuerOptions.ValidationOptions(configuration);
-                services.AddScoped<IUserPermissionReader, UserPermissionReader>();
+                if (configuration.GetValue<bool>("LabAuthorization:CacheRolePermissions"))
+                {
+                    services.AddSingleton<RolePermissionCache>();
+                    services.AddScoped<IUserPermissionReader>(provider =>
+                    {
+                        var db = provider.GetRequiredService<ActivationDbContext>();
+                        var endpoint = provider.GetService<IHttpContextAccessor>()?.HttpContext?.GetEndpoint();
+                        // 仅要求登录的接口不加载角色。临时发起的授权仍可走数据库单项查询。
+                        if (endpoint is not null && !endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                            .Any(data => !string.IsNullOrEmpty(data.Policy)))
+                        {
+                            return new UserPermissionReader(db);
+                        }
+
+                        return new UserPermissionReader(db, provider.GetRequiredService<RolePermissionCache>());
+                    });
+                }
+                else
+                {
+                    services.AddScoped<IUserPermissionReader, UserPermissionReader>();
+                }
                 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     .AddJwtBearer(options =>
                     {

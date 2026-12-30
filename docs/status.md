@@ -1,8 +1,10 @@
 # 当前状态
-更新：2026-12-29
+更新：2026-12-30
 Status: idle
 Task: none
 Next: 本地化 P3～P5 按路线图安排。
+
+2026-12-30 T-20261230-LAB-ROLE-CACHE 已完成。Lab 按角色共享权限码，成员关系和授权版本逐请求校验。启用前须迁移 Activation。Lab 541 项通过、15 项跳过，架构 47 项通过。见[缓存验收记录](validation/T-20261230-LAB-ROLE-CACHE/summary.md)。
 
 2026-12-29 T-20261229-LAB-ACCESS 已完成。会话撤销、管理角色保护和订单归属已生效，两条用户修改入口共用同一流程。Lab 539 项通过、15 项跳过，架构 47 项通过。升级前先迁移 Activation 并安排重新登录。见[六阶段验收记录](validation/T-20261229-LAB-ACCESS/summary.md)。
 
